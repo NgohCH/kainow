@@ -24,7 +24,20 @@ export interface TransitionRequest {
   separationOk: boolean;
   /** The Project Manager, while an Owner or Sponsor has let them close the project (spec §6.1). */
   delegatedPm?: boolean;
+  /** Carried out by the parent's own transition (D144): who may act was decided on the parent, not asked again here. */
+  byParent?: boolean;
+  /** For a sub-project, its parent's status (D144); absent or null for any other project. */
+  parentStatus?: ProjectStatus | null;
+  /** For a parent, how many of its sub-projects are Draft, Planned or Active (D144). */
+  openSubProjects?: number;
 }
+
+/** A sub-project does not move forward while its parent is Deferred (D144). */
+export const PARENT_DEFERRED = 'The parent project is Deferred. This sub-project can move forward again once the parent is resumed.';
+/** Nor while its parent is Closed. */
+export const PARENT_CLOSED = 'The parent project is Closed. This sub-project can move forward again only if the parent is reopened.';
+/** No closure cascade: a parent closes once each sub-project is Closed or Deferred (D144). */
+export const SUB_PROJECTS_OPEN = 'Close or defer every sub-project first. A parent project closes only when each of its sub-projects is Closed or Deferred.';
 
 interface Rule {
   who: ReadonlyArray<ProjectRole | 'administrator'>;
@@ -67,12 +80,16 @@ export function checkTransition(r: TransitionRequest): { allowed: true } | { all
   const rule = TRANSITIONS[`${r.from}>${r.to}`];
   if (!rule) return refuse('That status change is not allowed.');
   const delegated = r.to === 'closed' && !!r.delegatedPm && r.roles.includes('pm');
-  const actor = (r.isAdmin && rule.who.includes('administrator')) || r.roles.some((role) => rule.who.includes(role)) || delegated;
+  const actor = r.byParent === true || (r.isAdmin && rule.who.includes('administrator')) || r.roles.some((role) => rule.who.includes(role)) || delegated;
   if (!actor) return refuse(`Only ${rule.whoText} can ${rule.verb}.`);
   if (rule.reason && (r.reason === null || r.reason.trim() === '')) return refuse('A reason is required.');
   if (rule.outcome && r.outcome === null) return refuse('Choose a closure outcome.');
   if (r.from === 'planned' && r.to === 'closed' && r.outcome !== 'abandoned') return refuse('A project closed from Planned can only be Abandoned.');
   if (rule.stage && (r.stage === null || !r.stages.includes(r.stage))) return refuse('Choose the stage to continue in.');
+  const forward = r.to === 'planned' || r.to === 'active';
+  if (forward && r.parentStatus === 'deferred') return refuse(PARENT_DEFERRED);
+  if (forward && r.parentStatus === 'closed') return refuse(PARENT_CLOSED);
+  if (r.to === 'closed' && (r.openSubProjects ?? 0) > 0) return refuse(SUB_PROJECTS_OPEN);
   if (rule.gate === 'accepted' && r.missingAccepted.length > 0) {
     return refuse(`The required roles are not all accepted yet. Still needed: ${r.missingAccepted.join(', ')}.`);
   }

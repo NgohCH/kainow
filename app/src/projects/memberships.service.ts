@@ -79,8 +79,9 @@ export function checkMembershipsAfter(ctx: ProjectContext, after: MembershipRow[
   const two = doubleHolding(after, ctx.today);
   if (two) throw new ConflictException(`Those dates would give the project two ${SINGLE_LABEL[two]?.two} at the same time.`);
   if (ctx.project.status !== 'draft') {
-    const before = requiredRolesCheck(ctx.rows, ctx.today, 'accepted').missing;
-    const lost = requiredRolesCheck(after, ctx.today, 'accepted').missing.filter((m) => !before.includes(m));
+    const parent = { parent: ctx.project.isParent === true };
+    const before = requiredRolesCheck(ctx.rows, ctx.today, 'accepted', parent).missing;
+    const lost = requiredRolesCheck(after, ctx.today, 'accepted', parent).missing.filter((m) => !before.includes(m));
     if (lost.length > 0) {
       throw new ConflictException(`Arrange a replacement first. Without this appointment the project would be missing ${lost.join(' and ')}.`);
     }

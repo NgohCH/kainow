@@ -122,6 +122,30 @@ const optionalText = (v: unknown): string | null => {
   return t === '' ? null : t;
 };
 
+/** A sub-project's name is unique among its parent's sub-projects, ignoring case (D144). */
+export const NAME_TAKEN = 'The parent project already has a sub-project with that name. Choose another name.';
+/** Whether a project is a parent of sub-projects is fixed when it is created (D144). */
+export const PARENT_FIXED = 'Whether a project is a parent of sub-projects is set when it is created and cannot be changed.';
+/** Archiving a parent archives its sub-projects, so each must be Closed first (D144). */
+export const SUB_PROJECTS_NOT_CLOSED = 'Close every sub-project first. A parent project is archived only when it and each of its sub-projects are Closed.';
+
+/** The unique index that keeps sub-project names apart under one parent. */
+export const SUB_PROJECT_NAME_INDEX = 'projects_sub_project_name';
+
+/** What a person asks of a project's status, read from the request (or set by the parent's own transition). */
+export interface TransitionInput {
+  to: ProjectStatus;
+  reason: string | null;
+  outcome: ClosureOutcome | null;
+  stage: string | null;
+  objectivesMet: boolean;
+  /** The parent whose own transition carries this one (D144); who may act was decided there. */
+  byParent?: string;
+  /** For a sub-project, its parent's status; for a parent, how many sub-projects are Draft, Planned or Active (D144). */
+  parentStatus?: ProjectStatus | null;
+  openSubProjects?: number;
+}
+
 export interface Details {
   name: string;
   purpose: string;
@@ -176,6 +200,8 @@ export class ProjectsService {
   }
 
   async create(user: AuthUser, input: Record<string, unknown>) {
+    if (input.isParent !== undefined && typeof input.isParent !== 'boolean') throw new BadRequestException('Say whether the project is a parent of sub-projects.');
+    const isParent = input.isParent === true;
     const at = this.now();
     const client = await this.pool.connect();
     let id: string;
@@ -188,7 +214,7 @@ export class ProjectsService {
       const stages = (
         await client.query<{ name: string; substages: string[] }>(`SELECT name, substages FROM stage_template_stages WHERE template_id = $1 ORDER BY position, id`, [templateId])
       ).rows;
-      id = await this.insertNew(client, user, at, { details: d, stages, stageTemplateId: templateId, first });
+      id = await this.insertNew(client, user, at, { details: d, stages, stageTemplateId: templateId, first, isParent });
       await client.query('COMMIT');
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);
@@ -216,19 +242,32 @@ export class ProjectsService {
     }
   }
 
-  /** Writes a new Draft project from checked details, in its first stage, with its creator as Project Manager (not for the first project). */
+  /**
+   * Writes a new Draft project from checked details, in its first stage, with its creator as Project Manager (not for the
+   * first project, and not for a sub-project, whose first memberships SubProjectsService writes).
+   */
   async insertNew(
     c: PoolClient,
     user: AuthUser,
     at: Date,
-    p: { details: Details; stages: Array<{ name: string; substages: string[] }>; stageTemplateId: string | null; first: boolean; copiedFromId?: string },
+    p: {
+      details: Details;
+      stages: Array<{ name: string; substages: string[] }>;
+      stageTemplateId: string | null;
+      first: boolean;
+      copiedFromId?: string;
+      /** A parent of sub-projects (D144). */
+      isParent?: boolean;
+      /** The parent of a new sub-project (D144). */
+      parentId?: string;
+    },
   ): Promise<string> {
     const id = uuidv7(at.getTime());
     const d = p.details;
     await c.query(
-      `INSERT INTO projects (id, name, purpose, owning_department_id, planned_end, status, created_by, created_at, stage_template_id, copied_from_id)
-       VALUES ($1, $2, $3, $4, $5, 'draft', $6, $7, $8, $9)`,
-      [id, d.name, d.purpose, d.owningDepartmentId, d.plannedEnd, user.id, at, p.stageTemplateId, p.copiedFromId ?? null],
+      `INSERT INTO projects (id, name, purpose, owning_department_id, planned_end, status, created_by, created_at, stage_template_id, copied_from_id, is_parent, parent_id)
+       VALUES ($1, $2, $3, $4, $5, 'draft', $6, $7, $8, $9, $10, $11)`,
+      [id, d.name, d.purpose, d.owningDepartmentId, d.plannedEnd, user.id, at, p.stageTemplateId, p.copiedFromId ?? null, p.isParent === true, p.parentId ?? null],
     );
     for (const dep of d.contributingDepartmentIds) {
       await c.query(`INSERT INTO project_departments (project_id, department_id) VALUES ($1, $2)`, [id, dep]);
@@ -244,20 +283,26 @@ export class ProjectsService {
       [uuidv7(at.getTime()), id, p.stages[0].name, at, user.id],
     );
     // The administrator who creates the first project appoints its roles; anyone else becomes its first PM.
-    if (!p.first) {
-      const m = uuidv7(at.getTime());
-      const today = this.access.today();
-      await c.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'pm', $4)`, [m, id, user.id, today]);
-      await c.query(
-        `INSERT INTO membership_events (id, membership_id, kind, new_starts_on, actor_id, reason, at) VALUES ($1, $2, 'appointed', $3, $4, 'Created the project', $5)`,
-        [uuidv7(at.getTime()), m, today, user.id, at],
-      );
-    }
+    if (!p.first && !p.parentId) await this.appointCreator(c, id, user, 'Created the project', at);
     await writeAudit(c, {
       at, action: 'project.created', actorUserId: user.id, subjectType: 'project', subjectId: id,
-      detail: { first: p.first, stageTemplateId: p.stageTemplateId, ...(p.copiedFromId ? { copiedFromId: p.copiedFromId } : {}) },
+      detail: {
+        first: p.first, stageTemplateId: p.stageTemplateId, ...(p.copiedFromId ? { copiedFromId: p.copiedFromId } : {}),
+        ...(p.isParent ? { isParent: true } : {}), ...(p.parentId ? { parentId: p.parentId } : {}),
+      },
     });
     return id;
+  }
+
+  /** The creator becomes the new project's Project Manager from today, with the appointment in its history. */
+  async appointCreator(c: PoolClient, projectId: string, user: AuthUser, reason: string, at: Date): Promise<void> {
+    const m = uuidv7(at.getTime());
+    const today = this.access.today();
+    await c.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'pm', $4)`, [m, projectId, user.id, today]);
+    await c.query(
+      `INSERT INTO membership_events (id, membership_id, kind, new_starts_on, actor_id, reason, at) VALUES ($1, $2, 'appointed', $3, $4, $5, $6)`,
+      [uuidv7(at.getTime()), m, today, user.id, reason, at],
+    );
   }
 
   /**
@@ -366,12 +411,16 @@ export class ProjectsService {
 
   private async render(ctx: ProjectContext, user: AuthUser) {
     const id = ctx.project.id;
+    // A sub-project's people see its parent's name (D144), never anything of another sub-project.
     const { copiedFromId, ...p } = (
       await this.pool.query(
         `SELECT p.id, p.name, p.purpose, to_char(p.planned_end, 'YYYY-MM-DD') AS "plannedEnd", p.status, p.closure_outcome AS "closureOutcome",
                 p.created_at AS "createdAt", p.copied_from_id AS "copiedFromId", json_build_object('id', d.id, 'name', d.name) AS "owningDepartment",
-                CASE WHEN t.id IS NULL THEN NULL ELSE json_build_object('id', t.id, 'name', t.name) END AS "stageTemplate"
+                CASE WHEN t.id IS NULL THEN NULL ELSE json_build_object('id', t.id, 'name', t.name) END AS "stageTemplate",
+                p.is_parent AS "isParent", CASE WHEN pp.id IS NULL THEN NULL ELSE json_build_object('id', pp.id, 'name', pp.name) END AS parent,
+                (SELECT count(*)::int FROM projects s WHERE s.parent_id = p.id) AS "subProjectCount"
            FROM projects p JOIN departments d ON d.id = p.owning_department_id LEFT JOIN stage_templates t ON t.id = p.stage_template_id
+           LEFT JOIN projects pp ON pp.id = p.parent_id
           WHERE p.id = $1`,
         [id],
       )
@@ -458,10 +507,15 @@ export class ProjectsService {
       const current = await loadArchiveState(client, id, ctx.project.status, ctx.today);
       if (kind === 'archived' && current.archived) throw new ConflictException('This project is already archived.');
       if (kind === 'unarchived' && !current.archived) throw new ConflictException('This project is not archived.');
-      await client.query(`INSERT INTO project_archive_events (id, project_id, kind, actor_id, reason, at) VALUES ($1, $2, $3, $4, $5, $6)`, [
-        uuidv7(at.getTime()), id, kind, user.id, reason, at,
-      ]);
-      await writeAudit(client, { at, action: `project.${kind}`, actorUserId: user.id, subjectType: 'project', subjectId: id });
+      // Archiving a parent archives every sub-project with it, each with its own event (D144); each must be Closed.
+      const subProjects = kind === 'archived' && ctx.project.isParent ? await this.lockSubProjects(client, id) : [];
+      if (subProjects.some((s) => s.status !== 'closed')) throw new ConflictException(SUB_PROJECTS_NOT_CLOSED);
+      await this.writeArchiveEvent(client, id, kind, user, reason, at);
+      for (const s of subProjects) {
+        // One archived already (by hand or by time) keeps its own event.
+        if ((await loadArchiveState(client, s.id, s.status, ctx.today)).archived) continue;
+        await this.writeArchiveEvent(client, s.id, kind, user, reason, at, id);
+      }
       await client.query('COMMIT');
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);
@@ -470,6 +524,18 @@ export class ProjectsService {
       client.release();
     }
     return this.detail(user, id);
+  }
+
+  private async writeArchiveEvent(c: PoolClient, id: string, kind: 'archived' | 'unarchived', user: AuthUser, reason: string, at: Date, byParent?: string) {
+    await c.query(`INSERT INTO project_archive_events (id, project_id, kind, actor_id, reason, at) VALUES ($1, $2, $3, $4, $5, $6)`, [
+      uuidv7(at.getTime()), id, kind, user.id, reason, at,
+    ]);
+    await writeAudit(c, { at, action: `project.${kind}`, actorUserId: user.id, subjectType: 'project', subjectId: id, ...(byParent ? { detail: { byParent } } : {}) });
+  }
+
+  /** A parent's sub-projects, their rows locked in one order after the parent's, so the parent's rules see them as they stay. */
+  private async lockSubProjects(c: PoolClient, parentId: string): Promise<Array<{ id: string; status: ProjectStatus }>> {
+    return (await c.query(`SELECT id, status FROM projects WHERE parent_id = $1 ORDER BY id FOR UPDATE`, [parentId])).rows;
   }
 
   /**
@@ -511,7 +577,8 @@ export class ProjectsService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      await this.access.authorize(user, 'project.edit', id, client, true);
+      const ctx = await this.access.authorize(user, 'project.edit', id, client, true);
+      if (input.isParent !== undefined && input.isParent !== (ctx.project.isParent === true)) throw new BadRequestException(PARENT_FIXED);
       const cur = (
         await client.query(
           `SELECT name, purpose, owning_department_id AS "owningDepartmentId", to_char(planned_end, 'YYYY-MM-DD') AS "plannedEnd",
@@ -537,6 +604,7 @@ export class ProjectsService {
       await client.query('COMMIT');
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);
+      if ((err as { constraint?: string }).constraint === SUB_PROJECT_NAME_INDEX) throw new ConflictException(NAME_TAKEN);
       throw err;
     } finally {
       client.release();
@@ -551,87 +619,27 @@ export class ProjectsService {
     if (outcome !== null && !OUTCOMES.includes(outcome)) throw new BadRequestException('Choose a closure outcome.');
     const reason = optionalText(input.reason);
     refuseSecretsIn(reason);
-    const stage = optionalText(input.stage);
-    const objectivesMet = input.objectivesMet === true;
+    const request: TransitionInput = { to, reason, outcome, stage: optionalText(input.stage), objectivesMet: input.objectivesMet === true };
     const at = this.now();
     let notified = 0;
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      // A parent's row is locked before its sub-projects', in every rule that takes both (D144). The parent link never changes.
+      const parentId = UUID.test(id) ? ((await client.query(`SELECT parent_id FROM projects WHERE id = $1`, [id])).rows[0]?.parent_id as string | null | undefined) : null;
+      const parentStatus = parentId ? ((await client.query(`SELECT status FROM projects WHERE id = $1 FOR SHARE`, [parentId])).rows[0].status as ProjectStatus) : null;
       const ctx = await this.access.context(user, id, client, true);
-      const from = ctx.project.status;
-      const delegation = to === 'closed' ? await openDelegation(client, id) : null;
-      const delegatedPm = delegation !== null && delegation.pmUserId === user.id && ctx.roles.includes('pm');
-      const verdict = checkTransition({
-        from,
-        to,
-        roles: ctx.roles,
-        isAdmin: ctx.isAdmin,
-        reason,
-        outcome,
-        stage,
-        stages: (await loadStages(client, id)).filter((s) => s.status === 'active').map((s) => s.name),
-        missingAccepted: requiredRolesCheck(ctx.rows, ctx.today, 'accepted').missing,
-        missingActive: requiredRolesCheck(ctx.rows, ctx.today, 'active').missing,
-        separationOk: separationCheck(ctx.rows, ctx.today).ok,
-        delegatedPm,
-      });
-      if (!verdict.allowed) {
-        // "Only …" names who may act: a permission refusal. Everything else is the request or the project's state.
-        if (verdict.reason.startsWith('Only ')) throw new ForbiddenException(verdict.reason);
-        throw new ConflictException(verdict.reason);
-      }
-      if (to === 'closed') {
-        // Every open item accounted for (spec §6); the dispositions take effect and become final with the transition.
-        await assertClosureReady(client, id, { outcome, objectivesMet });
-        await finaliseClosure(client, id, user.id, at);
-        if (delegatedPm && !ctx.roles.some((r) => r === 'owner' || r === 'sponsor')) {
-          const recipients = new Map(
-            ctx.rows
-              .filter((m) => (m.role === 'owner' || m.role === 'sponsor') && membershipState(m, ctx.today) === 'active' && m.userId !== user.id)
-              .map((m) => [m.email, m.userId] as const),
-          );
-          const name = (await client.query(`SELECT name FROM projects WHERE id = $1`, [id])).rows[0].name as string;
-          const outcomeLabel = { delivered: 'Delivered', partially_delivered: 'Partially Delivered', abandoned: 'Abandoned' }[outcome as ClosureOutcome];
-          const mail = closureNoticeEmail(name, outcomeLabel, `${this.config.appUrl}/#/projects/${id}`);
-          // Queued in this transaction, so the notice exists exactly when the closure does.
-          for (const [email, userId] of recipients) {
-            await writeOutbox(client, {
-              toUserId: userId,
-              toAddress: email,
-              subject: mail.subject,
-              body: mail.body,
-              kind: 'closure_notice',
-              projectId: id,
-              initiatedBy: 'person',
-              initiatedByUser: user.id,
-              relevance: { kind: 'none', scope: 'account' },
-              now: at,
-            });
-            notified += 1;
-          }
+      const subProjects = ctx.project.isParent ? await this.lockSubProjects(client, id) : [];
+      const openSubProjects = subProjects.filter((s) => s.status === 'draft' || s.status === 'planned' || s.status === 'active').length;
+      notified += await this.transitionWithin(client, ctx, { ...request, parentStatus, openSubProjects }, user, at);
+      // Deferring a parent defers each Active sub-project under the same rules, with the parent's reason (D144).
+      // Draft and Planned ones keep their state; resuming or closing the parent moves none of them.
+      if (to === 'deferred') {
+        for (const s of subProjects.filter((x) => x.status === 'active')) {
+          const sub = (await this.access.load(s.id, user, client, true)) as ProjectContext;
+          notified += await this.transitionWithin(client, sub, { to, reason, outcome: null, stage: null, objectivesMet: false, byParent: id, parentStatus: to }, user, at);
         }
       }
-      await client.query(`UPDATE projects SET status = $2, closure_outcome = $3 WHERE id = $1`, [id, to, to === 'closed' ? outcome : null]);
-      // Outstanding tasks need a new authorised date before they restart (spec §7).
-      const marked = to === 'deferred' || to === 'closed' ? ((await client.query(`SELECT mark_deadline_review($1, $2) AS n`, [id, user.id])).rows[0].n as number) : 0;
-      await client.query(
-        `INSERT INTO project_transitions (id, project_id, from_status, to_status, actor_id, reason, closure_outcome, fast_track, at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [uuidv7(at.getTime()), id, from, to, user.id, reason, to === 'closed' ? outcome : null, from === 'draft' && to === 'active', at],
-      );
-      // Resuming or reopening starts a new period in the chosen stage; earlier periods are kept.
-      if (to === 'active' && (from === 'deferred' || from === 'closed')) {
-        await this.startStage(client, id, stage as string, null, reason, user.id, at);
-      }
-      await writeAudit(client, {
-        at,
-        action: 'project.transition',
-        actorUserId: user.id,
-        subjectType: 'project',
-        subjectId: id,
-        detail: { from, to, ...(marked > 0 ? { markedForDeadlineReview: marked } : {}), ...(to === 'closed' ? { outcome, objectivesMet, ...(delegatedPm ? { delegatedPm } : {}) } : {}) },
-      });
       await client.query('COMMIT');
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);
@@ -648,6 +656,98 @@ export class ProjectsService {
       }
     }
     return this.detail(user, id);
+  }
+
+  /**
+   * One project's status change under the lifecycle rules, inside the caller's transaction with the project row locked:
+   * the checks, closure, deadline review marks, history and audit. Returns how many closure notices it queued.
+   */
+  async transitionWithin(c: PoolClient, ctx: ProjectContext, request: TransitionInput, user: AuthUser, at: Date): Promise<number> {
+    const id = ctx.project.id;
+    const { to, reason, outcome, stage, objectivesMet } = request;
+    const from = ctx.project.status;
+    let notified = 0;
+    const delegation = to === 'closed' ? await openDelegation(c, id) : null;
+    const delegatedPm = delegation !== null && delegation.pmUserId === user.id && ctx.roles.includes('pm');
+    const parent = { parent: ctx.project.isParent === true };
+    const verdict = checkTransition({
+      from,
+      to,
+      roles: ctx.roles,
+      isAdmin: ctx.isAdmin,
+      reason,
+      outcome,
+      stage,
+      stages: (await loadStages(c, id)).filter((s) => s.status === 'active').map((s) => s.name),
+      missingAccepted: requiredRolesCheck(ctx.rows, ctx.today, 'accepted', parent).missing,
+      missingActive: requiredRolesCheck(ctx.rows, ctx.today, 'active', parent).missing,
+      separationOk: separationCheck(ctx.rows, ctx.today).ok,
+      delegatedPm,
+      byParent: request.byParent !== undefined,
+      parentStatus: request.parentStatus ?? null,
+      openSubProjects: request.openSubProjects ?? 0,
+    });
+    if (!verdict.allowed) {
+      // "Only …" names who may act: a permission refusal. Everything else is the request or the project's state.
+      if (verdict.reason.startsWith('Only ')) throw new ForbiddenException(verdict.reason);
+      throw new ConflictException(verdict.reason);
+    }
+    if (to === 'closed') {
+      // Every open item accounted for (spec §6); the dispositions take effect and become final with the transition.
+      await assertClosureReady(c, id, { outcome, objectivesMet });
+      await finaliseClosure(c, id, user.id, at);
+      if (delegatedPm && !ctx.roles.some((r) => r === 'owner' || r === 'sponsor')) {
+        const recipients = new Map(
+          ctx.rows
+            .filter((m) => (m.role === 'owner' || m.role === 'sponsor') && membershipState(m, ctx.today) === 'active' && m.userId !== user.id)
+            .map((m) => [m.email, m.userId] as const),
+        );
+        const name = (await c.query(`SELECT name FROM projects WHERE id = $1`, [id])).rows[0].name as string;
+        const outcomeLabel = { delivered: 'Delivered', partially_delivered: 'Partially Delivered', abandoned: 'Abandoned' }[outcome as ClosureOutcome];
+        const mail = closureNoticeEmail(name, outcomeLabel, `${this.config.appUrl}/#/projects/${id}`);
+        // Queued in this transaction, so the notice exists exactly when the closure does.
+        for (const [email, userId] of recipients) {
+          await writeOutbox(c, {
+            toUserId: userId,
+            toAddress: email,
+            subject: mail.subject,
+            body: mail.body,
+            kind: 'closure_notice',
+            projectId: id,
+            initiatedBy: 'person',
+            initiatedByUser: user.id,
+            relevance: { kind: 'none', scope: 'account' },
+            now: at,
+          });
+          notified += 1;
+        }
+      }
+    }
+    await c.query(`UPDATE projects SET status = $2, closure_outcome = $3 WHERE id = $1`, [id, to, to === 'closed' ? outcome : null]);
+    // Outstanding tasks need a new authorised date before they restart (spec §7).
+    const marked = to === 'deferred' || to === 'closed' ? ((await c.query(`SELECT mark_deadline_review($1, $2) AS n`, [id, user.id])).rows[0].n as number) : 0;
+    await c.query(
+      `INSERT INTO project_transitions (id, project_id, from_status, to_status, actor_id, reason, closure_outcome, fast_track, at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [uuidv7(at.getTime()), id, from, to, user.id, reason, to === 'closed' ? outcome : null, from === 'draft' && to === 'active', at],
+    );
+    // Resuming or reopening starts a new period in the chosen stage; earlier periods are kept.
+    if (to === 'active' && (from === 'deferred' || from === 'closed')) {
+      await this.startStage(c, id, stage as string, null, reason, user.id, at);
+    }
+    await writeAudit(c, {
+      at,
+      action: 'project.transition',
+      actorUserId: user.id,
+      subjectType: 'project',
+      subjectId: id,
+      detail: {
+        from, to, ...(marked > 0 ? { markedForDeadlineReview: marked } : {}),
+        ...(to === 'closed' ? { outcome, objectivesMet, ...(delegatedPm ? { delegatedPm } : {}) } : {}),
+        ...(request.byParent ? { byParent: request.byParent } : {}),
+      },
+    });
+    return notified;
   }
 
   async changeStage(user: AuthUser, id: string, input: Record<string, unknown>) {

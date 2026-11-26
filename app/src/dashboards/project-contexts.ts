@@ -23,11 +23,12 @@ export function groupBy<T>(rows: T[], key: (r: T) => string): Map<string, T[]> {
 export async function loadProjectContexts(pool: Pool | PoolClient, user: AuthUser, ids: string[], today: string) {
   const projects = (
     await pool.query(
-      `SELECT p.id, p.name, p.status, to_char(p.created_at AT TIME ZONE 'Asia/Kuala_Lumpur', 'YYYY-MM-DD') AS "createdOn", d.name AS "owningDepartment"
+      `SELECT p.id, p.name, p.status, to_char(p.created_at AT TIME ZONE 'Asia/Kuala_Lumpur', 'YYYY-MM-DD') AS "createdOn", p.is_parent AS "isParent",
+              d.name AS "owningDepartment"
          FROM projects p JOIN departments d ON d.id = p.owning_department_id WHERE p.id = ANY($1::uuid[])`,
       [ids],
     )
-  ).rows as Array<{ id: string; name: string; status: ProjectStatus; createdOn: string; owningDepartment: string }>;
+  ).rows as Array<{ id: string; name: string; status: ProjectStatus; createdOn: string; isParent: boolean; owningDepartment: string }>;
   const members = groupBy(
     (
       await pool.query(
@@ -58,7 +59,7 @@ export async function loadProjectContexts(pool: Pool | PoolClient, user: AuthUse
   for (const p of projects) {
     const strip = <T extends { projectId: string }>(rows: T[]) => rows.map(({ projectId: _p, ...rest }) => rest);
     const ctx = buildProjectContext({
-      project: { id: p.id, status: p.status, createdOn: p.createdOn },
+      project: { id: p.id, status: p.status, createdOn: p.createdOn, isParent: p.isParent },
       rows: strip(members.get(p.id) ?? []) as MembershipRecord[],
       grants: strip(grants.get(p.id) ?? []) as GrantRow[],
       user,

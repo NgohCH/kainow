@@ -16,12 +16,14 @@ import { OrganisationController } from './organisation.controller';
 import { OrganisationService } from './organisation.service';
 import { ProjectsController } from './projects.controller';
 import { ProjectsService } from './projects.service';
+import { SubProjectsController } from './sub-projects.controller';
+import { SubProjectsService } from './sub-projects.service';
 import { StageTemplatesController } from './stage-templates.controller';
 import { StageTemplatesService } from './stage-templates.service';
 
 @Module({
-  controllers: [OrganisationController, ProjectsController, DuplicateController, MembersController, InvitationsController, GrantsController, StageTemplatesController, ProfileController],
-  providers: [ProjectAccess, OrganisationService, ProjectsService, DuplicateService, MembershipsService, InvitationsService, HoldsService, GrantsService, DepartmentTransferService, StageTemplatesService, ProfileService],
+  controllers: [OrganisationController, ProjectsController, DuplicateController, SubProjectsController, MembersController, InvitationsController, GrantsController, StageTemplatesController, ProfileController],
+  providers: [ProjectAccess, OrganisationService, ProjectsService, DuplicateService, SubProjectsService, MembershipsService, InvitationsService, HoldsService, GrantsService, DepartmentTransferService, StageTemplatesService, ProfileService],
   exports: [ProjectAccess, OrganisationService, InvitationsService, StageTemplatesService],
 })
 export class ProjectsModule {}

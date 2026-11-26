@@ -18,7 +18,8 @@ export interface MembershipRecord extends MembershipRow {
 
 /** What a person may know about one project right now. */
 export interface ProjectContext {
-  project: { id: string; status: ProjectStatus; createdOn: string };
+  /** `isParent`: a parent of sub-projects (D144); absent where a context is built by hand, which means false. */
+  project: { id: string; status: ProjectStatus; createdOn: string; isParent?: boolean };
   roles: ProjectRole[];
   isAdmin: boolean;
   rows: MembershipRecord[];
@@ -69,7 +70,7 @@ export function buildProjectContext(input: {
   today: string;
 }): ProjectContext {
   const { project, rows, grants, user, today } = input;
-  const required = requiredRolesCheck(rows, today, 'active');
+  const required = requiredRolesCheck(rows, today, 'active', { parent: project.isParent === true });
   const missing = project.status === 'active' && !required.ok;
   const mine = grants.filter((g) => g.userId === user.id && grantGivesAccess(g, today, rows));
   return {
@@ -109,7 +110,7 @@ export class ProjectAccess {
   async load(projectId: string, user: AuthUser, db: Db = this.pool, lock = false): Promise<ProjectContext | null> {
     if (!UUID.test(projectId)) return null;
     const p = await db.query(
-      `SELECT id, status, to_char(created_at AT TIME ZONE 'Asia/Kuala_Lumpur', 'YYYY-MM-DD') AS "createdOn"
+      `SELECT id, status, to_char(created_at AT TIME ZONE 'Asia/Kuala_Lumpur', 'YYYY-MM-DD') AS "createdOn", is_parent AS "isParent"
          FROM projects WHERE id = $1 ${lock ? 'FOR UPDATE' : ''}`,
       [projectId],
     );
@@ -133,7 +134,8 @@ export class ProjectAccess {
         [projectId],
       )
     ).rows as GrantRow[];
-    return buildProjectContext({ project: { id: p.rows[0].id, status: p.rows[0].status as ProjectStatus, createdOn: p.rows[0].createdOn }, rows, grants, user, today: this.today() });
+    const project = { id: p.rows[0].id, status: p.rows[0].status as ProjectStatus, createdOn: p.rows[0].createdOn, isParent: p.rows[0].isParent as boolean };
+    return buildProjectContext({ project, rows, grants, user, today: this.today() });
   }
 
   /** A participant, or an administrator (who may manage appointments and see the details, never content). */

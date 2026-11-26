@@ -31,13 +31,13 @@ export const COPIED_REASON = 'Copied from another project when this one was crea
 type Db = Pool | PoolClient;
 type Obj = Record<string, unknown>;
 /** What the copied output settings may hold: no destination, which names a connection and a folder. */
-type OutputChoices = Omit<ProjectOutputSettingsRow, 'destinationId'>;
+export type OutputChoices = Omit<ProjectOutputSettingsRow, 'destinationId'>;
 
 const MAX_WORDING = 2_000;
 const MAX_HOLIDAYS = 500;
 /** More keys than the limits leave room for are refused before they are looked at. */
 const MAX_KEYS = 5_000;
-const DEFAULT_OUTPUTS: OutputChoices = { inputFormats: null, outputFormats: null, exportRoles: [...DEFAULT_EXPORT_ROLES] };
+export const DEFAULT_OUTPUTS: OutputChoices = { inputFormats: null, outputFormats: null, exportRoles: [...DEFAULT_EXPORT_ROLES] };
 const APPROVALS_KEPT =
   "Keep the original's number of approvals or leave it to the organisation; the new project's Owner or a Sponsor can change it later.";
 
@@ -101,7 +101,7 @@ function readNewDue(v: unknown): string | null {
 /** `n` ids made now, in the order they are to be listed (a list of proposals made together is ordered by id). */
 const orderedIds = (n: number, at: Date): string[] => Array.from({ length: n }, () => uuidv7(at.getTime())).sort();
 
-interface Delegations {
+export interface Delegations {
   calendar: boolean;
   timings: boolean;
   digest: boolean;
@@ -148,6 +148,20 @@ interface Offer {
   resources: OfferedLine[];
 }
 
+/** What the Administrator lets projects set now: a copied setting is carried only where a project could set it. */
+export async function loadDelegations(db: Db): Promise<Delegations> {
+  const org = await loadOrgRow(db);
+  const storage = await loadStorageSettings(db);
+  return {
+    calendar: org.projectsMayChangeCalendar,
+    timings: org.projectsMayChangeTimings,
+    digest: org.projectsMayChangeDigest,
+    formats: storage.projectsMayChangeFormats,
+    exportRoles: storage.projectsMaySetExportRoles,
+    approvals: (await db.query(`SELECT projects_may_override AS may FROM approval_policy WHERE id = 1`)).rows[0].may as boolean,
+  };
+}
+
 /** Keys of the texts, the same on the review page and in what it sends back. */
 const key = {
   stage: (id: string) => `stage:${id}`,
@@ -174,7 +188,7 @@ export class DuplicateService {
    * the rows are held to the end of the transaction, so none is deleted or held while it is copied.
    */
   private async load(db: Db, projectId: string, lock = false): Promise<Offer> {
-    const may = await this.delegations(db);
+    const may = await loadDelegations(db);
     const share = (alias: string) => (lock ? `FOR SHARE OF ${alias}` : '');
     const p = (
       await db.query(
@@ -263,20 +277,6 @@ export class DuplicateService {
       tasks: flat.filter((t) => t.parentId === null).map((t) => ({ ...t, subtasks: below(t.id) })),
       risks,
       resources: lines,
-    };
-  }
-
-  /** What the Administrator lets projects set now. */
-  private async delegations(db: Db): Promise<Delegations> {
-    const org = await loadOrgRow(db);
-    const storage = await loadStorageSettings(db);
-    return {
-      calendar: org.projectsMayChangeCalendar,
-      timings: org.projectsMayChangeTimings,
-      digest: org.projectsMayChangeDigest,
-      formats: storage.projectsMayChangeFormats,
-      exportRoles: storage.projectsMaySetExportRoles,
-      approvals: (await db.query(`SELECT projects_may_override AS may FROM approval_policy WHERE id = 1`)).rows[0].may as boolean,
     };
   }
 

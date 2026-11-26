@@ -216,7 +216,7 @@ export async function loadProjectMeasures(
 
   const projects = (
     await db.query(
-      `SELECT p.id, p.status, to_char(p.planned_end, 'YYYY-MM-DD') AS "plannedEnd",
+      `SELECT p.id, p.status, p.is_parent AS "isParent", to_char(p.planned_end, 'YYYY-MM-DD') AS "plannedEnd",
               (SELECT ${dayUtc8('tr.at')} FROM project_transitions tr WHERE tr.project_id = p.id AND tr.to_status = 'deferred' ORDER BY tr.at DESC, tr.id DESC LIMIT 1) AS "deferredOn",
               (SELECT ${dayUtc8('tr.at')} FROM project_transitions tr WHERE tr.project_id = p.id AND tr.to_status = 'closed' ORDER BY tr.at DESC, tr.id DESC LIMIT 1) AS "closedOn",
               s.stage, s.substage, s.started_at AS "stageStartedAt"
@@ -225,7 +225,7 @@ export async function loadProjectMeasures(
       [ids],
     )
   ).rows as Array<{
-    id: string; status: ProjectStatus; plannedEnd: string | null; deferredOn: string | null; closedOn: string | null;
+    id: string; status: ProjectStatus; isParent: boolean; plannedEnd: string | null; deferredOn: string | null; closedOn: string | null;
     stage: string | null; substage: string | null; stageStartedAt: Date | null;
   }>;
 
@@ -333,7 +333,7 @@ export async function loadProjectMeasures(
       risks: { bySeverity, significant: bySeverity.high + bySeverity.critical, overdueReviews: r?.overdueReviews ?? 0 },
       flags: {
         // As the project context decides it: an Active project whose required roles are not all Active today.
-        missingRole: p.status === 'active' && !requiredRolesCheck(membersBy.get(p.id) ?? [], today, 'active').ok,
+        missingRole: p.status === 'active' && !requiredRolesCheck(membersBy.get(p.id) ?? [], today, 'active', { parent: p.isParent }).ok,
         noIndependentEscalation: escalationsOpen > 0,
         deadlineReview: indicators.some((i) => i.deadlineReviewRequired),
         escalationsOpen,

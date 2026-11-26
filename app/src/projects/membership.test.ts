@@ -43,6 +43,12 @@ test('required roles: one PM, a different Member, and an Owner or Sponsor', () =
   const scheduledOwner = [row('a', 'pm'), row('b', 'member'), row('c', 'owner', { startsOn: '2026-12-01' })];
   assert.equal(requiredRolesCheck(scheduledOwner, T, 'accepted').ok, true);
   assert.deepEqual(requiredRolesCheck(scheduledOwner, T, 'active').missing, ['an Owner or a Sponsor']);
+  // A parent of sub-projects needs its leadership only (D144); everything else is asked as before.
+  const leadership = [row('a', 'pm'), row('c', 'owner')];
+  assert.deepEqual(requiredRolesCheck(leadership, T, 'active'), { ok: false, missing: ['a Member who is not the Project Manager'] });
+  assert.deepEqual(requiredRolesCheck(leadership, T, 'active', { parent: true }), { ok: true, missing: [] });
+  assert.deepEqual(requiredRolesCheck([row('a', 'pm')], T, 'accepted', { parent: true }).missing, ['an Owner or a Sponsor']);
+  assert.deepEqual(requiredRolesCheck([row('c', 'owner')], T, 'accepted', { parent: true }).missing, ['a Project Manager']);
   // Expired and revoked appointments never count.
   assert.equal(requiredRolesCheck([row('a', 'pm'), row('b', 'member'), row('c', 'owner', { expiresOn: '2026-11-07' })], T, 'accepted').ok, false);
 });

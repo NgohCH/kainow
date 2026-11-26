@@ -106,7 +106,7 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
     ['ops.update_recovered', 'The server operator recovered from a failed update by restoring its pre-update backup (operator command); no secrets.'],
   ]),
   ...audit('Projects', PERSON, 'project', [
-    ['project.created', 'A project was created as a draft.'],
+    ['project.created', 'A project was created as a draft (saying so when it is a parent of sub-projects, or a sub-project with its parent’s id).'],
     ['project.duplicated', 'A project was used to make a new one (the new project’s id and the number of things copied only).'],
     ['project.edited', 'A project’s details were edited.'],
     ['project.stage', 'A project moved to another stage or substage.', ['stage']],
