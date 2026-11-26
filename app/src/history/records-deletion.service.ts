@@ -13,7 +13,7 @@ import { effectiveRoles, membershipState } from '../projects/membership';
 import { HELD } from './deleted-sql';
 import { openRecordDelegation } from './delegation';
 import { type RecordKind, RECORD_KINDS, deletionRefusal } from './final-states';
-import { flushFanOutNudge, forgetFanOutNudge, requeueWaitingCopies } from '../shared-items/fan-out';
+import { forgetFanOutNudge, releaseWithNudge, requeueWaitingCopies } from '../shared-items/fan-out';
 
 export const ALREADY_DELETED_RECORD = 'This record is already deleted.';
 export const NOT_DELETED_RECORD = 'This record is not deleted.';
@@ -74,15 +74,13 @@ export class RecordsDeletionService {
       await client.query('BEGIN');
       const result = await work(client);
       await client.query('COMMIT');
-      // Fan-out work queued here (D144) is sent now; the tick is the fallback.
-      await flushFanOutNudge(client);
       return result;
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);
       forgetFanOutNudge(client);
       throw err;
     } finally {
-      client.release();
+      releaseWithNudge(client);
     }
   }
 

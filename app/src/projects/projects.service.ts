@@ -15,7 +15,7 @@ import { writeOutbox } from '../email/outbox';
 import { isCalendarDate } from '../extraction/due';
 import { loadProjectContexts } from '../dashboards/project-contexts';
 import { type ProjectContext, ProjectAccess, managesGrants, managesRoles, reachesOnlyAsChildMember } from './access.service';
-import { flushFanOutNudge, forgetFanOutNudge, liveCommonParts, receiveLiveItems } from '../shared-items/fan-out';
+import { forgetFanOutNudge, releaseWithNudge, liveCommonParts, receiveLiveItems } from '../shared-items/fan-out';
 import { loadArchiveState, loadArchiveStates } from './archive';
 import { type CopiedFrom, copiedFromViews } from './copied-from';
 import { DepartmentTransferService } from './department-transfer.service';
@@ -692,14 +692,12 @@ export class ProjectsService {
         }
       }
       await client.query('COMMIT');
-      // A sub-project now Planned or Active receives its shared items at once (D144); the tick is the fallback.
-      await flushFanOutNudge(client);
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);
       forgetFanOutNudge(client);
       throw err;
     } finally {
-      client.release();
+      releaseWithNudge(client);
     }
     if (notified > 0) {
       try {

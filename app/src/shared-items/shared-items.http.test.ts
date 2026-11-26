@@ -13,11 +13,12 @@ import { startTestApp } from '../testing/http';
 import { seedUser } from '../testing/projects';
 import { type SiblingFamily, seedSiblings } from '../testing/sub-projects';
 import {
-  CLEANED_ON_PARENT, HELD_TEXT, MAX_SHARED_ITEMS, REFUSAL_WORDS, RESEND_AFTER_MINUTES, SHARED_FROM_PARENT, TOO_MANY_SHARED_ITEMS, WAITING_WORDS, applyFanOut, runFanOuts,
+  HELD_TEXT, MAX_SHARED_ITEMS, REFUSAL_WORDS, RESEND_AFTER_MINUTES, SHARED_FROM_PARENT, TOO_MANY_SHARED_ITEMS, WAITING_WORDS, applyFanOut, runFanOuts,
   sendFanOutOutbox,
 } from './fan-out';
 import { ALREADY_ASSIGNED, NOT_A_COPY, ONLY_LEAD_ASSIGNS } from './shared-items.service';
 import { QUEUES, startQueues } from '../worker/queues';
+import { PG_POOL } from '../db/database.module';
 import { testDatabaseUrl } from '../testing/db';
 import { registerFanOutWorker } from './fan-out.worker';
 import { cleanWaitingCases } from '../quarantine/cases.service';
@@ -319,9 +320,9 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
     assert.ok(a.description.includes(MARKER) && !a.description.includes(SECRET), a.description);
     const [c] = await copyIn(late.id, item);
     assert.ok(c.description.includes(MARKER) && !c.description.includes(SECRET), c.description);
-    const changedA = (await historyOf(a.id)).find((h) => h.kind === 'shared_changed' && h.detail?.description !== undefined);
-    assert.deepEqual(changedA?.detail?.description, { from: null, to: a.description });
-    assert.equal(changedA?.note, CLEANED_ON_PARENT);
+    const changedA = (await historyOf(a.id)).find((h) => h.kind === 'shared_changed' && (h.detail?.fields as string[]).includes('description'));
+    assert.equal(changedA?.note, 'Changed by the parent project: description');
+    assert.deepEqual(changedA?.detail?.fields, ['description']);
     // B's deleted copy waits, and is cleaned once restored.
     assert.deepEqual((await items()).find((i) => i.id === item)?.progress.waiting, [{ subProjectId: f.b.id, name: f.b.name, reason: WAITING_WORDS.copy_deleted }]);
     ok(await f.own.request('POST', `/records/task/${copyB.id}/restore`, { reason: 'Not a duplicate' }));
@@ -329,6 +330,57 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
     assert.ok(!(await copyIn(f.b.id, item))[0].description.includes(SECRET));
     for (const p of [f.parent.id, f.a.id, f.b.id, late.id]) assert.deepEqual(await projectHolding(t.pool, p, SECRET), [], p);
     assert.deepEqual((await items()).find((i) => i.id === item)?.progress, { total: 3, applied: 3, pending: 0, refused: [], waiting: [] });
+  });
+
+  test("an amendment that adds a credential, reported and cleaned on the parent, leaves no copy's history holding it", async () => {
+    const proposal = ok(await f.pm.request('POST', `/projects/${f.parent.id}/proposals`, { kind: 'action', text: 'Rotate the shelf keys' }), 201).proposal.id as string;
+    const item = ok(await f.own.request('POST', `/proposals/${proposal}/authorise`, { dueOn: '2026-12-01' }), 201).record.id as string;
+    await fanOut();
+    // The parent's leadership amends the wording with the credential in it; every copy takes it.
+    t.clock.advanceSeconds(60);
+    ok(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { description: `The ${SECRET} goes on the form.`, reason: 'Add the code' }), 201);
+    await fanOut();
+    const copies = [(await copyIn(f.a.id, item))[0], (await copyIn(f.b.id, item))[0]];
+    for (const copy of copies) {
+      assert.ok(copy.description.includes(SECRET));
+      const line = (await historyOf(copy.id)).find((h) => h.kind === 'shared_changed');
+      // The history names the field, never its wording.
+      assert.equal(line?.note, 'Changed by the parent project: description');
+      assert.deepEqual(line?.detail?.fields, ['description']);
+      assert.ok(!JSON.stringify(line).includes(SECRET));
+    }
+    // It is reported on the parent's proposal (with the key): the item is cleaned there, and the cleaning reaches the copies.
+    await standaloneCases(t.pool, t.clock.now).report('kainow', { projectId: f.parent.id, kind: 'human_proposal', id: proposal, marked: [SECRET], reason: null });
+    // The amendment's text was the item's: cleaned with it (shared_items and the request's terms are on the parent).
+    await fanOut();
+    for (const copy of copies) {
+      const now = (await t.pool.query(`SELECT description FROM tasks WHERE id = $1`, [copy.id])).rows[0].description as string;
+      assert.ok(now.includes(MARKER) && !now.includes(SECRET), now);
+      const raw = (await t.pool.query(`SELECT count(*)::int AS n FROM task_events WHERE task_id = $1 AND (strpos(coalesce(note, ''), $2) > 0 OR strpos(coalesce(detail::text, ''), $2) > 0)`, [copy.id, SECRET])).rows[0].n;
+      assert.equal(raw, 0);
+    }
+    for (const p of [f.parent.id, f.a.id, f.b.id]) assert.deepEqual(await projectHolding(t.pool, p, SECRET), [], p);
+  });
+
+  test('more concurrent fan-out commits than the pool has connections all complete: the nudge waits for the release', async () => {
+    // The nudge takes a connection of the application's own pool, as the real one does.
+    const sent: string[] = [];
+    const boss = { send: async (_q: string, data: { sharedItemId: string }) => (sent.push(data.sharedItemId), 'job') };
+    await t.close();
+    t = await startTestApp(undefined, { fanOutNudge: { nudge: async () => void (await sendFanOutOutbox(t.app.get(PG_POOL), boss as never)) } });
+    f = await seedSiblings(t);
+    const appPool = t.app.get(PG_POOL) as { options: { max?: number } };
+    const size = appPool.options.max ?? 10;
+    const ids: string[] = [];
+    for (let i = 0; i < size + 5; i += 1) ids.push(await share(`Collect form ${i + 1}`));
+    t.clock.advanceSeconds(60);
+    // All at once: each holds a connection while it waits for the parent's lock, then commits and nudges.
+    const all = Promise.all(ids.map((id, i) => change(f.parent.id, 'amend_shared_item', 'shared_item', id, { dueOn: '2026-12-08', reason: `Move ${i}` })));
+    const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('the API hung: the pool was exhausted')), 30_000));
+    const replies = await Promise.race([all, timeout]);
+    for (const r of replies) assert.equal(r.status, 201, JSON.stringify(r.body));
+    // And the API still answers.
+    assert.equal((await f.pm.request('GET', `/projects/${f.parent.id}/shared-items`)).status, 200);
   });
 
   test('a Draft sub-project that moves to Planned receives every live shared item', async () => {
@@ -404,13 +456,17 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
 
     const changedD = (await historyOf(copyD.id)).filter((h) => h.kind === 'shared_changed');
     assert.equal(changedD.length, 1);
-    assert.equal(changedD[0].note, 'Panel moved');
-    assert.deepEqual(changedD[0].detail?.title, { from: 'Submit the self-assessment report', to: 'Submit the final self-assessment' });
+    // Which fields the parent changed, and the dates; never the wording or the parent's reason.
+    assert.equal(changedD[0].note, 'Changed by the parent project: title, description, due date');
+    assert.deepEqual(changedD[0].detail?.fields, ['title', 'description', 'dueOn']);
     assert.deepEqual(changedD[0].detail?.dueOn, { from: '2026-12-01', to: '2026-12-08' });
+    assert.equal(changedD[0].detail?.title, undefined);
+    assert.ok(!JSON.stringify(changedD[0]).includes('final self-assessment') && !JSON.stringify(changedD[0]).includes('Panel moved'));
     assert.equal(changedD[0].detail?.requestId, amended.request.id);
     const changedC = (await historyOf(copyC.id)).filter((h) => h.kind === 'shared_changed');
     assert.equal(changedC.length, 1);
     assert.equal(changedC[0].detail?.dueOn, undefined);
+    assert.deepEqual(changedC[0].detail?.fields, ['title', 'description']);
     for (const done of [copyA.id, copyB.id]) assert.equal((await historyOf(done)).filter((h) => h.kind === 'shared_changed').length, 0);
     // The task page shows the change in the copy's history.
     const page = ok(await f.pm.request('GET', `/records/tasks/${copyD.id}`));

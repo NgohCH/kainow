@@ -12,6 +12,7 @@ import { PROJECT_MATRIX } from './matrix';
 import { membershipState } from './membership';
 import { LEAD_BY_PARENT_PM, LEAD_NOT_LOCAL_DEPUTY, SHARED_AT_CREATION, syncLeadership } from './shared-leadership';
 import { type Details, NAME_TAKEN, ProjectsService, SUB_PROJECT_NAME_INDEX } from './projects.service';
+import { forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
 
 /** At most this many sub-projects under one parent (C118). */
 export const MAX_SUB_PROJECTS = 300;
@@ -90,11 +91,13 @@ export class SubProjectsService {
       await c.query('COMMIT');
     } catch (err) {
       await c.query('ROLLBACK').catch(() => undefined);
+      forgetFanOutNudge(c);
       // Two creations racing past the name check: the index decides.
       if ((err as { constraint?: string }).constraint === SUB_PROJECT_NAME_INDEX) throw new ConflictException(NAME_TAKEN);
       throw err;
     } finally {
-      c.release();
+      // The leadership sync may have retried what a sub-project refused: nudged once the connection is back (D144).
+      releaseWithNudge(c);
     }
     return { id };
   }

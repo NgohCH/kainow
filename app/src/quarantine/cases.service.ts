@@ -52,7 +52,7 @@ import { taskLink } from '../records/task-link';
 import { PROTECTED_KEY, type ProtectedKey } from './protected-key';
 import { lockSweeps } from './sweep-lock';
 import { ITEM_KINDS, ITEM_PROJECT, type ItemKind, TEXT_COLUMNS } from './registry';
-import { afterQuarantineCase, flushFanOutNudge, forgetFanOutNudge } from '../shared-items/fan-out';
+import { afterQuarantineCase, forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
 
 export { POSSIBLE_COPY_TEXT, MIN_MARK, MAX_MARK_CHARS };
 /** The reason on a queued email cancelled because it holds the reported text (spec 7.2). */
@@ -188,9 +188,12 @@ const CURRENT_TEXT: Record<ItemKind, string> = {
   proposal: `SELECT concat_ws(E'\\n', i.text, i.owner, i.due, i.due_event, i.quote, array_to_string(i.alternatives, E'\\n'),
                      (SELECT string_agg(concat_ws(E'\\n', e.text, e.owner, e.due, e.due_event, e.reason), E'\\n' ORDER BY e.edited_at, e.id) FROM extraction_item_edits e WHERE e.item_id = i.id)) AS text
                FROM extraction_items i WHERE i.id = $1`,
+  // A people's proposal on a parent includes the shared item made from it (D144): its wording may have been amended since.
   human_proposal: `SELECT concat_ws(E'\\n', p.text, p.description, p.owner, p.due,
                             (SELECT string_agg(concat_ws(E'\\n', s.sub->>'title', s.sub->>'description'), E'\\n' ORDER BY s.n)
-                               FROM jsonb_array_elements(p.proposed_subtasks) WITH ORDINALITY s(sub, n))) AS text
+                               FROM jsonb_array_elements(p.proposed_subtasks) WITH ORDINALITY s(sub, n)),
+                            (SELECT string_agg(concat_ws(E'\\n', si.title, si.description, si.removed_reason), E'\\n' ORDER BY si.id)
+                               FROM shared_items si WHERE si.origin_proposal_id = p.id)) AS text
                      FROM human_proposals p WHERE p.id = $1`,
   answer: `SELECT concat_ws(E'\\n', question, answer_markdown) AS text FROM ai_answers WHERE request_id = $1`,
   report_draft: `SELECT concat_ws(E'\\n', d.title, d.brief, (SELECT v.body FROM report_draft_versions v WHERE v.draft_id = d.id ORDER BY v.version_no DESC LIMIT 1)) AS text FROM report_drafts d WHERE d.id = $1`,
@@ -388,15 +391,13 @@ async function inTransaction<T>(pool: Pool, work: (db: PoolClient) => Promise<T>
     await client.query('BEGIN');
     const result = await work(client);
     await client.query('COMMIT');
-    // Fan-out work queued here (D144) is sent now; the tick is the fallback.
-    await flushFanOutNudge(client);
     return result;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);
     forgetFanOutNudge(client);
     throw err;
   } finally {
-    client.release();
+    releaseWithNudge(client);
   }
 }
 

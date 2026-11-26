@@ -58,8 +58,24 @@ export const textHeldSql = (alias: string): string =>
              WHERE hp.id = ${alias}.origin_proposal_id AND qc.state = 'held')
     OR ${possibleCopySql('human_proposal', `${alias}.origin_proposal_id`)})`;
 
-/** The note on a copy's history entry when it takes text cleaned on the parent. */
-export const CLEANED_ON_PARENT = 'A suspected credential was removed from the shared item on the parent project.';
+/** How a copy's history names the fields the parent changed. */
+const FIELD_WORDS: Readonly<Record<CopyField, string>> = { title: 'title', description: 'description', dueOn: 'due date' };
+
+/**
+ * The line a copy's history shows for a change from the parent: which fields changed, never their wording. The wording
+ * history lives only on the parent's shared item, where a quarantine case reaches it.
+ */
+export const changedByParent = (fields: readonly CopyField[]): string =>
+  `Changed by the parent project: ${fields.map((f) => FIELD_WORDS[f]).join(', ')}`;
+
+/**
+ * The detail of a copy's `shared_changed` event: the fields changed, and the due date's from and to (a date, never typed
+ * text). Never the title or description, nor the parent's reason.
+ */
+export function sharedChangedDetail(fields: CopyFields): { fields: CopyField[]; dueOn?: { from: string | null; to: string | null } } {
+  const names = (['title', 'description', 'dueOn'] as const).filter((k) => fields[k] !== undefined);
+  return { fields: names, ...(fields.dueOn ? { dueOn: fields.dueOn } : {}) };
+}
 
 /** The note on a copy's first history entry. */
 export const SHARED_FROM_PARENT = 'Shared from the parent project';
@@ -154,7 +170,7 @@ export function refusalOf(sub: { status: string; missingRoles: boolean }): FanOu
 // one-minute tick stays the fallback.
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Tells the worker there is fan-out work now. Never throws. */
+/** Tells the worker there is fan-out work now (after the commit, the connection released). Should not throw. */
 export interface FanOutNudge {
   nudge(): Promise<void>;
 }
@@ -169,16 +185,19 @@ const due = new WeakSet<PoolClient>();
 const markDue = (c: PoolClient) => due.add(c);
 
 /**
- * Called by a transaction helper right after its COMMIT: nudges the queue when the transaction queued fan-out work.
- * Never throws (a lost nudge is caught by the next tick).
+ * Releases a transaction helper's connection, then, when the committed transaction queued fan-out work, nudges the
+ * queue without waiting for it. The nudge takes a connection of its own, so it starts only once this one is back in the
+ * pool: a helper holding its connection while it waited for another could exhaust the pool. Never throws; a nudge that
+ * fails is logged and the one-minute tick sends the work.
  */
-export async function flushFanOutNudge(c: PoolClient): Promise<void> {
-  if (!due.delete(c)) return;
-  try {
-    await nudger?.nudge();
-  } catch {
-    // The one-minute tick sends it.
-  }
+export function releaseWithNudge(c: PoolClient): void {
+  const wanted = due.delete(c);
+  c.release();
+  if (!wanted || !nudger) return;
+  const n = nudger;
+  void Promise.resolve()
+    .then(() => n.nudge())
+    .catch(() => console.error('Could not nudge the shared-item queue; the next tick sends the work.'));
 }
 
 /** Called after a ROLLBACK: nothing was queued. */
@@ -486,12 +505,13 @@ export async function applyFanOut(deps: FanOutDeps, fanoutId: string): Promise<F
       const next = { title: target.title, description: target.description, dueOn: target.dueOn };
       for (const [k, v] of Object.entries(fields)) (next as Record<string, unknown>)[k] = v?.to ?? null;
       await c.query(`UPDATE tasks SET title = $2, description = $3, due_on = $4 WHERE id = $1`, [target.id, next.title, next.description, next.dueOn]);
-      // Only cleaned text taken: the history says so, not the reason of the parent's last change.
-      const onlyCleaning = Object.values(fields).every((v) => v?.from === null && cleaned(v.to));
-      await event(target.id, 'shared_changed', target.status, target.status, onlyCleaning ? CLEANED_ON_PARENT : (approval?.reason ?? null), approval?.by ?? item.authorisedBy, {
-        ...fields,
+      // The copy's history names the fields, never their wording or the parent's reason (both stay on the parent).
+      const detail = sharedChangedDetail(fields);
+      await event(target.id, 'shared_changed', target.status, target.status, changedByParent(detail.fields), approval?.by ?? item.authorisedBy, {
+        ...detail,
+        changedOnParent: true,
         sharedItemId: item.id,
-        ...(approval && !onlyCleaning ? { requestId: approval.requestId } : {}),
+        ...(approval ? { requestId: approval.requestId } : {}),
       });
     };
     if (plan.action === 'create') {

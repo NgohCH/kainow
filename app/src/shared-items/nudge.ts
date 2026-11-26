@@ -1,4 +1,4 @@
-import { Global, Inject, Injectable, Module, type DynamicModule, type OnApplicationShutdown } from '@nestjs/common';
+import { Global, Inject, Injectable, Module, type DynamicModule, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import type { Pool } from 'pg';
 import type { PgBoss } from 'pg-boss';
 import { APP_CONFIG, type AppConfig } from '../config';
@@ -9,34 +9,45 @@ import { type FanOutNudge, sendFanOutOutbox, useFanOutNudge } from './fan-out';
 export const FAN_OUT_NUDGE = Symbol('FAN_OUT_NUDGE');
 
 /**
- * Sends the shared-item fan-out queued by a transaction right after it commits (D144): the outbox's pending rows become
- * jobs at once, instead of at the next one-minute tick, which stays the fallback. As the email nudge, the queue client
- * starts on first use, so the API starts even when the database is briefly unreachable. Never throws.
+ * Sends the shared-item fan-out queued by a transaction right after it commits and its connection is released (D144):
+ * the outbox's pending rows become jobs at once, instead of at the next one-minute tick, which stays the fallback.
+ * The queue client starts in the background once the application is up, never inside a request; until it is ready (or
+ * if it cannot start) a nudge does nothing and the tick sends the work. Never throws.
  */
 @Injectable()
-export class PgBossFanOutNudge implements FanOutNudge, OnApplicationShutdown {
+export class PgBossFanOutNudge implements FanOutNudge, OnApplicationBootstrap, OnApplicationShutdown {
   private boss: PgBoss | undefined;
-  private starting: Promise<PgBoss> | undefined;
+  private starting: Promise<void> | undefined;
 
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(PG_POOL) private readonly pool: Pool,
   ) {}
 
-  private start(): Promise<PgBoss> {
+  /** Not awaited: the API starts even when the queue cannot, and a later nudge tries again. */
+  onApplicationBootstrap(): void {
+    this.start();
+  }
+
+  private start(): void {
     this.starting ??= startQueues(this.config.databaseUrl, undefined, { supervise: false, schedule: false }).then(
-      (boss) => (this.boss = boss),
+      (boss) => {
+        this.boss = boss;
+      },
       (err: unknown) => {
         this.starting = undefined;
-        throw err;
+        console.error('The shared-item queue client could not start; the tick sends the work:', err instanceof Error ? err.message : 'unknown error');
       },
     );
-    return this.starting;
   }
 
   async nudge(): Promise<void> {
+    if (!this.boss) {
+      this.start();
+      return;
+    }
     try {
-      await sendFanOutOutbox(this.pool, await this.start());
+      await sendFanOutOutbox(this.pool, this.boss);
     } catch (err) {
       console.error('Could not nudge the shared-item queue:', err instanceof Error ? err.message : 'unknown error');
     }
@@ -47,7 +58,7 @@ export class PgBossFanOutNudge implements FanOutNudge, OnApplicationShutdown {
   }
 }
 
-/** Makes the nudge the one transactions use after they commit (`flushFanOutNudge`). */
+/** Makes the nudge the one transactions use after they commit (`releaseWithNudge`). */
 @Injectable()
 class FanOutNudgeInstaller {
   constructor(@Inject(FAN_OUT_NUDGE) nudge: FanOutNudge) {

@@ -41,7 +41,7 @@ import { PROTECTED_KEY, type ProtectedKey } from './protected-key';
 import { stillInStorage } from '../storage/withhold';
 import { lockSweeps } from './sweep-lock';
 import { ITEM_KINDS, type ItemKind } from './registry';
-import { afterQuarantineCase, flushFanOutNudge, forgetFanOutNudge } from '../shared-items/fan-out';
+import { afterQuarantineCase, forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
 
 type Db = Pool | PoolClient;
 
@@ -130,15 +130,13 @@ async function inTransaction<T>(pool: Pool, work: (db: PoolClient) => Promise<T>
     await client.query('BEGIN');
     const result = await work(client);
     await client.query('COMMIT');
-    // Fan-out work queued here (D144) is sent now; the tick is the fallback.
-    await flushFanOutNudge(client);
     return result;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);
     forgetFanOutNudge(client);
     throw err;
   } finally {
-    client.release();
+    releaseWithNudge(client);
   }
 }
 

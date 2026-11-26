@@ -175,8 +175,18 @@ const FILE_ITEMS = (file: string): Partial<Record<ItemKind, string>> => ({
 });
 /** A change request about an output version belongs to the output (target_id is the version). */
 const OUTPUT_OF_REQUEST = (r: string) =>
-  `CASE WHEN ${r}.target_kind = 'output_version' THEN (SELECT output_id FROM output_versions WHERE id = ${r}.target_id) ELSE ${r}.target_id END`;
-const REQUEST_KIND = (r: string) => `CASE ${r}.target_kind WHEN 'extraction_item' THEN 'proposal' WHEN 'output_version' THEN 'output' ELSE ${r}.target_kind END`;
+  `CASE WHEN ${r}.target_kind = 'output_version' THEN (SELECT output_id FROM output_versions WHERE id = ${r}.target_id)
+        WHEN ${r}.target_kind = 'shared_item' THEN (SELECT origin_proposal_id FROM shared_items WHERE id = ${r}.target_id) ELSE ${r}.target_id END`;
+/** A change to a parent's shared item (D144) belongs to the people's proposal the item came from, as the item does. */
+const REQUEST_KIND = (r: string) =>
+  `CASE ${r}.target_kind WHEN 'extraction_item' THEN 'proposal' WHEN 'output_version' THEN 'output' WHEN 'shared_item' THEN 'human_proposal' ELSE ${r}.target_kind END`;
+/** The requests about item $1 of `kind`, by their target; a proposal's also include those about the shared item made from it. */
+const REQUEST_ITEMS = (r: string): Partial<Record<ItemKind, string>> => ({
+  ...each(ITEM_KINDS, (k) => (CHANGE_TARGET[k] ? `${r}.target_kind = '${CHANGE_TARGET[k]}' AND ${r}.target_id ${P}` : null)),
+  human_proposal: `((${r}.target_kind = 'human_proposal' AND ${r}.target_id ${P})
+                    OR (${r}.target_kind = 'shared_item' AND ${r}.target_id IN (SELECT s.id FROM shared_items s WHERE s.origin_proposal_id ${P})))`,
+  output: REQUEST_OUTPUT_ITEM(r),
+});
 const REQUEST_OUTPUT_ITEM = (r: string) => `${r}.target_kind = 'output_version' AND ${r}.target_id IN (SELECT id FROM output_versions WHERE output_id = ${ID})`;
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -394,10 +404,7 @@ const TABLES: TableDef[] = [
     project: `t.project_id ${P}`,
     owner: { kind: REQUEST_KIND('t'), id: OUTPUT_OF_REQUEST('t') },
     text: ['reason'],
-    items: {
-      ...each(ITEM_KINDS, (k) => (CHANGE_TARGET[k] ? `t.target_kind = '${CHANGE_TARGET[k]}' AND t.target_id ${P}` : null)),
-      output: REQUEST_OUTPUT_ITEM('t'),
-    },
+    items: REQUEST_ITEMS('t'),
   },
   {
     table: 'change_request_versions',
@@ -407,10 +414,7 @@ const TABLES: TableDef[] = [
     owner: { kind: REQUEST_KIND('cr'), id: OUTPUT_OF_REQUEST('cr') },
     text: ['reason'],
     json: ['terms'],
-    items: {
-      ...each(ITEM_KINDS, (k) => (CHANGE_TARGET[k] ? `cr.target_kind = '${CHANGE_TARGET[k]}' AND cr.target_id ${P}` : null)),
-      output: REQUEST_OUTPUT_ITEM('cr'),
-    },
+    items: REQUEST_ITEMS('cr'),
   },
   {
     table: 'review_flags',
