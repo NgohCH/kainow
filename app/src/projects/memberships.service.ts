@@ -12,7 +12,7 @@ import { type ProjectContext, ProjectAccess } from './access.service';
 import { canManageRole } from './matrix';
 import { type MembershipRow, type ProjectRole, SINGLE_HOLDER_ROLES, datesOverlap, doubleHolding, membershipState, requiredRolesCheck, separationCheck } from './membership';
 import { queueProjectSharing } from '../outputs/sharing-queue';
-import { checkSubProjectsAfter, refuseManagedFromParent, refuseRoleHere, syncLeadership } from './shared-leadership';
+import { checkSubProjectsAfter, lockParentFirst, refuseManagedFromParent, refuseRoleHere, syncLeadership } from './shared-leadership';
 
 export const PROJECT_ROLES: readonly ProjectRole[] = ['pm', 'deputy_pm', 'owner', 'sponsor', 'member'];
 
@@ -183,6 +183,8 @@ export class MembershipsService {
     const role = cleanRole(input.role);
     const at = this.now();
     return this.tx(async (c) => {
+      // A sub-project's parent is locked before it, as by the parent's own changes (D144).
+      await lockParentFirst(c, projectId);
       const ctx = await this.access.context(user, projectId, c, true);
       this.mayManage(ctx, role);
       refuseRoleHere(ctx, role);
@@ -205,6 +207,7 @@ export class MembershipsService {
     if (!UUID.test(membershipId)) throw new NotFoundException();
     const m = (await c.query(`SELECT project_id FROM memberships WHERE id = $1`, [membershipId])).rows[0];
     if (!m) throw new NotFoundException();
+    await lockParentFirst(c, m.project_id);
     const ctx = await this.access.context(user, m.project_id, c, true);
     const row = ctx.rows.find((r) => r.id === membershipId);
     if (!row) throw new NotFoundException();

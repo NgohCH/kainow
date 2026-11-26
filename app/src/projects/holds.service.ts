@@ -11,7 +11,7 @@ import { membershipState } from './membership';
 import { checkMembershipsAfter } from './memberships.service';
 import { OrganisationService } from './organisation.service';
 import { queueProjectSharing } from '../outputs/sharing-queue';
-import { checkSubProjectsAfter, refuseManagedFromParent, syncLeadership } from './shared-leadership';
+import { checkSubProjectsAfter, lockParentFirst, refuseManagedFromParent, syncLeadership } from './shared-leadership';
 
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
@@ -47,6 +47,8 @@ export class HoldsService {
     if (!UUID.test(membershipId)) throw new NotFoundException();
     const m = (await c.query(`SELECT project_id FROM memberships WHERE id = $1`, [membershipId])).rows[0];
     if (!m) throw new NotFoundException();
+    // A sub-project's parent is locked before it, as by the parent's own changes (D144).
+    if (lock) await lockParentFirst(c as PoolClient, m.project_id);
     const ctx = await this.access.context(user, m.project_id, c, lock);
     const row = ctx.rows.find((r) => r.id === membershipId);
     if (!row) throw new NotFoundException();

@@ -16,7 +16,7 @@ import { type ProjectRole, membershipState } from './membership';
 import { MembershipsService, checkMembershipsAfter, checkNewAppointment, cleanDates, cleanRole } from './memberships.service';
 import { OrganisationService } from './organisation.service';
 import { queueProjectSharing } from '../outputs/sharing-queue';
-import { NO_MEMBERS_ON_PARENT, checkSubProjectsAfter, refuseManagedFromParent, refuseRoleHere, syncLeadership } from './shared-leadership';
+import { NO_MEMBERS_ON_PARENT, checkSubProjectsAfter, lockParentFirst, refuseManagedFromParent, refuseRoleHere, syncLeadership } from './shared-leadership';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NO_LONGER_VALID = 'This invitation link is no longer valid.';
@@ -156,6 +156,8 @@ export class InvitationsService {
     const displayName = typeof input.displayName === 'string' && input.displayName.trim() !== '' ? input.displayName.trim().slice(0, 200) : null;
     const at = this.now();
     const result = await this.tx(async (c) => {
+      // A sub-project's parent is locked before it, as by the parent's own changes (D144).
+      await lockParentFirst(c, projectId);
       const ctx = await this.access.context(user, projectId, c, true);
       const v = canManageRole({ target: role, roles: ctx.roles, isAdmin: ctx.isAdmin, status: ctx.project.status, via: 'invitation' });
       if (!v.allowed) throw new ForbiddenException(v.reason);
@@ -276,6 +278,7 @@ export class InvitationsService {
     const at = this.now();
     return this.tx(async (c) => {
       const r = await this.loadForAnswer(c, user, token, at);
+      await lockParentFirst(c, r.project_id);
       const ctx = await this.access.load(r.project_id, user, c, true);
       if (!ctx) throw new ConflictException(NO_LONGER_VALID);
       if (ctx.project.status === 'deferred' || ctx.project.status === 'closed') {
@@ -310,6 +313,7 @@ export class InvitationsService {
     const displayName = typeof input.displayName === 'string' && input.displayName.trim() !== '' ? input.displayName.trim().slice(0, 200) : null;
     const at = this.now();
     const result = await this.tx(async (c) => {
+      await lockParentFirst(c, projectId);
       const ctx = await this.access.context(user, projectId, c, true);
       const mine = ctx.rows.find((m) => m.userId === user.id && m.role === 'pm' && membershipState(m, ctx.today) === 'active');
       if (!mine) throw new ForbiddenException('Only the current Project Manager can hand over the project.');

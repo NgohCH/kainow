@@ -10,4 +10,6 @@ ALTER TABLE projects ADD COLUMN parent_id uuid REFERENCES projects (id);
 ALTER TABLE projects ADD CONSTRAINT projects_one_level CHECK (NOT (is_parent AND parent_id IS NOT NULL));
 
 -- A sub-project's name is unique among its parent's sub-projects, ignoring case. Also finds a parent's sub-projects.
-CREATE UNIQUE INDEX projects_sub_project_name ON projects (parent_id, lower(name)) WHERE parent_id IS NOT NULL;
+-- A name holding the credential marker is left out (11a.1 §11), so cleaning two names to the same text never fails.
+CREATE UNIQUE INDEX projects_sub_project_name ON projects (parent_id, lower(name))
+  WHERE parent_id IS NOT NULL AND strpos(name, '[credential removed]') = 0;

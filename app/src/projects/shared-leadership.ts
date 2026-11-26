@@ -9,7 +9,7 @@ import { ConflictException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { writeAudit } from '../audit/audit';
 import { endDelegation } from '../changes/closure';
-import { uuidv7 } from '../common/uuid7';
+import { UUID, uuidv7 } from '../common/uuid7';
 import { endRecordDelegation } from '../history/delegation';
 import { type SharingPriority, queueProjectSharing } from '../outputs/sharing-queue';
 import type { ProjectContext } from './access.service';
@@ -86,14 +86,36 @@ export function subProjectLead(ctx: ProjectContext): { userId: string; displayNa
 }
 
 /**
+ * Locks a parent's sub-projects, in id order, after the parent's own row (which the caller holds): the lock order of
+ * every rule that takes both. Taking a row lock it already holds again is a no-op, so callers need not track it.
+ */
+export async function lockSubProjects(c: PoolClient, parentId: string): Promise<string[]> {
+  return (await c.query<{ id: string }>(`SELECT id FROM projects WHERE parent_id = $1 ORDER BY id FOR UPDATE`, [parentId])).rows.map((r) => r.id);
+}
+
+/**
+ * A membership change inside a sub-project first takes its parent's row (shared), before the sub-project's own, so
+ * it is ordered with the parent's leadership changes, which lock the parent and then each sub-project (D144). No-op
+ * for a project without a parent, and for an id that is not a project.
+ */
+export async function lockParentFirst(c: PoolClient, projectId: string): Promise<void> {
+  if (!UUID.test(projectId)) return;
+  await c.query(
+    `SELECT p.id FROM projects p WHERE p.id = (SELECT s.parent_id FROM projects s WHERE s.id = $1::uuid) FOR SHARE`,
+    [projectId],
+  );
+}
+
+/**
  * Separation of roles in each sub-project (spec §5), for a change of the parent's memberships: each sub-project's own
  * memberships together with the parent's leadership as it would be afterwards. Refuses, naming how many sub-projects it
  * would block, when any sub-project that keeps the rule today would break it. No-op for a project that is not a parent.
- * The caller holds the parent's row lock; sub-projects change their own people under their own locks, so this reads
- * them under the parent's transaction, as the sync that follows does.
+ * The caller holds the parent's row lock. Each sub-project's row is locked before its people are read, so a change
+ * under way inside one (a seventh person joining) finishes first and is counted; the sync that follows keeps the locks.
  */
 export async function checkSubProjectsAfter(c: PoolClient, ctx: ProjectContext, after: MembershipRow[]): Promise<void> {
   if (ctx.project.isParent !== true) return;
+  await lockSubProjects(c, ctx.project.id);
   const { rows } = await c.query<MembershipRow & { projectId: string }>(
     `SELECT m.project_id AS "projectId", m.user_id AS "userId", m.role, to_char(m.starts_on, 'YYYY-MM-DD') AS "startsOn",
             to_char(m.expires_on, 'YYYY-MM-DD') AS "expiresOn", m.revoked_at AS "revokedAt", m.held_at AS "heldAt", m.restored_at AS "restoredAt"
@@ -122,7 +144,7 @@ export async function checkSubProjectsAfter(c: PoolClient, ctx: ProjectContext, 
  * none keeps a removed leader.
  */
 export async function syncLeadership(c: PoolClient, parentId: string, actorId: string, reason: string, at: Date): Promise<void> {
-  const subs = (await c.query<{ id: string }>(`SELECT id FROM projects WHERE parent_id = $1 ORDER BY id FOR UPDATE`, [parentId])).rows.map((r) => r.id);
+  const subs = await lockSubProjects(c, parentId);
   if (subs.length === 0) return;
   const today = todayUtc8(at);
   const leaders = (

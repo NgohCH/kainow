@@ -150,6 +150,29 @@ describe('leadership shared from the parent; the sub-project lead (D144)', { ski
     }
   });
 
+  /**
+   * Waits until another session is blocked on a lock (not merely slow), so a test proves the ordering it names. Fails
+   * after 5 s, which is what happens when the lock it relies on is not taken.
+   */
+  const blockedOnLock = async () => {
+    for (let i = 0; i < 50; i++) {
+      const n = (
+        await t.pool.query(
+          `SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`,
+        )
+      ).rows[0].n as number;
+      if (n > 0) return;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.fail('no request is waiting on a lock');
+  };
+  /** Whether a request has answered yet. */
+  const settled = (p: Promise<unknown>) => {
+    const state = { done: false };
+    void p.then(() => (state.done = true), () => (state.done = true));
+    return state;
+  };
+
   test('a removal on the parent waits for a sub-project mid-change, then reaches it too', async () => {
     const parent = await parentProject([{ userId: ids.pm, role: 'pm' }, { userId: ids.own, role: 'owner' }, { userId: ids.dep, role: 'deputy_pm' }]);
     const subs = [await sub(parent, 'Programme A'), await sub(parent, 'Programme B')];
@@ -161,9 +184,10 @@ describe('leadership shared from the parent; the sub-project lead (D144)', { ski
       await blocker.query(`SELECT id FROM projects WHERE id = $1 FOR UPDATE`, [subs[1]]);
       await blocker.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'member', '2026-11-09')`, [uuidv7(), subs[1], ids.mem]);
       const revoking = c.pm.request('POST', `/memberships/${dep}/revoke`, { reason: 'Left the team' });
-      await new Promise((r) => setTimeout(r, 700));
-      // Nothing of the removal is visible while it waits: not on the parent, not in Programme A.
-      assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM memberships WHERE user_id = $1 AND revoked_at IS NOT NULL`, [ids.dep])).rows[0].n, 0);
+      const answered = settled(revoking);
+      // The removal stops at Programme B's row: it waits there, unanswered, until the change inside commits.
+      await blockedOnLock();
+      assert.equal(answered.done, false);
       await blocker.query('COMMIT');
       assert.equal((await revoking).status, 200);
     } finally {
@@ -171,6 +195,46 @@ describe('leadership shared from the parent; the sub-project lead (D144)', { ski
     }
     for (const s of subs) assert.equal((await copies(s)).find((m) => m.role === 'deputy_pm').revoked, true);
     assert.equal((await c.dep.request('GET', `/projects/${subs[1]}`)).status, 404);
+  });
+
+  test('combining roles on the parent is refused when a seventh person joins a sub-project at the same moment', async () => {
+    const parent = await parentProject();
+    const crowded = await sub(parent, 'Programme A');
+    // Programme A: the parent's PM and Owner and four of its own people, so six in all.
+    for (const m of ['m1', 'm2', 'm3', 'm4']) await addLocal(crowded, ids[m], 'member');
+    // A seventh person is joining Programme A: that change holds its row and has written the membership.
+    const blocker = await t.pool.connect();
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query(`SELECT id FROM projects WHERE id = $1 FOR UPDATE`, [crowded]);
+      await blocker.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'member', '2026-11-01')`, [uuidv7(), crowded, ids.m5]);
+      // Meanwhile the parent's PM is made Sponsor too: its check waits for Programme A, then counts the seventh person.
+      const combining = c.own.request('POST', `/projects/${parent}/members`, { userId: ids.pm, role: 'sponsor', startsOn: '2026-11-09' });
+      const answered = settled(combining);
+      await blockedOnLock();
+      assert.equal(answered.done, false);
+      await blocker.query('COMMIT');
+      refused(await combining, 409, SEPARATION_IN_SUB_PROJECT(1));
+    } finally {
+      blocker.release();
+    }
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM memberships WHERE user_id = $1 AND role = 'sponsor'`, [ids.pm])).rows[0].n, 0);
+
+    // The other way round: while the parent's change is under way, a change inside the sub-project waits for it.
+    await t.pool.query(`DELETE FROM memberships WHERE project_id = $1 AND user_id = $2`, [crowded, ids.m5]);
+    const parentSide = await t.pool.connect();
+    try {
+      await parentSide.query('BEGIN');
+      await parentSide.query(`SELECT id FROM projects WHERE id = $1 FOR UPDATE`, [parent]);
+      const joining = c.pm.request('POST', `/projects/${crowded}/members`, { userId: ids.lead, role: 'deputy_pm', startsOn: '2026-11-09' });
+      const answered = settled(joining);
+      await blockedOnLock();
+      assert.equal(answered.done, false);
+      await parentSide.query('COMMIT');
+      assert.equal((await joining).status, 201);
+    } finally {
+      parentSide.release();
+    }
   });
 
   test('a from_parent membership cannot be revoked, extended or held inside a sub-project (409 MANAGED_FROM_PARENT)', async () => {
