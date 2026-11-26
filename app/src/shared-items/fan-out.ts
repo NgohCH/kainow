@@ -112,16 +112,18 @@ export type CopyPlan =
   | { action: 'none' };
 
 const finished = (s: TaskStatus) => s === 'completed' || s === 'cancelled';
-const cleaned = (v: string | null) => v !== null && v.includes(MARKER);
+/** How many credential markers a text holds: cleaning only ever adds them. */
+const markers = (v: string | null): number => (v === null ? 0 : v.split(MARKER).length - 1);
 
 /**
  * What a sub-project's copy needs to match the item (spec §6).
  * - A removed item cancels a copy that is not finished; a live one is created where there is none and otherwise
- *   updated. A Completed or Cancelled copy keeps what it had, except that cleaned text reaches it too.
+ *   updated. A Completed or Cancelled copy keeps what it had, except that cleaning reaches it too: cleaning is not an
+ *   amendment. Text counts as more cleaned when it holds more markers, so a further cleaning ("mark more") reaches a
+ *   copy that took the first one.
  * - A copy with own dates keeps its due date.
  * - Flagged text never goes out: while the item's text is held only the due date does, and no copy is made. A copy whose
- *   text was cleaned where it is keeps its cleaning against an item that was not cleaned. When the cleaned text replaces
- *   a copy's text, the history keeps no "from" (it may be the credential).
+ *   text holds markers keeps it unless the item's text holds more: the item may still hold what was cleaned in the copy.
  * - A copy out of view (Deleted, or held in a case not yet cleaned) is never written: the change waits for it.
  */
 export function planCopy(item: CommonPart, copy: CopyState | null): CopyPlan {
@@ -135,9 +137,10 @@ export function planCopy(item: CommonPart, copy: CopyState | null): CopyPlan {
       const from = copy[k] ?? null;
       const to = item[k] ?? null;
       if (from === to || item.textHeld) continue;
-      if (cleaned(from) && !cleaned(to)) continue;
-      if (onlyCleaning && !(cleaned(to) && !cleaned(from))) continue;
-      fields[k] = { from: cleaned(to) && !cleaned(from) ? null : from, to };
+      const cleaning = markers(to) > markers(from);
+      if (markers(from) > 0 && !cleaning) continue;
+      if (onlyCleaning && !cleaning) continue;
+      fields[k] = { from: cleaning ? null : from, to };
     }
   };
   let plan: CopyPlan;

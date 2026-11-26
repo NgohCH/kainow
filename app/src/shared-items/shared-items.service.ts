@@ -23,6 +23,8 @@ import {
 
 export const NOT_A_SHARED_ITEM_PROPOSER = 'Only the Project Manager, a Deputy, an Owner or a Sponsor of the parent project can propose changes to a shared item.';
 export const SHARED_ITEM_REMOVED = 'This shared item was removed; it cannot be changed.';
+/** While its text is held for a suspected credential the item does not change (its text is what the case cleans). */
+export const UNDER_REVIEW = 'This shared item is under review for a suspected credential. Change or remove it when the review has ended.';
 export const NOTHING_CHANGED_SHARED = 'Change at least one of the wording, the description, the due date or the stage.';
 export const NOT_A_COPY = "Own due dates are for tasks shared from the parent project. Propose a change to this task's due date instead.";
 export const SAME_DUE_DATE = 'Choose a date different from the current due date.';
@@ -48,6 +50,15 @@ const dueOf = (v: unknown): string => {
 /** A change on the parent is the leadership's to propose: its Project Manager, Deputies, Owner and Sponsors. */
 const leadershipProposes = (ctx: ProjectContext): string | null =>
   ctx.roles.some((r) => r === 'pm' || r === 'deputy_pm' || r === 'owner' || r === 'sponsor') ? null : NOT_A_SHARED_ITEM_PROPOSER;
+/**
+ * Refuses (409 UNDER_REVIEW) while the item's text is held: a case is cleaning exactly this text, so changing it would
+ * stall the case or clean the wrong characters. Checked when the change is proposed and again when it is applied.
+ */
+async function refuseWhileHeld(c: PoolClient, itemId: string): Promise<void> {
+  const held = (await c.query(`SELECT ${textHeldSql('s')} AS held FROM shared_items s WHERE s.id = $1`, [itemId])).rows[0]?.held as boolean | undefined;
+  if (held) throw new ConflictException(UNDER_REVIEW);
+}
+
 /** A refused rule as the records refuse it: "Only …" is 403, anything else 409. */
 const refuse = (reason: string): never => RecordsService.refusal(reason);
 
@@ -63,6 +74,7 @@ export function sharedItemHandlers(): ChangeHandler[] {
     async validate(c, ctx, target, terms) {
       const reason = reasonOf(terms);
       if (target.removed_at) refuse(SHARED_ITEM_REMOVED);
+      await refuseWhileHeld(c, target.id);
       const out: Record<string, unknown> = {};
       if (!isBlank(terms.title)) {
         const title = titleOf(terms.title);
@@ -110,9 +122,10 @@ export function sharedItemHandlers(): ChangeHandler[] {
     kind: 'remove_shared_item',
     targetKind: 'shared_item',
     mayPropose: leadershipProposes,
-    async validate(_c, _ctx, target, terms) {
+    async validate(c, _ctx, target, terms) {
       const reason = reasonOf(terms);
       if (target.removed_at) refuse(SHARED_ITEM_REMOVED);
+      await refuseWhileHeld(c, target.id);
       return { reason };
     },
     async apply(c, ctx, target, terms, request, at) {

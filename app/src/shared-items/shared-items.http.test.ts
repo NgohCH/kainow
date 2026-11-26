@@ -16,7 +16,7 @@ import {
   HELD_TEXT, MAX_SHARED_ITEMS, REFUSAL_WORDS, RESEND_AFTER_MINUTES, SHARED_FROM_PARENT, TOO_MANY_SHARED_ITEMS, WAITING_WORDS, applyFanOut, runFanOuts,
   sendFanOutOutbox,
 } from './fan-out';
-import { ALREADY_ASSIGNED, NOT_A_COPY, ONLY_LEAD_ASSIGNS } from './shared-items.service';
+import { ALREADY_ASSIGNED, NOT_A_COPY, ONLY_LEAD_ASSIGNS, UNDER_REVIEW as SHARED_ITEM_UNDER_REVIEW } from './shared-items.service';
 import { QUEUES, startQueues } from '../worker/queues';
 import { PG_POOL } from '../db/database.module';
 import { testDatabaseUrl } from '../testing/db';
@@ -302,13 +302,13 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
     assert.ok(!JSON.stringify(await items(f.a.member)).includes(SECRET));
     assert.ok(!JSON.stringify(ok(await f.a.member.request('GET', `/projects/${f.parent.id}`))).includes(SECRET));
 
-    // Only dates go out meanwhile; a sub-project starting now waits for the text.
+    // The item does not change while held; a sub-project starting now waits for the text.
     t.clock.advanceSeconds(60);
-    ok(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { dueOn: '2026-12-08', reason: 'Panel moved' }), 201);
+    refused(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { dueOn: '2026-12-08', reason: 'Panel moved' }), 409, SHARED_ITEM_UNDER_REVIEW);
     t.clock.advanceSeconds(60);
     ok(await f.pm.request('POST', `/projects/${late.id}/transition`, { to: 'planned' }));
     await fanOut();
-    assert.equal((await copyIn(f.a.id, item))[0].dueOn, '2026-12-08');
+    assert.equal((await copyIn(f.a.id, item))[0].dueOn, '2026-12-01');
     assert.deepEqual(await copyIn(late.id, item), []);
     const waiting = (await items()).find((i) => i.id === item)?.progress.waiting;
     assert.deepEqual(waiting, [{ subProjectId: late.id, name: 'Programme Cedar', reason: WAITING_WORDS.item_held }]);
@@ -376,11 +376,71 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
     t.clock.advanceSeconds(60);
     // All at once: each holds a connection while it waits for the parent's lock, then commits and nudges.
     const all = Promise.all(ids.map((id, i) => change(f.parent.id, 'amend_shared_item', 'shared_item', id, { dueOn: '2026-12-08', reason: `Move ${i}` })));
-    const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('the API hung: the pool was exhausted')), 30_000));
-    const replies = await Promise.race([all, timeout]);
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('the API hung: the pool was exhausted')), 30_000);
+    });
+    const replies = await Promise.race([all, timeout]).finally(() => clearTimeout(timer));
     for (const r of replies) assert.equal(r.status, 201, JSON.stringify(r.body));
     // And the API still answers.
     assert.equal((await f.pm.request('GET', `/projects/${f.parent.id}/shared-items`)).status, 200);
+  });
+
+  test('while its text is held a shared item is neither changed nor removed; both are allowed once it is cleaned or released', async () => {
+    const proposal = ok(await f.pm.request('POST', `/projects/${f.parent.id}/proposals`, { kind: 'action', text: 'Rotate the shelf keys', description: `The ${SECRET} goes on the form.` }), 201).proposal.id as string;
+    const item = ok(await f.own.request('POST', `/proposals/${proposal}/authorise`, { dueOn: '2026-12-01' }), 201).record.id as string;
+    await fanOut();
+    // Proposed before the hold (the Project Manager is no approver), approved during it: refused when it would apply.
+    const asked = ok(await f.pm.request('POST', `/projects/${f.parent.id}/changes`, { kind: 'amend_shared_item', targetKind: 'shared_item', targetId: item, terms: { dueOn: '2026-12-09', reason: 'Later' } }), 201);
+    assert.equal(asked.request.status, 'pending');
+    const { caseId } = await standaloneCases(t.pool, t.clock.now, false).report('kainow', { projectId: f.parent.id, kind: 'human_proposal', id: proposal, marked: [SECRET], reason: null });
+    t.clock.advanceSeconds(60);
+    refused(await f.own.request('POST', `/changes/${asked.request.id}/approve`, { version: 1 }), 409, SHARED_ITEM_UNDER_REVIEW);
+    ok(await f.pm.request('POST', `/changes/${asked.request.id}/withdraw`, { reason: 'Wait for the review' }));
+    // Proposed during the hold: refused at once.
+    refused(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { dueOn: '2026-12-08', reason: 'Panel moved' }), 409, SHARED_ITEM_UNDER_REVIEW);
+    refused(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { title: 'Rotate the keys', reason: 'Wording' }), 409, SHARED_ITEM_UNDER_REVIEW);
+    refused(await change(f.parent.id, 'remove_shared_item', 'shared_item', item, { reason: 'Dropped' }), 409, SHARED_ITEM_UNDER_REVIEW);
+    assert.equal((await t.pool.query(`SELECT to_char(due_on, 'YYYY-MM-DD') AS d FROM shared_items WHERE id = $1`, [item])).rows[0].d, '2026-12-01');
+
+    // Cleaned: changes are allowed again.
+    assert.equal(await cleanWaitingCases(t.pool, protectedKey(), t.clock.now()), 1);
+    ok(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { dueOn: '2026-12-08', reason: 'Panel moved' }), 201);
+    // Released by the parent's Project Manager: and removal too.
+    ok(await f.pm.request('POST', `/quarantine/cases/${caseId}/release`, { reason: 'Credential removed and rotated' }));
+    ok(await change(f.parent.id, 'remove_shared_item', 'shared_item', item, { reason: 'Dropped' }), 201);
+  });
+
+  test('a further cleaning ("mark more") reaches every copy, open or finished: none keeps the missed variant', async () => {
+    const VARIANT = 'heronvale-5530';
+    const proposal = ok(
+      await f.pm.request('POST', `/projects/${f.parent.id}/proposals`, { kind: 'action', text: 'Rotate the shelf keys', description: `The ${SECRET} and the spare ${VARIANT} go on the form.` }),
+      201,
+    ).proposal.id as string;
+    const item = ok(await f.own.request('POST', `/proposals/${proposal}/authorise`, { dueOn: '2026-12-01' }), 201).record.id as string;
+    await fanOut();
+    // B's copy is finished; A's is open.
+    const [copyB] = await copyIn(f.b.id, item);
+    ok(await f.pm.request('POST', `/records/tasks/${copyB.id}/assign`, { assigneeId: f.b.memberId }));
+    ok(await f.b.member.request('POST', `/records/tasks/${copyB.id}/complete`, { note: 'Done' }));
+    // Reported with the key: the first value is cleaned at once, and the cleaning reaches both copies.
+    const cases = standaloneCases(t.pool, t.clock.now);
+    const { caseId } = await cases.report('kainow', { projectId: f.parent.id, kind: 'human_proposal', id: proposal, marked: [SECRET], reason: null });
+    await fanOut();
+    for (const sub of [f.a.id, f.b.id]) {
+      const text = (await copyIn(sub, item))[0].description as string;
+      assert.ok(!text.includes(SECRET) && text.includes(VARIANT), text);
+    }
+    // The parent's Project Manager marks the missed variant: the further cleaning reaches both, the finished one too.
+    await cases.markMore({ id: f.ids.pm, email: 'pm@example.org', displayName: 'pm', role: 'member' }, caseId, [VARIANT]);
+    await fanOut();
+    for (const sub of [f.a.id, f.b.id]) {
+      const text = (await copyIn(sub, item))[0].description as string;
+      assert.ok(!text.includes(SECRET) && !text.includes(VARIANT) && text.split(MARKER).length - 1 === 2, text);
+      assert.deepEqual(await projectHolding(t.pool, sub, VARIANT), [], sub);
+    }
+    assert.equal((await copyIn(f.b.id, item))[0].status, 'completed');
+    assert.deepEqual(await projectHolding(t.pool, f.parent.id, VARIANT), []);
   });
 
   test('a Draft sub-project that moves to Planned receives every live shared item', async () => {
