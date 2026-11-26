@@ -14,6 +14,7 @@ export interface Sibling {
   id: string;
   name: string;
   memberId: string;
+  email: string;
   member: Client;
 }
 
@@ -76,7 +77,7 @@ export async function seedSiblings(t: TestApp, names: { parent?: string; a?: str
     const id = r.body.id as string;
     await t.pool.query(`UPDATE projects SET status = 'active' WHERE id = $1`, [id]);
     await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'member', '2026-11-01')`, [uuidv7(), id, memberId]);
-    return { id, name, memberId, member: await t.signIn(email) };
+    return { id, name, memberId, email, member: await t.signIn(email) };
   };
   const a = await sub(names.a ?? 'Programme Aster', memA, 'mem-a@example.org');
   const b = await sub(names.b ?? 'Programme Birch', memB, 'mem-b@example.org');

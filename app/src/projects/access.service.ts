@@ -195,14 +195,22 @@ export class ProjectAccess {
 
   /** A participant, or an administrator (who may manage appointments and see the details, never content). */
   async context(user: AuthUser, projectId: string, db: Db = this.pool, lock = false): Promise<ProjectContext> {
-    const ctx = await this.load(projectId, user, db, lock);
+    return this.admit(await this.load(projectId, user, db, lock));
+  }
+
+  /** The rule of `context` on a context already loaded: a participant, a grant holder or the Administrator, else 404. */
+  admit(ctx: ProjectContext | null): ProjectContext {
     if (!ctx || (ctx.roles.length === 0 && !ctx.isAdmin && ctx.grantKinds.length === 0)) throw new NotFoundException(NOT_FOUND);
     return ctx;
   }
 
   /** Allowed by the matrix for this person in this project now, or 404 (not a participant) / 403 (with the reason). */
   async authorize(user: AuthUser, action: ProjectAction, projectId: string, db: Db = this.pool, lock = false): Promise<ProjectContext> {
-    const ctx = await this.load(projectId, user, db, lock);
+    return this.allow(await this.load(projectId, user, db, lock), action);
+  }
+
+  /** The rule of `authorize` on a context already loaded. */
+  allow(ctx: ProjectContext | null, action: ProjectAction): ProjectContext {
     if (!ctx) throw new NotFoundException(NOT_FOUND);
     if (ctx.roles.length === 0) {
       // A sub-project's Member on its parent (D144): the parent's name and its announcements, nothing more.

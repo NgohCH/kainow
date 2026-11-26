@@ -422,13 +422,13 @@ export class ProjectsService {
   }
 
   async detail(user: AuthUser, id: string) {
+    // One context load per request: the rules of `context` and `authorize` are applied to it.
     const ctx = await this.access.load(id, user);
     // A sub-project's Member on its parent (D144): its name and nothing else, not even how many sub-projects it has.
     if (ctx && !ctx.isAdmin && reachesOnlyAsChildMember(ctx)) {
-      await this.access.authorize(user, 'parent.view', id);
-      return { project: await this.childMemberView(ctx) };
+      return { project: await this.childMemberView(this.access.allow(ctx, 'parent.view')) };
     }
-    return { project: await this.render(await this.access.context(user, id), user) };
+    return { project: await this.render(this.access.admit(ctx), user) };
   }
 
   /**

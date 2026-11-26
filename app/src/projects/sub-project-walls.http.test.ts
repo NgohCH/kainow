@@ -4,6 +4,7 @@ import { findMaterial } from '../assist/material';
 import { uuidv7 } from '../common/uuid7';
 import { PG_POOL } from '../db/database.module';
 import { buildDigest } from '../digests/digest';
+import { Sweep } from '../notifications/sweep';
 import { SKIP_NO_DB } from '../testing/db';
 import { type TestApp, startTestApp } from '../testing/http';
 import { seedProject, seedUser } from '../testing/projects';
@@ -26,8 +27,16 @@ const MARK = 'zelkovaquill';
 const B_NAME = 'Programme ravelinmoss';
 const B_WORD = 'ravelinmoss';
 
-/** What a viewer reads on one surface, as one lower-case string (status codes included). */
-type Reader = (f: SiblingFamily, viewer: Sibling, world: World) => Promise<string>;
+/**
+ * One read on a surface, as lower-case text (status code included). `shows` is what B's own Member must find in this
+ * very read before A's Member's matching read counts: B's work (the marker) or B's name.
+ */
+interface Part {
+  label: string;
+  shows: 'work' | 'name';
+  text: string;
+}
+type Reader = (f: SiblingFamily, viewer: Sibling, world: World) => Promise<Part[]>;
 interface Surface {
   name: string;
   read: Reader;
@@ -42,12 +51,16 @@ const reply = async (p: Promise<{ status: number; body: unknown }>) => {
   const r = await p;
   return `status:${r.status} ${text(r.body)}`;
 };
+const part = async (label: string, shows: Part['shows'], read: Promise<string> | string): Promise<Part> => ({ label, shows, text: (await read).toLowerCase() });
+/** The Needs you kinds the Reviews page lists (web ui/attention.ts, group "review"). */
+const REVIEW_KINDS = ['approval', 'minutes', 'question', 'deadline_review'];
 
 describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
   let t: TestApp;
   let f: SiblingFamily;
   let world: World;
 
+  const sweep = () => new Sweep({ pool: t.pool, clock: t.clock.now, appUrl: APP_URL, nudge: { nudge: async () => undefined }, log: { warn: () => undefined } });
   const ctxOf = async (projectId: string, userId: string) =>
     t.app.get(ProjectAccess).load(projectId, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member' });
 
@@ -70,6 +83,12 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
        VALUES ($1, $2, 0, $3, $4, '2026-11-05', 'in_progress', $5, now())`,
       [task, f.b.id, `Prepare the ${MARK} evidence pack`, f.b.memberId, f.ids.own],
     );
+    // A task due on Monday 16 Nov, authorised now by the test clock, so the sweep sends B's Member a reminder about it.
+    await t.pool.query(
+      `INSERT INTO tasks (id, project_id, depth, title, assignee_id, due_on, status, authorised_by, authorised_at)
+       VALUES ($1, $2, 0, $3, $4, '2026-11-16', 'not_started', $5, $6)`,
+      [uuidv7(), f.b.id, `Order the ${MARK} binders`, f.b.memberId, f.ids.own, t.clock.now()],
+    );
     const done = uuidv7();
     await t.pool.query(
       `INSERT INTO tasks (id, project_id, depth, title, assignee_id, due_on, status, completed_at, authorised_by, authorised_at)
@@ -78,6 +97,14 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
     );
     const deleted = await f.own.request('POST', `/records/task/${done}/delete`, { reason: `Duplicate of the ${MARK} booking` });
     assert.equal(deleted.status, 200, JSON.stringify(deleted.body));
+    // An answered question B's Member asked, waiting for their review (Needs you, Reviews).
+    const proposal = uuidv7();
+    await t.pool.query(`INSERT INTO human_proposals (id, project_id, kind, text, proposed_by, proposed_at) VALUES ($1, $2, 'question', 'Q', $3, now())`, [proposal, f.b.id, f.b.memberId]);
+    await t.pool.query(
+      `INSERT INTO questions (id, project_id, text, requester_id, status, origin_proposal_id, authorised_by, authorised_at)
+       VALUES ($1, $2, $3, $4, 'answered', $5, $6, now())`,
+      [uuidv7(), f.b.id, `Which ${MARK} template applies?`, f.b.memberId, proposal, f.ids.own],
+    );
     // A's own work, so A's surfaces are not empty.
     await t.pool.query(
       `INSERT INTO tasks (id, project_id, depth, title, assignee_id, due_on, status, authorised_by, authorised_at)
@@ -92,59 +119,91 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
 
   /**
    * Every read path a sub-project's Member has. Each reads the viewer's own sub-project and B's addresses, so for B's
-   * Member it shows B's work, and for A's Member it is the same surface pointed at B.
+   * Member it shows B's work, and for A's Member it is the same surface pointed at B. Each read is a Part, checked on its own.
    */
   const SURFACES: Surface[] = [
-    { name: 'GET /projects', read: async (_f, v) => reply(v.member.request('GET', '/projects')) },
+    { name: 'GET /projects', read: async (_f, v) => [await part('list', 'name', reply(v.member.request('GET', '/projects')))] },
     {
-      name: 'GET /projects/:id (own sub-project, the sibling, the parent)',
-      read: async (f, v) =>
-        [await reply(v.member.request('GET', `/projects/${v.id}`)), await reply(v.member.request('GET', `/projects/${f.b.id}`)), await reply(v.member.request('GET', `/projects/${f.parent.id}`))].join('\n'),
+      name: 'GET /projects/:id (own sub-project, the sibling)',
+      read: async (f, v) => [
+        await part('own', 'name', reply(v.member.request('GET', `/projects/${v.id}`))),
+        await part('sibling', 'name', reply(v.member.request('GET', `/projects/${f.b.id}`))),
+      ],
     },
     {
       name: 'search',
-      read: async (f, v) =>
-        [
-          await reply(v.member.request('GET', `/search?q=${MARK}`)),
-          await reply(v.member.request('GET', `/search?q=${B_WORD}`)),
-          await reply(v.member.request('GET', `/search?q=${MARK}&project=${f.b.id}`)),
-        ].join('\n'),
+      read: async (f, v) => [
+        await part('the marker', 'work', reply(v.member.request('GET', `/search?q=${MARK}`))),
+        await part("B's name", 'name', reply(v.member.request('GET', `/search?q=${B_WORD}`))),
+        await part('scoped to B', 'work', reply(v.member.request('GET', `/search?q=${MARK}&project=${f.b.id}`))),
+      ],
     },
     {
       name: '/dashboard/me (Home, My tasks, Needs you, Reviews, the menu list)',
-      read: async (_f, v) => [await reply(v.member.request('GET', '/dashboard/me')), await reply(v.member.request('GET', '/dashboard/me?showCompleted=1&includeArchived=1'))].join('\n'),
+      read: async (_f, v) => {
+        const parts: Part[] = [];
+        for (const q of ['', '?showCompleted=1&includeArchived=1']) {
+          const r = await v.member.request('GET', `/dashboard/me${q}`);
+          assert.equal(r.status, 200, JSON.stringify(r.body));
+          const needsYou = r.body.needsYou as Array<{ kind: string }>;
+          parts.push(
+            await part(`My tasks ${q}`, 'work', text(r.body.myTasks)),
+            await part(`Needs you ${q}`, 'work', text(needsYou.filter((i) => !REVIEW_KINDS.includes(i.kind)))),
+            await part(`Reviews ${q}`, 'work', text(needsYou.filter((i) => REVIEW_KINDS.includes(i.kind)))),
+            await part(`projects and menu ${q}`, 'name', text(r.body.projects)),
+            await part(`everything ${q}`, 'work', text(r.body)),
+          );
+        }
+        return parts;
+      },
     },
     {
       name: 'the records list',
-      read: async (f, v) => [await reply(v.member.request('GET', `/projects/${v.id}/records`)), await reply(v.member.request('GET', `/projects/${f.b.id}/records`))].join('\n'),
+      read: async (f, v) => [
+        await part('own', 'work', reply(v.member.request('GET', `/projects/${v.id}/records`))),
+        await part('sibling', 'work', reply(v.member.request('GET', `/projects/${f.b.id}/records`))),
+      ],
     },
-    { name: 'the task page', read: async (_f, v, w) => reply(v.member.request('GET', `/records/tasks/${w.task}`)) },
+    { name: 'the task page', read: async (_f, v, w) => [await part('task', 'work', reply(v.member.request('GET', `/records/tasks/${w.task}`)))] },
     {
       name: 'history',
-      read: async (f, v) =>
-        [await reply(v.member.request('GET', `/projects/${v.id}/history/deletions`)), await reply(v.member.request('GET', `/projects/${f.b.id}/history/deletions`))].join('\n'),
+      read: async (f, v) => [
+        await part('own', 'work', reply(v.member.request('GET', `/projects/${v.id}/history/deletions`))),
+        await part('sibling', 'work', reply(v.member.request('GET', `/projects/${f.b.id}/history/deletions`))),
+      ],
     },
     {
       name: 'digest content (built directly)',
-      read: async (_f, v) => (await buildDigest(t.pool, v.id, v.memberId, t.clock.now(), APP_URL)).body.toLowerCase(),
+      read: async (_f, v) => [await part('digest', 'work', (await buildDigest(t.pool, v.id, v.memberId, t.clock.now(), APP_URL)).body)],
     },
     {
       name: 'CSV export',
       read: async (f, v) => {
         const own = await v.member.raw('GET', `/projects/${v.id}/export?kind=tasks`);
         const other = await v.member.raw('GET', `/projects/${f.b.id}/export?kind=tasks`);
-        return `status:${own.status} ${own.text}\nstatus:${other.status} ${other.text}`.toLowerCase();
+        return [await part('own', 'work', `status:${own.status} ${own.text}`), await part('sibling', 'work', `status:${other.status} ${other.text}`)];
       },
     },
     {
       name: 'AI material',
       read: async (f, v) => {
-        const found = [];
-        for (const p of [v.id, f.b.id, f.parent.id]) {
+        const material = async (p: string) => {
           const ctx = await ctxOf(p, v.memberId);
-          if (ctx) found.push(...(await findMaterial(t.pool, { kind: 'personal', ctx }, [MARK, B_WORD])));
-        }
-        return text(found.map((m) => m.text));
+          return ctx ? text((await findMaterial(t.pool, { kind: 'personal', ctx }, [MARK, B_WORD])).map((m) => m.text)) : '';
+        };
+        return [await part('own', 'work', material(v.id)), await part('sibling', 'work', material(f.b.id))];
+      },
+    },
+    {
+      // Spec §13: reminders and escalations about B's work reach B's people only, in the app and by email.
+      name: 'notifications',
+      read: async (_f, v) => {
+        // Friday 13 Nov, 09:00 UTC+8: the reminder for B's task due on Monday is due (as in the history leak tests).
+        t.clock.ms = Date.UTC(2026, 10, 13, 1, 0);
+        await sweep().run();
+        // Four days on, the earlier session has ended: sign in again.
+        const mail = (await t.outbox(v.email)).map((m) => `${m.subject}\n${m.text_body}`).join('\n');
+        return [await part('in the app', 'work', reply((await t.signIn(v.email)).request('GET', '/notifications'))), await part('email', 'work', mail)];
       },
     },
   ];
@@ -152,10 +211,16 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
   for (const s of SURFACES) {
     test(`sibling wall: ${s.name}`, async () => {
       const seenByB = await s.read(f, f.b, world);
-      assert.ok(seenByB.includes(MARK) || seenByB.includes(B_WORD), `B's Member sees B's work on this surface first: ${seenByB.slice(0, 400)}`);
+      for (const p of seenByB) {
+        const shown = p.text.includes(p.shows === 'work' ? MARK : B_WORD);
+        assert.ok(shown, `B's Member sees B's ${p.shows} in "${p.label}" first: ${p.text.slice(0, 400)}`);
+      }
       const seenByA = await s.read(f, f.a, world);
-      assert.ok(!seenByA.includes(MARK), `A's Member met B's work: ${seenByA.slice(0, 400)}`);
-      assert.ok(!seenByA.includes(B_WORD), `A's Member met B's name: ${seenByA.slice(0, 400)}`);
+      assert.deepEqual(seenByA.map((p) => p.label), seenByB.map((p) => p.label));
+      for (const p of seenByA) {
+        assert.ok(!p.text.includes(MARK), `A's Member met B's work in "${p.label}": ${p.text.slice(0, 400)}`);
+        assert.ok(!p.text.includes(B_WORD), `A's Member met B's name in "${p.label}": ${p.text.slice(0, 400)}`);
+      }
     });
   }
 
@@ -240,6 +305,41 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
     assert.equal((await f.a.member.request('GET', `/projects/${f.parent.id}`)).status, 404);
     assert.equal((await f.outsider.request('GET', `/projects/${f.parent.id}`)).status, 404);
     await assert.rejects(access.authorize(user, 'parent.view', f.parent.id), (e: { status?: number }) => e.status === 404);
+  });
+
+  test("a closing project's risk cannot be handed over to a parent its Project Manager reaches only as a sub-project's Member", async () => {
+    // A's Member is the Project Manager of an ordinary project being closed; its Owner delegates the closure to them.
+    const closing = await seedProject(t.pool, {
+      status: 'active',
+      name: 'Library move',
+      departmentId: f.dept,
+      members: [
+        { userId: f.a.memberId, role: 'pm' },
+        { userId: f.ids.own, role: 'owner' },
+      ],
+    });
+    const proposal = uuidv7();
+    const risk = uuidv7();
+    await t.pool.query(`INSERT INTO human_proposals (id, project_id, kind, text, proposed_by, proposed_at) VALUES ($1, $2, 'risk', 'R', $3, now())`, [proposal, closing, f.ids.own]);
+    await t.pool.query(
+      `INSERT INTO risks (id, project_id, description, severity, status, responsible_id, origin_proposal_id, authorised_by, authorised_at)
+       VALUES ($1, $2, 'Shelving may arrive late', 'high', 'open', $3, $4, $3, now())`,
+      [risk, closing, f.ids.own, proposal],
+    );
+    const delegated = await f.own.request('POST', `/projects/${closing}/closure/delegation`, { reason: 'The Project Manager knows the risks' });
+    assert.equal(delegated.status, 201, JSON.stringify(delegated.body));
+    const handOver = (to: string) =>
+      f.a.member.request('POST', `/projects/${closing}/closure/dispositions`, { recordKind: 'risk', recordId: risk, disposition: 'handover', reason: 'They will own it', handoverProjectId: to });
+
+    // To a project where they hold a role (their own sub-project), the hand-over is offered.
+    const offered = await handOver(f.a.id);
+    assert.equal(offered.status, 201, JSON.stringify(offered.body));
+    // To the parent, reached only by name, it is answered as if the parent did not exist; the offer to A stays.
+    t.clock.advanceSeconds(60);
+    const refused = await handOver(f.parent.id);
+    assert.equal(refused.status, 404, JSON.stringify(refused.body));
+    const offers = (await t.pool.query(`SELECT project_id AS "projectId", status FROM change_requests WHERE kind = 'risk_handover' ORDER BY submitted_at, id`)).rows;
+    assert.deepEqual(offers, [{ projectId: f.a.id, status: 'pending' }]);
   });
 
   test('GET /projects for a leader of a parent with 50 sub-projects runs a bounded number of queries', async () => {
