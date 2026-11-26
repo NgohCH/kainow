@@ -3,6 +3,7 @@ import { AnySignedInUser } from '../auth/access';
 import type { HttpRequest } from '../auth/auth.guard';
 import type { AuthUser } from '../auth/tokens';
 import { type Authorised, RecordsService } from './records.service';
+import { SharedItemsService } from '../shared-items/shared-items.service';
 import type { QuestionAction, RiskAction } from './lifecycles';
 import { TASK_ACTIONS, type TaskAction } from './tasks';
 
@@ -27,7 +28,10 @@ const answer = (a: Authorised, res: { status: (n: number) => void }) => {
 /** Authorised records. Access is decided per project by ProjectAccess inside the service. */
 @Controller()
 export class RecordsController {
-  constructor(private readonly records: RecordsService) {}
+  constructor(
+    private readonly records: RecordsService,
+    private readonly sharedItems: SharedItemsService,
+  ) {}
 
   /**
    * Authorise one proposal into its record. 201 when created; 200 with the existing record when the proposal
@@ -98,6 +102,17 @@ export class RecordsController {
   @HttpCode(201)
   followUp(@Param('id') id: string, @Body() b: unknown, @Req() req: HttpRequest) {
     return this.records.followUp(who(req), id, body(b));
+  }
+
+  /**
+   * { assigneeId | inviteEmail } — a shared copy's first assignee (D144), by the sub-project lead or the Project Manager,
+   * without approval. Declared before the task actions so `assign` is never read as one.
+   */
+  @Post('records/tasks/:id/assign')
+  @AnySignedInUser()
+  @HttpCode(200)
+  assign(@Param('id') id: string, @Body() b: unknown, @Req() req: HttpRequest) {
+    return this.sharedItems.assign(who(req), id, body(b));
   }
 
   /** { note?, overrideReason? } — action is start, block, unblock, complete or reopen. */

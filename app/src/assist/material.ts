@@ -4,6 +4,7 @@ import { audienceVisibleSql } from '../discussion/audience';
 import { liveMessageSql, liveSourceSql, notHeldSql, unheldRecordSql } from '../history/deleted-sql';
 import { type ProjectContext, canReadContent } from '../projects/access.service';
 import { hrefFor } from '../search/query';
+import { NOT_ASSIGNED_NAME } from '../records/tasks';
 
 type Db = Pick<PoolClient, 'query'>;
 
@@ -416,8 +417,8 @@ async function loadRecords(db: Db, hits: RecordHit[]): Promise<Map<string, { row
   const of = (kind: RecordKind) => hits.filter((h) => h.kind === kind).map((h) => h.id);
   const date = (col: string) => `to_char(${col}, 'YYYY-MM-DD')`;
   const queries: Array<[RecordKind, string]> = [
-    ['task', `SELECT t.id, t.title AS text, t.status, u.display_name AS person, ${date('t.due_on')} AS due
-                FROM tasks t JOIN users u ON u.id = t.assignee_id WHERE t.id = ANY($1::uuid[])`],
+    ['task', `SELECT t.id, t.title AS text, t.status, COALESCE(u.display_name, '${NOT_ASSIGNED_NAME}') AS person, ${date('t.due_on')} AS due
+                FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id WHERE t.id = ANY($1::uuid[])`],
     ['decision', `SELECT d.id, d.statement AS text, d.rationale, d.status, ${date(`d.authorised_at AT TIME ZONE ${KL}`)} AS "authorisedOn"
                     FROM decisions d WHERE d.id = ANY($1::uuid[])`],
     ['question', `SELECT q.id, q.text, q.status, u.display_name AS person,

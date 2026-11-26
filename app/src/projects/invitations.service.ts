@@ -17,6 +17,7 @@ import { MembershipsService, checkMembershipsAfter, checkNewAppointment, cleanDa
 import { OrganisationService } from './organisation.service';
 import { queueProjectSharing } from '../outputs/sharing-queue';
 import { NO_MEMBERS_ON_PARENT, checkSubProjectsAfter, lockParentFirst, refuseManagedFromParent, refuseRoleHere, syncLeadership } from './shared-leadership';
+import { requeueRefused } from '../shared-items/fan-out';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NO_LONGER_VALID = 'This invitation link is no longer valid.';
@@ -295,6 +296,8 @@ export class InvitationsService {
       await checkSubProjectsAfter(c, ctx, checkNewAppointment(ctx, candidate));
       const membershipId = await this.memberships.insertAppointment(c, ctx, candidate, user.id, 'Accepted an invitation', at);
       if (ctx.project.isParent) await syncLeadership(c, ctx.project.id, user.id, 'Accepted an invitation to the parent project', at);
+      // A change of people may clear what a sub-project refused of its parent's shared items (D144).
+      else if (ctx.parentId) await requeueRefused(c, ctx.project.id, at);
       await c.query(`UPDATE invitations SET status = 'accepted', responded_at = $2, membership_id = $3 WHERE id = $1`, [r.id, at, membershipId]);
       await writeAudit(c, { at, action: 'invitation.accepted', actorUserId: user.id, subjectType: 'project', subjectId: r.project_id, detail: { invitationId: r.id } });
       return { membership: { id: membershipId, projectId: r.project_id, role: r.role, startsOn: r.starts_on, expiresOn: r.expires_on, state: membershipState(candidate, ctx.today) } };
@@ -373,6 +376,8 @@ export class InvitationsService {
     const membershipId = await this.memberships.insertAppointment(c, ctxAfter, incoming, user.id, 'Accepted a handover', at);
     if (disposition) await this.memberships.insertAppointment(c, ctxAfter, disposition, r.invited_by, 'Role after handing over', at);
     if (ctx.project.isParent) await syncLeadership(c, ctx.project.id, user.id, 'Handed over on the parent project', at);
+    // A change of people may clear what a sub-project refused of its parent's shared items (D144).
+    else if (ctx.parentId) await requeueRefused(c, ctx.project.id, at);
     await c.query(`UPDATE invitations SET status = 'accepted', responded_at = $2, membership_id = $3 WHERE id = $1`, [r.id, at, membershipId]);
     await writeAudit(c, { at, action: 'invitation.handover_accepted', actorUserId: user.id, subjectType: 'project', subjectId: r.project_id, detail: { invitationId: r.id } });
     return { membership: { id: membershipId, projectId: r.project_id, role: 'pm' as const, startsOn: today, expiresOn: null, state: 'active' as const } };

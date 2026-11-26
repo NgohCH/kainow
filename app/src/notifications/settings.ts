@@ -321,11 +321,13 @@ export async function loadTaskSnaps(db: Db, projectId: string): Promise<TaskSnap
     `SELECT t.id, t.parent_id AS "parentId", t.title, t.assignee_id AS "assigneeId", to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn",
             t.status, t.deadline_review_required AS "deadlineReviewRequired",
             COALESCE((SELECT max(e.at) FROM task_events e
-                       WHERE e.task_id = t.id AND (e.kind IN ('authorised', 'deadline_reviewed') OR (e.kind = 'amended' AND e.detail ? 'dueOn'))),
+                       WHERE e.task_id = t.id AND (e.kind IN ('authorised', 'deadline_reviewed') OR (e.kind IN ('amended', 'shared_changed') AND e.detail ? 'dueOn'))),
                      t.authorised_at) AS "dueSetAt",
             (SELECT count(*)::int FROM task_events e WHERE e.task_id = t.id AND e.kind = 'reopened') AS "reopenCount"
        FROM tasks t
       WHERE t.project_id = $1 AND t.status NOT IN ('completed', 'cancelled') AND ${liveRecordSql('t')}
+        -- As the sweep: a shared copy with no assignee yet has no reminders (D144).
+        AND t.assignee_id IS NOT NULL
       ORDER BY t.id`,
     [projectId],
   );

@@ -9,6 +9,7 @@ import { SKIP_NO_DB } from '../testing/db';
 import { type TestApp, startTestApp } from '../testing/http';
 import { seedProject, seedUser } from '../testing/projects';
 import { type Sibling, type SiblingFamily, markParent, seedSiblings, seedSubProjects } from '../testing/sub-projects';
+import { runFanOuts } from '../shared-items/fan-out';
 import { CHILD_MEMBER_ACTIONS, ProjectAccess, canReadContent } from './access.service';
 
 /**
@@ -44,7 +45,12 @@ interface Surface {
 /** B's items, which every surface tries to reach. */
 interface World {
   task: string;
+  /** Each sub-project's copy of the parent's shared item (D144), by sub-project; B's carries the marker in its local part. */
+  copies: Record<string, string>;
+  sharedItem: string;
 }
+/** The common part of the shared item: the same in every sub-project, so never a marker. */
+const SHARED_TITLE = 'Submit the self-assessment report';
 
 const text = (x: unknown) => JSON.stringify(x).toLowerCase();
 const reply = async (p: Promise<{ status: number; body: unknown }>) => {
@@ -111,7 +117,20 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
        VALUES ($1, $2, 0, 'Collect the module outlines', $3, '2026-11-05', 'in_progress', $4, now())`,
       [uuidv7(), f.a.id, f.a.memberId, f.ids.own],
     );
-    world = { task };
+    // A shared item from the parent reaches A and B as copies (D144). B's copy's local part carries the marker: it is
+    // given to B's Member, who blocks it with a note naming it.
+    const proposed = await f.pm.request('POST', `/projects/${f.parent.id}/proposals`, { kind: 'action', text: SHARED_TITLE });
+    const authorised = await f.own.request('POST', `/proposals/${proposed.body.proposal.id}/authorise`, { dueOn: '2026-12-01' });
+    assert.equal(authorised.status, 201, JSON.stringify(authorised.body));
+    await runFanOuts({ pool: t.pool, clock: t.clock.now });
+    const copies: Record<string, string> = {};
+    for (const s of [f.a, f.b]) {
+      copies[s.id] = (await t.pool.query(`SELECT id FROM tasks WHERE project_id = $1 AND shared_item_id = $2`, [s.id, authorised.body.record.id])).rows[0].id;
+    }
+    assert.equal((await f.pm.request('POST', `/records/tasks/${copies[f.b.id]}/assign`, { assigneeId: f.b.memberId })).status, 200);
+    const blocked = await f.b.member.request('POST', `/records/tasks/${copies[f.b.id]}/block`, { note: `Waiting for the ${MARK} signatures` });
+    assert.equal(blocked.status, 200, JSON.stringify(blocked.body));
+    world = { task, copies, sharedItem: authorised.body.record.id };
   });
   afterEach(async () => {
     await t?.close();
@@ -165,6 +184,14 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
       ],
     },
     { name: 'the task page', read: async (_f, v, w) => [await part('task', 'work', reply(v.member.request('GET', `/records/tasks/${w.task}`)))] },
+    {
+      // D144: each sub-project's copy of a shared item has its own local part (assignee, status, notes, history).
+      name: 'shared-item copies',
+      read: async (f, v, w) => [
+        await part('own copy, its page', 'work', reply(v.member.request('GET', `/records/tasks/${w.copies[v.id]}`))),
+        await part("B's copy, its page", 'work', reply(v.member.request('GET', `/records/tasks/${w.copies[f.b.id]}`))),
+      ],
+    },
     {
       name: 'history',
       read: async (f, v) => [
@@ -245,7 +272,9 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
   test("a child member reads the parent's name and nothing else of it (no members, no settings, no sub-project names)", async () => {
     const r = await f.a.member.request('GET', `/projects/${f.parent.id}`);
     assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.deepEqual(r.body, { project: { id: f.parent.id, name: f.parent.name, isParent: true, status: 'active' } });
+    // With the common part of the parent's shared items (D144), and nothing of any copy.
+    const sharedItems = [{ id: world.sharedItem, title: SHARED_TITLE, description: null, dueOn: '2026-12-01', stage: null }];
+    assert.deepEqual(r.body, { project: { id: f.parent.id, name: f.parent.name, isParent: true, status: 'active', sharedItems } });
     assert.ok(!text(r.body).includes(B_WORD) && !text(r.body).includes('aster'));
 
     // Nothing else of the parent: content, settings, people, history, exports.
@@ -305,6 +334,27 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
     assert.equal((await f.a.member.request('GET', `/projects/${f.parent.id}`)).status, 404);
     assert.equal((await f.outsider.request('GET', `/projects/${f.parent.id}`)).status, 404);
     await assert.rejects(access.authorize(user, 'parent.view', f.parent.id), (e: { status?: number }) => e.status === 404);
+  });
+
+  test("a child member reads the shared items' common part on the parent, never a sub-project's name, progress or copy", async () => {
+    // B refuses the next item (its Owner is gone), so the leadership's list names B.
+    await t.pool.query(`UPDATE memberships SET revoked_at = now() WHERE project_id = $1 AND role = 'owner'`, [f.b.id]);
+    const proposed = await f.pm.request('POST', `/projects/${f.parent.id}/proposals`, { kind: 'action', text: 'Book the panel room' });
+    assert.equal((await f.own.request('POST', `/proposals/${proposed.body.proposal.id}/authorise`, { dueOn: '2026-12-02' })).status, 201);
+    await runFanOuts({ pool: t.pool, clock: t.clock.now });
+    const lead = await f.pm.request('GET', `/projects/${f.parent.id}/shared-items`);
+    assert.equal(lead.status, 200, JSON.stringify(lead.body));
+    assert.ok(text(lead.body).includes(B_WORD), 'the leadership sees which sub-project refused');
+    for (const viewer of [f.a, f.b]) {
+      const list = await viewer.member.request('GET', `/projects/${f.parent.id}/shared-items`);
+      assert.equal(list.status, 200, JSON.stringify(list.body));
+      assert.deepEqual(Object.keys(list.body.sharedItems[0]).sort(), ['description', 'dueOn', 'id', 'stage', 'title']);
+      const seen = text(list.body) + text((await viewer.member.request('GET', `/projects/${f.parent.id}`)).body);
+      for (const word of [B_WORD, 'aster', MARK, 'progress', 'refused', world.copies[f.a.id], world.copies[f.b.id]]) {
+        assert.ok(!seen.includes(word.toLowerCase()), `${viewer.name} met ${word} on the parent`);
+      }
+    }
+    assert.equal((await f.outsider.request('GET', `/projects/${f.parent.id}/shared-items`)).status, 404);
   });
 
   test("a closing project's risk cannot be handed over to a parent its Project Manager reaches only as a sub-project's Member", async () => {

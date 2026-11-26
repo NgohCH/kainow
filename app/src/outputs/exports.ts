@@ -13,6 +13,7 @@ import { KEPT_LABEL, NOT_KEPT, STORED_LABELS, filingFailedLabel } from './filing
 import { loadExportPolicy, mayExport } from './export-policy';
 export { type ExportPolicy, loadExportPolicy, mayExport } from './export-policy';
 import { isWholeProject, loadOutputAccessRow, readsOutput } from './readers';
+import { NOT_ASSIGNED_NAME } from '../records/tasks';
 
 /**
  * Project exports (D106, spec 7): a project's records as CSV, allowed when the organisation allows project exports,
@@ -154,10 +155,10 @@ async function taskRows(db: Pool | PoolClient, projectId: string, filters: Expor
     where += ` AND t.assignee_id = $${params.length}`;
   }
   const { rows } = await db.query(
-    `SELECT t.id, t.parent_id AS "parentId", t.title, u.display_name AS assignee, t.status, to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn",
+    `SELECT t.id, t.parent_id AS "parentId", t.title, COALESCE(u.display_name, '${NOT_ASSIGNED_NAME}') AS assignee, t.status, to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn",
             t.deadline_review_required AS "reviewRequired", ${UTC8_DAY('t.completed_at')} AS "completedOn", ${UTC8_DAY('t.authorised_at')} AS "authorisedOn",
             ${labelSql('t', 'task')} AS label
-       FROM tasks t JOIN users u ON u.id = t.assignee_id
+       FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id
       WHERE t.project_id = $1 AND ${liveRecordSql('t')}${where}
       ORDER BY t.due_on, t.authorised_at, t.id`,
     params,

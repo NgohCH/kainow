@@ -13,6 +13,7 @@ import { canManageRole } from './matrix';
 import { type MembershipRow, type ProjectRole, SINGLE_HOLDER_ROLES, datesOverlap, doubleHolding, membershipState, requiredRolesCheck, separationCheck } from './membership';
 import { queueProjectSharing } from '../outputs/sharing-queue';
 import { checkSubProjectsAfter, lockParentFirst, refuseManagedFromParent, refuseRoleHere, syncLeadership } from './shared-leadership';
+import { requeueRefused } from '../shared-items/fan-out';
 
 export const PROJECT_ROLES: readonly ProjectRole[] = ['pm', 'deputy_pm', 'owner', 'sponsor', 'member'];
 
@@ -198,6 +199,8 @@ export class MembershipsService {
       const id = await this.insertAppointment(c, ctx, candidate, user.id, 'Appointed', at);
       // A parent's leadership reaches every sub-project in this transaction (D144).
       if (ctx.project.isParent) await syncLeadership(c, ctx.project.id, user.id, 'Appointed on the parent project', at);
+      // A change of people may clear what a sub-project refused of its parent's shared items (D144).
+      else if (ctx.parentId) await requeueRefused(c, ctx.project.id, at);
       return { membership: { id, userId: target.id, role, startsOn, expiresOn, state: membershipState(candidate, ctx.today) } };
     });
   }
@@ -250,6 +253,8 @@ export class MembershipsService {
       await c.query(`UPDATE memberships SET expires_on = $2 WHERE id = $1`, [row.id, next.expiresOn]);
       await this.recordChange(c, 'extended', row, next, user.id, null, at, ctx.project.id);
       if (ctx.project.isParent) await syncLeadership(c, ctx.project.id, user.id, 'Extended on the parent project', at);
+      // A change of people may clear what a sub-project refused of its parent's shared items (D144).
+      else if (ctx.parentId) await requeueRefused(c, ctx.project.id, at);
       return { membership: { id: row.id, ...next, state: membershipState({ ...row, ...next }, ctx.today) } };
     });
   }
@@ -265,6 +270,8 @@ export class MembershipsService {
       await c.query(`UPDATE memberships SET starts_on = $2, expires_on = $3 WHERE id = $1`, [row.id, next.startsOn, next.expiresOn]);
       await this.recordChange(c, 'dates_changed', row, next, user.id, null, at, ctx.project.id);
       if (ctx.project.isParent) await syncLeadership(c, ctx.project.id, user.id, 'Dates changed on the parent project', at);
+      // A change of people may clear what a sub-project refused of its parent's shared items (D144).
+      else if (ctx.parentId) await requeueRefused(c, ctx.project.id, at);
       return { membership: { id: row.id, ...next, state: membershipState({ ...row, ...next }, ctx.today) } };
     });
   }
@@ -281,6 +288,8 @@ export class MembershipsService {
       await this.recordChange(c, 'revoked', row, null, user.id, reason, at, ctx.project.id);
       // Revoked in every sub-project at once, in this transaction: no sub-project keeps a removed leader.
       if (ctx.project.isParent) await syncLeadership(c, ctx.project.id, user.id, reason, at);
+      // A change of people may clear what a sub-project refused of its parent's shared items (D144).
+      else if (ctx.parentId) await requeueRefused(c, ctx.project.id, at);
       return { membership: { id: row.id, state: 'revoked' } };
     });
   }

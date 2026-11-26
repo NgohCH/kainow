@@ -9,7 +9,8 @@ import type { Created, RecordsService } from '../records/records.service';
 import { DESCRIPTION_FOR_ACTIONS, readTaskDescription } from '../records/task-description';
 import type { ChangeKind } from './rules';
 
-export type TargetKind = 'extraction_item' | 'human_proposal' | 'task' | 'decision' | 'risk' | 'output_version' | 'project_budget' | 'expenditure';
+export type TargetKind =
+  | 'extraction_item' | 'human_proposal' | 'task' | 'decision' | 'risk' | 'output_version' | 'project_budget' | 'expenditure' | 'shared_item';
 
 /** The target of a request as loaded (and locked) by ChangesService: its columns, camel-cased where named, plus projectId. */
 export type Row = Record<string, any>;
@@ -89,6 +90,8 @@ export class AlreadyAuthorised extends ConflictException {
 /** 2a's authorise body: what the authoriser chose. */
 const AUTHORISE_TERMS = [
   'assigneeId', 'inviteEmail', 'dueOn', 'subtasks', 'responsibleId', 'severity', 'reviewOn', 'requesterId', 'rationale', 'sourceVersionId', 'occurrence', 'description',
+  // A shared item's stage on a parent (D144).
+  'stageId',
 ] as const;
 
 /** Runs `work` and undoes whatever it wrote, keeping its refusal. */

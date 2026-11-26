@@ -6,6 +6,8 @@ import { AudienceModule } from '../discussion/audience.module';
 import { ProjectsModule } from '../projects/projects.module';
 import { RecordsController } from '../records/records.controller';
 import { RecordsService } from '../records/records.service';
+import { SharedItemsController } from '../shared-items/shared-items.controller';
+import { SharedItemsService } from '../shared-items/shared-items.service';
 import { EXTRACTION_QUEUE, PgBossExtractionQueue, type ExtractionQueue } from './queue';
 
 @Module({})
@@ -20,8 +22,9 @@ export class ExtractionModule {
       module: ExtractionModule,
       global: true,
       imports: [ProjectsModule, ChangesModule, AudienceModule],
-      controllers: [ExtractionController, RecordsController],
-      providers: [ExtractionService, RecordsService, ...providers],
+      controllers: [ExtractionController, RecordsController, SharedItemsController],
+      // Shared items (D144) live with the records: authorising a parent's action makes one.
+      providers: [ExtractionService, RecordsService, SharedItemsService, ...providers],
       exports: [ExtractionService],
     };
   }

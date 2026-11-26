@@ -104,6 +104,9 @@ const KIND_LABEL: Record<ChangeKind, string> = {
   approve_output: 'Approve an output',
   set_budget: 'Set the budget',
   finance_adjustment: 'Adjust a spending entry',
+  amend_shared_item: 'Change a shared item',
+  remove_shared_item: 'Remove a shared item',
+  set_own_dates: "Set a sub-project's own due date",
 };
 
 const COMPLETED_DAYS = 30;

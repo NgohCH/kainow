@@ -15,6 +15,7 @@ import { writeOutbox } from '../email/outbox';
 import { isCalendarDate } from '../extraction/due';
 import { loadProjectContexts } from '../dashboards/project-contexts';
 import { type ProjectContext, ProjectAccess, managesGrants, managesRoles, reachesOnlyAsChildMember } from './access.service';
+import { liveCommonParts, receiveLiveItems } from '../shared-items/fan-out';
 import { loadArchiveState, loadArchiveStates } from './archive';
 import { type CopiedFrom, copiedFromViews } from './copied-from';
 import { DepartmentTransferService } from './department-transfer.service';
@@ -432,12 +433,15 @@ export class ProjectsService {
   }
 
   /**
-   * What a sub-project's Member reads of its parent (spec §5): the parent's name, and (Task 4) the common part of the
-   * shared items. Never its people, settings, history, or anything of another sub-project, not even a count.
+   * What a sub-project's Member reads of its parent (spec §5): the parent's name, and the common part of the live shared
+   * items. Never its people, settings, history, or anything of another sub-project, not even a count.
    */
   private async childMemberView(ctx: ProjectContext) {
     const p = (await this.pool.query(`SELECT id, name, is_parent AS "isParent", status FROM projects WHERE id = $1`, [ctx.project.id])).rows[0];
-    return { id: p.id as string, name: p.name as string, isParent: p.isParent as boolean, status: p.status as ProjectStatus };
+    return {
+      id: p.id as string, name: p.name as string, isParent: p.isParent as boolean, status: p.status as ProjectStatus,
+      sharedItems: await liveCommonParts(this.pool, ctx.project.id),
+    };
   }
 
   private async recordDelegation(projectId: string) {
@@ -782,6 +786,9 @@ export class ProjectsService {
     if (to === 'active' && (from === 'deferred' || from === 'closed')) {
       await this.startStage(c, id, stage as string, null, reason, user.id, at);
     }
+    // A sub-project that becomes Planned or Active receives the parent's live shared items it lacks, at their current
+    // common part, and what it refused before is tried again (D144, spec §5 and §13).
+    if (ctx.parentId && (to === 'planned' || to === 'active')) await receiveLiveItems(c, id, at);
     await writeAudit(c, {
       at,
       action: 'project.transition',

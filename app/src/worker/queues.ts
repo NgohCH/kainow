@@ -17,6 +17,10 @@ export const QUEUES = {
   storageDaily: 'storage.daily',
   /** The daily release check (10b spec 6.2), at a minute fixed per installation. */
   releaseCheck: 'release_check',
+  /** Applying a shared item's change in each sub-project (D144), one job per item. */
+  sharedItems: 'shared_items',
+  /** The one-minute tick that sends shared-item fan-out rows as jobs. */
+  sharedItemsOutbox: 'shared_items.outbox',
 } as const;
 
 export const BOSS_SCHEMA = 'pgboss';
@@ -38,10 +42,12 @@ export async function startQueues(
     // 'stately' (one queued and one active job per key) keeps duplicate ticks from piling up on a new queue. It is
     // only applied when the queue is first created: pg-boss cannot change the policy of an existing queue, so this
     // is not what prevents overlapping runs (see registerSchedules).
-    // The storage queue is 'stately' too: one queued and one running job per kind and subject, never two at once.
+    // The storage queue is 'stately' too: one queued and one running job per kind and subject, never two at once. So is
+    // the shared-items queue: one queued and one running job per shared item.
     if (
       name === QUEUES.sweep || name === QUEUES.email || name === QUEUES.quarantine ||
-      name === QUEUES.storage || name === QUEUES.storageOutbox || name === QUEUES.storageDaily || name === QUEUES.releaseCheck
+      name === QUEUES.storage || name === QUEUES.storageOutbox || name === QUEUES.storageDaily || name === QUEUES.releaseCheck ||
+      name === QUEUES.sharedItems || name === QUEUES.sharedItemsOutbox
     ) await boss.createQueue(name, { policy: 'stately' });
     else await boss.createQueue(name);
   }

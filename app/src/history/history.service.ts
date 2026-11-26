@@ -11,6 +11,7 @@ import { decide } from '../projects/matrix';
 import { loadOutputAccessRow, readsOutput } from '../outputs/readers';
 import { mayActOnRecords } from './records-deletion.service';
 import { type RecordKind, RECORD_KINDS } from './final-states';
+import { NOT_ASSIGNED_NAME } from '../records/tasks';
 
 /** The output_events kinds (migration 0031). */
 export type OutputEventKind = string;
@@ -307,7 +308,7 @@ export class HistoryService {
         return one(`SELECT version_no AS "versionNo", text_content AS text FROM source_versions WHERE source_id = $1 ORDER BY version_no DESC LIMIT 1`);
       case 'task':
         return one(
-          `SELECT t.status, to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", u.display_name AS assignee, t.parent_id AS "parentId"
+          `SELECT t.status, to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", COALESCE(u.display_name, '${NOT_ASSIGNED_NAME}') AS assignee, t.parent_id AS "parentId"
              FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id WHERE t.id = $1`,
         );
       case 'decision':

@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { type CommonPart, type CopyState, planCopy, refusalOf } from './fan-out';
+
+const item: CommonPart = { title: 'Submit the report', description: 'Use the template.', dueOn: '2026-12-01', removed: false };
+const copy = (over: Partial<CopyState> = {}): CopyState => ({
+  status: 'not_started', title: 'Submit the report', description: 'Use the template.', dueOn: '2026-12-01', ownDates: false, deleted: false, ...over,
+});
+
+describe('the plan of changes for one copy (D144, spec §6)', () => {
+  test('a live item with no copy is created; a removed one is not', () => {
+    assert.deepEqual(planCopy(item, null), { action: 'create' });
+    assert.deepEqual(planCopy({ ...item, removed: true }, null), { action: 'none' });
+  });
+
+  test('a copy that already matches needs nothing (a repeated or late run changes nothing)', () => {
+    for (const status of ['not_started', 'in_progress', 'blocked'] as const) assert.deepEqual(planCopy(item, copy({ status })), { action: 'none' });
+  });
+
+  test('an open copy takes the new wording, description and due date, each from and to', () => {
+    assert.deepEqual(planCopy({ ...item, title: 'Submit the final report', description: null, dueOn: '2026-12-08' }, copy({ status: 'in_progress' })), {
+      action: 'update',
+      fields: {
+        title: { from: 'Submit the report', to: 'Submit the final report' },
+        description: { from: 'Use the template.', to: null },
+        dueOn: { from: '2026-12-01', to: '2026-12-08' },
+      },
+    });
+  });
+
+  test('a copy with own dates keeps its due date and still takes the wording', () => {
+    assert.deepEqual(planCopy({ ...item, dueOn: '2026-12-08' }, copy({ ownDates: true, dueOn: '2026-12-20' })), { action: 'none' });
+    assert.deepEqual(planCopy({ ...item, title: 'New', dueOn: '2026-12-08' }, copy({ ownDates: true, dueOn: '2026-12-20' })), {
+      action: 'update',
+      fields: { title: { from: 'Submit the report', to: 'New' } },
+    });
+  });
+
+  test('a Completed or Cancelled copy keeps what it had, for a change and for a removal', () => {
+    for (const status of ['completed', 'cancelled'] as const) {
+      assert.deepEqual(planCopy({ ...item, title: 'New' }, copy({ status })), { action: 'none' });
+      assert.deepEqual(planCopy({ ...item, removed: true }, copy({ status })), { action: 'none' });
+    }
+  });
+
+  test('removal cancels every copy that is not finished', () => {
+    for (const status of ['not_started', 'in_progress', 'blocked'] as const) {
+      assert.deepEqual(planCopy({ ...item, removed: true }, copy({ status })), { action: 'cancel' });
+    }
+  });
+
+  test('a Deleted copy is never recreated, changed or cancelled', () => {
+    assert.deepEqual(planCopy({ ...item, title: 'New' }, copy({ deleted: true })), { action: 'none' });
+    assert.deepEqual(planCopy({ ...item, removed: true }, copy({ deleted: true })), { action: 'none' });
+  });
+});
+
+describe('when a sub-project refuses a change', () => {
+  test('only a Planned or Active sub-project with its required roles takes it', () => {
+    assert.equal(refusalOf({ status: 'planned', missingRoles: false }), null);
+    assert.equal(refusalOf({ status: 'active', missingRoles: false }), null);
+    // A Planned project is not yet held to its required roles (as everywhere: missing accountability is an Active rule).
+    assert.equal(refusalOf({ status: 'planned', missingRoles: true }), null);
+    assert.equal(refusalOf({ status: 'active', missingRoles: true }), 'missing_accountability');
+    assert.equal(refusalOf({ status: 'draft', missingRoles: false }), 'draft');
+    assert.equal(refusalOf({ status: 'deferred', missingRoles: false }), 'deferred');
+    assert.equal(refusalOf({ status: 'closed', missingRoles: false }), 'closed');
+  });
+});

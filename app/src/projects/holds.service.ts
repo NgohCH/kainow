@@ -12,6 +12,7 @@ import { checkMembershipsAfter } from './memberships.service';
 import { OrganisationService } from './organisation.service';
 import { queueProjectSharing } from '../outputs/sharing-queue';
 import { checkSubProjectsAfter, lockParentFirst, refuseManagedFromParent, syncLeadership } from './shared-leadership';
+import { requeueRefused } from '../shared-items/fan-out';
 
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
@@ -123,6 +124,8 @@ export class HoldsService {
       await writeAudit(c, { at, action: 'membership.restored', actorUserId: user.id, subjectType: 'project', subjectId: ctx.project.id, detail: { membershipId: row.id } });
       await queueProjectSharing(c, ctx.project.id, 'normal');
       if (ctx.project.isParent) await syncLeadership(c, ctx.project.id, user.id, reason, at);
+      // A change of people may clear what a sub-project refused of its parent's shared items (D144).
+      else if (ctx.parentId) await requeueRefused(c, ctx.project.id, at);
       const restored = { ...row, restoredAt: at };
       return { membership: { id: row.id, state: membershipState(restored, ctx.today) } };
     });

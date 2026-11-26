@@ -1,0 +1,494 @@
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import { loadReportRecords } from '../assist/reports.service';
+import { uuidv7 } from '../common/uuid7';
+import { buildDigest } from '../digests/digest';
+import { Sweep } from '../notifications/sweep';
+import { ProjectAccess } from '../projects/access.service';
+import { NO_TASKS_ON_PARENT, NOT_ASSIGNED, RecordsService, SHARED_ITEM_NO_ASSIGNEE, SHARED_ITEM_NO_SUBTASKS } from '../records/records.service';
+import { COMMON_PART_ON_PARENT } from '../changes/task-handlers';
+import { SKIP_NO_DB } from '../testing/db';
+import type { Client, Reply, TestApp } from '../testing/http';
+import { startTestApp } from '../testing/http';
+import { seedUser } from '../testing/projects';
+import { type SiblingFamily, seedSiblings } from '../testing/sub-projects';
+import { MAX_SHARED_ITEMS, REFUSAL_WORDS, SHARED_FROM_PARENT, TOO_MANY_SHARED_ITEMS, applyFanOut, runFanOuts, sendFanOutOutbox } from './fan-out';
+import { ALREADY_ASSIGNED, NOT_A_COPY, ONLY_LEAD_ASSIGNS } from './shared-items.service';
+import { QUEUES, startQueues } from '../worker/queues';
+import { testDatabaseUrl } from '../testing/db';
+import { registerFanOutWorker } from './fan-out.worker';
+
+/**
+ * Shared items (D144, spec §6 and §13): an item authorised once on the parent reaches every Planned or Active
+ * sub-project as an unassigned task copy, through the queue, one sub-project at a time. Here the queue's job is run
+ * directly (`runFanOuts`), as the worker runs it.
+ */
+describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
+  let t: TestApp;
+  let f: SiblingFamily;
+
+  beforeEach(async () => {
+    t = await startTestApp();
+    f = await seedSiblings(t);
+  });
+  afterEach(async () => {
+    await t?.close();
+  });
+
+  const ok = (r: Reply, status = 200) => {
+    assert.equal(r.status, status, JSON.stringify(r.body));
+    return r.body;
+  };
+  const refused = (r: Reply, status: number, message: string) => {
+    assert.equal(r.status, status, JSON.stringify(r.body));
+    assert.equal(r.body.message, message);
+  };
+  const fanOut = () => runFanOuts({ pool: t.pool, clock: t.clock.now });
+  /** A shared item proposed on the parent by its PM and authorised by its Owner: its id. */
+  const share = async (text: string, body: Record<string, unknown> = { dueOn: '2026-12-01' }): Promise<string> => {
+    const p = ok(await f.pm.request('POST', `/projects/${f.parent.id}/proposals`, { kind: 'action', text }), 201);
+    const a = ok(await f.own.request('POST', `/proposals/${p.proposal.id}/authorise`, body), 201);
+    assert.equal(a.record.kind, 'shared_item');
+    return a.record.id as string;
+  };
+  /** The parent's Owner proposes and approves a change at once (the parent's policy needs one approval). */
+  const change = async (projectId: string, kind: string, targetKind: string, targetId: string, terms: Record<string, unknown>, who: Client = f.own) =>
+    who.request('POST', `/projects/${projectId}/changes`, { kind, targetKind, targetId, terms, approve: true });
+  const copyIn = async (subId: string, itemId: string) =>
+    (
+      await t.pool.query(
+        `SELECT id, assignee_id AS "assigneeId", status, title, description, to_char(due_on, 'YYYY-MM-DD') AS "dueOn", own_dates AS "ownDates"
+           FROM tasks WHERE project_id = $1 AND shared_item_id = $2`,
+        [subId, itemId],
+      )
+    ).rows;
+  const historyOf = async (taskId: string) =>
+    (await t.pool.query(`SELECT kind, note, detail FROM task_events WHERE task_id = $1 ORDER BY at, id`, [taskId])).rows as Array<{ kind: string; note: string | null; detail: Record<string, unknown> | null }>;
+  /** A sub-project of the family made through the API, with its own Member, in the given state. */
+  const addSub = async (name: string, status: 'draft' | 'planned' | 'active', email: string) => {
+    const r = ok(await f.pm.request('POST', `/projects/${f.parent.id}/sub-projects`, { name }), 201);
+    const memberId = await seedUser(t.pool, email);
+    await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'member', '2026-11-01')`, [uuidv7(), r.id, memberId]);
+    if (status !== 'draft') await t.pool.query(`UPDATE projects SET status = $2 WHERE id = $1`, [r.id, status]);
+    return { id: r.id as string, memberId };
+  };
+  const items = async (who: Client = f.pm) => ok(await who.request('GET', `/projects/${f.parent.id}/shared-items`)).sharedItems as Array<Record<string, any>>;
+
+  test('authorising a shared item on a parent creates one unassigned copy per Planned or Active sub-project, none in Draft', async () => {
+    const draft = await addSub('Programme Cedar', 'draft', 'mem-c@example.org');
+    const item = await share('Submit the self-assessment report', { dueOn: '2026-12-01', description: 'Use the 2026 template.' });
+
+    // Queued: one pending row per Planned or Active sub-project, none for the Draft one; no copy until the job runs.
+    const rows = (await t.pool.query(`SELECT sub_project_id AS sub, state, change_kind AS change, sent_at FROM shared_item_fanouts WHERE shared_item_id = $1 ORDER BY sub_project_id`, [item])).rows;
+    assert.deepEqual(rows.map((r) => [r.sub, r.state, r.change, r.sent_at]).sort(), [[f.a.id, 'pending', 'create', null], [f.b.id, 'pending', 'create', null]].sort());
+    assert.deepEqual(await copyIn(f.a.id, item), []);
+    const before = (await items()).find((i) => i.id === item);
+    assert.deepEqual(before?.progress, { total: 2, applied: 0, pending: 2, refused: [] });
+
+    assert.deepEqual(await fanOut(), { applied: 2, refused: 0, skipped: 0, failed: 0 });
+    for (const sub of [f.a.id, f.b.id]) {
+      const [copy] = await copyIn(sub, item);
+      assert.deepEqual(
+        { ...copy, id: undefined },
+        { id: undefined, assigneeId: null, status: 'not_started', title: 'Submit the self-assessment report', description: 'Use the 2026 template.', dueOn: '2026-12-01', ownDates: false },
+      );
+      const [first] = await historyOf(copy.id);
+      assert.equal(first.kind, 'authorised');
+      assert.equal(first.note, SHARED_FROM_PARENT);
+    }
+    assert.deepEqual(await copyIn(draft.id, item), []);
+    const after = (await items()).find((i) => i.id === item);
+    assert.deepEqual(after?.progress, { total: 2, applied: 2, pending: 0, refused: [] });
+    assert.equal(after?.title, 'Submit the self-assessment report');
+
+    // Never a second copy: a row sent again, or applied twice, finds the copy there.
+    const row = (await t.pool.query(`SELECT id FROM shared_item_fanouts WHERE shared_item_id = $1 AND sub_project_id = $2`, [item, f.a.id])).rows[0].id;
+    assert.equal(await applyFanOut({ pool: t.pool, clock: t.clock.now }, row), 'skipped');
+    await t.pool.query(`UPDATE shared_item_fanouts SET state = 'pending' WHERE shared_item_id = $1`, [item]);
+    assert.deepEqual(await fanOut(), { applied: 2, refused: 0, skipped: 0, failed: 0 });
+    assert.equal((await copyIn(f.a.id, item)).length, 1);
+    assert.equal((await copyIn(f.b.id, item)).length, 1);
+
+    // The proposal shows the shared item it became.
+    const proposals = ok(await f.pm.request('GET', `/projects/${f.parent.id}/proposals`)).proposals as Array<{ record: { kind: string; id: string } | null }>;
+    assert.deepEqual(proposals[0].record, { kind: 'shared_item', id: item });
+  });
+
+  test('the outbox sends one job per shared item with unsent changes, and each change once', async () => {
+    const one = await share('Collect the module outlines');
+    const two = await share('Book the panel room');
+    const sent: Array<{ queue: string; data: unknown; key: unknown }> = [];
+    const boss = { send: async (queue: string, data: object, opts: { singletonKey?: string }) => (sent.push({ queue, data, key: opts.singletonKey }), 'job') };
+    assert.equal(await sendFanOutOutbox(t.pool, boss as never), 4);
+    assert.deepEqual(
+      sent.map((s) => [s.queue, s.data, s.key]).sort(),
+      [[QUEUES.sharedItems, { sharedItemId: one }, one], [QUEUES.sharedItems, { sharedItemId: two }, two]].sort(),
+    );
+    assert.equal(await sendFanOutOutbox(t.pool, boss as never), 0);
+    assert.equal(sent.length, 2);
+  });
+
+  test('the worker sends the outbox and applies each job, one sub-project at a time', async () => {
+    const item = await share('Submit the self-assessment report');
+    const SCHEMA = 'pgboss_shared_items';
+    await t.pool.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
+    const boss = await startQueues(testDatabaseUrl() as string, SCHEMA);
+    try {
+      await registerFanOutWorker(boss, { pool: t.pool, clock: t.clock.now, log: () => undefined });
+      // The one-minute tick, run now.
+      await boss.send(QUEUES.sharedItemsOutbox, {});
+      const end = Date.now() + 20_000;
+      while ((await copyIn(f.a.id, item)).length + (await copyIn(f.b.id, item)).length < 2) {
+        if (Date.now() > end) throw new Error('timed out waiting for the worker');
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      assert.deepEqual((await items()).find((i) => i.id === item)?.progress, { total: 2, applied: 2, pending: 0, refused: [] });
+    } finally {
+      await boss.stop({ graceful: true, timeout: 5000 });
+      await t.pool.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
+    }
+  });
+
+  test('a Draft sub-project that moves to Planned receives every live shared item', async () => {
+    const draft = await addSub('Programme Cedar', 'draft', 'mem-c@example.org');
+    const live = await share('Submit the self-assessment report');
+    const gone = await share('Order the old forms');
+    ok(await change(f.parent.id, 'remove_shared_item', 'shared_item', gone, { reason: 'No longer needed' }), 201);
+    await fanOut();
+    assert.deepEqual(await copyIn(draft.id, live), []);
+
+    t.clock.advanceSeconds(60);
+    ok(await f.pm.request('POST', `/projects/${draft.id}/transition`, { to: 'planned' }));
+    const queued = (await t.pool.query(`SELECT shared_item_id AS item, state FROM shared_item_fanouts WHERE sub_project_id = $1`, [draft.id])).rows;
+    assert.deepEqual(queued, [{ item: live, state: 'pending' }]);
+    await fanOut();
+    const [copy] = await copyIn(draft.id, live);
+    assert.equal(copy.assigneeId, null);
+    assert.equal(copy.status, 'not_started');
+    assert.deepEqual(await copyIn(draft.id, gone), []);
+  });
+
+  test('a sub-project created later receives every live shared item at its current common part', async () => {
+    const item = await share('Submit the self-assessment report');
+    await fanOut();
+    ok(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { title: 'Submit the self-assessment report (version 2)', dueOn: '2026-12-04', reason: 'New template' }), 201);
+    await fanOut();
+
+    const late = await addSub('Programme Cedar', 'draft', 'mem-c@example.org');
+    t.clock.advanceSeconds(60);
+    ok(await f.pm.request('POST', `/projects/${late.id}/transition`, { to: 'active', reason: 'Fast start' }));
+    await fanOut();
+    const [copy] = await copyIn(late.id, item);
+    assert.equal(copy.title, 'Submit the self-assessment report (version 2)');
+    assert.equal(copy.dueOn, '2026-12-04');
+    assert.deepEqual((await historyOf(copy.id)).map((h) => h.kind), ['authorised']);
+    const progress = (await items()).find((i) => i.id === item)?.progress;
+    assert.deepEqual(progress, { total: 3, applied: 3, pending: 0, refused: [] });
+  });
+
+  test("amending the common part updates every copy except Completed, Cancelled and own-dates ones; each copy's history shows shared_changed", async () => {
+    const c = await addSub('Programme Cedar', 'active', 'mem-c@example.org');
+    const d = await addSub('Programme Dahlia', 'active', 'mem-d@example.org');
+    const item = await share('Submit the self-assessment report', { dueOn: '2026-12-01', description: 'Use the 2026 template.' });
+    await fanOut();
+    const [copyA] = await copyIn(f.a.id, item);
+    const [copyB] = await copyIn(f.b.id, item);
+    const [copyC] = await copyIn(c.id, item);
+    const [copyD] = await copyIn(d.id, item);
+    // A's copy is done; B's is cancelled; C has its own due date (approved in C by the shared Owner).
+    ok(await f.pm.request('POST', `/records/tasks/${copyA.id}/assign`, { assigneeId: f.a.memberId }));
+    ok(await f.a.member.request('POST', `/records/tasks/${copyA.id}/complete`, { note: 'Sent' }));
+    ok(await change(f.b.id, 'cancel_task', 'task', copyB.id, { reason: 'Programme withdrew' }), 201);
+    ok(await change(c.id, 'set_own_dates', 'task', copyC.id, { dueOn: '2026-12-20', reason: 'Panel later' }), 201);
+
+    // A change to the common part on a copy is refused: it belongs to the parent.
+    refused(await change(d.id, 'amend_task', 'task', copyD.id, { title: 'Changed here', reason: 'x' }), 409, COMMON_PART_ON_PARENT);
+
+    t.clock.advanceSeconds(60);
+    const amended = ok(
+      await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { title: 'Submit the final self-assessment', description: '', dueOn: '2026-12-08', reason: 'Panel moved' }),
+      201,
+    );
+    assert.equal(amended.request.status, 'authorised');
+    assert.equal(amended.request.requiredApprovals, 1);
+    assert.deepEqual(await fanOut(), { applied: 4, refused: 0, skipped: 0, failed: 0 });
+
+    const now = async (sub: string) => (await copyIn(sub, item))[0];
+    assert.deepEqual([(await now(f.a.id)).title, (await now(f.a.id)).status], ['Submit the self-assessment report', 'completed']);
+    assert.deepEqual([(await now(f.b.id)).title, (await now(f.b.id)).status], ['Submit the self-assessment report', 'cancelled']);
+    // Own dates keep their date; the wording still follows the parent.
+    assert.deepEqual([(await now(c.id)).title, (await now(c.id)).description, (await now(c.id)).dueOn], ['Submit the final self-assessment', null, '2026-12-20']);
+    assert.deepEqual([(await now(d.id)).title, (await now(d.id)).description, (await now(d.id)).dueOn], ['Submit the final self-assessment', null, '2026-12-08']);
+
+    const changedD = (await historyOf(copyD.id)).filter((h) => h.kind === 'shared_changed');
+    assert.equal(changedD.length, 1);
+    assert.equal(changedD[0].note, 'Panel moved');
+    assert.deepEqual(changedD[0].detail?.title, { from: 'Submit the self-assessment report', to: 'Submit the final self-assessment' });
+    assert.deepEqual(changedD[0].detail?.dueOn, { from: '2026-12-01', to: '2026-12-08' });
+    assert.equal(changedD[0].detail?.requestId, amended.request.id);
+    const changedC = (await historyOf(copyC.id)).filter((h) => h.kind === 'shared_changed');
+    assert.equal(changedC.length, 1);
+    assert.equal(changedC[0].detail?.dueOn, undefined);
+    for (const done of [copyA.id, copyB.id]) assert.equal((await historyOf(done)).filter((h) => h.kind === 'shared_changed').length, 0);
+    // The task page shows the change in the copy's history.
+    const page = ok(await f.pm.request('GET', `/records/tasks/${copyD.id}`));
+    assert.ok((page.history as Array<{ kind: string }>).some((h) => h.kind === 'shared_changed'));
+  });
+
+  test('removing cancels copies not Completed, with the reason', async () => {
+    const item = await share('Submit the self-assessment report');
+    await fanOut();
+    const [copyA] = await copyIn(f.a.id, item);
+    const [copyB] = await copyIn(f.b.id, item);
+    ok(await f.pm.request('POST', `/records/tasks/${copyA.id}/assign`, { assigneeId: f.a.memberId }));
+    ok(await f.a.member.request('POST', `/records/tasks/${copyA.id}/complete`, { note: 'Sent' }));
+
+    // Only the leadership proposes it, with a reason.
+    assert.equal((await f.own.request('POST', `/projects/${f.parent.id}/changes`, { kind: 'remove_shared_item', targetKind: 'shared_item', targetId: item, terms: {}, approve: true })).status, 400);
+    t.clock.advanceSeconds(60);
+    ok(await change(f.parent.id, 'remove_shared_item', 'shared_item', item, { reason: 'The panel dropped this check' }), 201);
+    assert.deepEqual(await fanOut(), { applied: 2, refused: 0, skipped: 0, failed: 0 });
+
+    assert.equal((await copyIn(f.a.id, item))[0].status, 'completed');
+    const b = (await copyIn(f.b.id, item))[0];
+    assert.deepEqual([b.status, b.assigneeId], ['cancelled', null]);
+    const cancelled = (await historyOf(copyB.id)).find((h) => h.kind === 'cancelled');
+    assert.equal(cancelled?.note, 'The panel dropped this check');
+    const view = (await items()).find((i) => i.id === item);
+    assert.equal(view?.removed.reason, 'The panel dropped this check');
+    // A removed item cannot be changed again, and leaves the common part a Member reads.
+    refused(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { title: 'Again', reason: 'x' }), 409, 'This shared item was removed; it cannot be changed.');
+    assert.deepEqual(ok(await f.a.member.request('GET', `/projects/${f.parent.id}`)).project.sharedItems, []);
+  });
+
+  test('a sub-project missing an Owner is refused, named with its reason, and receives the item when the vacancy clears; no duplicate copy', async () => {
+    // B loses its Owner (its copy of the parent's Owner ends), so B is Active without a required role.
+    await t.pool.query(`UPDATE memberships SET revoked_at = now() WHERE project_id = $1 AND role = 'owner'`, [f.b.id]);
+    const item = await share('Submit the self-assessment report');
+    assert.deepEqual(await fanOut(), { applied: 1, refused: 1, skipped: 0, failed: 0 });
+    assert.equal((await copyIn(f.a.id, item)).length, 1);
+    assert.deepEqual(await copyIn(f.b.id, item), []);
+
+    // Applied to 1 of 2; B is named, with its reason, for the leadership only.
+    const view = (await items()).find((i) => i.id === item);
+    assert.deepEqual(view?.progress, {
+      total: 2, applied: 1, pending: 0,
+      refused: [{ subProjectId: f.b.id, name: f.b.name, reason: REFUSAL_WORDS.missing_accountability }],
+    });
+    const seenByA = await items(f.a.member);
+    assert.deepEqual(seenByA, [{ id: item, title: 'Submit the self-assessment report', description: null, dueOn: '2026-12-01', stage: null }]);
+    assert.ok(!JSON.stringify(seenByA).includes(f.b.name));
+    // Running again changes nothing while the vacancy lasts.
+    assert.deepEqual(await fanOut(), { applied: 0, refused: 0, skipped: 0, failed: 0 });
+
+    // The vacancy clears: a Sponsor appointed on the parent reaches B, which tries again and receives the item.
+    const sponsor = await seedUser(t.pool, 'sponsor@example.org');
+    ok(await f.admin.request('POST', `/projects/${f.parent.id}/members`, { userId: sponsor, role: 'sponsor', startsOn: '2026-11-09' }), 201);
+    assert.equal((await t.pool.query(`SELECT state FROM shared_item_fanouts WHERE shared_item_id = $1 AND sub_project_id = $2`, [item, f.b.id])).rows[0].state, 'pending');
+    assert.deepEqual(await fanOut(), { applied: 1, refused: 0, skipped: 0, failed: 0 });
+    assert.equal((await copyIn(f.b.id, item)).length, 1);
+    assert.deepEqual((await items()).find((i) => i.id === item)?.progress, { total: 2, applied: 2, pending: 0, refused: [] });
+
+    // A Deferred sub-project refuses a change and takes it when it resumes; never a second copy.
+    t.clock.advanceSeconds(60);
+    ok(await f.pm.request('POST', `/projects/${f.b.id}/transition`, { to: 'deferred', reason: 'Programme paused' }));
+    ok(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { title: 'Submit the final self-assessment', reason: 'Wording' }), 201);
+    assert.deepEqual(await fanOut(), { applied: 1, refused: 1, skipped: 0, failed: 0 });
+    assert.deepEqual((await items()).find((i) => i.id === item)?.progress.refused, [{ subProjectId: f.b.id, name: f.b.name, reason: REFUSAL_WORDS.deferred }]);
+    t.clock.advanceSeconds(60);
+    ok(await f.pm.request('POST', `/projects/${f.b.id}/transition`, { to: 'active', reason: 'Resumed', stage: 'Execution' }));
+    assert.deepEqual(await fanOut(), { applied: 1, refused: 0, skipped: 0, failed: 0 });
+    const copies = await copyIn(f.b.id, item);
+    assert.equal(copies.length, 1);
+    assert.equal(copies[0].title, 'Submit the final self-assessment');
+  });
+
+  test('the lead assigns the first assignee without approval; a second change needs amend_task', async () => {
+    const item = await share('Submit the self-assessment report');
+    await fanOut();
+    const [copyA] = await copyIn(f.a.id, item);
+    const [copyB] = await copyIn(f.b.id, item);
+    // A local Deputy of A, marked as A's lead by the parent's PM.
+    const deputyId = await seedUser(t.pool, 'lead-a@example.org');
+    const membership = uuidv7();
+    await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'deputy_pm', '2026-11-01')`, [membership, f.a.id, deputyId]);
+    ok(await f.pm.request('POST', `/projects/${f.parent.id}/sub-projects/${f.a.id}/lead`, { membershipId: membership }));
+    const lead = await t.signIn('lead-a@example.org');
+
+    // A Member cannot; B's people cannot reach A's copy; an Owner is not the lead.
+    refused(await f.a.member.request('POST', `/records/tasks/${copyA.id}/assign`, { assigneeId: f.a.memberId }), 403, ONLY_LEAD_ASSIGNS);
+    assert.equal((await f.b.member.request('POST', `/records/tasks/${copyA.id}/assign`, { assigneeId: f.b.memberId })).status, 404);
+    refused(await f.own.request('POST', `/records/tasks/${copyA.id}/assign`, { assigneeId: f.a.memberId }), 403, ONLY_LEAD_ASSIGNS);
+    // Only a person with an Active role here.
+    assert.equal((await lead.request('POST', `/records/tasks/${copyA.id}/assign`, { assigneeId: f.b.memberId })).status, 400);
+
+    const given = ok(await lead.request('POST', `/records/tasks/${copyA.id}/assign`, { assigneeId: f.a.memberId }));
+    assert.deepEqual(given.task, { id: copyA.id, assignee: { id: f.a.memberId } });
+    assert.equal((await copyIn(f.a.id, item))[0].assigneeId, f.a.memberId);
+    const assigned = (await historyOf(copyA.id)).find((h) => h.kind === 'assigned');
+    assert.deepEqual(assigned?.detail, { assigneeId: { from: null, to: f.a.memberId } });
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM change_requests WHERE target_id = $1`, [copyA.id])).rows[0].n, 0);
+
+    // A second assignment is a change needing approval.
+    refused(await lead.request('POST', `/records/tasks/${copyA.id}/assign`, { assigneeId: deputyId }), 409, ALREADY_ASSIGNED);
+    const proposed = ok(await lead.request('POST', `/projects/${f.a.id}/changes`, { kind: 'amend_task', targetKind: 'task', targetId: copyA.id, terms: { assigneeId: deputyId, reason: 'Rebalanced' } }), 201);
+    assert.equal(proposed.request.status, 'pending');
+    assert.equal((await copyIn(f.a.id, item))[0].assigneeId, f.a.memberId);
+    ok(await f.own.request('POST', `/changes/${proposed.request.id}/approve`, { version: 1 }));
+    assert.equal((await copyIn(f.a.id, item))[0].assigneeId, deputyId);
+
+    // Without a marked lead, the parent's Project Manager leads B and assigns there.
+    ok(await f.pm.request('POST', `/records/tasks/${copyB.id}/assign`, { assigneeId: f.b.memberId }));
+    assert.equal((await copyIn(f.b.id, item))[0].assigneeId, f.b.memberId);
+  });
+
+  test('an unassigned copy cannot be started (409 NOT_ASSIGNED) and shows "Not assigned" in the records list, My tasks, task page, digest and CSV export without error', async () => {
+    const item = await share('Submit the self-assessment report', { dueOn: '2026-11-12' });
+    await fanOut();
+    const [copy] = await copyIn(f.a.id, item);
+
+    refused(await f.a.member.request('POST', `/records/tasks/${copy.id}/start`, {}), 409, NOT_ASSIGNED);
+    refused(await f.pm.request('POST', `/records/tasks/${copy.id}/start`, {}), 409, NOT_ASSIGNED);
+    refused(await f.pm.request('POST', `/records/tasks/${copy.id}/complete`, { note: 'x' }), 409, NOT_ASSIGNED);
+
+    // Records list: "Not assigned" where the name would be; nothing to do on it but assign, for those who may.
+    type View = { id: string; assignee: { id: string | null; displayName: string }; notAssigned: boolean; mayAct: string[]; mayAssign: boolean; awaitingMembership: boolean; sharedItemId: string };
+    const listed = (who: Client) => who.request('GET', `/projects/${f.a.id}/records`).then((r) => (ok(r).tasks as View[]).find((x) => x.id === copy.id) as View);
+    const byMember = await listed(f.a.member);
+    assert.deepEqual(byMember.assignee, { id: null, displayName: 'Not assigned' });
+    assert.deepEqual([byMember.notAssigned, byMember.mayAct, byMember.mayAssign, byMember.awaitingMembership, byMember.sharedItemId], [true, [], false, false, item]);
+    assert.equal((await listed(f.pm)).mayAssign, true);
+
+    // Task page.
+    const page = ok(await f.a.member.request('GET', `/records/tasks/${copy.id}`));
+    assert.equal(page.task.assignee.displayName, 'Not assigned');
+
+    // My tasks and the whole personal dashboard, for the Member and for the leadership.
+    for (const who of [f.a.member, f.pm, f.own]) {
+      const me = ok(await who.request('GET', '/dashboard/me?showCompleted=1'));
+      const mine = Object.values(me.myTasks as Record<string, Array<{ id: string }>>).flat();
+      assert.ok(!mine.some((x) => x.id === copy.id));
+    }
+
+    // Digest and status-report facts.
+    const digest = await buildDigest(t.pool, f.a.id, f.a.memberId, t.clock.now(), 'https://kainow.example.org');
+    assert.match(digest.body, /Not assigned\n- Submit the self-assessment report\n {2}Assignee: Not assigned/);
+    const facts = await loadReportRecords(t.pool, f.a.id);
+    assert.equal(facts.tasks.find((x) => x.id === copy.id)?.assignee, 'Not assigned');
+
+    // CSV export (exports on).
+    await t.pool.query(`UPDATE access_settings SET project_exports_allowed = true`);
+    const csv = await f.pm.raw('GET', `/projects/${f.a.id}/export?kind=tasks`);
+    assert.equal(csv.status, 200, csv.text);
+    assert.ok(csv.text.includes('Submit the self-assessment report') && csv.text.includes('Not assigned'), csv.text);
+
+    // Reminders and escalations skip it, without failing: the sweep runs past its due date and says nothing about it.
+    t.clock.ms = Date.UTC(2026, 10, 13, 1, 0);
+    const warnings: string[] = [];
+    await new Sweep({ pool: t.pool, clock: t.clock.now, appUrl: 'https://kainow.example.org', nudge: { nudge: async () => undefined }, log: { warn: (m) => warnings.push(m) } }).run();
+    assert.deepEqual(warnings, []);
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM notification_triggers WHERE record_id = $1`, [copy.id])).rows[0].n, 0);
+  });
+
+  test('own dates survive a parent date change and are listed for review', async () => {
+    // Projects may set their own approval count: A needs two, the parent one (the org's).
+    await t.pool.query(`UPDATE approval_policy SET projects_may_override = true`);
+    await t.pool.query(`UPDATE projects SET required_approvals = 2 WHERE id = $1`, [f.a.id]);
+    const sponsor = await seedUser(t.pool, 'sponsor@example.org');
+    ok(await f.admin.request('POST', `/projects/${f.parent.id}/members`, { userId: sponsor, role: 'sponsor', startsOn: '2026-11-09' }), 201);
+    const sponsorClient = await t.signIn('sponsor@example.org');
+
+    const item = await share('Submit the self-assessment report', { dueOn: '2026-12-01' });
+    await fanOut();
+    const [copyA] = await copyIn(f.a.id, item);
+
+    // Only a copy has own dates.
+    const ordinary = uuidv7();
+    await t.pool.query(
+      `INSERT INTO tasks (id, project_id, depth, title, assignee_id, due_on, authorised_by, authorised_at) VALUES ($1, $2, 0, 'Local work', $3, '2026-12-01', $4, now())`,
+      [ordinary, f.a.id, f.a.memberId, f.ids.own],
+    );
+    refused(await change(f.a.id, 'set_own_dates', 'task', ordinary, { dueOn: '2026-12-15', reason: 'x' }, f.pm), 409, NOT_A_COPY);
+
+    // A's own date follows A's approval policy: two approvals from the shared Owner and Sponsor.
+    const asked = ok(await f.pm.request('POST', `/projects/${f.a.id}/changes`, { kind: 'set_own_dates', targetKind: 'task', targetId: copyA.id, terms: { dueOn: '2026-12-15', reason: 'Our panel sits later' } }), 201);
+    assert.equal(asked.request.requiredApprovals, 2);
+    ok(await f.own.request('POST', `/changes/${asked.request.id}/approve`, { version: 1 }));
+    assert.equal((await copyIn(f.a.id, item))[0].ownDates, false);
+    ok(await sponsorClient.request('POST', `/changes/${asked.request.id}/approve`, { version: 1 }));
+    assert.deepEqual([(await copyIn(f.a.id, item))[0].ownDates, (await copyIn(f.a.id, item))[0].dueOn], [true, '2026-12-15']);
+    assert.deepEqual((await items()).find((i) => i.id === item)?.ownDatesReview, []);
+
+    // The parent's date change follows the parent's policy (one approval), skips A's own date and is listed for review.
+    t.clock.advanceSeconds(60);
+    const moved = ok(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { dueOn: '2026-12-08', reason: 'Panel moved' }), 201);
+    assert.equal(moved.request.requiredApprovals, 1);
+    await fanOut();
+    assert.equal((await copyIn(f.a.id, item))[0].dueOn, '2026-12-15');
+    assert.equal((await copyIn(f.b.id, item))[0].dueOn, '2026-12-08');
+    assert.deepEqual((await items()).find((i) => i.id === item)?.ownDatesReview, [
+      { subProjectId: f.a.id, name: f.a.name, taskId: copyA.id, dueOn: '2026-12-15', parentDueOn: '2026-12-08' },
+    ]);
+    // A child member never reads that list or any sub-project's name.
+    const seenByB = JSON.stringify(await items(f.b.member));
+    assert.ok(!seenByB.includes(f.a.name) && !seenByB.includes('ownDatesReview'));
+  });
+
+  test('the 501st live shared item is refused (409 TOO_MANY_SHARED_ITEMS)', async () => {
+    await t.pool.query(
+      `INSERT INTO shared_items (id, parent_id, title, due_on, authorised_by, authorised_at)
+       SELECT gen_random_uuid(), $1, 'Item ' || n, '2026-12-01', $2, now() FROM generate_series(1, $3::int) AS n`,
+      [f.parent.id, f.ids.own, MAX_SHARED_ITEMS],
+    );
+    const p = ok(await f.pm.request('POST', `/projects/${f.parent.id}/proposals`, { kind: 'action', text: 'One more' }), 201);
+    refused(await f.own.request('POST', `/proposals/${p.proposal.id}/authorise`, { dueOn: '2026-12-01' }), 409, TOO_MANY_SHARED_ITEMS);
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM shared_items WHERE parent_id = $1`, [f.parent.id])).rows[0].n, MAX_SHARED_ITEMS);
+    // A removed item does not count.
+    await t.pool.query(`UPDATE shared_items SET removed_at = now(), removed_reason = 'Dropped' WHERE id = (SELECT id FROM shared_items WHERE parent_id = $1 LIMIT 1)`, [f.parent.id]);
+    ok(await f.own.request('POST', `/proposals/${p.proposal.id}/authorise`, { dueOn: '2026-12-01' }), 201);
+  });
+
+  test('a parent has no tasks of its own: its action becomes a shared item, and every other way to make a task there is refused', async () => {
+    const p = ok(await f.pm.request('POST', `/projects/${f.parent.id}/proposals`, { kind: 'action', text: 'Collect the module outlines' }), 201);
+    refused(await f.own.request('POST', `/proposals/${p.proposal.id}/authorise`, { dueOn: '2026-12-01', assigneeId: f.ids.pm }), 400, SHARED_ITEM_NO_ASSIGNEE);
+    refused(
+      await f.own.request('POST', `/proposals/${p.proposal.id}/authorise`, { dueOn: '2026-12-01', subtasks: [{ title: 'Part', assigneeId: f.ids.pm, dueOn: '2026-12-01' }] }),
+      400,
+      SHARED_ITEM_NO_SUBTASKS,
+    );
+    assert.equal((await f.own.request('POST', `/proposals/${p.proposal.id}/authorise`, {})).status, 400);
+    refused(await f.own.request('POST', `/proposals/${p.proposal.id}/authorise`, { dueOn: '2026-12-01', stageId: uuidv7() }), 400, "Choose one of the parent project's stages, or none.");
+    const stage = (await t.pool.query(`SELECT id FROM project_stages WHERE project_id = $1 AND status = 'active' ORDER BY position LIMIT 1`, [f.parent.id])).rows[0].id;
+    const made = ok(await f.own.request('POST', `/proposals/${p.proposal.id}/authorise`, { dueOn: '2026-12-01', stageId: stage }), 201);
+    assert.equal(made.record.kind, 'shared_item');
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM tasks WHERE project_id = $1`, [f.parent.id])).rows[0].n, 0);
+    assert.equal((await items()).find((i) => i.id === made.record.id)?.stage.id, stage);
+    // Authorising again answers with the shared item made (a repeated click).
+    const again = ok(await f.own.request('POST', `/proposals/${p.proposal.id}/authorise`, { dueOn: '2026-12-01' }));
+    assert.deepEqual(again.record, { kind: 'shared_item', id: made.record.id });
+
+    // A task that somehow sits on the parent gets no subtask.
+    const old = uuidv7();
+    await t.pool.query(
+      `INSERT INTO tasks (id, project_id, depth, title, assignee_id, due_on, authorised_by, authorised_at) VALUES ($1, $2, 0, 'Old task', $3, '2026-12-01', $3, now())`,
+      [old, f.parent.id, f.ids.pm],
+    );
+    refused(await change(f.parent.id, 'amend_task', 'task', old, { addSubtask: { title: 'Part', assigneeId: f.ids.pm, dueOn: '2026-12-01' }, reason: 'Split' }), 409, NO_TASKS_ON_PARENT);
+
+    // An AI proposal of an action is not made into a task on a parent either.
+    const records = t.app.get(RecordsService);
+    const ctx = await t.app.get(ProjectAccess).load(f.parent.id, { id: f.ids.own, email: 'own@example.org', displayName: 'own', role: 'member' });
+    assert.ok(ctx);
+    const c = await t.pool.connect();
+    try {
+      await c.query('BEGIN');
+      await assert.rejects(
+        records.createFrom(c, ctx, { itemId: uuidv7() }, { kind: 'action', text: 'From the notes', owner: null }, { dueOn: '2026-12-01', assigneeId: f.ids.pm }, { id: f.ids.own } as never, t.clock.now()),
+        (e: { status?: number; message?: string }) => e.status === 409 && e.message === NO_TASKS_ON_PARENT,
+      );
+    } finally {
+      await c.query('ROLLBACK');
+      c.release();
+    }
+  });
+});

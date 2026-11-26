@@ -14,6 +14,9 @@ export const NOTHING_CHANGED = 'Change at least one of the wording, the descript
 export const TASK_FINISHED = 'A completed or cancelled task cannot be changed; propose a follow-up task instead.';
 export const NOT_A_PROPOSER = 'Only the assignee, the Project Manager, a Deputy, an Owner or a Sponsor can propose changes to this task.';
 export const CHOOSE_FOR_SUBTASKS = 'Choose cancel or keep for each unfinished subtask.';
+/** A copy of a shared item (D144): its wording, description and due date are the parent's (spec §6). */
+export const COMMON_PART_ON_PARENT =
+  "This task is shared from the parent project: its wording, description and due date are changed on the parent. Propose this sub-project's own due date instead.";
 const REASON_NEEDED = 'A reason is required.';
 const TOO_DEEP = 'Subtasks go at most two levels deep.';
 
@@ -78,6 +81,10 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
         await resolve(c, ctx, sub, user, at);
         return { addSubtask: sub, reason };
       }
+      // A shared copy takes its common part from the parent; its assignee and subtasks are this sub-project's own.
+      if (target.shared_item_id && (!isBlank(terms.title) || terms.description !== undefined || !isBlank(terms.dueOn))) {
+        RecordsService.refusal(COMMON_PART_ON_PARENT);
+      }
       const out: Record<string, unknown> = {};
       if (!isBlank(terms.title)) {
         const title = titleOf(terms.title);
@@ -122,7 +129,8 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
         return { record: { kind: 'task', id: target.id, subtaskIds: [id] }, ...(who.deliver ? { deliver: who.deliver } : {}) };
       }
       const detail: Record<string, { from: unknown; to: unknown }> = {};
-      let assigneeId: string = target.assignee_id;
+      // A shared copy may have no assignee yet ("Not assigned").
+      let assigneeId: string | null = target.assignee_id;
       let invitationId: string | null = target.invitation_id ?? null;
       let deliver: (() => Promise<boolean>) | undefined;
       if (ASSIGNEE_KEYS.some((k) => !isBlank(terms[k]))) {

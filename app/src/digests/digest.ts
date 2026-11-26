@@ -9,6 +9,7 @@ import { loadHolders } from '../notifications/recipients';
 import type { DigestSchedule } from '../notifications/settings';
 import { todayUtc8 } from '../projects/membership';
 import { taskLink } from '../records/task-link';
+import { NOT_ASSIGNED_NAME } from '../records/tasks';
 
 type Db = Pool | PoolClient;
 
@@ -42,7 +43,8 @@ export function asAtLine(asAt: Date): string {
 interface OpenTask {
   id: string;
   title: string;
-  assigneeId: string;
+  /** Null for a shared copy no one has been given yet: listed under "Not assigned". */
+  assigneeId: string | null;
   assignee: string;
   dueOn: string;
   status: string;
@@ -53,12 +55,12 @@ async function openTasks(db: Db, projectId: string): Promise<OpenTask[]> {
   const r = await db.query(
     `SELECT t.id, t.title, t.assignee_id AS "assigneeId", u.display_name AS name, u.email,
             to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", t.status, t.deadline_review_required AS review
-       FROM tasks t JOIN users u ON u.id = t.assignee_id
+       FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id
       WHERE t.project_id = $1 AND t.status IN ('not_started', 'in_progress', 'blocked') AND ${unheldRecordSql('t')}`,
     [projectId],
   );
   return r.rows.map((x) => ({
-    id: x.id, title: x.title, assigneeId: x.assigneeId, assignee: ((x.name as string | null) ?? '').trim() || x.email,
+    id: x.id, title: x.title, assigneeId: x.assigneeId, assignee: x.assigneeId === null ? NOT_ASSIGNED_NAME : ((x.name as string | null) ?? '').trim() || x.email,
     dueOn: x.dueOn, status: x.status, review: x.review,
   }));
 }
@@ -99,9 +101,11 @@ export async function buildDigest(
     .sort((a, b) => Number(b.dueOn < today) - Number(a.dueOn < today) || byDue(a, b));
   const groups = new Map<string, { assignee: string; list: OpenTask[] }>();
   for (const t of tasks.filter((x) => x.assigneeId !== recipientId)) {
-    const g = groups.get(t.assigneeId) ?? { assignee: t.assignee, list: [] };
+    // Shared copies no one has been given yet are one group, "Not assigned".
+    const key = t.assigneeId ?? '';
+    const g = groups.get(key) ?? { assignee: t.assignee, list: [] };
     g.list.push(t);
-    groups.set(t.assigneeId, g);
+    groups.set(key, g);
   }
   const others = [...groups.values()].sort((a, b) => a.assignee.localeCompare(b.assignee));
 

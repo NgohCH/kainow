@@ -12,6 +12,7 @@ import { endDelegation } from '../changes/closure';
 import { UUID, uuidv7 } from '../common/uuid7';
 import { endRecordDelegation } from '../history/delegation';
 import { type SharingPriority, queueProjectSharing } from '../outputs/sharing-queue';
+import { requeueRefused } from '../shared-items/fan-out';
 import type { ProjectContext } from './access.service';
 import { type MembershipRow, type ProjectRole, isHeld, membershipState, separationCheck, todayUtc8 } from './membership';
 
@@ -218,6 +219,8 @@ export async function syncLeadership(c: PoolClient, parentId: string, actorId: s
   }
   // SharePoint follows each sub-project's people (spec 5.5), as for any membership change.
   for (const [sub, priority] of changed) await queueProjectSharing(c, sub, priority);
+  // A sub-project whose people changed tries again what it refused of the parent's shared items.
+  await requeueRefused(c, [...changed.keys()], at);
   if (changes > 0) {
     await writeAudit(c, {
       at,

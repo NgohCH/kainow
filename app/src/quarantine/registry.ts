@@ -657,6 +657,9 @@ const TABLES: TableDef[] = [
 
   // ---- Project-level reasons and text (no item; itemSql = the item's whole project, see projectWide) --------------------------------------------------------------
   { table: 'projects', project: `t.id ${P}`, text: ['name', 'purpose'] },
+  // A parent's shared items (D144): the common part and the removal reason, typed by people on the parent. Each copy's
+  // own text is in tasks, in its sub-project.
+  { table: 'shared_items', project: `t.parent_id ${P}`, text: ['title', 'description', 'removed_reason'] },
   { table: 'project_transitions', project: `t.project_id ${P}`, text: ['reason'] },
   { table: 'project_archive_events', project: `t.project_id ${P}`, text: ['reason'] },
   { table: 'project_department_changes', project: `t.project_id ${P}`, text: ['reason'] },
@@ -1131,6 +1134,9 @@ export const NO_USER_TEXT: Readonly<Record<string, string>> = {
   'setup_invitations.prior_role': ENUM,
   'setup_invitations.prior_status': ENUM,
   'setup_invitations.token_hash': HASH,
+  'shared_item_fanouts.change_kind': ENUM,
+  'shared_item_fanouts.reason': ENUM,
+  'shared_item_fanouts.state': ENUM,
   'source_events.kind': ENUM,
   'source_versions.media_type': ENUM,
   'source_versions.origin': ENUM,
