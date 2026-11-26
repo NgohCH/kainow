@@ -6,8 +6,9 @@ import { type Client, type Reply, type TestApp, startTestApp } from '../testing/
 import { seedDepartment, seedProject, seedUser } from '../testing/projects';
 import { PARENT_DEFERRED, SUB_PROJECTS_OPEN } from './lifecycle';
 import { PROJECT_MATRIX } from './matrix';
-import { NAME_TAKEN, PARENT_FIXED, SUB_PROJECTS_NOT_CLOSED } from './projects.service';
-import { FROM_PARENT_REASON, MAX_SUB_PROJECTS, NOT_A_PARENT, ONE_LEVEL, TOO_MANY_SUB_PROJECTS } from './sub-projects.service';
+import { NOT_DUPLICABLE } from './duplicate.service';
+import { NAME_TAKEN, PARENT_ARCHIVED, PARENT_FIXED, SUB_PROJECTS_NOT_CLOSED } from './projects.service';
+import { FROM_PARENT_REASON, MAX_SUB_PROJECTS, NOT_A_PARENT, ONE_LEVEL, TOO_MANY_SUB_PROJECTS, UNDER_REVIEW } from './sub-projects.service';
 
 const CREATE_REFUSAL = PROJECT_MATRIX['subproject.create'].refusal;
 
@@ -55,7 +56,8 @@ describe('parent projects and sub-projects (D144)', { skip: SKIP_NO_DB }, () => 
       await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, $4, '2026-11-01')`, [uuidv7(), project, userId, role]);
     }
   };
-  const setStatus = (project: string, status: string) => t.pool.query(`UPDATE projects SET status = $2 WHERE id = $1`, [project, status]);
+  const setStatus = (project: string, status: string) =>
+    t.pool.query(`UPDATE projects SET status = $2, closure_outcome = CASE WHEN $2 = 'closed' THEN 'delivered' END WHERE id = $1`, [project, status]);
   const statusOf = async (project: string) => (await t.pool.query(`SELECT status FROM projects WHERE id = $1`, [project])).rows[0].status as string;
   const move = (who: Client, project: string, body: object) => {
     t.clock.advanceSeconds(60);
@@ -218,6 +220,7 @@ describe('parent projects and sub-projects (D144)', { skip: SKIP_NO_DB }, () => 
     await setStatus(a, 'active');
     refused(await createSub(a, { name: 'Deeper' }), 400, ONE_LEVEL);
     refused(await createSub(parent, { name: 'Programme B', isParent: true }), 400, ONE_LEVEL);
+    refused(await createSub(parent, { name: 'Programme B', isParent: 'yes' }), 400, ONE_LEVEL);
     const other = await parentProject('active', 'Roll-out');
     await assert.rejects(t.pool.query(`UPDATE projects SET parent_id = $2 WHERE id = $1`, [other, parent]), /projects_one_level/);
     await assert.rejects(t.pool.query(`UPDATE projects SET is_parent = true WHERE id = $1`, [a]), /projects_one_level/);
@@ -356,5 +359,132 @@ describe('parent projects and sub-projects (D144)', { skip: SKIP_NO_DB }, () => 
     assert.equal((await c.pm.request('POST', `/projects/${parent}/edit`, { isParent: true, name: 'Accreditation 2027' })).status, 200);
     const rows = (await t.pool.query(`SELECT id, is_parent AS p FROM projects WHERE id = ANY($1::uuid[])`, [[ordinary, parent]])).rows;
     assert.deepEqual(Object.fromEntries(rows.map((r) => [r.id, r.p])), { [ordinary]: false, [parent]: true });
+  });
+
+  /** A suspected credential under review in the parent (here its purpose). */
+  const openCase = (db: { query: TestApp['pool']['query'] }, project: string) =>
+    db.query(
+      `INSERT INTO quarantine_cases (id, project_id, item_kind, item_id, reporter_id, reason, marked_length, state, reported_at)
+       VALUES ($1, $2, 'project', $2, $3, 'x', 5, 'held', now())`,
+      [uuidv7(), project, ids.pm],
+    );
+  const subCount = async (parent: string) => (await t.pool.query(`SELECT count(*)::int AS n FROM projects WHERE parent_id = $1`, [parent])).rows[0].n as number;
+
+  test("a sub-project is not created while the parent's text is under review (409 UNDER_REVIEW)", async () => {
+    const parent = await parentProject('active');
+    await openCase(t.pool, parent);
+    refused(await createSub(parent, { name: 'Programme A' }), 409, UNDER_REVIEW);
+    assert.equal(await subCount(parent), 0);
+    // Once the case is released, it may.
+    await t.pool.query(`UPDATE quarantine_cases SET state = 'released', closed_at = now(), closed_by = $2, close_reason = 'x' WHERE project_id = $1`, [parent, ids.pm]);
+    assert.equal((await createSub(parent, { name: 'Programme A' })).status, 201);
+  });
+
+  test("creating a sub-project waits for a sweep of the parent under way, then sees its case", async () => {
+    const parent = await parentProject('active');
+    const db = await t.pool.connect();
+    try {
+      await db.query('BEGIN');
+      await db.query(`SELECT pg_advisory_xact_lock(hashtextextended('kainow.quarantine:' || $1::text, 0))`, [parent]);
+      await openCase(db, parent);
+      let answered = false;
+      const waiting = createSub(parent, { name: 'Programme A' }).then((r) => {
+        answered = true;
+        return r;
+      });
+      await new Promise((r) => setTimeout(r, 700));
+      assert.equal(answered, false, 'Create waits for the sweep');
+      await db.query('COMMIT');
+      refused(await waiting, 409, UNDER_REVIEW);
+    } finally {
+      await db.query('ROLLBACK').catch(() => undefined);
+      db.release();
+    }
+    assert.equal(await subCount(parent), 0);
+  });
+
+  test('automatic archiving follows the parent rule, in every reader of the archive state', async () => {
+    const parent = await parentProject('active');
+    const [a, b] = [await sub(parent, 'A'), await sub(parent, 'B')];
+    await setStatus(parent, 'closed');
+    await setStatus(a, 'closed');
+    await setStatus(b, 'deferred');
+    const closing = (project: string, day: string) =>
+      t.pool.query(`INSERT INTO project_transitions (id, project_id, from_status, to_status, actor_id, closure_outcome, at) VALUES ($1, $2, 'active', 'closed', $3, 'delivered', $4)`, [
+        uuidv7(), project, ids.own, `${day}T02:00:00Z`,
+      ]);
+    // Today is 2026-11-09; twelve months after these closings has passed.
+    await closing(parent, '2025-06-01');
+    await closing(a, '2025-07-01');
+    const read = async (id: string) => {
+      const detail = (await c.pm.request('GET', `/projects/${id}`)).body.project;
+      const listed = (await c.pm.request('GET', '/projects')).body.projects.find((p: { id: string }) => p.id === id);
+      const home = (await c.pm.request('GET', '/dashboard/me?includeArchived=1')).body.projects.find((p: { id: string }) => p.id === id);
+      return [detail.archived, detail.archivedAutomatically, listed.archived, home?.archived ?? false];
+    };
+    // A sub-project is Deferred: the parent is not archived, by time or by hand.
+    assert.deepEqual(await read(parent), [false, false, false, false]);
+    assert.deepEqual(await read(a), [true, true, true, true]);
+    // B closes recently: the parent's year counts from B's closing.
+    await setStatus(b, 'closed');
+    await closing(b, '2026-03-01');
+    assert.deepEqual(await read(parent), [false, false, false, false]);
+    // A year after B's closing: the parent is archived automatically, and with it B, which was unarchived alone after its
+    // own year was up.
+    t.clock.advanceSeconds(121 * 86_400); // 2027-03-10
+    for (const p of ['pm', 'own']) c[p] = await t.signIn(`${p}@example.org`);
+    await t.pool.query(`INSERT INTO project_archive_events (id, project_id, kind, actor_id, reason, at) VALUES ($1, $2, 'unarchived', $3, 'Still needed', '2027-03-05T02:00:00Z')`, [uuidv7(), b, ids.own]);
+    assert.deepEqual(await read(parent), [true, true, true, true]);
+    assert.deepEqual(await read(b), [true, true, true, true]);
+    assert.deepEqual(await read(a), [true, true, true, true]);
+    // Unarchiving the parent by hand brings every sub-project back with it.
+    const r = await c.own.request('POST', `/projects/${parent}/unarchive`, { reason: 'Audit' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    for (const id of [parent, a, b]) assert.deepEqual(await read(id), [false, false, false, false], id);
+  });
+
+  test('unarchiving a parent unarchives every sub-project, each with its own event; a sub-project alone waits for its parent', async () => {
+    const parent = await parentProject('active');
+    const [a, b] = [await sub(parent, 'A'), await sub(parent, 'B')];
+    for (const s of [a, b]) {
+      await staff(s);
+      await setStatus(s, 'active');
+      assert.equal((await move(c.own, s, { to: 'closed', reason: 'Done', outcome: 'delivered', objectivesMet: true })).status, 200);
+    }
+    assert.equal((await move(c.own, parent, { to: 'closed', reason: 'Finished', outcome: 'delivered', objectivesMet: true })).status, 200);
+    t.clock.advanceSeconds(60);
+    assert.equal((await c.own.request('POST', `/projects/${parent}/archive`, { reason: 'Filed' })).status, 200);
+    t.clock.advanceSeconds(60);
+    refused(await c.own.request('POST', `/projects/${a}/unarchive`, { reason: 'Need it' }), 409, PARENT_ARCHIVED);
+    t.clock.advanceSeconds(60);
+    const r = await c.own.request('POST', `/projects/${parent}/unarchive`, { reason: 'Audit' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.project.archived, false);
+    for (const s of [a, b]) {
+      assert.equal((await c.pm.request('GET', `/projects/${s}`)).body.project.archived, false);
+      assert.deepEqual(
+        (await t.pool.query(`SELECT kind, reason FROM project_archive_events WHERE project_id = $1 ORDER BY at`, [s])).rows,
+        [{ kind: 'archived', reason: 'Filed' }, { kind: 'unarchived', reason: 'Audit' }],
+      );
+    }
+    const audits = (await t.pool.query(`SELECT subject_id AS s FROM audit_events WHERE action = 'project.unarchived' AND detail->>'byParent' = $1`, [parent])).rows;
+    assert.deepEqual(audits.map((x) => x.s).sort(), [a, b].sort());
+    // A sub-project alone may be archived and unarchived while its parent is not archived.
+    t.clock.advanceSeconds(60);
+    assert.equal((await c.own.request('POST', `/projects/${a}/archive`, { reason: 'Filed alone' })).status, 200);
+    t.clock.advanceSeconds(60);
+    assert.equal((await c.own.request('POST', `/projects/${a}/unarchive`, { reason: 'Back' })).status, 200);
+  });
+
+  test('a parent or a sub-project cannot be duplicated', async () => {
+    const parent = await parentProject('active');
+    const a = await sub(parent, 'A');
+    for (const id of [parent, a]) {
+      refused(await c.pm.request('GET', `/projects/${id}/duplicate`), 409, NOT_DUPLICABLE);
+      refused(await c.pm.request('POST', `/projects/${id}/duplicate`, { name: 'Copy' }), 409, NOT_DUPLICABLE);
+    }
+    // Who may duplicate is still said first.
+    assert.equal((await c.own.request('GET', `/projects/${parent}/duplicate`)).status, 403);
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM projects WHERE copied_from_id IS NOT NULL`)).rows[0].n, 0);
   });
 });

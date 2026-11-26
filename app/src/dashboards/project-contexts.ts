@@ -1,8 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import type { AuthUser } from '../auth/tokens';
-import { loadAccessSettings } from '../organisation/access-settings';
 import { type MembershipRecord, type ProjectContext, buildProjectContext } from '../projects/access.service';
-import { archiveState } from '../projects/archive';
+import { loadArchiveStates } from '../projects/archive';
 import type { GrantRow } from '../projects/grants';
 import type { ProjectStatus } from '../projects/matrix';
 
@@ -70,35 +69,8 @@ export async function loadProjectContexts(pool: Pool | PoolClient, user: AuthUse
   return out;
 }
 
-/** The archived ones among these Closed projects, by the archive rule (`archiveState`) with the settings in force. */
+/** The archived ones among these Closed projects, by the archive rule (`loadArchiveStates`, with the family rule) and the settings in force. */
 export async function archivedAmong(pool: Pool, closedIds: string[], today: string): Promise<Set<string>> {
-  const out = new Set<string>();
-  if (closedIds.length === 0) return out;
-  const closings = new Map(
-    (
-      await pool.query(
-        `SELECT DISTINCT ON (project_id) project_id AS "projectId", at FROM project_transitions
-          WHERE project_id = ANY($1::uuid[]) AND to_status = 'closed' ORDER BY project_id, at DESC, id DESC`,
-        [closedIds],
-      )
-    ).rows.map((r) => [r.projectId as string, new Date(r.at).toISOString()]),
-  );
-  const events = groupBy(
-    (await pool.query(`SELECT project_id AS "projectId", kind, at FROM project_archive_events WHERE project_id = ANY($1::uuid[]) ORDER BY at, id`, [closedIds])).rows as Array<{
-      projectId: string; kind: 'archived' | 'unarchived'; at: Date;
-    }>,
-    (r) => r.projectId,
-  );
-  const { archiveAfterMonths } = await loadAccessSettings(pool);
-  for (const id of closedIds) {
-    const s = archiveState({
-      status: 'closed',
-      closedAt: closings.get(id) ?? null,
-      events: (events.get(id) ?? []).map((e) => ({ kind: e.kind, at: new Date(e.at).toISOString() })),
-      today,
-      afterMonths: archiveAfterMonths,
-    });
-    if (s.archived) out.add(id);
-  }
-  return out;
+  const states = await loadArchiveStates(pool, closedIds, today);
+  return new Set(closedIds.filter((id) => states.get(id)?.archived));
 }

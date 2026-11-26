@@ -14,7 +14,7 @@ import { EMAIL_NUDGE, type EmailNudge } from '../email/nudge';
 import { writeOutbox } from '../email/outbox';
 import { isCalendarDate } from '../extraction/due';
 import { type ProjectContext, ProjectAccess, managesGrants, managesRoles } from './access.service';
-import { loadArchiveState } from './archive';
+import { loadArchiveState, loadArchiveStates } from './archive';
 import { type CopiedFrom, copiedFromViews } from './copied-from';
 import { DepartmentTransferService } from './department-transfer.service';
 import { OrganisationService } from './organisation.service';
@@ -127,6 +127,8 @@ export const NAME_TAKEN = 'The parent project already has a sub-project with tha
 /** Whether a project is a parent of sub-projects is fixed when it is created (D144). */
 export const PARENT_FIXED = 'Whether a project is a parent of sub-projects is set when it is created and cannot be changed.';
 /** Archiving a parent archives its sub-projects, so each must be Closed first (D144). */
+/** A sub-project archived with its parent is unarchived with it (D144). */
+export const PARENT_ARCHIVED = 'The parent project is archived. Unarchive the parent project, and its sub-projects come back with it.';
 export const SUB_PROJECTS_NOT_CLOSED = 'Close every sub-project first. A parent project is archived only when it and each of its sub-projects are Closed.';
 
 /** The unique index that keeps sub-project names apart under one parent. */
@@ -339,7 +341,7 @@ export class ProjectsService {
         access: ctx.roles.length === 0 ? ctx.grantKinds[0] : null,
         missingAccountability: ctx.missingAccountability,
         onHold: managesRoles(ctx) && ctx.onHold,
-        ...(await loadArchiveState(this.pool, id, ctx.project.status, ctx.today)),
+        ...(await loadArchiveState(this.pool, id, ctx.today)),
         myOpenTasks: (
           await this.pool.query(
             `SELECT count(*)::int AS n FROM tasks t WHERE t.project_id = $1 AND t.assignee_id = $2 AND t.status NOT IN ('completed', 'cancelled') AND ${liveRecordSql('t')}`,
@@ -492,7 +494,7 @@ export class ProjectsService {
       inspectDeleted: ctx.inspectDeleted === true,
       grants: await this.grantsFor(ctx),
       recordDeletionDelegation: await this.recordDelegation(id),
-      ...(await loadArchiveState(this.pool, id, ctx.project.status, ctx.today)),
+      ...(await loadArchiveState(this.pool, id, ctx.today)),
     };
   }
 
@@ -504,16 +506,22 @@ export class ProjectsService {
       const ctx = await this.access.authorize(user, 'project.archive', id, client, true);
       const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
       readReason(reason, 'a reason', { refusal: 'A reason is required.' });
-      const current = await loadArchiveState(client, id, ctx.project.status, ctx.today);
+      // A parent's sub-projects are locked after it, in one order; they are archived and unarchived with it (D144).
+      const subProjects = ctx.project.isParent ? await this.lockSubProjects(client, id) : [];
+      const states = await loadArchiveStates(client, [id, ...subProjects.map((s) => s.id)], ctx.today);
+      const current = states.get(id) as { archived: boolean };
       if (kind === 'archived' && current.archived) throw new ConflictException('This project is already archived.');
       if (kind === 'unarchived' && !current.archived) throw new ConflictException('This project is not archived.');
-      // Archiving a parent archives every sub-project with it, each with its own event (D144); each must be Closed.
-      const subProjects = kind === 'archived' && ctx.project.isParent ? await this.lockSubProjects(client, id) : [];
-      if (subProjects.some((s) => s.status !== 'closed')) throw new ConflictException(SUB_PROJECTS_NOT_CLOSED);
+      if (kind === 'archived' && subProjects.some((s) => s.status !== 'closed')) throw new ConflictException(SUB_PROJECTS_NOT_CLOSED);
+      if (kind === 'unarchived') {
+        // A sub-project archived with its parent comes back only with it.
+        const parentId = (await client.query(`SELECT parent_id FROM projects WHERE id = $1`, [id])).rows[0].parent_id as string | null;
+        if (parentId && (await loadArchiveState(client, parentId, ctx.today)).archived) throw new ConflictException(PARENT_ARCHIVED);
+      }
       await this.writeArchiveEvent(client, id, kind, user, reason, at);
       for (const s of subProjects) {
-        // One archived already (by hand or by time) keeps its own event.
-        if ((await loadArchiveState(client, s.id, s.status, ctx.today)).archived) continue;
+        // Each sub-project gets its own event; one already in the state asked for (archived alone earlier) keeps its own.
+        if ((states.get(s.id)?.archived ?? false) === (kind === 'archived')) continue;
         await this.writeArchiveEvent(client, s.id, kind, user, reason, at, id);
       }
       await client.query('COMMIT');

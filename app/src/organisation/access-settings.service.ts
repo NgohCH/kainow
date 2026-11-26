@@ -5,7 +5,7 @@ import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
 import { readReason } from '../common/reason';
 import { uuidv7 } from '../common/uuid7';
 import { PG_POOL } from '../db/database.module';
-import { archiveState } from '../projects/archive';
+import { loadArchiveStates } from '../projects/archive';
 import { todayUtc8 } from '../projects/membership';
 import { ACCESS_BOUNDS, ACCESS_DEFAULTS, ACCESS_KEYS, type AccessSettings, loadAccessSettings, validateAccessSettings } from './access-settings';
 
@@ -58,24 +58,16 @@ export class AccessSettingsService {
               (SELECT t.at FROM project_transitions t WHERE t.project_id = p.id AND t.to_status = 'closed' ORDER BY t.at DESC, t.id DESC LIMIT 1) AS "closedAt"
          FROM projects p WHERE p.status = 'closed' ORDER BY p.name, p.id`,
     );
-    const { rows: events } = await this.pool.query(
-      `SELECT e.project_id AS "projectId", e.kind, e.at FROM project_archive_events e JOIN projects p ON p.id = e.project_id
-        WHERE p.status = 'closed' ORDER BY e.at, e.id`,
-    );
-    const byProject = new Map<string, Array<{ kind: 'archived' | 'unarchived'; at: string }>>();
-    for (const e of events) {
-      const list = byProject.get(e.projectId) ?? [];
-      list.push({ kind: e.kind, at: new Date(e.at).toISOString() });
-      byProject.set(e.projectId, list);
-    }
+    // The archive rule with the family rule (D144), under each value.
+    const ids = projects.map((p) => p.id as string);
+    const now = await loadArchiveStates(this.pool, ids, today, current.archiveAfterMonths);
+    const later = await loadArchiveStates(this.pool, ids, today, after.archiveAfterMonths);
     const out: ArchivePreviewRow[] = [];
     for (const p of projects) {
       if (!p.closedAt) continue;
-      const closedAt = new Date(p.closedAt).toISOString();
-      const input = { status: 'closed' as const, closedAt, events: byProject.get(p.id) ?? [], today };
-      const now = archiveState({ ...input, afterMonths: current.archiveAfterMonths }).archived;
-      const later = archiveState({ ...input, afterMonths: after.archiveAfterMonths }).archived;
-      if (now !== later) out.push({ projectId: p.id, name: p.name, closedOn: todayUtc8(new Date(closedAt)), archivedNow: now, archivedAfter: later });
+      const archivedNow = now.get(p.id)?.archived ?? false;
+      const archivedAfter = later.get(p.id)?.archived ?? false;
+      if (archivedNow !== archivedAfter) out.push({ projectId: p.id, name: p.name, closedOn: todayUtc8(new Date(p.closedAt)), archivedNow, archivedAfter });
     }
     return out;
   }

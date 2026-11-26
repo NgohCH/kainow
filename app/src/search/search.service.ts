@@ -229,7 +229,7 @@ export class SearchService {
     for (const id of await this.access.visibleProjectIds(user.id)) {
       const ctx = await this.access.load(id, user);
       if (!ctx || (ctx.roles.length === 0 && ctx.grantKinds.length === 0)) continue;
-      const { archived } = await loadArchiveState(this.pool, id, ctx.project.status, ctx.today);
+      const { archived } = await loadArchiveState(this.pool, id, ctx.today);
       if (archived && !withArchived) continue;
       out.set(id, { ctx, archived });
     }

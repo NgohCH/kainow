@@ -24,7 +24,7 @@ export interface TransitionRequest {
   separationOk: boolean;
   /** The Project Manager, while an Owner or Sponsor has let them close the project (spec §6.1). */
   delegatedPm?: boolean;
-  /** Carried out by the parent's own transition (D144): who may act was decided on the parent, not asked again here. */
+  /** Carried out by the parent's own deferral (D144): who may act was decided on the parent, not asked again for Active → Deferred. */
   byParent?: boolean;
   /** For a sub-project, its parent's status (D144); absent or null for any other project. */
   parentStatus?: ProjectStatus | null;
@@ -80,7 +80,9 @@ export function checkTransition(r: TransitionRequest): { allowed: true } | { all
   const rule = TRANSITIONS[`${r.from}>${r.to}`];
   if (!rule) return refuse('That status change is not allowed.');
   const delegated = r.to === 'closed' && !!r.delegatedPm && r.roles.includes('pm');
-  const actor = r.byParent === true || (r.isAdmin && rule.who.includes('administrator')) || r.roles.some((role) => rule.who.includes(role)) || delegated;
+  // Only the parent's deferral is carried to its Active sub-projects; any other move asks who may act as usual.
+  const cascaded = r.byParent === true && r.from === 'active' && r.to === 'deferred';
+  const actor = cascaded || (r.isAdmin && rule.who.includes('administrator')) || r.roles.some((role) => rule.who.includes(role)) || delegated;
   if (!actor) return refuse(`Only ${rule.whoText} can ${rule.verb}.`);
   if (rule.reason && (r.reason === null || r.reason.trim() === '')) return refuse('A reason is required.');
   if (rule.outcome && r.outcome === null) return refuse('Choose a closure outcome.');

@@ -115,4 +115,11 @@ test('a parent closes only when no sub-project is Draft, Planned or Active (D144
 test("a transition carried by the parent's own one does not ask who may act again (D144)", () => {
   assert.deepEqual(checkTransition(base({ from: 'active', to: 'deferred', roles: [], byParent: true })), ok);
   assert.deepEqual(checkTransition(base({ from: 'active', to: 'deferred', roles: [], byParent: true, reason: null })), { allowed: false, reason: 'A reason is required.' });
+  // Only the deferral: any other move carried by a parent still asks who may act.
+  for (const [from, to, over] of ALLOWED) {
+    if (from === 'active' && to === 'deferred') continue;
+    const r = checkTransition(base({ from, to, ...over, roles: [], isAdmin: false, byParent: true }));
+    assert.equal(r.allowed, false, `${from} → ${to}`);
+    assert.match((r as { reason: string }).reason, /^Only /, `${from} → ${to}`);
+  }
 });
