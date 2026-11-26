@@ -53,7 +53,7 @@ Today each would be 10 or 200 separate projects. The leadership would have to be
   - Deferring the parent defers every Active sub-project under today's deferral rules, each with the parent's reason recorded in its own history. Draft and Planned sub-projects keep their state but cannot move forward while the parent is Deferred.
   - Resuming the parent does not resume its sub-projects; each resumes under today's rules (deadline review included).
   - There is no closure cascade. Each sub-project is closed under today's rules (outcome and the disposition of unfinished work). The parent can close only when every sub-project is Closed or Deferred.
-  - Archiving the parent archives its sub-projects.
+  - Archiving follows today's rule (Closed projects only): the parent can be archived only when it and every sub-project are Closed, and archiving it archives them all. A Deferred sub-project must be closed first.
 - **Limits.** At most 300 sub-projects per parent (my call; see §14).
 
 ## 5. Sub-projects
