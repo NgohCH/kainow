@@ -1165,6 +1165,8 @@ export const NO_USER_TEXT: Readonly<Record<string, string>> = {
   'task_events.from_status': ENUM,
   'task_events.kind': ENUM,
   'task_events.to_status': ENUM,
+  'tasks.shared_description_digest': HASH,
+  'tasks.shared_title_digest': HASH,
   'tasks.status': ENUM,
   'users.display_name': IDENTITY,
   'users.email': IDENTITY,

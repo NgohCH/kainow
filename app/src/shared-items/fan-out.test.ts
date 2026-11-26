@@ -5,7 +5,8 @@ import { type CommonPart, type CopyState, planCopy, refusalOf } from './fan-out'
 const MARKER = '[credential removed]';
 const item: CommonPart = { title: 'Submit the report', description: 'Use the template.', dueOn: '2026-12-01', removed: false, textHeld: false };
 const copy = (over: Partial<CopyState> = {}): CopyState => ({
-  status: 'not_started', title: 'Submit the report', description: 'Use the template.', dueOn: '2026-12-01', ownDates: false, unavailable: null, ...over,
+  status: 'not_started', title: 'Submit the report', description: 'Use the template.', dueOn: '2026-12-01', ownDates: false, unavailable: null,
+  sent: { title: true, description: true }, ...over,
 });
 
 describe('the plan of changes for one copy (D144, spec §6)', () => {
@@ -77,10 +78,23 @@ describe('flagged text never travels (D144, quarantine)', () => {
     assert.deepEqual(planCopy({ ...clean, removed: true }, copy({ title: `Rotate ${secret}` })), { action: 'cancel', fields: { title: { from: null, to: `Rotate ${MARKER}` } } });
   });
 
-  test('a copy cleaned in its own sub-project keeps its cleaning against an item that was not cleaned', () => {
-    const local = copy({ title: `Rotate ${MARKER}` });
-    assert.deepEqual(planCopy({ ...item, title: `Rotate ${secret}` }, local), { action: 'none' });
-    assert.deepEqual(planCopy({ ...item, title: `Rotate ${secret}`, dueOn: '2026-12-08' }, local), { action: 'update', fields: { dueOn: { from: '2026-12-01', to: '2026-12-08' } } });
+  test('a copy cleaned in its own sub-project keeps its cleaning against an item that was not cleaned, and says so', () => {
+    const local = copy({ title: `Rotate ${MARKER}`, sent: { title: false, description: true } });
+    assert.deepEqual(planCopy({ ...item, title: `Rotate ${secret}` }, local), { action: 'none', keptCleaning: true });
+    assert.deepEqual(planCopy({ ...item, title: `Rotate ${secret}`, dueOn: '2026-12-08' }, local), {
+      action: 'update', fields: { dueOn: { from: '2026-12-01', to: '2026-12-08' } }, keptCleaning: true,
+    });
+    // A further cleaning on the parent still reaches it.
+    assert.deepEqual(planCopy({ ...item, title: `Rotate ${MARKER} ${MARKER}` }, local), { action: 'update', fields: { title: { from: null, to: `Rotate ${MARKER} ${MARKER}` } } });
+    // A finished copy takes no change anyway: nothing is kept against one.
+    assert.deepEqual(planCopy({ ...item, title: 'New' }, { ...local, status: 'completed' }), { action: 'none' });
+  });
+
+  test("a copy holding the parent's cleaned text takes the parent's later wording, whatever its markers", () => {
+    const sent = copy({ title: `Rotate ${MARKER}` });
+    assert.deepEqual(planCopy({ ...item, title: 'Rotate the keys' }, sent), { action: 'update', fields: { title: { from: `Rotate ${MARKER}`, to: 'Rotate the keys' } } });
+    // A finished one does not.
+    assert.deepEqual(planCopy({ ...item, title: 'Rotate the keys' }, { ...sent, status: 'completed' }), { action: 'none' });
   });
 });
 

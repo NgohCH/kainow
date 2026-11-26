@@ -28,6 +28,11 @@ CREATE INDEX shared_items_parent_idx ON shared_items (parent_id, due_on);
 -- date changes do not override.
 ALTER TABLE tasks ADD COLUMN shared_item_id uuid REFERENCES shared_items (id);
 ALTER TABLE tasks ADD COLUMN own_dates boolean NOT NULL DEFAULT false;
+-- What the fan-out last wrote to a copy's title and description: a keyed HMAC (server secret) of that text, never the
+-- text or a plain hash (it may hold a credential). A copy whose text still matches holds the parent's text and takes
+-- its changes; one that does not was cleaned in its own sub-project and keeps that cleaning.
+ALTER TABLE tasks ADD COLUMN shared_title_digest text;
+ALTER TABLE tasks ADD COLUMN shared_description_digest text;
 -- One copy of a shared item per sub-project, ever: a repeated or retried fan-out never makes a second.
 CREATE UNIQUE INDEX tasks_shared_item_once ON tasks (project_id, shared_item_id) WHERE shared_item_id IS NOT NULL;
 -- A copy is a top-level task with no proposal of its own (the proposal is the parent's).
@@ -48,7 +53,8 @@ ALTER TABLE task_events ADD CONSTRAINT task_events_kind_check CHECK (kind IN (
   'deleted', 'restored', 'assigned', 'shared_changed'));
 
 -- The fan-out of a shared item to its sub-projects, one row per item and sub-project: the latest change to send
--- (pending), made (applied), refused there with its reason, or waiting with its reason. A refused row is retried when
+-- (pending), made (applied), refused there with its reason, waiting with its reason, or not applied with its reason
+-- (copy_cleaned: the copy's wording was cleaned in its sub-project and keeps that cleaning). A refused row is retried when
 -- that sub-project changes state or its memberships change. A waiting row is retried when what it waits for ends: its
 -- copy restored or released from review (copy_deleted, copy_held), or the item's own text cleaned or released
 -- (item_held: flagged text is never copied). `sent_at` makes the pending rows the job queue's outbox: the one-minute
@@ -58,12 +64,13 @@ CREATE TABLE shared_item_fanouts (
   shared_item_id  uuid        NOT NULL REFERENCES shared_items (id),
   sub_project_id  uuid        NOT NULL REFERENCES projects (id),
   change_kind     text        NOT NULL CHECK (change_kind IN ('create', 'amend', 'remove')),
-  state           text        NOT NULL CHECK (state IN ('pending', 'applied', 'refused', 'waiting')),
-  reason          text        CHECK (reason IN ('missing_accountability', 'draft', 'deferred', 'closed', 'copy_held', 'copy_deleted', 'item_held')),
+  state           text        NOT NULL CHECK (state IN ('pending', 'applied', 'refused', 'waiting', 'not_applied')),
+  reason          text        CHECK (reason IN ('missing_accountability', 'draft', 'deferred', 'closed', 'copy_held', 'copy_deleted', 'item_held',
+                                                'copy_cleaned')),
   attempts        integer     NOT NULL DEFAULT 0 CHECK (attempts >= 0),
   sent_at         timestamptz,
   updated_at      timestamptz NOT NULL,
-  CONSTRAINT shared_item_fanouts_reason_when_refused CHECK ((state IN ('refused', 'waiting')) = (reason IS NOT NULL)),
+  CONSTRAINT shared_item_fanouts_reason_when_refused CHECK ((state IN ('refused', 'waiting', 'not_applied')) = (reason IS NOT NULL)),
   CONSTRAINT shared_item_fanouts_once UNIQUE (shared_item_id, sub_project_id)
 );
 CREATE INDEX shared_item_fanouts_unsent_idx ON shared_item_fanouts (updated_at, id) WHERE state = 'pending' AND sent_at IS NULL;

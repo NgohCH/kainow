@@ -22,7 +22,7 @@ The API refuses to start unless these are set:
 | Variable | Meaning |
 | --- | --- |
 | `DATABASE_URL` | PostgreSQL connection string. `migrate` needs only this. |
-| `AUTH_SECRET` | Random value of at least 32 characters, used to hash sign-in codes. Keep it out of the database and the repo. |
+| `AUTH_SECRET` | Random value of at least 32 characters, used to hash sign-in codes. The worker needs the same value (it keys the digests of shared-item copies with it). Keep it out of the database and the repo. |
 | `SMTP_URL` and `SMTP_FROM` | Sends sign-in codes by email, for example `smtp://user:password@mail.example.org:587` and `Kainow <no-reply@example.org>`. |
 | `LOG_SIGN_IN_CODES=true` | Local development only: prints codes in the server log instead of emailing them. Ignored when `SMTP_URL` is set. |
 | `APP_URL` | Optional. The address people open Kainow at, used for links in emails (default `http://localhost:3000`). The API and the worker both read it. |

@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import type { PgBoss } from 'pg-boss';
@@ -20,6 +21,9 @@ import { QUEUES } from '../worker/queues';
  * Flagged text is never copied: while the item's text is held for a suspected credential (its proposal held and not yet
  * cleaned, or masked as a possible copy) only its dates go out, and a copy cleaned in its own sub-project keeps its
  * cleaning. When the item is cleaned or released, the result goes out like an amendment (`afterQuarantineCase`).
+ *
+ * Whether a copy was cleaned in its own sub-project is told by a keyed digest of the text the fan-out last wrote to it
+ * (`sentDigest`): text that still matches is the parent's, and follows it; text that does not was cleaned there.
  */
 
 /** At most this many live shared items per parent (C119). */
@@ -30,6 +34,8 @@ export type SharedChange = 'create' | 'amend' | 'remove';
 export type FanOutRefusal = 'missing_accountability' | 'draft' | 'deferred' | 'closed';
 /** Why a row waits for something to end before its change can be made. */
 export type FanOutWait = 'copy_held' | 'copy_deleted' | 'item_held';
+/** Why a copy did not take a change and will not take it: it keeps a cleaning made in its own sub-project. */
+export type FanOutNotApplied = 'copy_cleaned';
 
 /** Why a sub-project did not take a change yet, as the parent's leadership reads it. */
 export const REFUSAL_WORDS: Readonly<Record<FanOutRefusal, string>> = {
@@ -45,6 +51,21 @@ export const WAITING_WORDS: Readonly<Record<FanOutWait, string>> = {
   copy_deleted: 'Waiting: the task is deleted.',
   item_held: 'Waiting: the shared item is held for review.',
 };
+
+/** Why a copy did not take a change, as the parent's leadership reads it. */
+export const NOT_APPLIED_WORDS: Readonly<Record<FanOutNotApplied, string>> = {
+  copy_cleaned: 'Not applied: the wording was cleaned in this sub-project.',
+};
+
+/**
+ * The keyed digest (HMAC-SHA-256 with the server secret) of the text the fan-out wrote to one field of one copy. Never a
+ * plain hash: the text may hold a credential, and a plain hash would let anyone with the database test guesses offline.
+ */
+export function sentDigest(secret: string, copyId: string, field: 'title' | 'description', text: string | null): string {
+  return createHmac('sha256', secret)
+    .update(`shared-copy-text\0${copyId}\0${field}\0${text === null ? 'none' : `text:${text}`}`)
+    .digest('hex');
+}
 
 /** What stands for a shared item's text while it is held for a suspected credential (never the text itself). */
 export const HELD_TEXT = 'Held for review: a suspected credential';
@@ -99,17 +120,26 @@ export interface CopyState {
   ownDates: boolean;
   /** Out of view: Deleted, or held in a case not yet cleaned. Null when the copy is in view. */
   unavailable: 'deleted' | 'held' | null;
+  /**
+   * Per field, whether the copy still holds the text the fan-out last wrote to it (its digest matches). False means the
+   * text was cleaned in the copy's own sub-project.
+   */
+  sent: { title: boolean; description: boolean };
 }
 
 export type CopyField = 'title' | 'description' | 'dueOn';
 export type CopyFields = Partial<Record<CopyField, { from: string | null; to: string | null }>>;
+/**
+ * `keptCleaning`: an open copy kept wording cleaned in its own sub-project instead of the item's new wording, so the
+ * change did not fully apply there.
+ */
 export type CopyPlan =
   | { action: 'create' }
-  | { action: 'update'; fields: CopyFields }
+  | { action: 'update'; fields: CopyFields; keptCleaning?: true }
   /** The copy is cancelled; `fields` is cleaned text it takes first (a removal never leaves a credential behind). */
   | { action: 'cancel'; fields: CopyFields }
   | { action: 'wait'; reason: FanOutWait }
-  | { action: 'none' };
+  | { action: 'none'; keptCleaning?: true };
 
 const finished = (s: TaskStatus) => s === 'completed' || s === 'cancelled';
 /** How many credential markers a text holds: cleaning only ever adds them. */
@@ -122,8 +152,11 @@ const markers = (v: string | null): number => (v === null ? 0 : v.split(MARKER).
  *   amendment. Text counts as more cleaned when it holds more markers, so a further cleaning ("mark more") reaches a
  *   copy that took the first one.
  * - A copy with own dates keeps its due date.
- * - Flagged text never goes out: while the item's text is held only the due date does, and no copy is made. A copy whose
- *   text holds markers keeps it unless the item's text holds more: the item may still hold what was cleaned in the copy.
+ * - Flagged text never goes out: while the item's text is held only the due date does, and no copy is made.
+ * - A copy that still holds the text the parent last sent (`sent`) takes the item's text whatever its markers. A copy
+ *   whose text was cleaned in its own sub-project keeps it unless the item's text holds more markers (a further
+ *   cleaning): the item may still hold what was cleaned in the copy. An open copy that keeps its cleaning against a
+ *   change is marked `keptCleaning`, so it is not counted as applied.
  * - A copy out of view (Deleted, or held in a case not yet cleaned) is never written: the change waits for it.
  */
 export function planCopy(item: CommonPart, copy: CopyState | null): CopyPlan {
@@ -132,15 +165,16 @@ export function planCopy(item: CommonPart, copy: CopyState | null): CopyPlan {
     return item.textHeld ? { action: 'wait', reason: 'item_held' } : { action: 'create' };
   }
   const fields: CopyFields = {};
+  let kept = false;
   const text = (onlyCleaning: boolean) => {
     for (const k of ['title', 'description'] as const) {
       const from = copy[k] ?? null;
       const to = item[k] ?? null;
       if (from === to || item.textHeld) continue;
-      const cleaning = markers(to) > markers(from);
-      if (markers(from) > 0 && !cleaning) continue;
-      if (onlyCleaning && !cleaning) continue;
-      fields[k] = { from: cleaning ? null : from, to };
+      if (markers(to) > markers(from)) fields[k] = { from: null, to };
+      else if (onlyCleaning) continue;
+      else if (copy.sent[k]) fields[k] = { from, to };
+      else kept = true;
     }
   };
   let plan: CopyPlan;
@@ -153,9 +187,10 @@ export function planCopy(item: CommonPart, copy: CopyState | null): CopyPlan {
   } else {
     text(false);
     if (!copy.ownDates && copy.dueOn !== item.dueOn) fields.dueOn = { from: copy.dueOn, to: item.dueOn };
-    plan = Object.keys(fields).length === 0 ? { action: 'none' } : { action: 'update', fields };
+    const keptCleaning = kept ? ({ keptCleaning: true } as const) : {};
+    plan = Object.keys(fields).length === 0 ? { action: 'none', ...keptCleaning } : { action: 'update', fields, ...keptCleaning };
   }
-  if (plan.action !== 'none' && copy.unavailable !== null) return { action: 'wait', reason: copy.unavailable === 'deleted' ? 'copy_deleted' : 'copy_held' };
+  if ((plan.action !== 'none' || plan.keptCleaning) && copy.unavailable !== null) return { action: 'wait', reason: copy.unavailable === 'deleted' ? 'copy_deleted' : 'copy_held' };
   return plan;
 }
 
@@ -404,11 +439,13 @@ export async function liveCommonParts(db: Pool | PoolClient, parentId: string): 
 export interface FanOutDeps {
   pool: Pool;
   clock: () => Date;
+  /** The server secret (AUTH_SECRET) that keys the digests of what was written to each copy (`sentDigest`). */
+  secret: string;
   /** Fixed messages only, never names, text or error details. */
   log?: (message: string) => void;
 }
 
-export type FanOutOutcome = 'applied' | 'refused' | 'waiting' | 'skipped';
+export type FanOutOutcome = 'applied' | 'refused' | 'waiting' | 'not_applied' | 'skipped';
 
 /** The parent's approval behind the item's latest change (amendment or removal): its approver and reason. */
 async function latestApproval(c: PoolClient, itemId: string): Promise<{ requestId: string; by: string; reason: string | null } | null> {
@@ -480,14 +517,24 @@ export async function applyFanOut(deps: FanOutDeps, fanoutId: string): Promise<F
         [row.itemId],
       )
     ).rows[0] as { id: string; title: string; description: string | null; dueOn: string; removedAt: Date | null; removedReason: string | null; authorisedBy: string; textHeld: boolean };
-    const copy = (
+    const found = (
       await c.query(
         `SELECT t.id, t.status, t.title, t.description, to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", t.own_dates AS "ownDates",
-                CASE WHEN t.deleted_at IS NOT NULL THEN 'deleted' WHEN NOT ${liveRecordSql('t')} THEN 'held' END AS unavailable
+                CASE WHEN t.deleted_at IS NOT NULL THEN 'deleted' WHEN NOT ${liveRecordSql('t')} THEN 'held' END AS unavailable,
+                t.shared_title_digest AS "titleDigest", t.shared_description_digest AS "descriptionDigest"
            FROM tasks t WHERE t.project_id = $1 AND t.shared_item_id = $2 FOR UPDATE`,
         [peek.subId, item.id],
       )
-    ).rows[0] as (CopyState & { id: string }) | undefined;
+    ).rows[0] as (Omit<CopyState, 'sent'> & { id: string; titleDigest: string | null; descriptionDigest: string | null }) | undefined;
+    const digest = (copyId: string, field: 'title' | 'description', text: string | null) => sentDigest(deps.secret, copyId, field, text);
+    // Whether each field still holds what the fan-out last wrote: if not, it was cleaned in the sub-project.
+    const copy: (CopyState & { id: string }) | undefined = found && {
+      ...found,
+      sent: {
+        title: found.titleDigest === digest(found.id, 'title', found.title),
+        description: found.descriptionDigest === digest(found.id, 'description', found.description),
+      },
+    };
     const plan = planCopy(
       { title: item.title, description: item.description, dueOn: item.dueOn, removed: item.removedAt !== null, textHeld: item.textHeld },
       copy ?? null,
@@ -507,7 +554,18 @@ export async function applyFanOut(deps: FanOutDeps, fanoutId: string): Promise<F
       const approval = await latestApproval(c, item.id);
       const next = { title: target.title, description: target.description, dueOn: target.dueOn };
       for (const [k, v] of Object.entries(fields)) (next as Record<string, unknown>)[k] = v?.to ?? null;
-      await c.query(`UPDATE tasks SET title = $2, description = $3, due_on = $4 WHERE id = $1`, [target.id, next.title, next.description, next.dueOn]);
+      // The digests follow every text written here, so the copy is known to hold the parent's text.
+      await c.query(
+        `UPDATE tasks SET title = $2, description = $3, due_on = $4,
+                          shared_title_digest = CASE WHEN $5 THEN $6 ELSE shared_title_digest END,
+                          shared_description_digest = CASE WHEN $7 THEN $8 ELSE shared_description_digest END
+          WHERE id = $1`,
+        [
+          target.id, next.title, next.description, next.dueOn,
+          fields.title !== undefined, digest(target.id, 'title', next.title),
+          fields.description !== undefined, digest(target.id, 'description', next.description),
+        ],
+      );
       // The copy's history names the fields, never their wording or the parent's reason (both stay on the parent).
       const detail = sharedChangedDetail(fields);
       await event(target.id, 'shared_changed', target.status, target.status, changedByParent(detail.fields), approval?.by ?? item.authorisedBy, {
@@ -521,10 +579,14 @@ export async function applyFanOut(deps: FanOutDeps, fanoutId: string): Promise<F
       const id = uuidv7(at.getTime());
       // The index (project, shared item) is the last word: a copy made meanwhile wins and nothing is added.
       const made = await c.query(
-        `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, due_on, authorised_by, authorised_at, description, shared_item_id)
-         VALUES ($1, $2, NULL, 0, $3, NULL, $4, $5, $6, $7, $8)
+        `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, due_on, authorised_by, authorised_at, description, shared_item_id,
+                            shared_title_digest, shared_description_digest)
+         VALUES ($1, $2, NULL, 0, $3, NULL, $4, $5, $6, $7, $8, $9, $10)
          ON CONFLICT (project_id, shared_item_id) WHERE shared_item_id IS NOT NULL DO NOTHING`,
-        [id, peek.subId, item.title, item.dueOn, item.authorisedBy, at, item.description, item.id],
+        [
+          id, peek.subId, item.title, item.dueOn, item.authorisedBy, at, item.description, item.id,
+          digest(id, 'title', item.title), digest(id, 'description', item.description),
+        ],
       );
       if (made.rowCount) {
         await c.query(
@@ -543,6 +605,20 @@ export async function applyFanOut(deps: FanOutDeps, fanoutId: string): Promise<F
         removedOnParent: true,
         ...(approval ? { requestId: approval.requestId } : {}),
       });
+    }
+    if (copy && !item.textHeld) {
+      // A field the copy left as it was but that equals the item's text again (a cleaning there matched by the parent's)
+      // holds the parent's text: it follows the parent's later changes once more.
+      for (const k of ['title', 'description'] as const) {
+        if (copy.sent[k] || ('fields' in plan && plan.fields[k] !== undefined) || copy[k] !== item[k]) continue;
+        await c.query(`UPDATE tasks SET shared_${k}_digest = $2 WHERE id = $1`, [copy.id, digest(copy.id, k, copy[k])]);
+      }
+    }
+    // A copy that kept its own cleaning against the change did not take it: it is shown so, never counted as applied.
+    if ((plan.action === 'update' || plan.action === 'none') && plan.keptCleaning) {
+      await c.query(`UPDATE shared_item_fanouts SET state = 'not_applied', reason = 'copy_cleaned', attempts = attempts + 1, updated_at = $2 WHERE id = $1`, [fanoutId, at]);
+      await c.query('COMMIT');
+      return 'not_applied';
     }
     await c.query(`UPDATE shared_item_fanouts SET state = 'applied', reason = NULL, attempts = attempts + 1, updated_at = $2 WHERE id = $1`, [fanoutId, at]);
     await c.query('COMMIT');
@@ -566,7 +642,7 @@ export async function runFanOuts(deps: FanOutDeps, sharedItemId?: string): Promi
       [sharedItemId ?? null],
     )
   ).rows.map((r) => r.id);
-  const out = { applied: 0, refused: 0, waiting: 0, skipped: 0, failed: 0 };
+  const out = { applied: 0, refused: 0, waiting: 0, not_applied: 0, skipped: 0, failed: 0 };
   for (const id of ids) {
     try {
       out[await applyFanOut(deps, id)] += 1;

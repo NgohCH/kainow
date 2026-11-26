@@ -118,7 +118,7 @@ async function main(): Promise<void> {
   await registerStorageWorker(boss, storageDeps, (m) => storageLog.warn(m), operations);
   // Shared items reaching each sub-project (D144): the outbox tick and the per-item jobs, paused in protective mode.
   const sharedItemsLog = new Logger('SharedItems');
-  await registerFanOutWorker(boss, { pool, clock, log: (m) => sharedItemsLog.warn(m) }, operations);
+  await registerFanOutWorker(boss, { pool, clock, secret: config.authSecret, log: (m) => sharedItemsLog.warn(m) }, operations);
   const storage = {
     sendOutbox: () => sendStorageOutbox(pool, boss),
     daily: () => runStorageDaily(storageDeps, (m) => storageLog.warn(m)),

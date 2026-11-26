@@ -6,6 +6,7 @@ import { PG_POOL } from '../db/database.module';
 import { buildDigest } from '../digests/digest';
 import { Sweep } from '../notifications/sweep';
 import { SKIP_NO_DB } from '../testing/db';
+import { testEnv } from '../testing/fakes';
 import { type TestApp, startTestApp } from '../testing/http';
 import { seedProject, seedUser } from '../testing/projects';
 import { type Sibling, type SiblingFamily, markParent, seedSiblings, seedSubProjects } from '../testing/sub-projects';
@@ -122,7 +123,7 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
     const proposed = await f.pm.request('POST', `/projects/${f.parent.id}/proposals`, { kind: 'action', text: SHARED_TITLE });
     const authorised = await f.own.request('POST', `/proposals/${proposed.body.proposal.id}/authorise`, { dueOn: '2026-12-01' });
     assert.equal(authorised.status, 201, JSON.stringify(authorised.body));
-    await runFanOuts({ pool: t.pool, clock: t.clock.now });
+    await runFanOuts({ pool: t.pool, clock: t.clock.now, secret: testEnv('').AUTH_SECRET as string });
     const copies: Record<string, string> = {};
     for (const s of [f.a, f.b]) {
       copies[s.id] = (await t.pool.query(`SELECT id FROM tasks WHERE project_id = $1 AND shared_item_id = $2`, [s.id, authorised.body.record.id])).rows[0].id;
@@ -341,7 +342,7 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
     await t.pool.query(`UPDATE memberships SET revoked_at = now() WHERE project_id = $1 AND role = 'owner'`, [f.b.id]);
     const proposed = await f.pm.request('POST', `/projects/${f.parent.id}/proposals`, { kind: 'action', text: 'Book the panel room' });
     assert.equal((await f.own.request('POST', `/proposals/${proposed.body.proposal.id}/authorise`, { dueOn: '2026-12-02' })).status, 201);
-    await runFanOuts({ pool: t.pool, clock: t.clock.now });
+    await runFanOuts({ pool: t.pool, clock: t.clock.now, secret: testEnv('').AUTH_SECRET as string });
     const lead = await f.pm.request('GET', `/projects/${f.parent.id}/shared-items`);
     assert.equal(lead.status, 200, JSON.stringify(lead.body));
     assert.ok(text(lead.body).includes(B_WORD), 'the leadership sees which sub-project refused');

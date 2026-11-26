@@ -11,20 +11,26 @@ import { TASK_FINISHED } from '../changes/task-handlers';
 import { PG_POOL } from '../db/database.module';
 import { isCalendarDate } from '../extraction/due';
 import { liveRecordSql } from '../history/deleted-sql';
+import { MARKER } from '../quarantine/clean-text';
 import { type ProjectContext, ProjectAccess, canReadContent, reachesOnlyAsChildMember } from '../projects/access.service';
 import { GRANT_READ_ONLY } from '../projects/matrix';
 import { lockParentFirst, effectiveLead } from '../projects/shared-leadership';
 import { RecordsService, isActiveIn } from '../records/records.service';
 import { readTaskDescription } from '../records/task-description';
 import {
-  type CommonPartView, type FanOutRefusal, type FanOutWait, HELD_TEXT, REFUSAL_WORDS, SHARED_ITEM_ORDER, WAITING_WORDS, liveCommonParts, parentStageOf,
-  queueFanOut, textHeldSql,
+  type CommonPartView, type FanOutNotApplied, type FanOutRefusal, type FanOutWait, HELD_TEXT, NOT_APPLIED_WORDS, REFUSAL_WORDS, SHARED_ITEM_ORDER,
+  WAITING_WORDS, liveCommonParts, parentStageOf, queueFanOut, textHeldSql,
 } from './fan-out';
 
 export const NOT_A_SHARED_ITEM_PROPOSER = 'Only the Project Manager, a Deputy, an Owner or a Sponsor of the parent project can propose changes to a shared item.';
 export const SHARED_ITEM_REMOVED = 'This shared item was removed; it cannot be changed.';
 /** While its text is held for a suspected credential the item does not change (its text is what the case cleans). */
 export const UNDER_REVIEW = 'This shared item is under review for a suspected credential. Change or remove it when the review has ended.';
+/**
+ * The marker Kainow writes where it removed a credential cannot be typed: the copies read more markers as a further
+ * cleaning, which reaches every copy, finished ones and those cleaned in their own sub-project included.
+ */
+export const NO_TYPED_MARKER = `The wording and the description cannot contain the text ${MARKER}. Kainow writes it where it removed a credential. Write the new wording without it.`;
 export const NOTHING_CHANGED_SHARED = 'Change at least one of the wording, the description, the due date or the stage.';
 export const NOT_A_COPY = "Own due dates are for tasks shared from the parent project. Propose a change to this task's due date instead.";
 export const SAME_DUE_DATE = 'Choose a date different from the current due date.';
@@ -95,6 +101,10 @@ export function sharedItemHandlers(): ChangeHandler[] {
         if (stageId !== (target.stage_id ?? null)) out.stageId = stageId;
       }
       if (Object.keys(out).length === 0) refuse(NOTHING_CHANGED_SHARED);
+      for (const k of ['title', 'description'] as const) {
+        const v = out[k];
+        if (typeof v === 'string' && v.includes(MARKER)) throw new BadRequestException(NO_TYPED_MARKER);
+      }
       return { ...out, reason };
     },
     async apply(c, ctx, target, terms, request, at) {
@@ -190,7 +200,8 @@ export interface SharedItemView extends CommonPartView {
   authorisedAt: Date;
   /**
    * Applied to `applied` of `total`. The refusing sub-projects are named with their reason, and so are those waiting
-   * (their copy held or deleted, or the item's own text held), which are not counted as applied.
+   * (their copy held or deleted, or the item's own text held) and those whose copy kept its own cleaning instead of the
+   * change (not applied), none of which is counted as applied.
    */
   progress: {
     total: number;
@@ -198,6 +209,8 @@ export interface SharedItemView extends CommonPartView {
     pending: number;
     refused: Array<{ subProjectId: string; name: string; reason: string }>;
     waiting: Array<{ subProjectId: string; name: string; reason: string }>;
+    /** Copies that kept wording cleaned in their own sub-project instead of the change: not counted as applied. */
+    notApplied: Array<{ subProjectId: string; name: string; reason: string }>;
   };
   /** Copies with their own due date while the parent's date has changed since: "Own dates: review" (spec §6). */
   ownDatesReview: Array<{ subProjectId: string; name: string; taskId: string; dueOn: string; parentDueOn: string }>;
@@ -260,7 +273,7 @@ export class SharedItemsService {
       await this.pool.query(
         `SELECT f.shared_item_id AS "itemId", f.sub_project_id AS "subProjectId", p.name, f.state, f.reason
            FROM shared_item_fanouts f JOIN shared_items s ON s.id = f.shared_item_id JOIN projects p ON p.id = f.sub_project_id
-          WHERE s.parent_id = $1 AND f.state IN ('refused', 'waiting') ORDER BY lower(p.name), p.id`,
+          WHERE s.parent_id = $1 AND f.state IN ('refused', 'waiting', 'not_applied') ORDER BY lower(p.name), p.id`,
         [parentId],
       )
     ).rows;
@@ -293,6 +306,9 @@ export class SharedItemsService {
         waiting: refused
           .filter((r) => r.itemId === i.id && r.state === 'waiting')
           .map((r) => ({ subProjectId: r.subProjectId, name: r.name, reason: WAITING_WORDS[r.reason as FanOutWait] })),
+        notApplied: refused
+          .filter((r) => r.itemId === i.id && r.state === 'not_applied')
+          .map((r) => ({ subProjectId: r.subProjectId, name: r.name, reason: NOT_APPLIED_WORDS[r.reason as FanOutNotApplied] })),
       },
       ownDatesReview: review.filter((r) => r.itemId === i.id).map(({ itemId: _item, ...r }) => r),
     }));
