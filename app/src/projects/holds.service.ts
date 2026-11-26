@@ -13,6 +13,7 @@ import { OrganisationService } from './organisation.service';
 import { queueProjectSharing } from '../outputs/sharing-queue';
 import { checkSubProjectsAfter, lockParentFirst, refuseManagedFromParent, syncLeadership } from './shared-leadership';
 import { requeueRefused } from '../shared-items/fan-out';
+import { flushFanOutNudge, forgetFanOutNudge } from '../shared-items/fan-out';
 
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
@@ -35,9 +36,12 @@ export class HoldsService {
       await client.query('BEGIN');
       const out = await work(client);
       await client.query('COMMIT');
+      // Fan-out work queued here (D144) is sent now; the tick is the fallback.
+      await flushFanOutNudge(client);
       return out;
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);
+      forgetFanOutNudge(client);
       throw err;
     } finally {
       client.release();

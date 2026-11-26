@@ -12,11 +12,39 @@ import type { Client, Reply, TestApp } from '../testing/http';
 import { startTestApp } from '../testing/http';
 import { seedUser } from '../testing/projects';
 import { type SiblingFamily, seedSiblings } from '../testing/sub-projects';
-import { MAX_SHARED_ITEMS, REFUSAL_WORDS, SHARED_FROM_PARENT, TOO_MANY_SHARED_ITEMS, applyFanOut, runFanOuts, sendFanOutOutbox } from './fan-out';
+import {
+  CLEANED_ON_PARENT, HELD_TEXT, MAX_SHARED_ITEMS, REFUSAL_WORDS, RESEND_AFTER_MINUTES, SHARED_FROM_PARENT, TOO_MANY_SHARED_ITEMS, WAITING_WORDS, applyFanOut, runFanOuts,
+  sendFanOutOutbox,
+} from './fan-out';
 import { ALREADY_ASSIGNED, NOT_A_COPY, ONLY_LEAD_ASSIGNS } from './shared-items.service';
 import { QUEUES, startQueues } from '../worker/queues';
 import { testDatabaseUrl } from '../testing/db';
 import { registerFanOutWorker } from './fan-out.worker';
+import { cleanWaitingCases } from '../quarantine/cases.service';
+import { MARKER } from '../quarantine/clean-text';
+import { loadProtectedKey } from '../quarantine/protected-key';
+import { projectHolding, standaloneCases } from '../testing/quarantine';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+/** A credential-looking value, in no other text of the tests. */
+const SECRET = 'quokkamarsh-9921';
+
+/** A fresh protected key (as the worker loads one). */
+function protectedKey() {
+  const dir = mkdtempSync(join(tmpdir(), 'kainow-key-'));
+  try {
+    const file = join(dir, 'key');
+    writeFileSync(file, randomBytes(32));
+    const key = loadProtectedKey(file);
+    if (!key) throw new Error('no key');
+    return key;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 /**
  * Shared items (D144, spec §6 and §13): an item authorised once on the parent reaches every Planned or Active
@@ -26,9 +54,12 @@ import { registerFanOutWorker } from './fan-out.worker';
 describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
   let t: TestApp;
   let f: SiblingFamily;
+  /** How often the queue was nudged after a commit. */
+  let nudges = 0;
 
   beforeEach(async () => {
-    t = await startTestApp();
+    nudges = 0;
+    t = await startTestApp(undefined, { fanOutNudge: { nudge: async () => void (nudges += 1) } });
     f = await seedSiblings(t);
   });
   afterEach(async () => {
@@ -83,9 +114,9 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(rows.map((r) => [r.sub, r.state, r.change, r.sent_at]).sort(), [[f.a.id, 'pending', 'create', null], [f.b.id, 'pending', 'create', null]].sort());
     assert.deepEqual(await copyIn(f.a.id, item), []);
     const before = (await items()).find((i) => i.id === item);
-    assert.deepEqual(before?.progress, { total: 2, applied: 0, pending: 2, refused: [] });
+    assert.deepEqual(before?.progress, { total: 2, applied: 0, pending: 2, refused: [], waiting: [] });
 
-    assert.deepEqual(await fanOut(), { applied: 2, refused: 0, skipped: 0, failed: 0 });
+    assert.deepEqual(await fanOut(), { applied: 2, refused: 0, waiting: 0, skipped: 0, failed: 0 });
     for (const sub of [f.a.id, f.b.id]) {
       const [copy] = await copyIn(sub, item);
       assert.deepEqual(
@@ -98,14 +129,14 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
     }
     assert.deepEqual(await copyIn(draft.id, item), []);
     const after = (await items()).find((i) => i.id === item);
-    assert.deepEqual(after?.progress, { total: 2, applied: 2, pending: 0, refused: [] });
+    assert.deepEqual(after?.progress, { total: 2, applied: 2, pending: 0, refused: [], waiting: [] });
     assert.equal(after?.title, 'Submit the self-assessment report');
 
     // Never a second copy: a row sent again, or applied twice, finds the copy there.
     const row = (await t.pool.query(`SELECT id FROM shared_item_fanouts WHERE shared_item_id = $1 AND sub_project_id = $2`, [item, f.a.id])).rows[0].id;
     assert.equal(await applyFanOut({ pool: t.pool, clock: t.clock.now }, row), 'skipped');
     await t.pool.query(`UPDATE shared_item_fanouts SET state = 'pending' WHERE shared_item_id = $1`, [item]);
-    assert.deepEqual(await fanOut(), { applied: 2, refused: 0, skipped: 0, failed: 0 });
+    assert.deepEqual(await fanOut(), { applied: 2, refused: 0, waiting: 0, skipped: 0, failed: 0 });
     assert.equal((await copyIn(f.a.id, item)).length, 1);
     assert.equal((await copyIn(f.b.id, item)).length, 1);
 
@@ -142,11 +173,162 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
         if (Date.now() > end) throw new Error('timed out waiting for the worker');
         await new Promise((r) => setTimeout(r, 100));
       }
-      assert.deepEqual((await items()).find((i) => i.id === item)?.progress, { total: 2, applied: 2, pending: 0, refused: [] });
+      assert.deepEqual((await items()).find((i) => i.id === item)?.progress, { total: 2, applied: 2, pending: 0, refused: [], waiting: [] });
     } finally {
       await boss.stop({ graceful: true, timeout: 5000 });
       await t.pool.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
     }
+  });
+
+  test('every change queued by a transaction nudges the queue right after it commits; nothing else does', async () => {
+    const item = await share('Submit the self-assessment report');
+    assert.equal(nudges, 1, 'authorising');
+    ok(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { title: 'Submit the final report', reason: 'Wording' }), 201);
+    assert.equal(nudges, 2, 'amending');
+    // A refused change (nothing to change) rolls back: no nudge.
+    assert.equal((await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { title: 'Submit the final report', reason: 'Again' })).status, 409);
+    assert.equal(nudges, 2);
+    // A refused sub-project retried by a membership change.
+    await t.pool.query(`UPDATE shared_item_fanouts SET state = 'refused', reason = 'missing_accountability' WHERE sub_project_id = $1`, [f.b.id]);
+    const sponsor = await seedUser(t.pool, 'sponsor@example.org');
+    ok(await f.admin.request('POST', `/projects/${f.parent.id}/members`, { userId: sponsor, role: 'sponsor', startsOn: '2026-11-09' }), 201);
+    assert.equal(nudges, 3, 'requeueing');
+    // A membership change with nothing refused queues nothing.
+    const deputy = await seedUser(t.pool, 'deputy@example.org');
+    ok(await f.pm.request('POST', `/projects/${f.a.id}/members`, { userId: deputy, role: 'deputy_pm', startsOn: '2026-11-09' }), 201);
+    assert.equal(nudges, 3);
+    ok(await change(f.parent.id, 'remove_shared_item', 'shared_item', item, { reason: 'Dropped' }), 201);
+    assert.equal(nudges, 4, 'removing');
+    const draft = await addSub('Programme Cedar', 'draft', 'mem-c@example.org');
+    const kept = await share('Book the panel room');
+    assert.equal(nudges, 5);
+    t.clock.advanceSeconds(60);
+    ok(await f.pm.request('POST', `/projects/${draft.id}/transition`, { to: 'planned' }));
+    assert.equal(nudges, 6, 'a Draft sub-project becoming Planned');
+    assert.equal((await t.pool.query(`SELECT state FROM shared_item_fanouts WHERE sub_project_id = $1 AND shared_item_id = $2`, [draft.id, kept])).rows[0].state, 'pending');
+  });
+
+  test('with the real nudge a copy appears at once, without the minute tick', async () => {
+    const SCHEMA = 'pgboss_shared_items_nudge';
+    const pool = t.pool;
+    await pool.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
+    // No schedules run here: only the nudge can send the work.
+    const boss = await startQueues(testDatabaseUrl() as string, SCHEMA, { schedule: false });
+    try {
+      await t.close();
+      t = await startTestApp(undefined, { fanOutNudge: { nudge: async () => void (await sendFanOutOutbox(t.pool, boss)) } });
+      f = await seedSiblings(t);
+      await registerFanOutWorker(boss, { pool: t.pool, clock: t.clock.now, log: () => undefined });
+      const started = Date.now();
+      const item = await share('Submit the self-assessment report');
+      while ((await copyIn(f.a.id, item)).length + (await copyIn(f.b.id, item)).length < 2) {
+        if (Date.now() - started > 20_000) throw new Error('no copy without the tick');
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      assert.ok(Date.now() - started < 30_000);
+    } finally {
+      await boss.stop({ graceful: true, timeout: 5000 });
+      await t.pool.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
+    }
+  });
+
+  test('a job that dies leaves its rows sent; the tick sends them again once overdue, and they are applied', async () => {
+    const item = await share('Submit the self-assessment report');
+    const sent: unknown[] = [];
+    const boss = { send: async (_q: string, data: unknown) => (sent.push(data), 'job') };
+    assert.equal(await sendFanOutOutbox(t.pool, boss as never), 2);
+    // The job dies before it ends anything: the database is gone when it starts.
+    const broken = { query: async () => { throw new Error('connection terminated'); }, connect: async () => { throw new Error('connection terminated'); } };
+    await assert.rejects(runFanOuts({ pool: broken as never, clock: t.clock.now }, item));
+    const stuck = async () => (await t.pool.query(`SELECT count(*)::int AS n FROM shared_item_fanouts WHERE shared_item_id = $1 AND state = 'pending' AND sent_at IS NOT NULL`, [item])).rows[0].n;
+    assert.equal(await stuck(), 2);
+    // Not yet overdue: not sent twice.
+    assert.equal(await sendFanOutOutbox(t.pool, boss as never), 0);
+    // Ten minutes on, with no outcome: sent again, and the next job applies them.
+    await t.pool.query(`UPDATE shared_item_fanouts SET sent_at = now() - make_interval(mins => $2 + 1) WHERE shared_item_id = $1`, [item, RESEND_AFTER_MINUTES]);
+    assert.equal(await sendFanOutOutbox(t.pool, boss as never), 2);
+    assert.deepEqual(sent, [{ sharedItemId: item }, { sharedItemId: item }]);
+    assert.deepEqual(await fanOut(), { applied: 2, refused: 0, waiting: 0, skipped: 0, failed: 0 });
+    assert.deepEqual((await items()).find((i) => i.id === item)?.progress, { total: 2, applied: 2, pending: 0, refused: [], waiting: [] });
+  });
+
+  test('a copy held for review waits, is not counted as applied, and takes the latest change when it is cleaned; its cleaning stays', async () => {
+    const item = await share('Rotate the shelf keys', { dueOn: '2026-12-01', description: `The ${SECRET} goes on the form.` });
+    await fanOut();
+    const [copyB] = await copyIn(f.b.id, item);
+    // Kainow reports the credential in B's copy while the protected key is missing: the copy is held, uncleaned.
+    await standaloneCases(t.pool, t.clock.now, false).report('kainow', { projectId: f.b.id, kind: 'task', id: copyB.id, marked: [SECRET], reason: null });
+    t.clock.advanceSeconds(60);
+    ok(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { dueOn: '2026-12-08', reason: 'Panel moved' }), 201);
+    assert.deepEqual(await fanOut(), { applied: 1, refused: 0, waiting: 1, skipped: 0, failed: 0 });
+    assert.deepEqual((await items()).find((i) => i.id === item)?.progress, {
+      total: 2, applied: 1, pending: 0, refused: [],
+      waiting: [{ subProjectId: f.b.id, name: f.b.name, reason: WAITING_WORDS.copy_held }],
+    });
+    assert.equal((await copyIn(f.b.id, item))[0].dueOn, '2026-12-01');
+
+    // The key arrives and the case is cleaned: the copy is back in view and takes the change at once.
+    const before = nudges;
+    assert.equal(await cleanWaitingCases(t.pool, protectedKey(), t.clock.now()), 1);
+    assert.equal(nudges, before + 1);
+    assert.deepEqual(await fanOut(), { applied: 1, refused: 0, waiting: 0, skipped: 0, failed: 0 });
+    const b = (await copyIn(f.b.id, item))[0];
+    assert.equal(b.dueOn, '2026-12-08');
+    // Its own cleaning stays: the parent's text, which still holds the credential, is never copied back.
+    assert.ok(b.description.includes(MARKER) && !b.description.includes(SECRET), b.description);
+    ok(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { dueOn: '2026-12-09', reason: 'Again' }), 201);
+    await fanOut();
+    assert.ok(!(await copyIn(f.b.id, item))[0].description.includes(SECRET));
+    assert.deepEqual(await projectHolding(t.pool, f.b.id, SECRET), []);
+  });
+
+  test("while a shared item's text is held it is copied nowhere and read by nobody; its cleaned text then reaches every copy, a deleted one when restored", async () => {
+    const proposal = ok(await f.pm.request('POST', `/projects/${f.parent.id}/proposals`, { kind: 'action', text: 'Rotate the shelf keys', description: `The ${SECRET} goes on the form.` }), 201).proposal.id as string;
+    const item = ok(await f.own.request('POST', `/proposals/${proposal}/authorise`, { dueOn: '2026-12-01' }), 201).record.id as string;
+    await fanOut();
+    // B's copy is finished and deleted before anyone notices.
+    const [copyB] = await copyIn(f.b.id, item);
+    ok(await f.pm.request('POST', `/records/tasks/${copyB.id}/assign`, { assigneeId: f.b.memberId }));
+    ok(await f.b.member.request('POST', `/records/tasks/${copyB.id}/complete`, { note: 'Done' }));
+    ok(await f.own.request('POST', `/records/task/${copyB.id}/delete`, { reason: 'Recorded twice' }));
+    // A Draft sub-project, made before (none is made while the parent's text is under review).
+    const late = await addSub('Programme Cedar', 'draft', 'mem-c@example.org');
+
+    // Kainow reports the credential in the parent's proposal while the key is missing: the item's text is held.
+    await standaloneCases(t.pool, t.clock.now, false).report('kainow', { projectId: f.parent.id, kind: 'human_proposal', id: proposal, marked: [SECRET], reason: null });
+    const lead = (await items()).find((i) => i.id === item);
+    assert.deepEqual([lead?.title, lead?.description], [HELD_TEXT, null]);
+    assert.ok(!JSON.stringify(await items(f.a.member)).includes(SECRET));
+    assert.ok(!JSON.stringify(ok(await f.a.member.request('GET', `/projects/${f.parent.id}`))).includes(SECRET));
+
+    // Only dates go out meanwhile; a sub-project starting now waits for the text.
+    t.clock.advanceSeconds(60);
+    ok(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { dueOn: '2026-12-08', reason: 'Panel moved' }), 201);
+    t.clock.advanceSeconds(60);
+    ok(await f.pm.request('POST', `/projects/${late.id}/transition`, { to: 'planned' }));
+    await fanOut();
+    assert.equal((await copyIn(f.a.id, item))[0].dueOn, '2026-12-08');
+    assert.deepEqual(await copyIn(late.id, item), []);
+    const waiting = (await items()).find((i) => i.id === item)?.progress.waiting;
+    assert.deepEqual(waiting, [{ subProjectId: late.id, name: 'Programme Cedar', reason: WAITING_WORDS.item_held }]);
+
+    // The key arrives: the proposal and the item are cleaned, and the cleaned text goes out like an amendment.
+    assert.equal(await cleanWaitingCases(t.pool, protectedKey(), t.clock.now()), 1);
+    await fanOut();
+    const a = (await copyIn(f.a.id, item))[0];
+    assert.ok(a.description.includes(MARKER) && !a.description.includes(SECRET), a.description);
+    const [c] = await copyIn(late.id, item);
+    assert.ok(c.description.includes(MARKER) && !c.description.includes(SECRET), c.description);
+    const changedA = (await historyOf(a.id)).find((h) => h.kind === 'shared_changed' && h.detail?.description !== undefined);
+    assert.deepEqual(changedA?.detail?.description, { from: null, to: a.description });
+    assert.equal(changedA?.note, CLEANED_ON_PARENT);
+    // B's deleted copy waits, and is cleaned once restored.
+    assert.deepEqual((await items()).find((i) => i.id === item)?.progress.waiting, [{ subProjectId: f.b.id, name: f.b.name, reason: WAITING_WORDS.copy_deleted }]);
+    ok(await f.own.request('POST', `/records/task/${copyB.id}/restore`, { reason: 'Not a duplicate' }));
+    await fanOut();
+    assert.ok(!(await copyIn(f.b.id, item))[0].description.includes(SECRET));
+    for (const p of [f.parent.id, f.a.id, f.b.id, late.id]) assert.deepEqual(await projectHolding(t.pool, p, SECRET), [], p);
+    assert.deepEqual((await items()).find((i) => i.id === item)?.progress, { total: 3, applied: 3, pending: 0, refused: [], waiting: [] });
   });
 
   test('a Draft sub-project that moves to Planned receives every live shared item', async () => {
@@ -183,7 +365,7 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
     assert.equal(copy.dueOn, '2026-12-04');
     assert.deepEqual((await historyOf(copy.id)).map((h) => h.kind), ['authorised']);
     const progress = (await items()).find((i) => i.id === item)?.progress;
-    assert.deepEqual(progress, { total: 3, applied: 3, pending: 0, refused: [] });
+    assert.deepEqual(progress, { total: 3, applied: 3, pending: 0, refused: [], waiting: [] });
   });
 
   test("amending the common part updates every copy except Completed, Cancelled and own-dates ones; each copy's history shows shared_changed", async () => {
@@ -211,7 +393,7 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
     );
     assert.equal(amended.request.status, 'authorised');
     assert.equal(amended.request.requiredApprovals, 1);
-    assert.deepEqual(await fanOut(), { applied: 4, refused: 0, skipped: 0, failed: 0 });
+    assert.deepEqual(await fanOut(), { applied: 4, refused: 0, waiting: 0, skipped: 0, failed: 0 });
 
     const now = async (sub: string) => (await copyIn(sub, item))[0];
     assert.deepEqual([(await now(f.a.id)).title, (await now(f.a.id)).status], ['Submit the self-assessment report', 'completed']);
@@ -247,7 +429,7 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
     assert.equal((await f.own.request('POST', `/projects/${f.parent.id}/changes`, { kind: 'remove_shared_item', targetKind: 'shared_item', targetId: item, terms: {}, approve: true })).status, 400);
     t.clock.advanceSeconds(60);
     ok(await change(f.parent.id, 'remove_shared_item', 'shared_item', item, { reason: 'The panel dropped this check' }), 201);
-    assert.deepEqual(await fanOut(), { applied: 2, refused: 0, skipped: 0, failed: 0 });
+    assert.deepEqual(await fanOut(), { applied: 2, refused: 0, waiting: 0, skipped: 0, failed: 0 });
 
     assert.equal((await copyIn(f.a.id, item))[0].status, 'completed');
     const b = (await copyIn(f.b.id, item))[0];
@@ -265,7 +447,7 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
     // B loses its Owner (its copy of the parent's Owner ends), so B is Active without a required role.
     await t.pool.query(`UPDATE memberships SET revoked_at = now() WHERE project_id = $1 AND role = 'owner'`, [f.b.id]);
     const item = await share('Submit the self-assessment report');
-    assert.deepEqual(await fanOut(), { applied: 1, refused: 1, skipped: 0, failed: 0 });
+    assert.deepEqual(await fanOut(), { applied: 1, refused: 1, waiting: 0, skipped: 0, failed: 0 });
     assert.equal((await copyIn(f.a.id, item)).length, 1);
     assert.deepEqual(await copyIn(f.b.id, item), []);
 
@@ -274,30 +456,31 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(view?.progress, {
       total: 2, applied: 1, pending: 0,
       refused: [{ subProjectId: f.b.id, name: f.b.name, reason: REFUSAL_WORDS.missing_accountability }],
+      waiting: [],
     });
     const seenByA = await items(f.a.member);
     assert.deepEqual(seenByA, [{ id: item, title: 'Submit the self-assessment report', description: null, dueOn: '2026-12-01', stage: null }]);
     assert.ok(!JSON.stringify(seenByA).includes(f.b.name));
     // Running again changes nothing while the vacancy lasts.
-    assert.deepEqual(await fanOut(), { applied: 0, refused: 0, skipped: 0, failed: 0 });
+    assert.deepEqual(await fanOut(), { applied: 0, refused: 0, waiting: 0, skipped: 0, failed: 0 });
 
     // The vacancy clears: a Sponsor appointed on the parent reaches B, which tries again and receives the item.
     const sponsor = await seedUser(t.pool, 'sponsor@example.org');
     ok(await f.admin.request('POST', `/projects/${f.parent.id}/members`, { userId: sponsor, role: 'sponsor', startsOn: '2026-11-09' }), 201);
     assert.equal((await t.pool.query(`SELECT state FROM shared_item_fanouts WHERE shared_item_id = $1 AND sub_project_id = $2`, [item, f.b.id])).rows[0].state, 'pending');
-    assert.deepEqual(await fanOut(), { applied: 1, refused: 0, skipped: 0, failed: 0 });
+    assert.deepEqual(await fanOut(), { applied: 1, refused: 0, waiting: 0, skipped: 0, failed: 0 });
     assert.equal((await copyIn(f.b.id, item)).length, 1);
-    assert.deepEqual((await items()).find((i) => i.id === item)?.progress, { total: 2, applied: 2, pending: 0, refused: [] });
+    assert.deepEqual((await items()).find((i) => i.id === item)?.progress, { total: 2, applied: 2, pending: 0, refused: [], waiting: [] });
 
     // A Deferred sub-project refuses a change and takes it when it resumes; never a second copy.
     t.clock.advanceSeconds(60);
     ok(await f.pm.request('POST', `/projects/${f.b.id}/transition`, { to: 'deferred', reason: 'Programme paused' }));
     ok(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { title: 'Submit the final self-assessment', reason: 'Wording' }), 201);
-    assert.deepEqual(await fanOut(), { applied: 1, refused: 1, skipped: 0, failed: 0 });
+    assert.deepEqual(await fanOut(), { applied: 1, refused: 1, waiting: 0, skipped: 0, failed: 0 });
     assert.deepEqual((await items()).find((i) => i.id === item)?.progress.refused, [{ subProjectId: f.b.id, name: f.b.name, reason: REFUSAL_WORDS.deferred }]);
     t.clock.advanceSeconds(60);
     ok(await f.pm.request('POST', `/projects/${f.b.id}/transition`, { to: 'active', reason: 'Resumed', stage: 'Execution' }));
-    assert.deepEqual(await fanOut(), { applied: 1, refused: 0, skipped: 0, failed: 0 });
+    assert.deepEqual(await fanOut(), { applied: 1, refused: 0, waiting: 0, skipped: 0, failed: 0 });
     const copies = await copyIn(f.b.id, item);
     assert.equal(copies.length, 1);
     assert.equal(copies[0].title, 'Submit the final self-assessment');

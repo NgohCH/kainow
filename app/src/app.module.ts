@@ -10,6 +10,8 @@ import { AssistModule } from './assist/assist.module';
 import type { AssistQueue } from './assist/queue';
 import { ChangesModule } from './changes/changes.module';
 import { EmailModule, type EmailNudge } from './email/nudge';
+import type { FanOutNudge } from './shared-items/fan-out';
+import { FanOutModule } from './shared-items/nudge';
 import { ExtractionModule } from './extraction/extraction.module';
 import type { ExtractionQueue } from './extraction/queue';
 import { GoLiveModule } from './golive/golive.module';
@@ -67,6 +69,8 @@ export interface AppOptions extends AuthOptions {
   assistQueue?: AssistQueue;
   /** Tests only: replaces the storage connector factory. */
   storageConnectors?: StorageConnectorFactory;
+  /** Tests only: replaces the pg-boss send that wakes the shared-item fan-out after a commit. */
+  fanOutNudge?: FanOutNudge;
 }
 
 @Module({})
@@ -92,6 +96,7 @@ export class AppModule {
         ProjectsModule,
         NotesModule,
         EmailModule.register(options.emailNudge),
+        FanOutModule.register(options.fanOutNudge),
         ExtractionModule.register(options.extractionQueue),
         ChangesModule,
         NotificationsModule,

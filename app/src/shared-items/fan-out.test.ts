@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { type CommonPart, type CopyState, planCopy, refusalOf } from './fan-out';
 
-const item: CommonPart = { title: 'Submit the report', description: 'Use the template.', dueOn: '2026-12-01', removed: false };
+const MARKER = '[credential removed]';
+const item: CommonPart = { title: 'Submit the report', description: 'Use the template.', dueOn: '2026-12-01', removed: false, textHeld: false };
 const copy = (over: Partial<CopyState> = {}): CopyState => ({
-  status: 'not_started', title: 'Submit the report', description: 'Use the template.', dueOn: '2026-12-01', ownDates: false, deleted: false, ...over,
+  status: 'not_started', title: 'Submit the report', description: 'Use the template.', dueOn: '2026-12-01', ownDates: false, unavailable: null, ...over,
 });
 
 describe('the plan of changes for one copy (D144, spec §6)', () => {
@@ -45,13 +46,41 @@ describe('the plan of changes for one copy (D144, spec §6)', () => {
 
   test('removal cancels every copy that is not finished', () => {
     for (const status of ['not_started', 'in_progress', 'blocked'] as const) {
-      assert.deepEqual(planCopy({ ...item, removed: true }, copy({ status })), { action: 'cancel' });
+      assert.deepEqual(planCopy({ ...item, removed: true }, copy({ status })), { action: 'cancel', fields: {} });
     }
   });
 
-  test('a Deleted copy is never recreated, changed or cancelled', () => {
-    assert.deepEqual(planCopy({ ...item, title: 'New' }, copy({ deleted: true })), { action: 'none' });
-    assert.deepEqual(planCopy({ ...item, removed: true }, copy({ deleted: true })), { action: 'none' });
+  test('a copy out of view (Deleted, or held uncleaned) waits for a change or a removal, and is never recreated', () => {
+    assert.deepEqual(planCopy({ ...item, title: 'New' }, copy({ unavailable: 'deleted' })), { action: 'wait', reason: 'copy_deleted' });
+    assert.deepEqual(planCopy({ ...item, removed: true }, copy({ unavailable: 'deleted' })), { action: 'wait', reason: 'copy_deleted' });
+    assert.deepEqual(planCopy({ ...item, dueOn: '2026-12-08' }, copy({ unavailable: 'held' })), { action: 'wait', reason: 'copy_held' });
+    // Nothing to do: nothing to wait for.
+    assert.deepEqual(planCopy(item, copy({ unavailable: 'held' })), { action: 'none' });
+  });
+});
+
+describe('flagged text never travels (D144, quarantine)', () => {
+  const secret = 'vault code K7#q9-Lm2';
+  test("while the item's text is held, only its due date goes out, and no copy is made", () => {
+    const held = { ...item, title: `Rotate ${secret}`, dueOn: '2026-12-08', textHeld: true };
+    assert.deepEqual(planCopy(held, copy()), { action: 'update', fields: { dueOn: { from: '2026-12-01', to: '2026-12-08' } } });
+    assert.deepEqual(planCopy({ ...held, dueOn: '2026-12-01' }, copy()), { action: 'none' });
+    assert.deepEqual(planCopy(held, null), { action: 'wait', reason: 'item_held' });
+  });
+
+  test('cleaned text replaces the raw text, keeping no "from", in open and finished copies alike', () => {
+    const clean = { ...item, title: `Rotate ${MARKER}` };
+    for (const status of ['not_started', 'completed', 'cancelled'] as const) {
+      assert.deepEqual(planCopy(clean, copy({ status, title: `Rotate ${secret}` })), { action: 'update', fields: { title: { from: null, to: `Rotate ${MARKER}` } } });
+    }
+    // A removal of a cleaned item cleans the copy as it cancels it.
+    assert.deepEqual(planCopy({ ...clean, removed: true }, copy({ title: `Rotate ${secret}` })), { action: 'cancel', fields: { title: { from: null, to: `Rotate ${MARKER}` } } });
+  });
+
+  test('a copy cleaned in its own sub-project keeps its cleaning against an item that was not cleaned', () => {
+    const local = copy({ title: `Rotate ${MARKER}` });
+    assert.deepEqual(planCopy({ ...item, title: `Rotate ${secret}` }, local), { action: 'none' });
+    assert.deepEqual(planCopy({ ...item, title: `Rotate ${secret}`, dueOn: '2026-12-08' }, local), { action: 'update', fields: { dueOn: { from: '2026-12-01', to: '2026-12-08' } } });
   });
 });
 

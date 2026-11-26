@@ -18,6 +18,7 @@ import type { Created } from '../records/records.service';
 import { type ChangeHandler, HANDLERS, type RequestRow, type Row, type TargetKind } from './handlers';
 import { PolicyService } from './policy.service';
 import { type ChangeKind, approvalOutcome, kindAllowedIn } from './rules';
+import { flushFanOutNudge, forgetFanOutNudge } from '../shared-items/fan-out';
 
 export const MISSING_ACCOUNTABILITY = 'The project is missing a required role, so proposals cannot be approved until it is repaired.';
 export const NOT_ELIGIBLE = 'Only an Owner or Sponsor of this project can approve.';
@@ -224,9 +225,12 @@ export class ChangesService {
       await client.query('BEGIN');
       const out = await work(client);
       await client.query('COMMIT');
+      // Fan-out work queued here (D144) is sent now; the tick is the fallback.
+      await flushFanOutNudge(client);
       return out;
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);
+      forgetFanOutNudge(client);
       throw err;
     } finally {
       client.release();

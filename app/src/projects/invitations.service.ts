@@ -18,6 +18,7 @@ import { OrganisationService } from './organisation.service';
 import { queueProjectSharing } from '../outputs/sharing-queue';
 import { NO_MEMBERS_ON_PARENT, checkSubProjectsAfter, lockParentFirst, refuseManagedFromParent, refuseRoleHere, syncLeadership } from './shared-leadership';
 import { requeueRefused } from '../shared-items/fan-out';
+import { flushFanOutNudge, forgetFanOutNudge } from '../shared-items/fan-out';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NO_LONGER_VALID = 'This invitation link is no longer valid.';
@@ -67,9 +68,12 @@ export class InvitationsService {
       await client.query('BEGIN');
       const out = await work(client);
       await client.query('COMMIT');
+      // Fan-out work queued here (D144) is sent now; the tick is the fallback.
+      await flushFanOutNudge(client);
       return out;
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);
+      forgetFanOutNudge(client);
       throw err;
     } finally {
       client.release();

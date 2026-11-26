@@ -17,7 +17,8 @@ import { lockParentFirst, effectiveLead } from '../projects/shared-leadership';
 import { RecordsService, isActiveIn } from '../records/records.service';
 import { readTaskDescription } from '../records/task-description';
 import {
-  type CommonPartView, type FanOutRefusal, REFUSAL_WORDS, SHARED_ITEM_ORDER, liveCommonParts, parentStageOf, queueFanOut,
+  type CommonPartView, type FanOutRefusal, type FanOutWait, HELD_TEXT, REFUSAL_WORDS, SHARED_ITEM_ORDER, WAITING_WORDS, liveCommonParts, parentStageOf,
+  queueFanOut, textHeldSql,
 } from './fan-out';
 
 export const NOT_A_SHARED_ITEM_PROPOSER = 'Only the Project Manager, a Deputy, an Owner or a Sponsor of the parent project can propose changes to a shared item.';
@@ -174,8 +175,17 @@ export function sharedItemHandlers(): ChangeHandler[] {
 export interface SharedItemView extends CommonPartView {
   removed: { at: Date; reason: string } | null;
   authorisedAt: Date;
-  /** Applied to `applied` of `total`; the refusing sub-projects are named with their reason. */
-  progress: { total: number; applied: number; pending: number; refused: Array<{ subProjectId: string; name: string; reason: string }> };
+  /**
+   * Applied to `applied` of `total`. The refusing sub-projects are named with their reason, and so are those waiting
+   * (their copy held or deleted, or the item's own text held), which are not counted as applied.
+   */
+  progress: {
+    total: number;
+    applied: number;
+    pending: number;
+    refused: Array<{ subProjectId: string; name: string; reason: string }>;
+    waiting: Array<{ subProjectId: string; name: string; reason: string }>;
+  };
   /** Copies with their own due date while the parent's date has changed since: "Own dates: review" (spec §6). */
   ownDatesReview: Array<{ subProjectId: string; name: string; taskId: string; dueOn: string; parentDueOn: string }>;
 }
@@ -211,7 +221,9 @@ export class SharedItemsService {
   private async views(parentId: string): Promise<SharedItemView[]> {
     const items = (
       await this.pool.query(
-        `SELECT s.id, s.title, s.description, to_char(s.due_on, 'YYYY-MM-DD') AS "dueOn", s.authorised_at AS "authorisedAt",
+        `SELECT s.id, CASE WHEN ${textHeldSql('s')} THEN '${HELD_TEXT}' ELSE s.title END AS title,
+                CASE WHEN ${textHeldSql('s')} THEN NULL ELSE s.description END AS description,
+                to_char(s.due_on, 'YYYY-MM-DD') AS "dueOn", s.authorised_at AS "authorisedAt",
                 CASE WHEN st.id IS NULL THEN NULL ELSE json_build_object('id', st.id, 'name', st.name) END AS stage,
                 CASE WHEN s.removed_at IS NULL THEN NULL ELSE json_build_object('at', s.removed_at, 'reason', s.removed_reason) END AS removed
            FROM shared_items s LEFT JOIN project_stages st ON st.id = s.stage_id
@@ -233,9 +245,9 @@ export class SharedItemsService {
     );
     const refused = (
       await this.pool.query(
-        `SELECT f.shared_item_id AS "itemId", f.sub_project_id AS "subProjectId", p.name, f.reason
+        `SELECT f.shared_item_id AS "itemId", f.sub_project_id AS "subProjectId", p.name, f.state, f.reason
            FROM shared_item_fanouts f JOIN shared_items s ON s.id = f.shared_item_id JOIN projects p ON p.id = f.sub_project_id
-          WHERE s.parent_id = $1 AND f.state = 'refused' ORDER BY lower(p.name), p.id`,
+          WHERE s.parent_id = $1 AND f.state IN ('refused', 'waiting') ORDER BY lower(p.name), p.id`,
         [parentId],
       )
     ).rows;
@@ -263,8 +275,11 @@ export class SharedItemsService {
       progress: {
         ...(counts.get(i.id) ?? { total: 0, applied: 0, pending: 0 }),
         refused: refused
-          .filter((r) => r.itemId === i.id)
+          .filter((r) => r.itemId === i.id && r.state === 'refused')
           .map((r) => ({ subProjectId: r.subProjectId, name: r.name, reason: REFUSAL_WORDS[r.reason as FanOutRefusal] })),
+        waiting: refused
+          .filter((r) => r.itemId === i.id && r.state === 'waiting')
+          .map((r) => ({ subProjectId: r.subProjectId, name: r.name, reason: WAITING_WORDS[r.reason as FanOutWait] })),
       },
       ownDatesReview: review.filter((r) => r.itemId === i.id).map(({ itemId: _item, ...r }) => r),
     }));

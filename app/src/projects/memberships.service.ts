@@ -14,6 +14,7 @@ import { type MembershipRow, type ProjectRole, SINGLE_HOLDER_ROLES, datesOverlap
 import { queueProjectSharing } from '../outputs/sharing-queue';
 import { checkSubProjectsAfter, lockParentFirst, refuseManagedFromParent, refuseRoleHere, syncLeadership } from './shared-leadership';
 import { requeueRefused } from '../shared-items/fan-out';
+import { flushFanOutNudge, forgetFanOutNudge } from '../shared-items/fan-out';
 
 export const PROJECT_ROLES: readonly ProjectRole[] = ['pm', 'deputy_pm', 'owner', 'sponsor', 'member'];
 
@@ -120,9 +121,12 @@ export class MembershipsService {
       await client.query('BEGIN');
       const out = await work(client);
       await client.query('COMMIT');
+      // Fan-out work queued here (D144) is sent now; the tick is the fallback.
+      await flushFanOutNudge(client);
       return out;
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);
+      forgetFanOutNudge(client);
       throw err;
     } finally {
       client.release();

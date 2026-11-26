@@ -47,21 +47,23 @@ ALTER TABLE task_events ADD CONSTRAINT task_events_kind_check CHECK (kind IN (
   'amended', 'cancelled', 'review_required', 'deadline_reviewed', 'reconciled',
   'deleted', 'restored', 'assigned', 'shared_changed'));
 
--- The fan-out of a shared item to its sub-projects, one row per item and sub-project: the latest change waiting
--- (pending), made (applied) or refused there with its reason. A refused row is retried when that sub-project changes
--- state or its memberships change. `sent_at` makes the pending rows the job queue's outbox: the one-minute tick sends a
--- job for every item with unsent rows.
+-- The fan-out of a shared item to its sub-projects, one row per item and sub-project: the latest change to send
+-- (pending), made (applied), refused there with its reason, or waiting with its reason. A refused row is retried when
+-- that sub-project changes state or its memberships change. A waiting row is retried when what it waits for ends: its
+-- copy restored or released from review (copy_deleted, copy_held), or the item's own text cleaned or released
+-- (item_held: flagged text is never copied). `sent_at` makes the pending rows the job queue's outbox: the one-minute
+-- tick sends a job for every item with unsent rows, and sends again rows sent long ago that never ended.
 CREATE TABLE shared_item_fanouts (
   id              uuid        PRIMARY KEY,
   shared_item_id  uuid        NOT NULL REFERENCES shared_items (id),
   sub_project_id  uuid        NOT NULL REFERENCES projects (id),
   change_kind     text        NOT NULL CHECK (change_kind IN ('create', 'amend', 'remove')),
-  state           text        NOT NULL CHECK (state IN ('pending', 'applied', 'refused')),
-  reason          text        CHECK (reason IN ('missing_accountability', 'draft', 'deferred', 'closed')),
+  state           text        NOT NULL CHECK (state IN ('pending', 'applied', 'refused', 'waiting')),
+  reason          text        CHECK (reason IN ('missing_accountability', 'draft', 'deferred', 'closed', 'copy_held', 'copy_deleted', 'item_held')),
   attempts        integer     NOT NULL DEFAULT 0 CHECK (attempts >= 0),
   sent_at         timestamptz,
   updated_at      timestamptz NOT NULL,
-  CONSTRAINT shared_item_fanouts_reason_when_refused CHECK ((state = 'refused') = (reason IS NOT NULL)),
+  CONSTRAINT shared_item_fanouts_reason_when_refused CHECK ((state IN ('refused', 'waiting')) = (reason IS NOT NULL)),
   CONSTRAINT shared_item_fanouts_once UNIQUE (shared_item_id, sub_project_id)
 );
 CREATE INDEX shared_item_fanouts_unsent_idx ON shared_item_fanouts (updated_at, id) WHERE state = 'pending' AND sent_at IS NULL;

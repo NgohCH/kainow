@@ -52,6 +52,7 @@ import { taskLink } from '../records/task-link';
 import { PROTECTED_KEY, type ProtectedKey } from './protected-key';
 import { lockSweeps } from './sweep-lock';
 import { ITEM_KINDS, ITEM_PROJECT, type ItemKind, TEXT_COLUMNS } from './registry';
+import { afterQuarantineCase, flushFanOutNudge, forgetFanOutNudge } from '../shared-items/fan-out';
 
 export { POSSIBLE_COPY_TEXT, MIN_MARK, MAX_MARK_CHARS };
 /** The reason on a queued email cancelled because it holds the reported text (spec 7.2). */
@@ -377,6 +378,8 @@ async function quoteOnlyProposals(db: Db, kind: ItemKind, id: string, marks: str
 async function markCleaned(db: Db, caseId: string, projectId: string, at: Date, detail: Record<string, unknown>): Promise<void> {
   await db.query(`UPDATE quarantine_cases SET state = 'cleaned', cleaned_at = $2, waiting_for_key = false WHERE id = $1`, [caseId, at]);
   await event(db, { caseId, projectId, actorId: null, action: 'cleaned', detail, at });
+  // Cleaned text of a parent's shared item reaches its copies, and copies back in view take what waited (D144).
+  await afterQuarantineCase(db as PoolClient, caseId, at);
 }
 
 async function inTransaction<T>(pool: Pool, work: (db: PoolClient) => Promise<T>): Promise<T> {
@@ -385,9 +388,12 @@ async function inTransaction<T>(pool: Pool, work: (db: PoolClient) => Promise<T>
     await client.query('BEGIN');
     const result = await work(client);
     await client.query('COMMIT');
+    // Fan-out work queued here (D144) is sent now; the tick is the fallback.
+    await flushFanOutNudge(client);
     return result;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);
+    forgetFanOutNudge(client);
     throw err;
   } finally {
     client.release();
@@ -932,6 +938,8 @@ export class CasesService {
         });
         out.push({ kind: d.kind, id: d.id, decision: d.decision, changedSinceCleaning: changed });
       }
+      // A decided place may be a shared item's proposal or a copy: what waited on it goes out (D144).
+      await afterQuarantineCase(db, c.id, at);
       return { decided: out };
     });
   }
@@ -1055,6 +1063,8 @@ export class CasesService {
         added += ins.rowCount ?? 0;
       }
       for (const d of digests) await requeueDigest(db, d, at);
+      // More text cleaned in a parent's shared item reaches its copies (D144).
+      await afterQuarantineCase(db, c.id, at);
       await db.query(`UPDATE quarantine_cases SET marked_length = marked_length + $2 WHERE id = $1`, [c.id, marks.reduce((n, m) => n + m.length, 0)]);
       await event(db, { caseId: c.id, projectId, actorId: user.id, action: 'marked_more', kind: c.kind, itemId: c.itemId, detail: { marks: marks.length, rows, places: places.length, emailsCancelled: cancelled }, at });
       if (added > 0) {
@@ -1101,6 +1111,7 @@ export class CasesService {
       }
       const copies =(await db.query<{ kind: ItemKind; id: string }>(`SELECT item_kind AS kind, item_id AS id FROM quarantine_items WHERE case_id = $1 AND role = 'copy' ORDER BY item_kind, item_id`, [c.id])).rows;
       for (const p of copies) await unhold(db, p.kind, p.id, c.id, at);
+      await afterQuarantineCase(db, c.id, at);
       await event(db, { caseId: c.id, projectId: c.projectId, actorId: user.id, action: 'released', kind: c.kind, itemId: c.itemId, reason, detail: { copies: copies.length }, at });
       const told = await this.notifyReleased(db, c, at);
       await event(db, { caseId: c.id, projectId: c.projectId, actorId: null, action: 'notified', detail: { released: told }, at });

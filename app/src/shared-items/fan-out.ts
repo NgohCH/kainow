@@ -4,16 +4,22 @@ import type { PgBoss } from 'pg-boss';
 import { UUID, uuidv7 } from '../common/uuid7';
 import { liveRecordSql } from '../history/deleted-sql';
 import { type MembershipRow, requiredRolesCheck, todayUtc8 } from '../projects/membership';
+import { MARKER } from '../quarantine/clean-text';
+import { possibleCopySql } from '../quarantine/labels';
 import type { TaskStatus } from '../records/tasks';
 import { QUEUES } from '../worker/queues';
 
 /**
  * Shared items (D144, spec §6): the parent's item reaches each sub-project as a task copy, through the job queue, one
  * sub-project per transaction. The fan-out rows (`shared_item_fanouts`, one per item and sub-project) record the latest
- * change waiting, made or refused there, and their unsent pending rows are the queue's outbox (as storage_outbox).
+ * change to send, made, refused or waiting there, and their unsent pending rows are the queue's outbox (as storage_outbox).
  *
  * Every attempt recomputes the copy from the item as it is now (`planCopy`), so a job may run twice, late or out of
  * order without harm, and the unique (project, shared item) index means there is never a second copy.
+ *
+ * Flagged text is never copied: while the item's text is held for a suspected credential (its proposal held and not yet
+ * cleaned, or masked as a possible copy) only its dates go out, and a copy cleaned in its own sub-project keeps its
+ * cleaning. When the item is cleaned or released, the result goes out like an amendment (`afterQuarantineCase`).
  */
 
 /** At most this many live shared items per parent (C119). */
@@ -22,6 +28,8 @@ export const TOO_MANY_SHARED_ITEMS = `A parent project can have at most ${MAX_SH
 
 export type SharedChange = 'create' | 'amend' | 'remove';
 export type FanOutRefusal = 'missing_accountability' | 'draft' | 'deferred' | 'closed';
+/** Why a row waits for something to end before its change can be made. */
+export type FanOutWait = 'copy_held' | 'copy_deleted' | 'item_held';
 
 /** Why a sub-project did not take a change yet, as the parent's leadership reads it. */
 export const REFUSAL_WORDS: Readonly<Record<FanOutRefusal, string>> = {
@@ -30,6 +38,28 @@ export const REFUSAL_WORDS: Readonly<Record<FanOutRefusal, string>> = {
   deferred: 'The sub-project is Deferred. It receives the change when it resumes.',
   closed: 'The sub-project is Closed.',
 };
+
+/** What a waiting row waits for, as the parent's leadership reads it. */
+export const WAITING_WORDS: Readonly<Record<FanOutWait, string>> = {
+  copy_held: 'Waiting: the task is held for review.',
+  copy_deleted: 'Waiting: the task is deleted.',
+  item_held: 'Waiting: the shared item is held for review.',
+};
+
+/** What stands for a shared item's text while it is held for a suspected credential (never the text itself). */
+export const HELD_TEXT = 'Held for review: a suspected credential';
+
+/**
+ * Whether shared item `alias`'s text is held: the proposal it came from is held in a case not yet cleaned, or masked as
+ * a possible copy. Its text is then copied nowhere and read by nobody until that ends.
+ */
+export const textHeldSql = (alias: string): string =>
+  `(EXISTS (SELECT 1 FROM human_proposals hp JOIN quarantine_cases qc ON qc.id = hp.held_case_id
+             WHERE hp.id = ${alias}.origin_proposal_id AND qc.state = 'held')
+    OR ${possibleCopySql('human_proposal', `${alias}.origin_proposal_id`)})`;
+
+/** The note on a copy's history entry when it takes text cleaned on the parent. */
+export const CLEANED_ON_PARENT = 'A suspected credential was removed from the shared item on the parent project.';
 
 /** The note on a copy's first history entry. */
 export const SHARED_FROM_PARENT = 'Shared from the parent project';
@@ -40,6 +70,8 @@ export interface CommonPart {
   description: string | null;
   dueOn: string;
   removed: boolean;
+  /** Its text is held for a suspected credential and not yet cleaned: only its dates may go out. */
+  textHeld: boolean;
 }
 
 /** A sub-project's copy, as it is now. */
@@ -49,32 +81,63 @@ export interface CopyState {
   description: string | null;
   dueOn: string;
   ownDates: boolean;
-  deleted: boolean;
+  /** Out of view: Deleted, or held in a case not yet cleaned. Null when the copy is in view. */
+  unavailable: 'deleted' | 'held' | null;
 }
 
 export type CopyField = 'title' | 'description' | 'dueOn';
+export type CopyFields = Partial<Record<CopyField, { from: string | null; to: string | null }>>;
 export type CopyPlan =
   | { action: 'create' }
-  | { action: 'update'; fields: Partial<Record<CopyField, { from: string | null; to: string | null }>> }
-  | { action: 'cancel' }
+  | { action: 'update'; fields: CopyFields }
+  /** The copy is cancelled; `fields` is cleaned text it takes first (a removal never leaves a credential behind). */
+  | { action: 'cancel'; fields: CopyFields }
+  | { action: 'wait'; reason: FanOutWait }
   | { action: 'none' };
 
 const finished = (s: TaskStatus) => s === 'completed' || s === 'cancelled';
+const cleaned = (v: string | null) => v !== null && v.includes(MARKER);
 
 /**
- * What a sub-project's copy needs to match the item (spec §6). A removed item cancels a copy that is not finished; a
- * live one is created where there is none and otherwise updated, except a Completed or Cancelled copy, which keeps what
- * it had. A copy with own dates keeps its due date. A Deleted copy is never recreated.
+ * What a sub-project's copy needs to match the item (spec §6).
+ * - A removed item cancels a copy that is not finished; a live one is created where there is none and otherwise
+ *   updated. A Completed or Cancelled copy keeps what it had, except that cleaned text reaches it too.
+ * - A copy with own dates keeps its due date.
+ * - Flagged text never goes out: while the item's text is held only the due date does, and no copy is made. A copy whose
+ *   text was cleaned where it is keeps its cleaning against an item that was not cleaned. When the cleaned text replaces
+ *   a copy's text, the history keeps no "from" (it may be the credential).
+ * - A copy out of view (Deleted, or held in a case not yet cleaned) is never written: the change waits for it.
  */
 export function planCopy(item: CommonPart, copy: CopyState | null): CopyPlan {
-  if (copy === null) return item.removed ? { action: 'none' } : { action: 'create' };
-  if (copy.deleted || finished(copy.status)) return { action: 'none' };
-  if (item.removed) return { action: 'cancel' };
-  const fields: Partial<Record<CopyField, { from: string | null; to: string | null }>> = {};
-  if (copy.title !== item.title) fields.title = { from: copy.title, to: item.title };
-  if ((copy.description ?? null) !== (item.description ?? null)) fields.description = { from: copy.description ?? null, to: item.description ?? null };
-  if (!copy.ownDates && copy.dueOn !== item.dueOn) fields.dueOn = { from: copy.dueOn, to: item.dueOn };
-  return Object.keys(fields).length === 0 ? { action: 'none' } : { action: 'update', fields };
+  if (copy === null) {
+    if (item.removed) return { action: 'none' };
+    return item.textHeld ? { action: 'wait', reason: 'item_held' } : { action: 'create' };
+  }
+  const fields: CopyFields = {};
+  const text = (onlyCleaning: boolean) => {
+    for (const k of ['title', 'description'] as const) {
+      const from = copy[k] ?? null;
+      const to = item[k] ?? null;
+      if (from === to || item.textHeld) continue;
+      if (cleaned(from) && !cleaned(to)) continue;
+      if (onlyCleaning && !(cleaned(to) && !cleaned(from))) continue;
+      fields[k] = { from: cleaned(to) && !cleaned(from) ? null : from, to };
+    }
+  };
+  let plan: CopyPlan;
+  if (finished(copy.status)) {
+    text(true);
+    plan = Object.keys(fields).length === 0 ? { action: 'none' } : { action: 'update', fields };
+  } else if (item.removed) {
+    text(true);
+    plan = { action: 'cancel', fields };
+  } else {
+    text(false);
+    if (!copy.ownDates && copy.dueOn !== item.dueOn) fields.dueOn = { from: copy.dueOn, to: item.dueOn };
+    plan = Object.keys(fields).length === 0 ? { action: 'none' } : { action: 'update', fields };
+  }
+  if (plan.action !== 'none' && copy.unavailable !== null) return { action: 'wait', reason: copy.unavailable === 'deleted' ? 'copy_deleted' : 'copy_held' };
+  return plan;
 }
 
 /** Why a sub-project cannot take a change now, or null: only a Planned or Active one with its required roles does. */
@@ -84,6 +147,43 @@ export function refusalOf(sub: { status: string; missingRoles: boolean }): FanOu
   if (sub.status === 'closed') return 'closed';
   if (sub.status === 'active' && sub.missingRoles) return 'missing_accountability';
   return null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The nudge: work queued in a transaction is sent to the queue right after it commits (as the email nudge), and the
+// one-minute tick stays the fallback.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Tells the worker there is fan-out work now. Never throws. */
+export interface FanOutNudge {
+  nudge(): Promise<void>;
+}
+
+let nudger: FanOutNudge | null = null;
+/** The API's nudge (FanOutModule sets it at start). Without one (the worker, scripts) the tick sends the work. */
+export function useFanOutNudge(n: FanOutNudge | null): void {
+  nudger = n;
+}
+
+const due = new WeakSet<PoolClient>();
+const markDue = (c: PoolClient) => due.add(c);
+
+/**
+ * Called by a transaction helper right after its COMMIT: nudges the queue when the transaction queued fan-out work.
+ * Never throws (a lost nudge is caught by the next tick).
+ */
+export async function flushFanOutNudge(c: PoolClient): Promise<void> {
+  if (!due.delete(c)) return;
+  try {
+    await nudger?.nudge();
+  } catch {
+    // The one-minute tick sends it.
+  }
+}
+
+/** Called after a ROLLBACK: nothing was queued. */
+export function forgetFanOutNudge(c: PoolClient): void {
+  due.delete(c);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -100,6 +200,7 @@ async function upsertPending(c: PoolClient, itemId: string, subIds: string[], ch
      DO UPDATE SET change_kind = EXCLUDED.change_kind, state = 'pending', reason = NULL, attempts = 0, sent_at = NULL, updated_at = EXCLUDED.updated_at`,
     [itemId, subIds, change, at, subIds.map(() => uuidv7(at.getTime()))],
   );
+  markDue(c);
 }
 
 /**
@@ -123,16 +224,32 @@ export async function queueFanOut(c: PoolClient, item: { id: string; parentId: s
 
 /**
  * Retries the changes a sub-project refused (called when its state or its memberships change, in that transaction):
- * each refused row is pending again and is sent by the next tick. A row that still cannot apply is refused again.
+ * each refused row is pending again and is sent right after the commit. A row that still cannot apply is refused again.
  */
 export async function requeueRefused(c: PoolClient, subProjectIds: string | string[], at: Date): Promise<void> {
   const ids = Array.isArray(subProjectIds) ? subProjectIds : [subProjectIds];
   if (ids.length === 0) return;
-  await c.query(
+  const r = await c.query(
     `UPDATE shared_item_fanouts SET state = 'pending', reason = NULL, sent_at = NULL, updated_at = $2
       WHERE sub_project_id = ANY($1::uuid[]) AND state = 'refused'`,
     [ids, at],
   );
+  if (r.rowCount) markDue(c);
+}
+
+/**
+ * Retries the changes waiting for these copies (a copy restored, or released or cleaned in a case): their rows are
+ * pending again, so the latest common part, or the removal, reaches them.
+ */
+export async function requeueWaitingCopies(c: PoolClient, taskIds: string[], at: Date): Promise<void> {
+  if (taskIds.length === 0) return;
+  const r = await c.query(
+    `UPDATE shared_item_fanouts f SET state = 'pending', reason = NULL, sent_at = NULL, updated_at = $2
+       FROM tasks t
+      WHERE t.id = ANY($1::uuid[]) AND f.shared_item_id = t.shared_item_id AND f.sub_project_id = t.project_id AND f.state = 'waiting'`,
+    [taskIds, at],
+  );
+  if (r.rowCount) markDue(c);
 }
 
 /**
@@ -156,8 +273,39 @@ export async function receiveLiveItems(c: PoolClient, subProjectId: string, at: 
        ON CONFLICT ON CONSTRAINT shared_item_fanouts_once DO NOTHING`,
       [subProjectId, at, missing, missing.map(() => uuidv7(at.getTime()))],
     );
+    markDue(c);
   }
   await requeueRefused(c, subProjectId, at);
+}
+
+/**
+ * A quarantine case was cleaned, released, released unchanged, or decided a possible copy (called in that transaction).
+ * - The shared items it touched (through the proposal they came from, or a cleaned row of shared_items) go out again
+ *   like an amendment, so their cleaned (or released) text reaches every copy, and items waiting on it go out.
+ * - The copies it touched retry what was waiting for them.
+ */
+export async function afterQuarantineCase(c: PoolClient, caseId: string, at: Date): Promise<void> {
+  const items = (
+    await c.query<{ id: string; parentId: string; removed: boolean }>(
+      `SELECT s.id, s.parent_id AS "parentId", s.removed_at IS NOT NULL AS removed FROM shared_items s
+        WHERE s.origin_proposal_id IN (SELECT item_id FROM quarantine_items WHERE case_id = $1 AND item_kind = 'human_proposal'
+                                       UNION SELECT item_id FROM quarantine_possible_copies WHERE case_id = $1 AND item_kind = 'human_proposal')
+           OR s.id::text IN (SELECT row_key ->> 'id' FROM quarantine_originals WHERE case_id = $1 AND table_name = 'shared_items')
+        ORDER BY s.id`,
+      [caseId],
+    )
+  ).rows;
+  for (const i of items) await queueFanOut(c, { id: i.id, parentId: i.parentId }, i.removed ? 'remove' : 'amend', at);
+  const copies = (
+    await c.query<{ id: string }>(
+      `SELECT t.id FROM tasks t
+        WHERE t.shared_item_id IS NOT NULL
+          AND t.id IN (SELECT item_id FROM quarantine_items WHERE case_id = $1 AND item_kind = 'task'
+                       UNION SELECT item_id FROM quarantine_possible_copies WHERE case_id = $1 AND item_kind = 'task')`,
+      [caseId],
+    )
+  ).rows.map((r) => r.id);
+  await requeueWaitingCopies(c, copies, at);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -216,7 +364,8 @@ export const SHARED_ITEM_ORDER = `st.position NULLS LAST, s.due_on, s.id`;
 /** The common part of every live shared item of a parent, in the grid's order. */
 export async function liveCommonParts(db: Pool | PoolClient, parentId: string): Promise<CommonPartView[]> {
   const { rows } = await db.query(
-    `SELECT s.id, s.title, s.description, to_char(s.due_on, 'YYYY-MM-DD') AS "dueOn",
+    `SELECT s.id, CASE WHEN ${textHeldSql('s')} THEN '${HELD_TEXT}' ELSE s.title END AS title,
+            CASE WHEN ${textHeldSql('s')} THEN NULL ELSE s.description END AS description, to_char(s.due_on, 'YYYY-MM-DD') AS "dueOn",
             CASE WHEN st.id IS NULL THEN NULL ELSE json_build_object('id', st.id, 'name', st.name) END AS stage
        FROM shared_items s LEFT JOIN project_stages st ON st.id = s.stage_id
       WHERE s.parent_id = $1 AND s.removed_at IS NULL
@@ -237,7 +386,7 @@ export interface FanOutDeps {
   log?: (message: string) => void;
 }
 
-export type FanOutOutcome = 'applied' | 'refused' | 'skipped';
+export type FanOutOutcome = 'applied' | 'refused' | 'waiting' | 'skipped';
 
 /** The parent's approval behind the item's latest change (amendment or removal): its approver and reason. */
 async function latestApproval(c: PoolClient, itemId: string): Promise<{ requestId: string; by: string; reason: string | null } | null> {
@@ -255,8 +404,9 @@ async function latestApproval(c: PoolClient, itemId: string): Promise<{ requestI
 
 /**
  * Applies one fan-out row in its own transaction: the sub-project takes the item's current common part, all or
- * nothing, or refuses with its reason. Locks the parent (FOR SHARE) before the sub-project, the order of every parent
- * rule, so the item cannot change while it is copied. A row no longer pending (applied by another run) is skipped.
+ * nothing, refuses with its reason, or waits (its copy out of view, or the item's text held). Locks the parent (FOR
+ * SHARE) before the sub-project, the order of every parent rule, so the item cannot change while it is copied. A row no
+ * longer pending (applied by another run) is skipped.
  */
 export async function applyFanOut(deps: FanOutDeps, fanoutId: string): Promise<FanOutOutcome> {
   const at = deps.clock();
@@ -298,28 +448,52 @@ export async function applyFanOut(deps: FanOutDeps, fanoutId: string): Promise<F
       await c.query('COMMIT');
       return 'refused';
     }
+    // The item's text is held while the proposal it came from is held in a case not yet cleaned, or masked as a
+    // possible copy: its text is not to be copied anywhere until that ends.
     const item = (
       await c.query(
-        `SELECT id, title, description, to_char(due_on, 'YYYY-MM-DD') AS "dueOn", removed_at AS "removedAt", removed_reason AS "removedReason",
-                authorised_by AS "authorisedBy"
-           FROM shared_items WHERE id = $1`,
+        `SELECT s.id, s.title, s.description, to_char(s.due_on, 'YYYY-MM-DD') AS "dueOn", s.removed_at AS "removedAt", s.removed_reason AS "removedReason",
+                s.authorised_by AS "authorisedBy", ${textHeldSql('s')} AS "textHeld"
+           FROM shared_items s WHERE s.id = $1`,
         [row.itemId],
       )
-    ).rows[0] as { id: string; title: string; description: string | null; dueOn: string; removedAt: Date | null; removedReason: string | null; authorisedBy: string };
+    ).rows[0] as { id: string; title: string; description: string | null; dueOn: string; removedAt: Date | null; removedReason: string | null; authorisedBy: string; textHeld: boolean };
     const copy = (
       await c.query(
         `SELECT t.id, t.status, t.title, t.description, to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", t.own_dates AS "ownDates",
-                NOT ${liveRecordSql('t')} AS deleted
+                CASE WHEN t.deleted_at IS NOT NULL THEN 'deleted' WHEN NOT ${liveRecordSql('t')} THEN 'held' END AS unavailable
            FROM tasks t WHERE t.project_id = $1 AND t.shared_item_id = $2 FOR UPDATE`,
         [peek.subId, item.id],
       )
     ).rows[0] as (CopyState & { id: string }) | undefined;
-    const plan = planCopy({ title: item.title, description: item.description, dueOn: item.dueOn, removed: item.removedAt !== null }, copy ?? null);
+    const plan = planCopy(
+      { title: item.title, description: item.description, dueOn: item.dueOn, removed: item.removedAt !== null, textHeld: item.textHeld },
+      copy ?? null,
+    );
+    if (plan.action === 'wait') {
+      await c.query(`UPDATE shared_item_fanouts SET state = 'waiting', reason = $2, attempts = attempts + 1, updated_at = $3 WHERE id = $1`, [fanoutId, plan.reason, at]);
+      await c.query('COMMIT');
+      return 'waiting';
+    }
     const event = (taskId: string, kind: string, from: string, to: string, note: string | null, actor: string, detail: Record<string, unknown>) =>
       c.query(
         `INSERT INTO task_events (id, task_id, kind, from_status, to_status, note, actor_id, at, detail) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [uuidv7(at.getTime()), taskId, kind, from, to, note, actor, at, JSON.stringify(detail)],
       );
+    const write = async (target: CopyState & { id: string }, fields: CopyFields) => {
+      if (Object.keys(fields).length === 0) return;
+      const approval = await latestApproval(c, item.id);
+      const next = { title: target.title, description: target.description, dueOn: target.dueOn };
+      for (const [k, v] of Object.entries(fields)) (next as Record<string, unknown>)[k] = v?.to ?? null;
+      await c.query(`UPDATE tasks SET title = $2, description = $3, due_on = $4 WHERE id = $1`, [target.id, next.title, next.description, next.dueOn]);
+      // Only cleaned text taken: the history says so, not the reason of the parent's last change.
+      const onlyCleaning = Object.values(fields).every((v) => v?.from === null && cleaned(v.to));
+      await event(target.id, 'shared_changed', target.status, target.status, onlyCleaning ? CLEANED_ON_PARENT : (approval?.reason ?? null), approval?.by ?? item.authorisedBy, {
+        ...fields,
+        sharedItemId: item.id,
+        ...(approval && !onlyCleaning ? { requestId: approval.requestId } : {}),
+      });
+    };
     if (plan.action === 'create') {
       const id = uuidv7(at.getTime());
       // The index (project, shared item) is the last word: a copy made meanwhile wins and nothing is added.
@@ -336,16 +510,9 @@ export async function applyFanOut(deps: FanOutDeps, fanoutId: string): Promise<F
         );
       }
     } else if (plan.action === 'update' && copy) {
-      const approval = await latestApproval(c, item.id);
-      const next = { title: copy.title, description: copy.description, dueOn: copy.dueOn };
-      for (const [k, v] of Object.entries(plan.fields)) (next as Record<string, unknown>)[k] = v?.to ?? null;
-      await c.query(`UPDATE tasks SET title = $2, description = $3, due_on = $4 WHERE id = $1`, [copy.id, next.title, next.description, next.dueOn]);
-      await event(copy.id, 'shared_changed', copy.status, copy.status, approval?.reason ?? null, approval?.by ?? item.authorisedBy, {
-        ...plan.fields,
-        sharedItemId: item.id,
-        ...(approval ? { requestId: approval.requestId } : {}),
-      });
+      await write(copy, plan.fields);
     } else if (plan.action === 'cancel' && copy) {
+      await write(copy, plan.fields);
       const approval = await latestApproval(c, item.id);
       await c.query(`UPDATE tasks SET status = 'cancelled' WHERE id = $1`, [copy.id]);
       await event(copy.id, 'cancelled', copy.status, 'cancelled', item.removedReason, approval?.by ?? item.authorisedBy, {
@@ -367,7 +534,7 @@ export async function applyFanOut(deps: FanOutDeps, fanoutId: string): Promise<F
 
 /**
  * Applies every pending row (of one item, or of all), each sub-project on its own: one that fails is logged and left
- * pending for the next run, and the others go on. Returns how each ended.
+ * pending and unsent for the next tick, and the others go on. Returns how each ended.
  */
 export async function runFanOuts(deps: FanOutDeps, sharedItemId?: string): Promise<Record<FanOutOutcome | 'failed', number>> {
   const ids = (
@@ -376,7 +543,7 @@ export async function runFanOuts(deps: FanOutDeps, sharedItemId?: string): Promi
       [sharedItemId ?? null],
     )
   ).rows.map((r) => r.id);
-  const out = { applied: 0, refused: 0, skipped: 0, failed: 0 };
+  const out = { applied: 0, refused: 0, waiting: 0, skipped: 0, failed: 0 };
   for (const id of ids) {
     try {
       out[await applyFanOut(deps, id)] += 1;
@@ -386,7 +553,7 @@ export async function runFanOuts(deps: FanOutDeps, sharedItemId?: string): Promi
       // Unsent again, so the next outbox tick sends it once more.
       await deps.pool
         .query(`UPDATE shared_item_fanouts SET sent_at = NULL, attempts = attempts + 1 WHERE id = $1 AND state = 'pending'`, [id])
-        .catch(() => deps.log?.('A failed shared item could not be marked for another try; the next run finds it pending.'));
+        .catch(() => deps.log?.('A failed shared item could not be marked for another try; the tick sends it again once it is overdue.'));
     }
   }
   return out;
@@ -404,12 +571,20 @@ export interface FanOutJobData {
 /** As the storage jobs: pg-boss retries cover the worker dying; a failed sub-project stays pending for the next send. */
 export const FAN_OUT_JOB_OPTIONS = { retryLimit: 4, retryDelay: 60, heartbeatSeconds: 60, expireInSeconds: 3600 } as const;
 
+/**
+ * A pending row sent this long ago is sent again: its job died before it ended (the worker killed, the database gone
+ * when the job started, pg-boss out of retries). A job still queued or running meanwhile is harmless: rows are applied
+ * once, and the queue keeps one queued job per item.
+ */
+export const RESEND_AFTER_MINUTES = 10;
+
 const BATCH = 500;
 
 /**
- * Sends one job per shared item with unsent pending rows, and marks those rows sent. Rows are claimed with SKIP LOCKED,
- * so two ticks at once send each once. The queue keeps one queued job per item (singleton key); a send refused because
- * one is already queued is fine, since that job applies every pending row of the item when it runs.
+ * Sends one job per shared item with pending rows not yet sent (or sent more than RESEND_AFTER_MINUTES ago with no
+ * outcome), and marks those rows sent. Rows are claimed with SKIP LOCKED, so two ticks at once send each once. The queue
+ * keeps one queued job per item (singleton key); a send refused because one is already queued is fine, since that job
+ * applies every pending row of the item when it runs.
  */
 export async function sendFanOutOutbox(pool: Pool, boss: Pick<PgBoss, 'send'>): Promise<number> {
   let total = 0;
@@ -420,8 +595,9 @@ export async function sendFanOutOutbox(pool: Pool, boss: Pick<PgBoss, 'send'>): 
       await c.query('BEGIN');
       const { rows } = await c.query<{ id: string; item: string }>(
         `SELECT id, shared_item_id AS item FROM shared_item_fanouts
-          WHERE state = 'pending' AND sent_at IS NULL ORDER BY updated_at, id LIMIT $1 FOR UPDATE SKIP LOCKED`,
-        [BATCH],
+          WHERE state = 'pending' AND (sent_at IS NULL OR sent_at < now() - make_interval(mins => $2))
+          ORDER BY updated_at, id LIMIT $1 FOR UPDATE SKIP LOCKED`,
+        [BATCH, RESEND_AFTER_MINUTES],
       );
       for (const item of new Set(rows.map((r) => r.item))) {
         await boss.send(QUEUES.sharedItems, { sharedItemId: item } satisfies FanOutJobData, { ...FAN_OUT_JOB_OPTIONS, singletonKey: item });

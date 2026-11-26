@@ -657,9 +657,17 @@ const TABLES: TableDef[] = [
 
   // ---- Project-level reasons and text (no item; itemSql = the item's whole project, see projectWide) --------------------------------------------------------------
   { table: 'projects', project: `t.id ${P}`, text: ['name', 'purpose'] },
-  // A parent's shared items (D144): the common part and the removal reason, typed by people on the parent. Each copy's
-  // own text is in tasks, in its sub-project.
-  { table: 'shared_items', project: `t.parent_id ${P}`, text: ['title', 'description', 'removed_reason'] },
+  // A parent's shared items (D144): the common part and the removal reason, typed by people on the parent. The common
+  // part comes from the people's proposal it was authorised from, so it belongs to that proposal: a case on the proposal
+  // cleans the item too, and the cleaned text then reaches the copies through the fan-out. Each copy's own text is in
+  // tasks, in its sub-project.
+  {
+    table: 'shared_items',
+    project: `t.parent_id ${P}`,
+    owner: { kind: `'human_proposal'`, id: 't.origin_proposal_id' },
+    text: ['title', 'description', 'removed_reason'],
+    items: { human_proposal: `t.origin_proposal_id ${P}` },
+  },
   { table: 'project_transitions', project: `t.project_id ${P}`, text: ['reason'] },
   { table: 'project_archive_events', project: `t.project_id ${P}`, text: ['reason'] },
   { table: 'project_department_changes', project: `t.project_id ${P}`, text: ['reason'] },
