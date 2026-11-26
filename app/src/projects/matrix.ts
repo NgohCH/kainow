@@ -14,6 +14,9 @@ export type ProjectAction =
   | 'project.edit'
   | 'project.duplicate'
   | 'subproject.create'
+  | 'parent.view'
+  | 'announcement.read'
+  | 'announcement.reply'
   | 'project.stage'
   | 'project.stages'
   | 'note.import'
@@ -92,6 +95,15 @@ export const PROJECT_MATRIX: Readonly<Record<ProjectAction, MatrixRow>> = {
     roles: ['pm'],
     states: ['planned', 'active'],
     refusal: 'Only the Project Manager can create a sub-project, and only while the parent project is Planned or Active.',
+  },
+  // A parent's name, and its announcements space (D144): for its leadership, and for the Members of its sub-projects
+  // through the narrow child-member context (CHILD_MEMBER_ACTIONS in access.service.ts).
+  'parent.view': { roles: ['participant'], states: ALL, refusal: NOT_PARTICIPANT },
+  'announcement.read': { roles: ['participant'], states: ALL, refusal: NOT_PARTICIPANT },
+  'announcement.reply': {
+    roles: ['participant'],
+    states: OPEN,
+    refusal: 'Only people in the project or its sub-projects can reply to an announcement, and not while the project is Deferred or Closed.',
   },
   'project.stage': { roles: ['pm'], states: ['active'], refusal: 'Only the Project Manager can change the stage, and only while the project is Active.' },
   // The project's own list of stages (D131): a delegated setting like the output and finance settings.

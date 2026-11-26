@@ -1,9 +1,10 @@
 import type { Pool, PoolClient } from 'pg';
 import type { AuthUser } from '../auth/tokens';
-import { MEMBERSHIP_RECORD_COLUMNS, type MembershipRecord, type ProjectContext, buildProjectContext } from '../projects/access.service';
+import { MEMBERSHIP_RECORD_COLUMNS, type MembershipRecord, type ProjectContext, SUB_PROJECT_ROWS_SQL, buildProjectContext } from '../projects/access.service';
 import { loadArchiveStates } from '../projects/archive';
 import type { GrantRow } from '../projects/grants';
 import type { ProjectStatus } from '../projects/matrix';
+import type { MembershipRow } from '../projects/membership';
 
 /** Batched project loading shared by the personal dashboard and the leadership summary: a fixed number of queries however many projects. */
 
@@ -18,7 +19,7 @@ export function groupBy<T>(rows: T[], key: (r: T) => string): Map<string, T[]> {
   return m;
 }
 
-/** Every candidate's context, built by the rule `ProjectAccess.load` uses, from three batched queries. */
+/** Every candidate's context, built by the rule `ProjectAccess.load` uses, from at most four batched queries. */
 export async function loadProjectContexts(pool: Pool | PoolClient, user: AuthUser, ids: string[], today: string) {
   const projects = (
     await pool.query(
@@ -53,6 +54,12 @@ export async function loadProjectContexts(pool: Pool | PoolClient, user: AuthUse
     ).rows as Array<GrantRow & { projectId: string }>,
     (r) => r.projectId,
   );
+  // The person's memberships in sub-projects of the parents among them: how a sub-project's Member reaches its parent (D144).
+  const parents = projects.filter((p) => p.isParent).map((p) => p.id);
+  const subProjectRows = groupBy(
+    parents.length === 0 ? [] : ((await pool.query(SUB_PROJECT_ROWS_SQL, [parents, user.id])).rows as Array<MembershipRow & { projectId: string; parentId: string }>),
+    (r) => r.parentId,
+  );
   const out = new Map<string, { ctx: ProjectContext; name: string; owningDepartment: string }>();
   for (const p of projects) {
     const strip = <T extends { projectId: string }>(rows: T[]) => rows.map(({ projectId: _p, ...rest }) => rest);
@@ -63,6 +70,7 @@ export async function loadProjectContexts(pool: Pool | PoolClient, user: AuthUse
       user,
       today,
       parentId: p.parentId,
+      subProjectRows: subProjectRows.get(p.id) ?? [],
     });
     out.set(p.id, { ctx, name: p.name, owningDepartment: p.owningDepartment });
   }

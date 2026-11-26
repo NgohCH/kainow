@@ -13,7 +13,8 @@ import { closureNoticeEmail } from '../email/messages';
 import { EMAIL_NUDGE, type EmailNudge } from '../email/nudge';
 import { writeOutbox } from '../email/outbox';
 import { isCalendarDate } from '../extraction/due';
-import { type ProjectContext, ProjectAccess, managesGrants, managesRoles } from './access.service';
+import { loadProjectContexts } from '../dashboards/project-contexts';
+import { type ProjectContext, ProjectAccess, managesGrants, managesRoles, reachesOnlyAsChildMember } from './access.service';
 import { loadArchiveState, loadArchiveStates } from './archive';
 import { type CopiedFrom, copiedFromViews } from './copied-from';
 import { DepartmentTransferService } from './department-transfer.service';
@@ -41,6 +42,10 @@ export interface ProjectSummary {
   name: string;
   status: ProjectStatus;
   owningDepartment: string;
+  /** A parent of sub-projects, with how many it has (D144); a sub-project names its parent. Only listed to people who read it. */
+  isParent: boolean;
+  subProjectCount?: number;
+  parent: { id: string; name: string } | null;
   stage: { stage: string; substage: string | null } | null;
   deferred: { on: string; reason: string | null } | null;
   closed: { on: string; outcome: ClosureOutcome | null } | null;
@@ -326,15 +331,32 @@ export class ProjectsService {
     return requested;
   }
 
-  /** The person's own projects; for an administrator also every project's name, status and role holders. */
+  /**
+   * The person's own projects; for an administrator also every project's name, status and role holders. A fixed number
+   * of queries however many projects the person has (a parent's leadership holds a role in each of 300 sub-projects).
+   */
   async list(user: AuthUser) {
-    const ids = await this.access.visibleProjectIds(user.id);
-    const projects = [];
+    const today = this.access.today();
+    const contexts = await loadProjectContexts(this.pool, user, await this.access.visibleProjectIds(user.id), today);
+    // A held membership or a suspended grant leaves a candidate with no access: it is simply not listed. Nor is the parent
+    // a sub-project's Member reaches only by name (D144): their sub-project is listed, with the parent's name.
+    const listed = [...contexts.values()].map((c) => c.ctx).filter((ctx) => ctx.roles.length > 0 || ctx.grantKinds.length > 0);
+    const ids = listed.map((ctx) => ctx.project.id);
     const summaries = await this.summaries(ids);
-    for (const id of ids) {
-      // A held membership or a suspended grant leaves a candidate with no access: it is simply not listed.
-      const ctx = await this.access.load(id, user);
-      if (!ctx || (ctx.roles.length === 0 && ctx.grantKinds.length === 0)) continue;
+    const archive = await loadArchiveStates(this.pool, ids, today);
+    const openTasks = new Map(
+      (
+        await this.pool.query(
+          `SELECT t.project_id AS id, count(*)::int AS n FROM tasks t
+            WHERE t.project_id = ANY($1::uuid[]) AND t.assignee_id = $2 AND t.status NOT IN ('completed', 'cancelled') AND ${liveRecordSql('t')}
+            GROUP BY t.project_id`,
+          [ids, user.id],
+        )
+      ).rows.map((r) => [r.id as string, r.n as number]),
+    );
+    const projects = [];
+    for (const ctx of listed) {
+      const id = ctx.project.id;
       const p = summaries.get(id) as ProjectSummary;
       projects.push({
         ...p,
@@ -342,13 +364,8 @@ export class ProjectsService {
         access: ctx.roles.length === 0 ? ctx.grantKinds[0] : null,
         missingAccountability: ctx.missingAccountability,
         onHold: managesRoles(ctx) && ctx.onHold,
-        ...(await loadArchiveState(this.pool, id, ctx.today)),
-        myOpenTasks: (
-          await this.pool.query(
-            `SELECT count(*)::int AS n FROM tasks t WHERE t.project_id = $1 AND t.assignee_id = $2 AND t.status NOT IN ('completed', 'cancelled') AND ${liveRecordSql('t')}`,
-            [id, user.id],
-          )
-        ).rows[0].n as number,
+        ...(archive.get(id) ?? { archived: false, archivedAutomatically: false }),
+        myOpenTasks: openTasks.get(id) ?? 0,
       });
     }
     projects.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
@@ -363,7 +380,6 @@ export class ProjectsService {
          LEFT JOIN memberships m ON m.project_id = p.id LEFT JOIN users u ON u.id = m.user_id
         GROUP BY p.id, d.name ORDER BY lower(p.name), p.id`,
     );
-    const today = this.access.today();
     const all = rows.map(({ members, ...r }) => ({
       ...r,
       roleHolders: (members as Array<MembershipRow & { displayName: string; heldAt: string | null; restoredAt: string | null; revokedAt: string | null }>)
@@ -386,12 +402,14 @@ export class ProjectsService {
    */
   private async summaries(ids: string[]): Promise<Map<string, ProjectSummary>> {
     const { rows } = await this.pool.query<ProjectSummary>(
-      `SELECT p.id, p.name, p.status, d.name AS "owningDepartment",
+      `SELECT p.id, p.name, p.status, d.name AS "owningDepartment", p.is_parent AS "isParent",
+              CASE WHEN p.is_parent THEN (SELECT count(*)::int FROM projects c WHERE c.parent_id = p.id) END AS "subProjectCount",
+              CASE WHEN pp.id IS NULL THEN NULL ELSE json_build_object('id', pp.id, 'name', pp.name) END AS parent,
               (SELECT json_build_object('stage', s.stage, 'substage', s.substage) FROM project_stage_periods s
                 WHERE s.project_id = p.id AND s.ended_at IS NULL) AS stage,
               CASE WHEN p.status = 'deferred' AND x."on" IS NOT NULL THEN json_build_object('on', x."on", 'reason', x.reason) END AS deferred,
               CASE WHEN p.status = 'closed' AND x."on" IS NOT NULL THEN json_build_object('on', x."on", 'outcome', p.closure_outcome) END AS closed
-         FROM projects p JOIN departments d ON d.id = p.owning_department_id
+         FROM projects p JOIN departments d ON d.id = p.owning_department_id LEFT JOIN projects pp ON pp.id = p.parent_id
          LEFT JOIN LATERAL (
            SELECT to_char(t.at AT TIME ZONE 'Asia/Kuala_Lumpur', 'YYYY-MM-DD') AS "on", t.reason FROM project_transitions t
             WHERE t.project_id = p.id AND t.to_status = p.status ORDER BY t.at DESC, t.id DESC LIMIT 1
@@ -399,12 +417,27 @@ export class ProjectsService {
         WHERE p.id = ANY($1::uuid[])`,
       [ids],
     );
-    return new Map(rows.map((r) => [r.id, r]));
+    // Only a parent carries its count: a sub-project or an ordinary project has none to show.
+    return new Map(rows.map(({ subProjectCount, ...r }) => [r.id, r.isParent ? { ...r, subProjectCount: subProjectCount as number } : r]));
   }
 
   async detail(user: AuthUser, id: string) {
-    const ctx = await this.access.context(user, id);
-    return { project: await this.render(ctx, user) };
+    const ctx = await this.access.load(id, user);
+    // A sub-project's Member on its parent (D144): its name and nothing else, not even how many sub-projects it has.
+    if (ctx && !ctx.isAdmin && reachesOnlyAsChildMember(ctx)) {
+      await this.access.authorize(user, 'parent.view', id);
+      return { project: await this.childMemberView(ctx) };
+    }
+    return { project: await this.render(await this.access.context(user, id), user) };
+  }
+
+  /**
+   * What a sub-project's Member reads of its parent (spec §5): the parent's name, and (Task 4) the common part of the
+   * shared items. Never its people, settings, history, or anything of another sub-project, not even a count.
+   */
+  private async childMemberView(ctx: ProjectContext) {
+    const p = (await this.pool.query(`SELECT id, name, is_parent AS "isParent", status FROM projects WHERE id = $1`, [ctx.project.id])).rows[0];
+    return { id: p.id as string, name: p.name as string, isParent: p.isParent as boolean, status: p.status as ProjectStatus };
   }
 
   private async recordDelegation(projectId: string) {

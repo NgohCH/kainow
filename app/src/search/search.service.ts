@@ -7,8 +7,9 @@ import { PG_POOL } from '../db/database.module';
 import { summaryShownSql } from '../assist/material';
 import { loadOutputAccessRow, outputListedSql, readsOutput } from '../outputs/readers';
 import { liveSourceSql, unheldRecordRefSql } from '../history/deleted-sql';
-import { type ProjectContext, ProjectAccess } from '../projects/access.service';
-import { loadArchiveState } from '../projects/archive';
+import { loadProjectContexts } from '../dashboards/project-contexts';
+import { type ProjectContext, ProjectAccess, canReadContent } from '../projects/access.service';
+import { loadArchiveStates } from '../projects/archive';
 import type { GrantKind } from '../projects/grants';
 import { type ProjectRole, membershipState } from '../projects/membership';
 import { type ProjectStatus, ROLE_LABEL } from '../projects/matrix';
@@ -223,15 +224,22 @@ export class SearchService {
     return out;
   }
 
-  /** Projects where the person holds a role Active today or a grant giving access today, archived ones on request. */
+  /**
+   * Projects where the person holds a role Active today or a grant giving access today, archived ones on request. A
+   * fixed number of queries however many projects (a parent's leadership holds a role in each sub-project). A parent a
+   * sub-project's Member reaches only by name (D144) is not searched.
+   */
   private async readable(user: AuthUser, withArchived: boolean): Promise<Map<string, Readable>> {
     const out = new Map<string, Readable>();
-    for (const id of await this.access.visibleProjectIds(user.id)) {
-      const ctx = await this.access.load(id, user);
-      if (!ctx || (ctx.roles.length === 0 && ctx.grantKinds.length === 0)) continue;
-      const { archived } = await loadArchiveState(this.pool, id, ctx.today);
+    const today = this.access.today();
+    const ids = await this.access.visibleProjectIds(user.id);
+    const contexts = await loadProjectContexts(this.pool, user, ids, today);
+    const reads = ids.map((id) => contexts.get(id)?.ctx).filter((ctx): ctx is ProjectContext => canReadContent(ctx ?? null));
+    const archive = await loadArchiveStates(this.pool, reads.map((ctx) => ctx.project.id), today);
+    for (const ctx of reads) {
+      const archived = archive.get(ctx.project.id)?.archived ?? false;
       if (archived && !withArchived) continue;
-      out.set(id, { ctx, archived });
+      out.set(ctx.project.id, { ctx, archived });
     }
     return out;
   }

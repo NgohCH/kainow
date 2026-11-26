@@ -1,0 +1,300 @@
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import { findMaterial } from '../assist/material';
+import { uuidv7 } from '../common/uuid7';
+import { PG_POOL } from '../db/database.module';
+import { buildDigest } from '../digests/digest';
+import { SKIP_NO_DB } from '../testing/db';
+import { type TestApp, startTestApp } from '../testing/http';
+import { seedProject, seedUser } from '../testing/projects';
+import { type Sibling, type SiblingFamily, markParent, seedSiblings, seedSubProjects } from '../testing/sub-projects';
+import { CHILD_MEMBER_ACTIONS, ProjectAccess, canReadContent } from './access.service';
+
+/**
+ * The walls between sub-projects (D144, spec §5 and §9). A Member of Programme A never meets Programme B: not its
+ * work, not its name, not that it exists. A Member reaches the parent only through a narrow context: its name.
+ *
+ * The sibling-wall suite is one table of surfaces. Each surface first shows B's marker to B's own Member (so absence
+ * means something), then A's Member reads the same surface and must never meet the marker or B's name. Later tasks add
+ * their surfaces (shared items, evidence, announcements, the grid) to SURFACES.
+ */
+
+const APP_URL = 'https://kainow.example.org';
+/** In B's work only: a task title, a deletion reason. */
+const MARK = 'zelkovaquill';
+/** In B's name only. */
+const B_NAME = 'Programme ravelinmoss';
+const B_WORD = 'ravelinmoss';
+
+/** What a viewer reads on one surface, as one lower-case string (status codes included). */
+type Reader = (f: SiblingFamily, viewer: Sibling, world: World) => Promise<string>;
+interface Surface {
+  name: string;
+  read: Reader;
+}
+/** B's items, which every surface tries to reach. */
+interface World {
+  task: string;
+}
+
+const text = (x: unknown) => JSON.stringify(x).toLowerCase();
+const reply = async (p: Promise<{ status: number; body: unknown }>) => {
+  const r = await p;
+  return `status:${r.status} ${text(r.body)}`;
+};
+
+describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
+  let t: TestApp;
+  let f: SiblingFamily;
+  let world: World;
+
+  const ctxOf = async (projectId: string, userId: string) =>
+    t.app.get(ProjectAccess).load(projectId, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member' });
+
+  beforeEach(async () => {
+    t = await startTestApp();
+    f = await seedSiblings(t, { b: B_NAME });
+    // Exports are on, and Members may export, so B's Member can show the export holds B's task.
+    await t.pool.query(`UPDATE access_settings SET project_exports_allowed = true`);
+    for (const p of [f.a.id, f.b.id]) {
+      await t.pool.query(
+        `INSERT INTO project_output_settings (project_id, export_roles, updated_by, updated_at) VALUES ($1, $2, $3, now())
+         ON CONFLICT (project_id) DO UPDATE SET export_roles = EXCLUDED.export_roles`,
+        [p, ['pm', 'deputy', 'owner', 'sponsor', 'member'], f.ids.pm],
+      );
+    }
+    // B's work: an overdue task for B's Member, and a finished task deleted with a reason naming the marker.
+    const task = uuidv7();
+    await t.pool.query(
+      `INSERT INTO tasks (id, project_id, depth, title, assignee_id, due_on, status, authorised_by, authorised_at)
+       VALUES ($1, $2, 0, $3, $4, '2026-11-05', 'in_progress', $5, now())`,
+      [task, f.b.id, `Prepare the ${MARK} evidence pack`, f.b.memberId, f.ids.own],
+    );
+    const done = uuidv7();
+    await t.pool.query(
+      `INSERT INTO tasks (id, project_id, depth, title, assignee_id, due_on, status, completed_at, authorised_by, authorised_at)
+       VALUES ($1, $2, 0, 'Book the panel room', $3, '2026-11-05', 'completed', now(), $4, now())`,
+      [done, f.b.id, f.b.memberId, f.ids.own],
+    );
+    const deleted = await f.own.request('POST', `/records/task/${done}/delete`, { reason: `Duplicate of the ${MARK} booking` });
+    assert.equal(deleted.status, 200, JSON.stringify(deleted.body));
+    // A's own work, so A's surfaces are not empty.
+    await t.pool.query(
+      `INSERT INTO tasks (id, project_id, depth, title, assignee_id, due_on, status, authorised_by, authorised_at)
+       VALUES ($1, $2, 0, 'Collect the module outlines', $3, '2026-11-05', 'in_progress', $4, now())`,
+      [uuidv7(), f.a.id, f.a.memberId, f.ids.own],
+    );
+    world = { task };
+  });
+  afterEach(async () => {
+    await t?.close();
+  });
+
+  /**
+   * Every read path a sub-project's Member has. Each reads the viewer's own sub-project and B's addresses, so for B's
+   * Member it shows B's work, and for A's Member it is the same surface pointed at B.
+   */
+  const SURFACES: Surface[] = [
+    { name: 'GET /projects', read: async (_f, v) => reply(v.member.request('GET', '/projects')) },
+    {
+      name: 'GET /projects/:id (own sub-project, the sibling, the parent)',
+      read: async (f, v) =>
+        [await reply(v.member.request('GET', `/projects/${v.id}`)), await reply(v.member.request('GET', `/projects/${f.b.id}`)), await reply(v.member.request('GET', `/projects/${f.parent.id}`))].join('\n'),
+    },
+    {
+      name: 'search',
+      read: async (f, v) =>
+        [
+          await reply(v.member.request('GET', `/search?q=${MARK}`)),
+          await reply(v.member.request('GET', `/search?q=${B_WORD}`)),
+          await reply(v.member.request('GET', `/search?q=${MARK}&project=${f.b.id}`)),
+        ].join('\n'),
+    },
+    {
+      name: '/dashboard/me (Home, My tasks, Needs you, Reviews, the menu list)',
+      read: async (_f, v) => [await reply(v.member.request('GET', '/dashboard/me')), await reply(v.member.request('GET', '/dashboard/me?showCompleted=1&includeArchived=1'))].join('\n'),
+    },
+    {
+      name: 'the records list',
+      read: async (f, v) => [await reply(v.member.request('GET', `/projects/${v.id}/records`)), await reply(v.member.request('GET', `/projects/${f.b.id}/records`))].join('\n'),
+    },
+    { name: 'the task page', read: async (_f, v, w) => reply(v.member.request('GET', `/records/tasks/${w.task}`)) },
+    {
+      name: 'history',
+      read: async (f, v) =>
+        [await reply(v.member.request('GET', `/projects/${v.id}/history/deletions`)), await reply(v.member.request('GET', `/projects/${f.b.id}/history/deletions`))].join('\n'),
+    },
+    {
+      name: 'digest content (built directly)',
+      read: async (_f, v) => (await buildDigest(t.pool, v.id, v.memberId, t.clock.now(), APP_URL)).body.toLowerCase(),
+    },
+    {
+      name: 'CSV export',
+      read: async (f, v) => {
+        const own = await v.member.raw('GET', `/projects/${v.id}/export?kind=tasks`);
+        const other = await v.member.raw('GET', `/projects/${f.b.id}/export?kind=tasks`);
+        return `status:${own.status} ${own.text}\nstatus:${other.status} ${other.text}`.toLowerCase();
+      },
+    },
+    {
+      name: 'AI material',
+      read: async (f, v) => {
+        const found = [];
+        for (const p of [v.id, f.b.id, f.parent.id]) {
+          const ctx = await ctxOf(p, v.memberId);
+          if (ctx) found.push(...(await findMaterial(t.pool, { kind: 'personal', ctx }, [MARK, B_WORD])));
+        }
+        return text(found.map((m) => m.text));
+      },
+    },
+  ];
+
+  for (const s of SURFACES) {
+    test(`sibling wall: ${s.name}`, async () => {
+      const seenByB = await s.read(f, f.b, world);
+      assert.ok(seenByB.includes(MARK) || seenByB.includes(B_WORD), `B's Member sees B's work on this surface first: ${seenByB.slice(0, 400)}`);
+      const seenByA = await s.read(f, f.a, world);
+      assert.ok(!seenByA.includes(MARK), `A's Member met B's work: ${seenByA.slice(0, 400)}`);
+      assert.ok(!seenByA.includes(B_WORD), `A's Member met B's name: ${seenByA.slice(0, 400)}`);
+    });
+  }
+
+  test("A's Member gets 404 at every address of B", async () => {
+    const paths = [
+      `/projects/${f.b.id}`,
+      `/projects/${f.b.id}/records`,
+      `/records/tasks/${world.task}`,
+      `/projects/${f.b.id}/history/deletions`,
+      `/projects/${f.b.id}/dashboard`,
+      `/projects/${f.b.id}/timeline`,
+      `/projects/${f.b.id}/notes`,
+      `/projects/${f.b.id}/discussion`,
+    ];
+    for (const p of paths) {
+      assert.equal((await f.b.member.request('GET', p)).status, 200, `B's own Member reads ${p}`);
+      assert.equal((await f.a.member.request('GET', p)).status, 404, p);
+    }
+    assert.equal((await f.a.member.raw('GET', `/projects/${f.b.id}/export?kind=tasks`)).status, 404);
+  });
+
+  test("a child member reads the parent's name and nothing else of it (no members, no settings, no sub-project names)", async () => {
+    const r = await f.a.member.request('GET', `/projects/${f.parent.id}`);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(r.body, { project: { id: f.parent.id, name: f.parent.name, isParent: true, status: 'active' } });
+    assert.ok(!text(r.body).includes(B_WORD) && !text(r.body).includes('aster'));
+
+    // Nothing else of the parent: content, settings, people, history, exports.
+    for (const p of [
+      'records',
+      'dashboard',
+      'timeline',
+      'notes',
+      'discussion',
+      'history/deletions',
+      'output-settings',
+      'notification-settings',
+      'holidays',
+      'escalation-flags',
+      'owning-department',
+      'proposals',
+    ]) {
+      // The route exists: the parent's Project Manager is not told the project is not found.
+      assert.notEqual((await f.pm.request('GET', `/projects/${f.parent.id}/${p}`)).status, 404, `the leadership reaches ${p}`);
+      assert.equal((await f.a.member.request('GET', `/projects/${f.parent.id}/${p}`)).status, 404, p);
+    }
+    assert.equal((await f.a.member.raw('GET', `/projects/${f.parent.id}/export?kind=tasks`)).status, 404);
+    // No change: a child member edits nothing on the parent.
+    assert.equal((await f.a.member.request('POST', `/projects/${f.parent.id}/edit`, { name: 'Renamed' })).status, 404);
+    assert.equal((await f.a.member.request('POST', `/projects/${f.parent.id}/sub-projects`, { name: 'Programme Cedar' })).status, 404);
+
+    // The context: no role, no content, reached through A only.
+    const ctx = await ctxOf(f.parent.id, f.a.memberId);
+    assert.ok(ctx);
+    assert.deepEqual(ctx.roles, []);
+    assert.deepEqual(ctx.childMemberOf, [f.a.id]);
+    assert.equal(canReadContent(ctx), false);
+    const access = t.app.get(ProjectAccess);
+    const user = { id: f.a.memberId, email: 'mem-a@example.org', displayName: 'mem-a', role: 'member' as const };
+    assert.deepEqual(CHILD_MEMBER_ACTIONS, ['parent.view', 'announcement.read', 'announcement.reply']);
+    for (const a of CHILD_MEMBER_ACTIONS) assert.ok(await access.authorize(user, a, f.parent.id), a);
+    for (const a of ['project.view', 'note.view', 'discussion.post', 'proposal.submit', 'assist.ask', 'resource.view'] as const) {
+      await assert.rejects(access.authorize(user, a, f.parent.id), (e: { status?: number }) => e.status === 404, a);
+    }
+    // The sibling is not reached through the parent: B's context for A's Member is empty.
+    const sibling = await ctxOf(f.b.id, f.a.memberId);
+    assert.deepEqual([sibling?.roles, sibling?.childMemberOf], [[], []]);
+    await assert.rejects(access.authorize(user, 'parent.view', f.b.id), (e: { status?: number }) => e.status === 404);
+
+    // The projects list shows A (with its parent's name), never the parent or B.
+    const list = (await f.a.member.request('GET', '/projects')).body.projects as Array<{ id: string; parent: { id: string; name: string } | null }>;
+    assert.deepEqual(list.map((p) => p.id), [f.a.id]);
+    assert.deepEqual(list[0].parent, { id: f.parent.id, name: f.parent.name });
+
+    // The shared leadership sees all of the parent, with its sub-project count.
+    const lead = await f.pm.request('GET', `/projects/${f.parent.id}`);
+    assert.equal(lead.body.project.subProjectCount, 2);
+    assert.ok(Array.isArray(lead.body.project.memberships));
+
+    // A Member who left A, and an outsider, see nothing of the parent.
+    await t.pool.query(`UPDATE memberships SET revoked_at = now(), revoked_by = $2 WHERE project_id = $1 AND user_id = $3`, [f.a.id, f.ids.pm, f.a.memberId]);
+    assert.equal((await f.a.member.request('GET', `/projects/${f.parent.id}`)).status, 404);
+    assert.equal((await f.outsider.request('GET', `/projects/${f.parent.id}`)).status, 404);
+    await assert.rejects(access.authorize(user, 'parent.view', f.parent.id), (e: { status?: number }) => e.status === 404);
+  });
+
+  test('GET /projects for a leader of a parent with 50 sub-projects runs a bounded number of queries', async () => {
+    // So /dashboard/me and search are bounded too (Review Focus 5).
+    const count = async (path: string) => {
+      let n = 0;
+      const pool = t.app.get(PG_POOL);
+      const original = pool.query;
+      pool.query = function (...args: unknown[]) {
+        n += 1;
+        return original.apply(pool, args);
+      };
+      try {
+        const r = await f.pm.request('GET', path);
+        assert.equal(r.status, 200, JSON.stringify(r.body));
+      } finally {
+        pool.query = original;
+      }
+      return n;
+    };
+    const paths = ['/projects', '/dashboard/me', '/search?q=module'];
+    // Warm up, then count with the two seeded sub-projects.
+    for (const p of paths) await f.pm.request('GET', p);
+    const few = new Map<string, number>();
+    for (const p of paths) few.set(p, await count(p));
+    await seedSubProjects(t.pool, f.parent.id, 48);
+    assert.equal(((await f.pm.request('GET', '/projects')).body.projects as unknown[]).length, 51);
+    for (const p of paths) assert.equal(await count(p), few.get(p), `${p}: ${few.get(p)} queries for 2 sub-projects, more for 50`);
+  });
+
+  test('analytics project counts do not count a parent', async () => {
+    const ordinary = await seedProject(t.pool, { status: 'active', name: 'Ordinary project', departmentId: f.dept, members: [{ userId: f.ids.pm, role: 'pm' }] });
+    const r = await f.admin.request('GET', '/admin/analytics?panel=progress');
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const ids = (r.body.data.projects as Array<{ id: string }>).map((p) => p.id).sort();
+    assert.deepEqual(ids, [f.a.id, f.b.id, ordinary].sort(), 'the sub-projects are the units of work; the parent is a grouping');
+    const dept = (r.body.data.departments as Array<{ id: string; projects: number }>).find((d) => d.id === f.dept);
+    assert.equal(dept?.projects, 3);
+
+    // Leadership: a grant naming the parent covers its sub-projects; the parent is not a card of its own.
+    const leaderId = await seedUser(t.pool, 'leader@example.org');
+    const leader = await t.signIn('leader@example.org');
+    const grant = (scope: Record<string, unknown>) => f.admin.request('POST', '/admin/leadership-grants', { userId: leaderId, scope, startsOn: '2026-11-09', reason: 'Oversight' });
+    assert.equal((await grant({ kind: 'projects', projectIds: [f.parent.id] })).status, 201);
+    const cards = async () => ((await leader.request('GET', '/dashboard/leadership')).body.cards as Array<{ id: string }>).map((c) => c.id).sort();
+    assert.deepEqual(await cards(), [f.a.id, f.b.id].sort());
+    assert.equal((await grant({ kind: 'organisation' })).status, 201);
+    assert.deepEqual(await cards(), [f.a.id, f.b.id, ordinary].sort());
+
+    // A second parent with no sub-projects is counted nowhere.
+    const empty = await seedProject(t.pool, { status: 'active', name: 'Empty roll-out', departmentId: f.dept, members: [{ userId: f.ids.pm, role: 'pm' }] });
+    await markParent(t.pool, empty);
+    const again = await f.admin.request('GET', '/admin/analytics?panel=progress');
+    assert.ok(!(again.body.data.projects as Array<{ id: string }>).some((p) => p.id === empty || p.id === f.parent.id));
+    assert.deepEqual(await cards(), [f.a.id, f.b.id, ordinary].sort());
+  });
+});
+

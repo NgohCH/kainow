@@ -48,7 +48,16 @@ export interface ProjectContext {
   parentId?: string | null;
   /** A sub-project's marked lead, while that Deputy's membership is Active; `effectiveLead` falls back to the parent's PM. */
   leadUserId?: string | null;
+  /**
+   * On a parent (D144): the sub-projects through which this person reaches it, when their only link to the parent is an
+   * Active membership in one of its sub-projects (then `roles` is empty). Such a context allows CHILD_MEMBER_ACTIONS only.
+   * Empty otherwise; absent where a context is built by hand.
+   */
+  childMemberOf?: string[];
 }
+
+/** All a sub-project's Member may do on its parent (D144, spec §5): read its name and its announcements, and reply. */
+export const CHILD_MEMBER_ACTIONS: readonly ProjectAction[] = ['parent.view', 'announcement.read', 'announcement.reply'];
 
 /**
  * Whether the person can read the project's content now: an Active role or a grant giving access (the rule search
@@ -77,14 +86,17 @@ export function buildProjectContext(input: {
   user: AuthUser;
   today: string;
   parentId?: string | null;
+  /** On a parent: this person's memberships in its sub-projects (any state), each with its sub-project. */
+  subProjectRows?: Array<MembershipRow & { projectId: string }>;
 }): ProjectContext {
   const { project, rows, grants, user, today } = input;
+  const roles = effectiveRoles(rows, user.id, today);
   const required = requiredRolesCheck(rows, today, 'active', { parent: project.isParent === true });
   const missing = project.status === 'active' && !required.ok;
   const mine = grants.filter((g) => g.userId === user.id && grantGivesAccess(g, today, rows));
   return {
     project,
-    roles: effectiveRoles(rows, user.id, today),
+    roles,
     isAdmin: user.role === 'enterprise_administrator',
     rows,
     today,
@@ -97,8 +109,27 @@ export function buildProjectContext(input: {
     inspectDeleted: mine.some((g) => g.inspectDeleted === true),
     parentId: input.parentId ?? null,
     leadUserId: rows.find((r) => r.isLead === true && membershipState(r, today) === 'active')?.userId ?? null,
+    // Only when the person holds no role on the parent itself: the shared leadership acts through its own roles.
+    childMemberOf: project.isParent === true && roles.length === 0 ? reachedThrough(input.subProjectRows ?? [], user.id, today) : [],
   };
 }
+
+/** The sub-projects in which this person holds an Active role today, by id. */
+function reachedThrough(rows: Array<MembershipRow & { projectId: string }>, userId: string, today: string): string[] {
+  const ids = new Set(rows.filter((r) => r.userId === userId && membershipState(r, today) === 'active').map((r) => r.projectId));
+  return [...ids].sort();
+}
+
+/** A person whose only link to this parent is a sub-project membership: they may know its name and nothing else. */
+export const reachesOnlyAsChildMember = (ctx: ProjectContext): boolean =>
+  ctx.roles.length === 0 && ctx.grantKinds.length === 0 && (ctx.childMemberOf?.length ?? 0) > 0;
+
+/** The SELECT of one person's memberships in the sub-projects of the given parents (`$1` parent ids, `$2` the person). */
+export const SUB_PROJECT_ROWS_SQL = `SELECT s.parent_id AS "parentId", m.project_id AS "projectId", m.user_id AS "userId", m.role,
+              to_char(m.starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(m.expires_on, 'YYYY-MM-DD') AS "expiresOn",
+              m.revoked_at AS "revokedAt", m.held_at AS "heldAt", m.restored_at AS "restoredAt"
+         FROM memberships m JOIN projects s ON s.id = m.project_id
+        WHERE s.parent_id = ANY($1::uuid[]) AND m.user_id = $2 AND m.revoked_at IS NULL`;
 
 /** The SELECT list of a membership row as `MembershipRecord` (`m` memberships, `u` users). */
 export const MEMBERSHIP_RECORD_COLUMNS = `m.id, m.user_id AS "userId", m.role, to_char(m.starts_on, 'YYYY-MM-DD') AS "startsOn",
@@ -153,7 +184,13 @@ export class ProjectAccess {
       )
     ).rows as GrantRow[];
     const project = { id: p.rows[0].id, status: p.rows[0].status as ProjectStatus, createdOn: p.rows[0].createdOn, isParent: p.rows[0].isParent as boolean };
-    return buildProjectContext({ project, rows, grants, user, today: this.today(), parentId });
+    const today = this.today();
+    // A parent's sub-project Members reach it through a narrow context (D144); read only when there is no role here.
+    const subProjectRows =
+      project.isParent && effectiveRoles(rows, user.id, today).length === 0
+        ? ((await db.query(SUB_PROJECT_ROWS_SQL, [[projectId], user.id])).rows as Array<MembershipRow & { projectId: string }>)
+        : [];
+    return buildProjectContext({ project, rows, grants, user, today, parentId, subProjectRows });
   }
 
   /** A participant, or an administrator (who may manage appointments and see the details, never content). */
@@ -168,6 +205,12 @@ export class ProjectAccess {
     const ctx = await this.load(projectId, user, db, lock);
     if (!ctx) throw new NotFoundException(NOT_FOUND);
     if (ctx.roles.length === 0) {
+      // A sub-project's Member on its parent (D144): the parent's name and its announcements, nothing more.
+      if ((ctx.childMemberOf?.length ?? 0) > 0 && CHILD_MEMBER_ACTIONS.includes(action)) {
+        const row = PROJECT_MATRIX[action];
+        if (!row.states.includes(ctx.project.status)) throw new ForbiddenException(row.refusal);
+        return ctx;
+      }
       // A grant holder may read, nothing more; anyone else sees nothing of the project.
       if (ctx.grantKinds.length === 0) throw new NotFoundException(NOT_FOUND);
       if (!GRANT_ACTIONS.includes(action)) throw new ForbiddenException(GRANT_READ_ONLY);
@@ -183,12 +226,18 @@ export class ProjectAccess {
 
   /**
    * Candidate projects for this person: a membership or an approved grant covering today (a parent's grant also
-   * covers its sub-projects). Holds and suspensions are checked by the caller through load(), which applies the full rules.
+   * covers its sub-projects), and the parent of a sub-project they belong to (D144). Holds and suspensions are checked
+   * by the caller through load(), which applies the full rules; a caller that lists content keeps only contexts that
+   * pass `canReadContent`, which a sub-project's Member never does on the parent.
    */
   async visibleProjectIds(userId: string, db: Db = this.pool): Promise<string[]> {
     const { rows } = await db.query(
       `SELECT m.project_id AS id FROM memberships m
         WHERE m.user_id = $1 AND m.revoked_at IS NULL AND m.starts_on <= $2::date AND (m.expires_on IS NULL OR m.expires_on >= $2::date)
+       UNION
+       SELECT s.parent_id FROM memberships m JOIN projects s ON s.id = m.project_id
+        WHERE m.user_id = $1 AND s.parent_id IS NOT NULL AND m.revoked_at IS NULL AND m.starts_on <= $2::date
+          AND (m.expires_on IS NULL OR m.expires_on >= $2::date)
        UNION
        SELECT p.id FROM access_grants g JOIN projects p ON p.id = g.project_id OR p.parent_id = g.project_id
         WHERE g.user_id = $1 AND g.decision = 'approved' AND g.revoked_at IS NULL AND g.suspended_at IS NULL

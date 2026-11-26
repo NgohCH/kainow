@@ -19,7 +19,8 @@ export function leadershipGrantState(g: { startsOn: string; expiresOn: string | 
 /**
  * The projects a person's Active leadership grants cover, worked out now: null when they hold no Active grant or their
  * account is not Active. The union of every Active grant's scope: all projects (organisation scope), projects whose
- * current owning department is in scope, or the named projects.
+ * current owning department is in scope, or the named projects. A parent of sub-projects is a grouping (D144): naming it
+ * covers its sub-projects, which are the units counted, and the parent itself is never one of them.
  */
 export async function leadershipProjectIds(db: Pool | PoolClient, userId: string, today: string): Promise<string[] | null> {
   const { rows: grants } = await db.query(
@@ -31,13 +32,15 @@ export async function leadershipProjectIds(db: Pool | PoolClient, userId: string
   );
   if (grants.length === 0) return null;
   if (grants.some((g) => g.scopeKind === 'organisation')) {
-    return (await db.query(`SELECT id FROM projects ORDER BY id`)).rows.map((r) => r.id as string);
+    return (await db.query(`SELECT id FROM projects WHERE NOT is_parent ORDER BY id`)).rows.map((r) => r.id as string);
   }
   const ids = grants.map((g) => g.id as string);
   const { rows } = await db.query(
     `SELECT p.id FROM projects p
-      WHERE p.owning_department_id IN (SELECT department_id FROM leadership_grant_departments WHERE grant_id = ANY($1::uuid[]))
-         OR p.id IN (SELECT project_id FROM leadership_grant_projects WHERE grant_id = ANY($1::uuid[]))
+      WHERE NOT p.is_parent
+        AND (p.owning_department_id IN (SELECT department_id FROM leadership_grant_departments WHERE grant_id = ANY($1::uuid[]))
+             OR p.id IN (SELECT project_id FROM leadership_grant_projects WHERE grant_id = ANY($1::uuid[]))
+             OR p.parent_id IN (SELECT project_id FROM leadership_grant_projects WHERE grant_id = ANY($1::uuid[])))
       ORDER BY p.id`,
     [ids],
   );
