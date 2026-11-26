@@ -1,6 +1,6 @@
 # Sub-project 11a.3: sub-projects under a parent project
 
-Status: Draft for the Product Owner's approval, 26 November 2026. Built before v0.1, before 11a.4 (Gantt chart).
+Status: Approved by the Product Owner, 26 November 2026. Built before v0.1, before 11a.4 (Gantt chart).
 
 ## 1. Why
 

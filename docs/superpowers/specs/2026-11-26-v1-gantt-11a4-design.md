@@ -1,6 +1,6 @@
 # Sub-project 11a.4: Gantt chart, forecasting and critical path
 
-Status: Draft for the Product Owner's approval, 26 November 2026. Built after 11a.3 (sub-projects) and before v0.1.
+Status: Approved by the Product Owner, 26 November 2026. Built after 11a.3 (sub-projects) and before v0.1.
 
 ## 1. Why
 
