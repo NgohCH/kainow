@@ -11,6 +11,7 @@ import { membershipState } from './membership';
 import { checkMembershipsAfter } from './memberships.service';
 import { OrganisationService } from './organisation.service';
 import { queueProjectSharing } from '../outputs/sharing-queue';
+import { checkSubProjectsAfter, refuseManagedFromParent, syncLeadership } from './shared-leadership';
 
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
@@ -101,6 +102,8 @@ export class HoldsService {
       const { ctx, row } = await this.load(c, user, membershipId, true);
       const v = canManageRole({ target: row.role, roles: ctx.roles, isAdmin: ctx.isAdmin, status: ctx.project.status, via: 'appointment' });
       if (!v.allowed) throw new ForbiddenException(v.reason);
+      // A sub-project's copy of the parent's leadership is restored on the parent (D144).
+      refuseManagedFromParent(row);
       const state = membershipState(row, ctx.today);
       if (state === 'expired') throw new ConflictException('This membership has ended; extend it before restoring it.');
       if (state === 'revoked') throw new ConflictException('This membership was revoked; invite the person again instead.');
@@ -108,13 +111,16 @@ export class HoldsService {
       const account = (await c.query(`SELECT status FROM users WHERE id = $1`, [row.userId])).rows[0];
       if (account.status === 'disabled') throw new ConflictException('The account is disabled; an Administrator must enable it first.');
       if (!(await this.org.isEligible(row.email))) throw new ConflictException('That address is not in an eligible organisation domain.');
-      checkMembershipsAfter(ctx, ctx.rows.map((r) => (r.id === row.id ? { ...r, restoredAt: at } : r)));
+      const after = ctx.rows.map((r) => (r.id === row.id ? { ...r, restoredAt: at } : r));
+      checkMembershipsAfter(ctx, after);
+      await checkSubProjectsAfter(c, ctx, after);
       await c.query(`UPDATE memberships SET restored_at = $2, restored_by = $3, restore_reason = $4 WHERE id = $1`, [row.id, at, user.id, reason]);
       await c.query(`INSERT INTO membership_events (id, membership_id, kind, actor_id, reason, at) VALUES ($1, $2, 'restored', $3, $4, $5)`, [
         uuidv7(at.getTime()), row.id, user.id, reason, at,
       ]);
       await writeAudit(c, { at, action: 'membership.restored', actorUserId: user.id, subjectType: 'project', subjectId: ctx.project.id, detail: { membershipId: row.id } });
       await queueProjectSharing(c, ctx.project.id, 'normal');
+      if (ctx.project.isParent) await syncLeadership(c, ctx.project.id, user.id, reason, at);
       const restored = { ...row, restoredAt: at };
       return { membership: { id: row.id, state: membershipState(restored, ctx.today) } };
     });

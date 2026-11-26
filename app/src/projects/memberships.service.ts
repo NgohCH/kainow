@@ -12,6 +12,7 @@ import { type ProjectContext, ProjectAccess } from './access.service';
 import { canManageRole } from './matrix';
 import { type MembershipRow, type ProjectRole, SINGLE_HOLDER_ROLES, datesOverlap, doubleHolding, membershipState, requiredRolesCheck, separationCheck } from './membership';
 import { queueProjectSharing } from '../outputs/sharing-queue';
+import { checkSubProjectsAfter, refuseManagedFromParent, refuseRoleHere, syncLeadership } from './shared-leadership';
 
 export const PROJECT_ROLES: readonly ProjectRole[] = ['pm', 'deputy_pm', 'owner', 'sponsor', 'member'];
 
@@ -93,12 +94,15 @@ export function checkMembershipsAfter(ctx: ProjectContext, after: MembershipRow[
 /**
  * The checks every new appointment passes, whether made directly or by accepting an invitation, against
  * the project's memberships as they would be with the candidate added (and any holder it replaces).
+ * Returns those memberships, for the parent's check of its sub-projects (`checkSubProjectsAfter`).
  */
-export function checkNewAppointment(ctx: ProjectContext, candidate: MembershipRow): void {
+export function checkNewAppointment(ctx: ProjectContext, candidate: MembershipRow): MembershipRow[] {
   if (ctx.rows.some((m) => m.userId === candidate.userId && m.role === candidate.role && !m.revokedAt)) {
     throw new ConflictException('That person already holds this role in the project; extend or change its dates instead.');
   }
-  checkMembershipsAfter(ctx, [...applyPlan(ctx.rows, planReplacement(ctx, candidate), new Date(0)), candidate]);
+  const after = [...applyPlan(ctx.rows, planReplacement(ctx, candidate), new Date(0)), candidate];
+  checkMembershipsAfter(ctx, after);
+  return after;
 }
 
 @Injectable()
@@ -181,14 +185,17 @@ export class MembershipsService {
     return this.tx(async (c) => {
       const ctx = await this.access.context(user, projectId, c, true);
       this.mayManage(ctx, role);
+      refuseRoleHere(ctx, role);
       const { startsOn, expiresOn } = cleanDates(ctx.project.createdOn, input.startsOn, input.expiresOn);
       const target = typeof input.userId === 'string' && UUID.test(input.userId)
         ? (await c.query(`SELECT id FROM users WHERE id = $1 AND status = 'active'`, [input.userId])).rows[0]
         : undefined;
       if (!target) throw new BadRequestException('Choose an active person to appoint.');
       const candidate: MembershipRow = { userId: target.id, role, startsOn, expiresOn, revokedAt: null };
-      checkNewAppointment(ctx, candidate);
+      await checkSubProjectsAfter(c, ctx, checkNewAppointment(ctx, candidate));
       const id = await this.insertAppointment(c, ctx, candidate, user.id, 'Appointed', at);
+      // A parent's leadership reaches every sub-project in this transaction (D144).
+      if (ctx.project.isParent) await syncLeadership(c, ctx.project.id, user.id, 'Appointed on the parent project', at);
       return { membership: { id, userId: target.id, role, startsOn, expiresOn, state: membershipState(candidate, ctx.today) } };
     });
   }
@@ -202,6 +209,8 @@ export class MembershipsService {
     const row = ctx.rows.find((r) => r.id === membershipId);
     if (!row) throw new NotFoundException();
     this.mayManage(ctx, row.role);
+    // A sub-project's copy of the parent's leadership is changed only from the parent (D144).
+    refuseManagedFromParent(row);
     if (row.revokedAt) throw new ConflictException('This membership was revoked; invite the person again instead.');
     return { ctx, row };
   }
@@ -232,9 +241,12 @@ export class MembershipsService {
       const { ctx, row } = await this.loadForChange(c, user, membershipId);
       const next = cleanDates(ctx.project.createdOn, row.startsOn, input.expiresOn);
       if (next.expiresOn === null) throw new BadRequestException('Give the new expiry date.');
-      checkMembershipsAfter(ctx, ctx.rows.map((r) => (r.id === row.id ? { ...r, ...next } : r)));
+      const after = ctx.rows.map((r) => (r.id === row.id ? { ...r, ...next } : r));
+      checkMembershipsAfter(ctx, after);
+      await checkSubProjectsAfter(c, ctx, after);
       await c.query(`UPDATE memberships SET expires_on = $2 WHERE id = $1`, [row.id, next.expiresOn]);
       await this.recordChange(c, 'extended', row, next, user.id, null, at, ctx.project.id);
+      if (ctx.project.isParent) await syncLeadership(c, ctx.project.id, user.id, 'Extended on the parent project', at);
       return { membership: { id: row.id, ...next, state: membershipState({ ...row, ...next }, ctx.today) } };
     });
   }
@@ -244,9 +256,12 @@ export class MembershipsService {
     return this.tx(async (c) => {
       const { ctx, row } = await this.loadForChange(c, user, membershipId);
       const next = cleanDates(ctx.project.createdOn, input.startsOn, input.expiresOn);
-      checkMembershipsAfter(ctx, ctx.rows.map((r) => (r.id === row.id ? { ...r, ...next } : r)));
+      const after = ctx.rows.map((r) => (r.id === row.id ? { ...r, ...next } : r));
+      checkMembershipsAfter(ctx, after);
+      await checkSubProjectsAfter(c, ctx, after);
       await c.query(`UPDATE memberships SET starts_on = $2, expires_on = $3 WHERE id = $1`, [row.id, next.startsOn, next.expiresOn]);
       await this.recordChange(c, 'dates_changed', row, next, user.id, null, at, ctx.project.id);
+      if (ctx.project.isParent) await syncLeadership(c, ctx.project.id, user.id, 'Dates changed on the parent project', at);
       return { membership: { id: row.id, ...next, state: membershipState({ ...row, ...next }, ctx.today) } };
     });
   }
@@ -261,6 +276,8 @@ export class MembershipsService {
       checkMembershipsAfter(ctx, ctx.rows.filter((r) => r.id !== row.id));
       await c.query(`UPDATE memberships SET revoked_at = $2, revoked_by = $3, revoke_reason = $4 WHERE id = $1`, [row.id, at, user.id, reason]);
       await this.recordChange(c, 'revoked', row, null, user.id, reason, at, ctx.project.id);
+      // Revoked in every sub-project at once, in this transaction: no sub-project keeps a removed leader.
+      if (ctx.project.isParent) await syncLeadership(c, ctx.project.id, user.id, reason, at);
       return { membership: { id: row.id, state: 'revoked' } };
     });
   }

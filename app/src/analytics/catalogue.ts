@@ -130,6 +130,8 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
     ['membership.revoked', 'A project role was revoked.'],
     ['membership.restored', 'A held project role was restored.'],
     ['membership.finding', 'A finding was recorded on a held project role.'],
+    ['membership.shared', 'A change to a parent project’s leadership reached its sub-projects (the number of sub-projects and of changes only; each change is in that sub-project’s role history).'],
+    ['subproject.lead_marked', 'The parent’s Project Manager marked a Deputy as a sub-project’s lead, or cleared the mark (the membership id only).'],
     ['invitation.issued', 'A project invitation was issued.'],
     ['invitation.resent', 'A project invitation was sent again.'],
     ['invitation.revoked', 'A project invitation was revoked.'],

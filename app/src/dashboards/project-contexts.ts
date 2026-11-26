@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 import type { AuthUser } from '../auth/tokens';
-import { type MembershipRecord, type ProjectContext, buildProjectContext } from '../projects/access.service';
+import { MEMBERSHIP_RECORD_COLUMNS, type MembershipRecord, type ProjectContext, buildProjectContext } from '../projects/access.service';
 import { loadArchiveStates } from '../projects/archive';
 import type { GrantRow } from '../projects/grants';
 import type { ProjectStatus } from '../projects/matrix';
@@ -23,18 +23,15 @@ export async function loadProjectContexts(pool: Pool | PoolClient, user: AuthUse
   const projects = (
     await pool.query(
       `SELECT p.id, p.name, p.status, to_char(p.created_at AT TIME ZONE 'Asia/Kuala_Lumpur', 'YYYY-MM-DD') AS "createdOn", p.is_parent AS "isParent",
-              d.name AS "owningDepartment"
+              p.parent_id AS "parentId", d.name AS "owningDepartment"
          FROM projects p JOIN departments d ON d.id = p.owning_department_id WHERE p.id = ANY($1::uuid[])`,
       [ids],
     )
-  ).rows as Array<{ id: string; name: string; status: ProjectStatus; createdOn: string; isParent: boolean; owningDepartment: string }>;
+  ).rows as Array<{ id: string; name: string; status: ProjectStatus; createdOn: string; isParent: boolean; parentId: string | null; owningDepartment: string }>;
   const members = groupBy(
     (
       await pool.query(
-        `SELECT m.project_id AS "projectId", m.id, m.user_id AS "userId", m.role, to_char(m.starts_on, 'YYYY-MM-DD') AS "startsOn",
-                to_char(m.expires_on, 'YYYY-MM-DD') AS "expiresOn", m.revoked_at AS "revokedAt",
-                m.held_at AS "heldAt", m.restored_at AS "restoredAt", m.hold_reason AS "holdReason",
-                u.display_name AS "displayName", u.email
+        `SELECT m.project_id AS "projectId", ${MEMBERSHIP_RECORD_COLUMNS}
            FROM memberships m JOIN users u ON u.id = m.user_id
           WHERE m.project_id = ANY($1::uuid[]) ORDER BY m.starts_on, m.id`,
         [ids],
@@ -45,10 +42,12 @@ export async function loadProjectContexts(pool: Pool | PoolClient, user: AuthUse
   const grants = groupBy(
     (
       await pool.query(
-        `SELECT project_id AS "projectId", id, user_id AS "userId", kind, to_char(starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(expires_on, 'YYYY-MM-DD') AS "expiresOn",
-                requested_by AS "requestedBy", decision, suspended_at AS "suspendedAt", revoked_at AS "revokedAt",
-                inspect_deleted AS "inspectDeleted"
-           FROM access_grants WHERE project_id = ANY($1::uuid[]) ORDER BY requested_at, id`,
+        // A parent's grants also count for each of its sub-projects (D144), as in `ProjectAccess.load`.
+        `SELECT p.id AS "projectId", g.id, g.user_id AS "userId", g.kind, to_char(g.starts_on, 'YYYY-MM-DD') AS "startsOn",
+                to_char(g.expires_on, 'YYYY-MM-DD') AS "expiresOn", g.requested_by AS "requestedBy", g.decision, g.suspended_at AS "suspendedAt",
+                g.revoked_at AS "revokedAt", g.inspect_deleted AS "inspectDeleted"
+           FROM access_grants g JOIN projects p ON p.id = g.project_id OR p.parent_id = g.project_id
+          WHERE p.id = ANY($1::uuid[]) ORDER BY g.requested_at, g.id`,
         [ids],
       )
     ).rows as Array<GrantRow & { projectId: string }>,
@@ -63,6 +62,7 @@ export async function loadProjectContexts(pool: Pool | PoolClient, user: AuthUse
       grants: strip(grants.get(p.id) ?? []) as GrantRow[],
       user,
       today,
+      parentId: p.parentId,
     });
     out.set(p.id, { ctx, name: p.name, owningDepartment: p.owningDepartment });
   }

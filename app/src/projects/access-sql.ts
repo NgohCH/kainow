@@ -35,11 +35,13 @@ export function holdsActiveRoleSql(projectExpr: string, userParam: string, today
 /**
  * SQL: the person holds an Audit or Oversight grant on `projectExpr` that gives access today (`grantGivesAccess`): approved,
  * not revoked, not past its end day, not suspended, started, and none of their memberships in the project is On Hold.
+ * A grant on a parent project covers each of its sub-projects (D144).
  */
 export function grantGivesAccessSql(projectExpr: string, userParam: string, todayParam: string): string {
   return `EXISTS (
       SELECT 1 FROM access_grants ag
-       WHERE ag.project_id = ${projectExpr} AND ag.user_id = ${userParam}::uuid
+       WHERE (ag.project_id = ${projectExpr} OR ag.project_id = (SELECT gp.parent_id FROM projects gp WHERE gp.id = ${projectExpr}))
+         AND ag.user_id = ${userParam}::uuid
          AND ag.revoked_at IS NULL AND ag.decision = 'approved'
          AND ag.expires_on >= ${todayParam}::date AND ag.suspended_at IS NULL AND ag.starts_on <= ${todayParam}::date
          AND NOT EXISTS (SELECT 1 FROM memberships hm WHERE hm.project_id = ${projectExpr} AND hm.user_id = ${userParam}::uuid

@@ -19,7 +19,11 @@ const COLUMNS = `m.id, m.project_id AS "projectId", p.name AS "projectName", m.u
   to_char(m.starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(m.expires_on, 'YYYY-MM-DD') AS "expiresOn",
   m.revoked_at AS "revokedAt", m.held_at AS "heldAt", m.restored_at AS "restoredAt"`;
 
-/** Holds each Scheduled or Active membership of the person; returns one entry per affected project. */
+/**
+ * Holds each Scheduled or Active membership of the person; returns one entry per affected project. A parent's
+ * leadership copies in its sub-projects (D144) are memberships of the person too, so they are held here with the same
+ * time, by and reason as the parent's, in the same transaction: the copies stay equal to the parent's.
+ */
 export async function holdMembershipsOf(
   c: PoolClient,
   userId: string,

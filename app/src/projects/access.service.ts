@@ -14,6 +14,10 @@ export interface MembershipRecord extends MembershipRow {
   holdReason?: string | null;
   displayName: string;
   email: string;
+  /** A sub-project's copy of this parent membership (D144): changed only from the parent. Absent or null for a local one. */
+  fromParent?: string | null;
+  /** The sub-project lead (D144). Absent means false. */
+  isLead?: boolean;
 }
 
 /** What a person may know about one project right now. */
@@ -40,6 +44,10 @@ export interface ProjectContext {
    * never give it: only the grant does. Absent where a context is built by hand, which means false.
    */
   inspectDeleted?: boolean;
+  /** The parent of a sub-project (D144), or null. Absent where a context is built by hand, which means none. */
+  parentId?: string | null;
+  /** A sub-project's marked lead, while that Deputy's membership is Active; `effectiveLead` falls back to the parent's PM. */
+  leadUserId?: string | null;
 }
 
 /**
@@ -68,6 +76,7 @@ export function buildProjectContext(input: {
   grants: GrantRow[];
   user: AuthUser;
   today: string;
+  parentId?: string | null;
 }): ProjectContext {
   const { project, rows, grants, user, today } = input;
   const required = requiredRolesCheck(rows, today, 'active', { parent: project.isParent === true });
@@ -86,8 +95,17 @@ export function buildProjectContext(input: {
     viewerId: user.id,
     grantKinds: [...new Set(mine.map((g) => g.kind))],
     inspectDeleted: mine.some((g) => g.inspectDeleted === true),
+    parentId: input.parentId ?? null,
+    leadUserId: rows.find((r) => r.isLead === true && membershipState(r, today) === 'active')?.userId ?? null,
   };
 }
+
+/** The SELECT list of a membership row as `MembershipRecord` (`m` memberships, `u` users). */
+export const MEMBERSHIP_RECORD_COLUMNS = `m.id, m.user_id AS "userId", m.role, to_char(m.starts_on, 'YYYY-MM-DD') AS "startsOn",
+              to_char(m.expires_on, 'YYYY-MM-DD') AS "expiresOn", m.revoked_at AS "revokedAt",
+              m.held_at AS "heldAt", m.restored_at AS "restoredAt", m.hold_reason AS "holdReason",
+              m.from_parent AS "fromParent", m.is_lead AS "isLead",
+              u.display_name AS "displayName", u.email`;
 
 type Db = Pool | PoolClient;
 
@@ -110,32 +128,32 @@ export class ProjectAccess {
   async load(projectId: string, user: AuthUser, db: Db = this.pool, lock = false): Promise<ProjectContext | null> {
     if (!UUID.test(projectId)) return null;
     const p = await db.query(
-      `SELECT id, status, to_char(created_at AT TIME ZONE 'Asia/Kuala_Lumpur', 'YYYY-MM-DD') AS "createdOn", is_parent AS "isParent"
+      `SELECT id, status, to_char(created_at AT TIME ZONE 'Asia/Kuala_Lumpur', 'YYYY-MM-DD') AS "createdOn", is_parent AS "isParent",
+              parent_id AS "parentId"
          FROM projects WHERE id = $1 ${lock ? 'FOR UPDATE' : ''}`,
       [projectId],
     );
     if (!p.rows[0]) return null;
     const m = await db.query(
-      `SELECT m.id, m.user_id AS "userId", m.role, to_char(m.starts_on, 'YYYY-MM-DD') AS "startsOn",
-              to_char(m.expires_on, 'YYYY-MM-DD') AS "expiresOn", m.revoked_at AS "revokedAt",
-              m.held_at AS "heldAt", m.restored_at AS "restoredAt", m.hold_reason AS "holdReason",
-              u.display_name AS "displayName", u.email
+      `SELECT ${MEMBERSHIP_RECORD_COLUMNS}
          FROM memberships m JOIN users u ON u.id = m.user_id
         WHERE m.project_id = $1 ORDER BY m.starts_on, m.id`,
       [projectId],
     );
     const rows = m.rows as MembershipRecord[];
+    const parentId = p.rows[0].parentId as string | null;
+    // A grant on the parent covers each of its sub-projects (D144); one on a sub-project covers that one only.
     const grants = (
       await db.query(
         `SELECT id, user_id AS "userId", kind, to_char(starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(expires_on, 'YYYY-MM-DD') AS "expiresOn",
                 requested_by AS "requestedBy", decision, suspended_at AS "suspendedAt", revoked_at AS "revokedAt",
                 inspect_deleted AS "inspectDeleted"
-           FROM access_grants WHERE project_id = $1 ORDER BY requested_at, id`,
-        [projectId],
+           FROM access_grants WHERE project_id = $1 OR project_id = $2 ORDER BY requested_at, id`,
+        [projectId, parentId],
       )
     ).rows as GrantRow[];
     const project = { id: p.rows[0].id, status: p.rows[0].status as ProjectStatus, createdOn: p.rows[0].createdOn, isParent: p.rows[0].isParent as boolean };
-    return buildProjectContext({ project, rows, grants, user, today: this.today() });
+    return buildProjectContext({ project, rows, grants, user, today: this.today(), parentId });
   }
 
   /** A participant, or an administrator (who may manage appointments and see the details, never content). */
@@ -164,15 +182,15 @@ export class ProjectAccess {
   }
 
   /**
-   * Candidate projects for this person: a membership or an approved grant covering today. Holds and
-   * suspensions are checked by the caller through load(), which applies the full rules.
+   * Candidate projects for this person: a membership or an approved grant covering today (a parent's grant also
+   * covers its sub-projects). Holds and suspensions are checked by the caller through load(), which applies the full rules.
    */
   async visibleProjectIds(userId: string, db: Db = this.pool): Promise<string[]> {
     const { rows } = await db.query(
       `SELECT m.project_id AS id FROM memberships m
         WHERE m.user_id = $1 AND m.revoked_at IS NULL AND m.starts_on <= $2::date AND (m.expires_on IS NULL OR m.expires_on >= $2::date)
        UNION
-       SELECT g.project_id FROM access_grants g
+       SELECT p.id FROM access_grants g JOIN projects p ON p.id = g.project_id OR p.parent_id = g.project_id
         WHERE g.user_id = $1 AND g.decision = 'approved' AND g.revoked_at IS NULL AND g.suspended_at IS NULL
           AND g.starts_on <= $2::date AND g.expires_on >= $2::date`,
       [userId, this.today()],

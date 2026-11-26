@@ -8,6 +8,7 @@ import { PARENT_DEFERRED, SUB_PROJECTS_OPEN } from './lifecycle';
 import { PROJECT_MATRIX } from './matrix';
 import { NOT_DUPLICABLE } from './duplicate.service';
 import { NAME_TAKEN, PARENT_ARCHIVED, PARENT_FIXED, SUB_PROJECTS_NOT_CLOSED } from './projects.service';
+import { SHARED_AT_CREATION } from './shared-leadership';
 import { FROM_PARENT_REASON, MAX_SUB_PROJECTS, NOT_A_PARENT, ONE_LEVEL, TOO_MANY_SUB_PROJECTS, UNDER_REVIEW } from './sub-projects.service';
 
 const CREATE_REFUSAL = PROJECT_MATRIX['subproject.create'].refusal;
@@ -50,11 +51,9 @@ describe('parent projects and sub-projects (D144)', { skip: SKIP_NO_DB }, () => 
     assert.equal(r.status, 201, JSON.stringify(r.body));
     return r.body.id as string;
   };
-  /** Until the shared leadership (task 2), a sub-project's Owner and Member are appointed directly. */
+  /** A sub-project has the parent's leadership already; its own Member is appointed directly. */
   const staff = async (project: string) => {
-    for (const [userId, role] of [[ids.own, 'owner'], [ids.mem, 'member']]) {
-      await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, $4, '2026-11-01')`, [uuidv7(), project, userId, role]);
-    }
+    await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'member', '2026-11-01')`, [uuidv7(), project, ids.mem]);
   };
   const setStatus = (project: string, status: string) =>
     t.pool.query(`UPDATE projects SET status = $2, closure_outcome = CASE WHEN $2 = 'closed' THEN 'delivered' END WHERE id = $1`, [project, status]);
@@ -184,10 +183,19 @@ describe('parent projects and sub-projects (D144)', { skip: SKIP_NO_DB }, () => 
       ...(await t.pool.query(`SELECT reason FROM project_output_settings_changes WHERE project_id = $1`, [id])).rows,
     ];
     assert.deepEqual(reasons.map((r) => r.reason), [FROM_PARENT_REASON, FROM_PARENT_REASON, FROM_PARENT_REASON]);
-    // Its first membership: the creator, the parent's Project Manager.
+    // Its first memberships: the parent's leadership, shared from the parent (D144).
     assert.deepEqual(
-      (await t.pool.query(`SELECT m.user_id AS "userId", m.role, e.reason FROM memberships m JOIN membership_events e ON e.membership_id = m.id WHERE m.project_id = $1`, [id])).rows,
-      [{ userId: ids.pm, role: 'pm', reason: 'Created the sub-project' }],
+      (
+        await t.pool.query(
+          `SELECT m.user_id AS "userId", m.role, e.reason, m.from_parent IS NOT NULL AS "fromParent"
+             FROM memberships m JOIN membership_events e ON e.membership_id = m.id WHERE m.project_id = $1 ORDER BY m.role`,
+          [id],
+        )
+      ).rows,
+      [
+        { userId: ids.own, role: 'owner', reason: SHARED_AT_CREATION, fromParent: true },
+        { userId: ids.pm, role: 'pm', reason: SHARED_AT_CREATION, fromParent: true },
+      ],
     );
     const audit = (await t.pool.query(`SELECT detail FROM audit_events WHERE action = 'project.created' AND subject_id = $1`, [id])).rows[0].detail;
     assert.equal(audit.parentId, parent);

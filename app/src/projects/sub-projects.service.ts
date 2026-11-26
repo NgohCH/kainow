@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import type { Pool, PoolClient } from 'pg';
+import type { Pool } from 'pg';
+import { writeAudit } from '../audit/audit';
 import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
 import { UUID } from '../common/uuid7';
 import { PG_POOL } from '../db/database.module';
@@ -8,6 +9,8 @@ import { NOT_FOUND, ProjectAccess } from './access.service';
 import { loadCarriedSettings, writeCarriedSettings } from './carried-settings';
 import { OPEN_CASE_SQL } from './duplicate.service';
 import { PROJECT_MATRIX } from './matrix';
+import { membershipState } from './membership';
+import { LEAD_BY_PARENT_PM, LEAD_NOT_LOCAL_DEPUTY, SHARED_AT_CREATION, syncLeadership } from './shared-leadership';
 import { type Details, NAME_TAKEN, ProjectsService, SUB_PROJECT_NAME_INDEX } from './projects.service';
 
 /** At most this many sub-projects under one parent (C118). */
@@ -81,7 +84,8 @@ export class SubProjectsService {
         )
       ).rows;
       id = await this.projects.insertNew(c, user, at, { details, stages, stageTemplateId: parent.stageTemplateId, first: false, parentId });
-      await this.writeFirstMemberships(c, id, user, at);
+      // Its first memberships: the parent's leadership, shared as in every other sub-project (D144).
+      await syncLeadership(c, parentId, user.id, SHARED_AT_CREATION, at);
       await writeCarriedSettings(c, id, await loadCarriedSettings(c, parentId), FROM_PARENT_REASON, user.id, at);
       await c.query('COMMIT');
     } catch (err) {
@@ -95,8 +99,59 @@ export class SubProjectsService {
     return { id };
   }
 
-  /** The sub-project's first memberships: its creator, the parent's Project Manager, as its Project Manager. */
-  private async writeFirstMemberships(c: PoolClient, subProjectId: string, user: AuthUser, at: Date): Promise<void> {
-    await this.projects.appointCreator(c, subProjectId, user, 'Created the sub-project', at);
+  /**
+   * `{ membershipId | null }`: marks the sub-project's lead, or clears the mark (spec §5). The parent's Project Manager
+   * only; the lead is an Active Deputy Project Manager of that sub-project invited to it, never one of the parent's.
+   * Without a lead the parent's Project Manager leads it (`effectiveLead`).
+   */
+  async markLead(user: AuthUser, parentId: string, subId: string, input: Obj) {
+    const membershipId = input.membershipId ?? null;
+    if (membershipId !== null && typeof membershipId !== 'string') throw new BadRequestException('Choose the Deputy Project Manager to mark as lead, or none.');
+    if (!UUID.test(subId)) throw new NotFoundException(NOT_FOUND);
+    const at = this.now();
+    const c = await this.pool.connect();
+    try {
+      await c.query('BEGIN');
+      // The parent's row first, then the sub-project's: the lock order of every parent rule.
+      const parent = await this.access.context(user, parentId, c, true);
+      if (!parent.roles.includes('pm')) throw new ForbiddenException(LEAD_BY_PARENT_PM);
+      const sub = await c.query(`SELECT id FROM projects WHERE id = $1 AND parent_id = $2 FOR UPDATE`, [subId, parentId]);
+      if (!sub.rowCount) throw new NotFoundException(NOT_FOUND);
+      let lead: { membershipId: string; userId: string } | null = null;
+      if (membershipId !== null) {
+        const row = UUID.test(membershipId)
+          ? (
+              await c.query(
+                `SELECT id, user_id AS "userId", role, from_parent AS "fromParent", to_char(starts_on, 'YYYY-MM-DD') AS "startsOn",
+                        to_char(expires_on, 'YYYY-MM-DD') AS "expiresOn", revoked_at AS "revokedAt", held_at AS "heldAt", restored_at AS "restoredAt"
+                   FROM memberships WHERE id = $1 AND project_id = $2`,
+                [membershipId, subId],
+              )
+            ).rows[0]
+          : undefined;
+        if (!row || row.role !== 'deputy_pm' || row.fromParent !== null || membershipState(row, parent.today) !== 'active') {
+          throw new ConflictException(LEAD_NOT_LOCAL_DEPUTY);
+        }
+        lead = { membershipId: row.id, userId: row.userId };
+      }
+      // The old mark goes first: one lead per sub-project, checked row by row.
+      await c.query(`UPDATE memberships SET is_lead = false WHERE project_id = $1 AND is_lead`, [subId]);
+      if (lead) await c.query(`UPDATE memberships SET is_lead = true WHERE id = $1`, [lead.membershipId]);
+      await writeAudit(c, {
+        at,
+        action: 'subproject.lead_marked',
+        actorUserId: user.id,
+        subjectType: 'project',
+        subjectId: subId,
+        detail: { parentId, membershipId: lead?.membershipId ?? null },
+      });
+      await c.query('COMMIT');
+      return { lead };
+    } catch (err) {
+      await c.query('ROLLBACK').catch(() => undefined);
+      throw err;
+    } finally {
+      c.release();
+    }
   }
 }

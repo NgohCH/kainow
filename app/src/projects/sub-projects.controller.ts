@@ -23,4 +23,12 @@ export class SubProjectsController {
   create(@Param('id') id: string, @Body() b: unknown, @Req() req: HttpRequest) {
     return this.subProjects.create(who(req), id, body(b));
   }
+
+  /** { membershipId | null } → { lead }. The parent's Project Manager marks a local Deputy as the sub-project's lead. */
+  @Post(':subId/lead')
+  @AnySignedInUser()
+  @HttpCode(200)
+  markLead(@Param('id') id: string, @Param('subId') subId: string, @Body() b: unknown, @Req() req: HttpRequest) {
+    return this.subProjects.markLead(who(req), id, subId, body(b));
+  }
 }

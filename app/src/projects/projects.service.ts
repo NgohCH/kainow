@@ -22,6 +22,7 @@ import { grantState } from './grants';
 import { type ClosureOutcome, checkTransition } from './lifecycle';
 import { type MembershipRow, membershipState, requiredRolesCheck, separationCheck } from './membership';
 import { type ProjectStatus, PROJECT_STATUSES } from './matrix';
+import { subProjectLead } from './shared-leadership';
 import { clipPeriods } from './stage-periods';
 import { TEMPLATE_LIMITS } from './stage-templates';
 import { refuseSecrets } from '../discussion/messages';
@@ -126,9 +127,9 @@ const optionalText = (v: unknown): string | null => {
 export const NAME_TAKEN = 'The parent project already has a sub-project with that name. Choose another name.';
 /** Whether a project is a parent of sub-projects is fixed when it is created (D144). */
 export const PARENT_FIXED = 'Whether a project is a parent of sub-projects is set when it is created and cannot be changed.';
-/** Archiving a parent archives its sub-projects, so each must be Closed first (D144). */
 /** A sub-project archived with its parent is unarchived with it (D144). */
 export const PARENT_ARCHIVED = 'The parent project is archived. Unarchive the parent project, and its sub-projects come back with it.';
+/** Archiving a parent archives its sub-projects, so each must be Closed first (D144). */
 export const SUB_PROJECTS_NOT_CLOSED = 'Close every sub-project first. A parent project is archived only when it and each of its sub-projects are Closed.';
 
 /** The unique index that keeps sub-project names apart under one parent. */
@@ -481,8 +482,13 @@ export class ProjectsService {
         startsOn: m.startsOn,
         expiresOn: m.expiresOn,
         state: membershipState(m, ctx.today),
+        // A sub-project's copy of the parent's leadership, changed only on the parent; and the sub-project's lead (D144).
+        fromParent: !!m.fromParent,
+        isLead: m.isLead === true,
         ...(managesRoles(ctx) && membershipState(m, ctx.today) === 'on_hold' ? { holdReason: m.holdReason ?? null } : {}),
       })),
+      // Who leads a sub-project now: its marked lead, or the parent's Project Manager when it has none (spec §11).
+      lead: subProjectLead(ctx),
       myRoles: ctx.roles,
       isAdmin: ctx.isAdmin,
       openReviewFlags: Number((await this.pool.query(`SELECT count(*) AS n FROM review_flags f WHERE f.project_id = $1 AND f.cleared_at IS NULL AND ${liveRecordRefSql('f.record_kind', 'f.record_id')}`, [id])).rows[0].n),
