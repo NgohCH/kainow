@@ -106,7 +106,10 @@ export function summaryShownSql(s: string, viewer?: { user: string; today: strin
   return `(${s}.kind <> 'summary' OR EXISTS (SELECT 1 FROM summaries sm WHERE sm.id = ${s}.summary_id AND (sm.state IN ('approved', 'review_required')${hidden})))`;
 }
 
-/** A source whose current text may be material: not Deleted or held, published, not a transcript, a summary only while approved. */
+/**
+ * A source whose current text may be material: not Deleted or held, published, not a transcript, a summary only while
+ * approved. Notes, minutes and evidence uploaded for a task (D144) are material within their audience.
+ */
 export function sourceOkSql(s: string): string {
   return `${liveSourceSql(s)} AND ${s}.publication = 'published' AND ${s}.kind <> 'discussion'
      AND ${summaryShownSql(s)}`;

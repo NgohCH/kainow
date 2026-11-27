@@ -6,6 +6,8 @@ import { AudienceModule } from '../discussion/audience.module';
 import { ProjectsModule } from '../projects/projects.module';
 import { RecordsController } from '../records/records.controller';
 import { RecordsService } from '../records/records.service';
+import { EvidenceService } from '../records/evidence.service';
+import { NotesModule } from '../notes/notes.module';
 import { SharedItemsController } from '../shared-items/shared-items.controller';
 import { SharedItemsService } from '../shared-items/shared-items.service';
 import { EXTRACTION_QUEUE, PgBossExtractionQueue, type ExtractionQueue } from './queue';
@@ -21,10 +23,11 @@ export class ExtractionModule {
     return {
       module: ExtractionModule,
       global: true,
-      imports: [ProjectsModule, ChangesModule, AudienceModule],
+      imports: [ProjectsModule, ChangesModule, AudienceModule, NotesModule],
       controllers: [ExtractionController, RecordsController, SharedItemsController],
       // Shared items (D144) live with the records: authorising a parent's action makes one.
-      providers: [ExtractionService, RecordsService, SharedItemsService, ...providers],
+      // Evidence on tasks (D144) uploads through the notes import path.
+      providers: [ExtractionService, RecordsService, SharedItemsService, EvidenceService, ...providers],
       exports: [ExtractionService],
     };
   }

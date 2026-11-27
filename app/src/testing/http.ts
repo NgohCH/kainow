@@ -58,6 +58,15 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
+/** A multipart upload of one file (and an optional title) by a signed-in person, as a browser sends it. */
+export async function uploadFile(client: Client, path: string, filename: string, bytes: Buffer, title?: string): Promise<Reply> {
+  const form = new FormData();
+  if (title !== undefined) form.set('title', title);
+  form.set('file', new Blob([new Uint8Array(bytes)]), filename);
+  const req = new Request('http://localhost/', { method: 'POST', body: form });
+  return client.upload('POST', path, Buffer.from(await req.arrayBuffer()), req.headers.get('content-type') as string);
+}
+
 async function send(base: string, method: string, path: string, body: unknown, headers: Record<string, string>): Promise<Reply> {
   const res = await fetch(`${base}${path}`, {
     method,

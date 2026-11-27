@@ -36,6 +36,7 @@ import { DESCRIPTION_FOR_ACTIONS, readTaskDescription } from './task-description
 import { NOT_ASSIGNED_NAME, TASK_ACTIONS, type TaskAction, type TaskStatus, ancestorsToReopen, parentMayComplete, taskIndicators, taskTransition } from './tasks';
 import { effectiveLead } from '../projects/shared-leadership';
 import { insertSharedItem, parentStageOf } from '../shared-items/fan-out';
+import { evidenceCount, evidenceLines } from './evidence.service';
 
 export const MISSING_ACCOUNTABILITY = 'The project is missing a required role, so proposals cannot be approved until it is repaired.';
 export const NEEDS_ASSIGNEE = 'A task needs one assignee and a due date before it can be authorised.';
@@ -704,6 +705,8 @@ export class RecordsService {
       authorised: { by: more.authorisedBy as string, at: more.authorisedAt as Date },
       blocked: block ? { reason: block.note as string | null, by: block.actor as string, at: block.at as Date } : null,
       proposal: view.proposal,
+      // Each line named only for a reader who may open it; otherwise "Evidence you cannot open" (D144, spec §7).
+      evidence: await evidenceLines(this.pool, this.audiences, ctx, user, task.id),
     };
   }
 
@@ -762,12 +765,13 @@ export class RecordsService {
       )
     ).rows;
     const itemIds = tasks.filter((t) => t.itemId).map((t) => t.itemId as string);
-    const [flags, evidence, quoteChanged, blockNotes, calendar] = await Promise.all([
+    const [flags, evidence, quoteChanged, blockNotes, calendar, evidenceCounts] = await Promise.all([
       itemSourceFlags(this.pool, itemIds),
       itemDiscussionEvidence(this.pool, itemIds),
       quoteChangedItems(this.pool, itemIds),
       latestBlockNotes(this.pool, tasks.filter((t) => t.status === 'blocked' && !t.quarantineLabel).map((t) => t.id as string)),
       loadEffective(this.pool, ctx.project.id),
+      evidenceCount(this.pool, tasks.map((t) => t.id as string)),
     ]);
     const soonEnd = dueSoonEnd(ctx.today, calendar.cal);
     // Who may give a shared copy its first assignee here: the sub-project's lead or the Project Manager (spec §14).
@@ -823,6 +827,8 @@ export class RecordsService {
       ),
       proposal: links.get(t.id) ?? null,
       reviewFlags: flagsOf('task', t.id),
+      // How many evidence lines the task has: a count, never names (D144, spec §7).
+      evidenceCount: evidenceCounts.get(t.id) ?? 0,
     }));
   }
 

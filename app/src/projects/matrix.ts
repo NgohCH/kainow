@@ -62,6 +62,7 @@ export type ProjectAction =
   | 'output.audience'
   | 'output.delete'
   | 'output.restore'
+  | 'evidence.add'
   | 'resource.view'
   | 'resource.edit'
   | 'finance.record'
@@ -78,6 +79,7 @@ const ALL: readonly ProjectStatus[] = PROJECT_STATUSES;
 const OPEN: readonly ProjectStatus[] = ['draft', 'planned', 'active'];
 const NOT_PARTICIPANT = 'You are not a participant in this project.';
 const IMPORT = 'Only the Project Manager, a Deputy, the Owner or a Sponsor can add notes or run extraction, and not while the project is Deferred or Closed.';
+export const EVIDENCE = "Only the task's assignee, the Project Manager, a Deputy, the Owner or a Sponsor can add or remove evidence, and only while the project is Active.";
 const EDIT_PROPOSALS = 'Only the Project Manager, Owner or a Sponsor can edit proposals, and not while the project is Deferred or Closed.';
 
 export const PROJECT_MATRIX: Readonly<Record<ProjectAction, MatrixRow>> = {
@@ -342,6 +344,13 @@ export const PROJECT_MATRIX: Readonly<Record<ProjectAction, MatrixRow>> = {
     roles: ['pm', 'deputy_pm'],
     states: ALL,
     refusal: 'Only the Project Manager or a Deputy can restore an output.',
+  },
+  // Evidence on a task (D144, spec §7): a Member qualifies only as the task's assignee, which the evidence service checks.
+  // It adds evidence to that task alone; it never lets a Member import other sources.
+  'evidence.add': {
+    roles: ['pm', 'deputy_pm', 'owner', 'sponsor', 'member'],
+    states: ['active'],
+    refusal: EVIDENCE,
   },
 };
 

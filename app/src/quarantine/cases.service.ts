@@ -249,7 +249,7 @@ const KIND_WORDS: Record<ItemKind, string> = {
   summary: 'a shareable summary', minutes_draft: 'a minutes draft', feedback: 'a feedback note', thread: 'a thread title',
   output: 'an output',
 };
-const SOURCE_WORDS: Record<string, string> = { notes: 'a note', minutes: 'meeting minutes', summary: 'a shareable summary', discussion: 'a discussion transcript' };
+const SOURCE_WORDS: Record<string, string> = { notes: 'a note', minutes: 'meeting minutes', summary: 'a shareable summary', discussion: 'a discussion transcript', evidence: 'evidence on a task' };
 
 /** The registered column whose itemSql lists a kind's rows of `table` (one column per table is enough to find the rows). */
 const columnOf = (table: string, column: string) => TEXT_COLUMNS.find((c) => c.table === table && c.column === column);

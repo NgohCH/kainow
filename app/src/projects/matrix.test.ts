@@ -61,6 +61,7 @@ test('the matrix holds exactly the agreed rows', () => {
     'output.audience': ['pm,owner,sponsor', 'draft,planned,active,deferred,closed'],
     'output.delete': ['pm,deputy_pm', 'draft,planned,active'],
     'output.restore': ['pm,deputy_pm', 'draft,planned,active,deferred,closed'],
+    'evidence.add': ['pm,deputy_pm,owner,sponsor,member', 'active'],
     'resource.view': ['participant', 'draft,planned,active,deferred,closed'],
     'resource.edit': ['pm,deputy_pm,owner,sponsor', 'draft,planned,active'],
     'finance.record': ['pm,deputy_pm', 'draft,planned,active'],

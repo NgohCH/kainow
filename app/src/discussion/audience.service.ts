@@ -18,7 +18,7 @@ type Db = Pool | PoolClient;
 export interface SourceAccessRow {
   id: string;
   projectId: string;
-  kind: 'notes' | 'minutes' | 'discussion' | 'summary';
+  kind: 'notes' | 'minutes' | 'discussion' | 'summary' | 'evidence';
   publication: 'published' | 'submitted' | 'returned';
   submittedBy: string | null;
   audience: AudienceRow;

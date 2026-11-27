@@ -62,13 +62,15 @@ export interface SourceSummary {
  * summaries (each of the last two labelled as such).
  */
 export interface ListedSource extends SourceSummary {
-  kind: 'notes' | 'minutes' | 'summary';
+  kind: 'notes' | 'minutes' | 'summary' | 'evidence';
   label: string | null;
   /** "Possible credential removed — awaiting check" while the note is a possible copy masked at once (spec 7.4). */
   quarantineLabel: string | null;
 }
 
 export const MINUTES_LABEL = 'Minutes — from meeting';
+/** An `evidence` source in lists: a file uploaded as evidence on a task (D144, spec §7). */
+export const EVIDENCE_LABEL = 'Evidence — uploaded for a task';
 /** A `summary` source in lists (AI assist spec 7.2). */
 export const SUMMARY_LIST_LABEL = 'Shareable summary';
 export const SUMMARY_APPROVED_LABEL = 'Summary approved for sharing';
@@ -76,11 +78,11 @@ export const FROM_RESTRICTED_LABEL = 'From a restricted source';
 
 /**
  * SQL: source `s` (its audience joined as `a`) is in the viewer's notes list (`GET projects/:projectId/notes`): not
- * Deleted or held, a published note, minutes or shown summary, and an audience the viewer is in. `user` and `today`
+ * Deleted or held, a published note, minutes, evidence or shown summary, and an audience the viewer is in. `user` and `today`
  * are SQL parameters. Everything listed or counted beside the notes list (the Proposals tab) uses this same filter.
  */
 export const listedSourceSql = (s: string, a: string, user: string, today: string): string =>
-  `${liveSourceSql(s)} AND ${s}.kind IN ('notes', 'minutes', 'summary') AND ${s}.publication = 'published'
+  `${liveSourceSql(s)} AND ${s}.kind IN ('notes', 'minutes', 'summary', 'evidence') AND ${s}.publication = 'published'
    AND ${summaryShownSql(s, { user, today })} AND ${audienceVisibleSql(a, user, today)}`;
 
 /** What a plain-notes submission adds to creating a source (spec 5.4). */
@@ -187,6 +189,11 @@ export class NotesService {
     actorUserId: string;
     submission?: SubmissionInput;
     /**
+     * Evidence on a task (D144, spec §7): the source is of kind 'evidence', and `after` links it to the task in the same
+     * transaction, after the source and its version are stored. Never with a submission.
+     */
+    evidence?: { after(client: PoolClient, created: { sourceId: string; versionId: string }, at: Date): Promise<void> };
+    /**
      * Re-checks the caller's right to write, first thing inside the write transaction (see Reauthorise). Required, so a new
      * caller cannot skip it by accident; one with nothing to re-check (a test) passes a no-op on purpose (second review).
      */
@@ -203,14 +210,15 @@ export class NotesService {
     try {
       await client.query('BEGIN');
       await input.reauthorise(client);
-      // The database gives a plain note its own Project-wide audience; a submission gets its real one when published.
+      // The database gives a plain note (and evidence) its own Project-wide audience; a submission gets its real one when published.
       await client.query(
-        `INSERT INTO sources (id, title, created_by, created_at, project_id, publication, submitted_by, intended_mode)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [sourceId, title, input.actorUserId, at, input.projectId, input.submission ? 'submitted' : 'published', input.submission?.submittedBy ?? null, input.submission?.intendedMode ?? null],
+        `INSERT INTO sources (id, title, created_by, created_at, project_id, publication, submitted_by, intended_mode, kind)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [sourceId, title, input.actorUserId, at, input.projectId, input.submission ? 'submitted' : 'published', input.submission?.submittedBy ?? null, input.submission?.intendedMode ?? null, input.evidence ? 'evidence' : 'notes'],
       );
       const version = await this.insertVersion(client, sourceId, 1, prepared, input.actorUserId, at);
       await input.submission?.after(client, { id: sourceId, title }, at);
+      await input.evidence?.after(client, { sourceId, versionId: version.id }, at);
       await writeAudit(client, {
         at,
         action: input.submission ? 'note.submitted' : 'note.created',
@@ -247,6 +255,7 @@ export class NotesService {
       if (src.rowCount === 0) throw new NotFoundException();
       const row = src.rows[0];
       if (row.kind === 'summary') throw new ConflictException('A shareable summary gets a new version only when a new version of the summary is approved.');
+      if (row.kind === 'evidence') throw new ConflictException('Evidence gets no new version: add the new file as evidence on its task.');
       if (row.kind !== 'notes') throw new ConflictException('Minutes get a new version by publishing a draft from the meeting.');
       // A returned submission is revised by its submitter alone, and goes back to the reviewers.
       const revising = row.publication === 'returned' && row.submittedBy === actorUserId;
@@ -372,19 +381,19 @@ export class NotesService {
   }
 
   /**
-   * The published notes, meeting minutes and approved shareable summaries of one project that the viewer's audience
+   * The published notes, meeting minutes, evidence and approved shareable summaries of one project that the viewer's audience
    * rule lets them read, newest first. Submissions and discussion transcripts are never listed here. Notes from before
    * projects belong to none.
    */
   async list(userId: string, projectId: string): Promise<ListedSource[]> {
     const { rows } = await this.pool.query<ListedSource>(
       `SELECT s.id, s.title, s.created_at AS "createdAt", s.kind,
-              CASE WHEN s.kind = 'minutes' THEN $4::text WHEN s.kind = 'summary' THEN $5::text END AS label,
+              CASE WHEN s.kind = 'minutes' THEN $4::text WHEN s.kind = 'summary' THEN $5::text WHEN s.kind = 'evidence' THEN $6::text END AS label,
               max(v.version_no)::int AS "latestVersion", count(v.id)::int AS "versionCount", ${possibleCopyLabelSql('source', 's.id')}
          FROM sources s JOIN source_versions v ON v.source_id = s.id JOIN audiences a ON a.id = s.audience_id
         WHERE s.project_id = $1 AND ${listedSourceSql('s', 'a', '$2', '$3')}
         GROUP BY s.id ORDER BY s.created_at DESC, s.id DESC`,
-      [projectId, userId, this.access.today(), MINUTES_LABEL, SUMMARY_LIST_LABEL],
+      [projectId, userId, this.access.today(), MINUTES_LABEL, SUMMARY_LIST_LABEL, EVIDENCE_LABEL],
     );
     return rows;
   }
@@ -435,7 +444,7 @@ export class NotesService {
       source: {
         ...s,
         audience: { id: audienceId, mode: aud.mode, namedUsers: named.rows, changedAt: aud.changedAt ? (aud.changedAt as Date).toISOString() : null },
-        label: s.kind === 'minutes' ? MINUTES_LABEL : s.kind === 'summary' ? SUMMARY_LIST_LABEL : null,
+        label: s.kind === 'minutes' ? MINUTES_LABEL : s.kind === 'summary' ? SUMMARY_LIST_LABEL : s.kind === 'evidence' ? EVIDENCE_LABEL : null,
         provenance: rows.length ? await this.provenance(rows[rows.length - 1].id) : null,
         summary: s.kind === 'summary' ? await this.summaryLabels(sourceId) : null,
         mayExtract: s.kind !== 'summary',

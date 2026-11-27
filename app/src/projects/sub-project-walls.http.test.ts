@@ -7,7 +7,7 @@ import { buildDigest } from '../digests/digest';
 import { Sweep } from '../notifications/sweep';
 import { SKIP_NO_DB } from '../testing/db';
 import { testEnv } from '../testing/fakes';
-import { type TestApp, startTestApp } from '../testing/http';
+import { type TestApp, startTestApp, uploadFile } from '../testing/http';
 import { seedProject, seedUser } from '../testing/projects';
 import { type Sibling, type SiblingFamily, markParent, seedSiblings, seedSubProjects } from '../testing/sub-projects';
 import { runFanOuts } from '../shared-items/fan-out';
@@ -131,6 +131,11 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
     assert.equal((await f.pm.request('POST', `/records/tasks/${copies[f.b.id]}/assign`, { assigneeId: f.b.memberId })).status, 200);
     const blocked = await f.b.member.request('POST', `/records/tasks/${copies[f.b.id]}/block`, { note: `Waiting for the ${MARK} signatures` });
     assert.equal(blocked.status, 200, JSON.stringify(blocked.body));
+    // Evidence (D144, spec §7): B's Member uploads a file naming the marker to B's task and to B's copy.
+    for (const target of [task, copies[f.b.id]]) {
+      const up = await uploadFile(f.b.member, `/records/tasks/${target}/evidence/upload`, `${MARK}-site-visit.txt`, Buffer.from(`The ${MARK} site visit was held.`));
+      assert.equal(up.status, 201, JSON.stringify(up.body));
+    }
     world = { task, copies, sharedItem: authorised.body.record.id };
   });
   afterEach(async () => {
@@ -192,6 +197,29 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
         await part('own copy, its page', 'work', reply(v.member.request('GET', `/records/tasks/${w.copies[v.id]}`))),
         await part("B's copy, its page", 'work', reply(v.member.request('GET', `/records/tasks/${w.copies[f.b.id]}`))),
       ],
+    },
+    {
+      // D144 spec §7: evidence lines (named only for those who may open them) and the count beside each task.
+      name: 'evidence',
+      read: async (f, v, w) => {
+        const lines = async (taskId: string) => {
+          const r = await v.member.request('GET', `/records/tasks/${taskId}`);
+          return `status:${r.status} ${text(r.body?.evidence ?? null)}`;
+        };
+        const counts = async (projectId: string) => {
+          const r = await v.member.request('GET', `/projects/${projectId}/records`);
+          const tasks = (r.body?.tasks ?? []) as Array<{ title: string; evidenceCount: number }>;
+          return `status:${r.status} ${tasks.filter((x) => x.evidenceCount > 0).map((x) => `${x.title}: ${x.evidenceCount}`).join('; ')}`;
+        };
+        return [
+          await part('own copy, its evidence', 'work', lines(w.copies[v.id])),
+          await part("B's copy, its evidence", 'work', lines(w.copies[f.b.id])),
+          await part("B's task, its evidence", 'work', lines(w.task)),
+          await part('own evidence counts', 'work', counts(v.id)),
+          await part("B's evidence counts", 'work', counts(f.b.id)),
+          await part('own notes list', 'work', reply(v.member.request('GET', `/projects/${v.id}/notes`))),
+        ];
+      },
     },
     {
       name: 'history',

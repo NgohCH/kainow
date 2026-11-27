@@ -155,7 +155,7 @@ export interface ProposalRun {
   sourceId: string;
   /** The note's title, or the possible-copy label while the note is one (as the notes list shows it). */
   sourceTitle: string;
-  sourceKind: 'notes' | 'minutes' | 'summary' | 'discussion';
+  sourceKind: 'notes' | 'minutes' | 'summary' | 'discussion' | 'evidence';
   /** The discussion whose transcript was read (where its source link goes); null for every other kind, minutes too. */
   threadId: string | null;
   versionNo: number;

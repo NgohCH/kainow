@@ -56,7 +56,8 @@ export interface DeletedItem {
   href: string;
 }
 
-const SOURCE_KIND: Readonly<Record<string, SourceItemKind>> = { notes: 'note', minutes: 'minutes', summary: 'summary' };
+// Evidence uploaded for a task (D144) is a note in the history: it is opened, deleted and restored as one.
+const SOURCE_KIND: Readonly<Record<string, SourceItemKind>> = { notes: 'note', minutes: 'minutes', summary: 'summary', evidence: 'note' };
 const RECORD_TITLE: Readonly<Record<RecordKind, { table: string; title: string }>> = {
   task: { table: 'tasks', title: 'title' },
   decision: { table: 'decisions', title: 'statement' },
@@ -91,7 +92,7 @@ export class HistoryService {
     const seesReporter = ctx.isAdmin || ctx.roles.some((r) => r === 'pm' || r === 'owner' || r === 'sponsor');
     const { rows } = await this.pool.query(
       `SELECT * FROM (
-         SELECT e.at, CASE s.kind WHEN 'notes' THEN 'note' ELSE s.kind END AS kind, e.kind AS action, u.display_name AS actor, e.reason,
+         SELECT e.at, CASE s.kind WHEN 'notes' THEN 'note' WHEN 'evidence' THEN 'note' ELSE s.kind END AS kind, e.kind AS action, u.display_name AS actor, e.reason,
                 s.id AS "itemId", NULL::text AS "itemKind", e.id AS "eventId", NULL::text AS label,
                 NULL::text AS "fromDepartment", NULL::text AS "toDepartment", NULL::text AS "folderChoice"
            FROM source_events e JOIN sources s ON s.id = e.source_id JOIN users u ON u.id = e.actor_id
@@ -194,7 +195,7 @@ export class HistoryService {
     const status = ctx.project.status;
     if (decide({ action: 'source.restore', roles: ctx.roles, status }).allowed) {
       const { rows } = await this.pool.query(
-        `SELECT s.id, s.kind FROM sources s WHERE s.project_id = $1 AND s.status = 'deleted' AND s.held_case_id IS NULL AND s.kind IN ('notes', 'minutes', 'summary')`,
+        `SELECT s.id, s.kind FROM sources s WHERE s.project_id = $1 AND s.status = 'deleted' AND s.held_case_id IS NULL AND s.kind IN ('notes', 'minutes', 'summary', 'evidence')`,
         [ctx.project.id],
       );
       for (const r of rows) {
@@ -259,7 +260,7 @@ export class HistoryService {
       const { rows } = await this.pool.query(
         `SELECT s.id, s.kind, s.title, u.display_name AS by, s.deleted_at AS at, s.delete_reason AS reason
            FROM sources s JOIN users u ON u.id = s.deleted_by
-          WHERE s.project_id = $1 AND s.status = 'deleted' AND s.held_case_id IS NULL AND s.kind IN ('notes', 'minutes', 'summary')${one('s.id')}`,
+          WHERE s.project_id = $1 AND s.status = 'deleted' AND s.held_case_id IS NULL AND s.kind IN ('notes', 'minutes', 'summary', 'evidence')${one('s.id')}`,
         params,
       );
       for (const r of rows) {

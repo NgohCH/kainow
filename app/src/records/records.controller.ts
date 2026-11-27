@@ -1,8 +1,10 @@
-import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { AnySignedInUser } from '../auth/access';
 import type { HttpRequest } from '../auth/auth.guard';
 import type { AuthUser } from '../auth/tokens';
 import { type Authorised, RecordsService } from './records.service';
+import { EvidenceService } from './evidence.service';
+import { noteUpload } from '../notes/notes.controller';
 import { SharedItemsService } from '../shared-items/shared-items.service';
 import type { QuestionAction, RiskAction } from './lifecycles';
 import { TASK_ACTIONS, type TaskAction } from './tasks';
@@ -31,6 +33,7 @@ export class RecordsController {
   constructor(
     private readonly records: RecordsService,
     private readonly sharedItems: SharedItemsService,
+    private readonly evidence: EvidenceService,
   ) {}
 
   /**
@@ -113,6 +116,34 @@ export class RecordsController {
   @HttpCode(200)
   assign(@Param('id') id: string, @Body() b: unknown, @Req() req: HttpRequest) {
     return this.sharedItems.assign(who(req), id, body(b));
+  }
+
+  /**
+   * { sourceVersionId | outputId } — links a version of one of the project's sources, or an approved output, as evidence
+   * on the task (D144, spec §7). Declared before the task actions so `evidence` is never read as one.
+   */
+  @Post('records/tasks/:id/evidence')
+  @AnySignedInUser()
+  @HttpCode(201)
+  addEvidence(@Param('id') id: string, @Body() b: unknown, @Req() req: HttpRequest) {
+    return this.evidence.add(who(req), id, body(b));
+  }
+
+  /** Multipart with a `file` and an optional `title`: the file becomes an Evidence source of the project, linked to the task. */
+  @Post('records/tasks/:id/evidence/upload')
+  @AnySignedInUser()
+  @HttpCode(201)
+  @UseInterceptors(noteUpload)
+  uploadEvidence(@Param('id') id: string, @UploadedFile() file: { originalname: string; buffer: Buffer } | undefined, @Body() b: unknown, @Req() req: HttpRequest) {
+    return this.evidence.upload(who(req), id, file, body(b).title);
+  }
+
+  /** Removes one evidence line; the history records it and the source is kept. */
+  @Post('records/tasks/:id/evidence/:evidenceId/remove')
+  @AnySignedInUser()
+  @HttpCode(200)
+  removeEvidence(@Param('id') id: string, @Param('evidenceId') evidenceId: string, @Req() req: HttpRequest) {
+    return this.evidence.remove(who(req), id, evidenceId);
   }
 
   /** { note?, overrideReason? } — action is start, block, unblock, complete or reopen. */
