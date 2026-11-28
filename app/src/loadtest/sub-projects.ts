@@ -179,7 +179,9 @@ export async function measureSubProjects(pool: Pool, base: string, readApiLog: (
   await time('Sub-projects table, page 1', `/projects/${p}/sub-projects`, 2000);
   await time('Parent overview', `/projects/${p}/overview`, 2000);
   await time('Shared items list (500, with progress)', `/projects/${p}/shared-items`, 2000);
-  await time("The leader's Home (/dashboard/me)", '/dashboard/me', 2000);
+  // Home and My tasks are page reads: the load test's 1 s aim (10b spec 13.2).
+  await time("The leader's Home (/dashboard/me)", '/dashboard/me?includeArchived=0&showCompleted=0', 1000);
+  await time("The leader's My tasks (/dashboard/me with completed tasks)", '/dashboard/me?includeArchived=0&showCompleted=1', 1000);
   await time("The leader's Projects list (GET /projects)", '/projects', 2000);
   await time("The parent's page (GET /projects/:id)", `/projects/${p}`, 2000);
   await time('Search for a branch, as the leader', '/search?q=Branch%20150', 2000);

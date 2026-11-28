@@ -272,15 +272,20 @@ export async function loadProjectMeasures(
 
   // The task figures, counted in the database (a parent's leadership may read 150,000 copies; D144): the same rules as
   // `taskCompletion`, `onTimeCompletion` and `taskIndicators`. A leaf has no live subtask (Deleted and uncleaned held
-  // subtasks do not count); a deadline review is pending on a task that is not finished.
+  // subtasks do not count; a subtask is always in its parent's project); a deadline review is pending on a task that is
+  // not finished. Written as a join, not a per-row subquery: the planner's estimate for the subquery was high enough to
+  // compile the query (JIT), which alone took about 3 s.
   const taskFigures = (
     await db.query(
       `WITH p AS (SELECT * FROM unnest($1::uuid[], $2::date[], $3::date[]) AS p(id, ref, soon)),
+            parents AS (SELECT DISTINCT c.parent_id AS id FROM tasks c
+                         WHERE c.project_id = ANY($1::uuid[]) AND c.parent_id IS NOT NULL AND ${liveRecordSql('c')}),
             t AS (SELECT t.project_id, t.status, t.due_on, (t.completed_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date AS done_on,
                          t.status NOT IN ('completed', 'cancelled') AS open,
                          t.status NOT IN ('completed', 'cancelled') AND t.deadline_review_required AS review,
-                         NOT EXISTS (SELECT 1 FROM tasks c WHERE c.parent_id = t.id AND ${liveRecordSql('c')}) AS leaf
-                    FROM tasks t WHERE t.project_id = ANY($1::uuid[]) AND ${liveRecordSql('t')})
+                         parents.id IS NULL AS leaf
+                    FROM tasks t LEFT JOIN parents ON parents.id = t.id
+                   WHERE t.project_id = ANY($1::uuid[]) AND ${liveRecordSql('t')})
        SELECT p.id AS "projectId",
               count(*) FILTER (WHERE t.leaf AND t.status = 'cancelled')::int AS "leafCancelled",
               count(*) FILTER (WHERE t.leaf AND t.status <> 'cancelled')::int AS "leafTotal",
