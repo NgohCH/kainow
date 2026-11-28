@@ -138,6 +138,23 @@ describe('combined views on a parent (D144 spec §8)', { skip: SKIP_NO_DB }, () 
     assert.equal((await f.pm.request('GET', `/projects/${f.parent.id}/grid?sort=title`)).status, 400);
   });
 
+  test("the history of a Deleted record never moves a sub-project's last activity", async () => {
+    const before = (await f.pm.request('GET', `/projects/${f.parent.id}/grid`)).body.subProjects.find((s: { id: string }) => s.id === f.b.id).lastActivity;
+    assert.ok(before);
+    // B's local task is Deleted, and an event of it lies later than anything else in B's history.
+    await t.pool.query(`UPDATE tasks SET deleted_at = now(), deleted_by = $2, delete_reason = 'Recorded twice' WHERE id = $1`, [localB, f.ids.own]);
+    await t.pool.query(
+      `INSERT INTO task_events (id, task_id, kind, from_status, to_status, actor_id, at) VALUES ($1, $2, 'started', 'in_progress', 'in_progress', $3, '2026-11-20T02:00:00Z')`,
+      [uuidv7(), localB, f.b.memberId],
+    );
+    const after = (await f.pm.request('GET', `/projects/${f.parent.id}/grid`)).body.subProjects.find((s: { id: string }) => s.id === f.b.id).lastActivity;
+    assert.equal(after, before);
+    // The same event on a live task does move it.
+    await t.pool.query(`UPDATE tasks SET deleted_at = NULL, deleted_by = NULL, delete_reason = NULL WHERE id = $1`, [localB]);
+    const live = (await f.pm.request('GET', `/projects/${f.parent.id}/grid`)).body.subProjects.find((s: { id: string }) => s.id === f.b.id).lastActivity;
+    assert.equal(live, '2026-11-20T10:00:00+08:00');
+  });
+
   test('ten sub-projects a page, sorted across all of them', async () => {
     await seedSubProjects(t.pool, f.parent.id, 11);
     const first = await f.pm.request('GET', `/projects/${f.parent.id}/grid`);
@@ -265,13 +282,22 @@ describe('combined views on a parent (D144 spec §8)', { skip: SKIP_NO_DB }, () 
     assert.equal((await f.own.raw('GET', `/projects/${f.parent.id}/export?kind=grid`)).status, 403);
   });
 
-  test('the leadership receives one digest for a parent with 3 sub-projects', async () => {
+  test('the leadership receives one bounded digest for a parent with 3 sub-projects: counts, the 5 most urgent tasks of each, and "And n more"', async () => {
     const third = await f.pm.request('POST', `/projects/${f.parent.id}/sub-projects`, { name: 'Programme Cedar' });
     assert.equal(third.status, 201, JSON.stringify(third.body));
     await t.pool.query(`UPDATE projects SET status = 'active' WHERE id = $1`, [third.body.id]);
-    await localTask(third.body.id, 'Draft the cedar timetable', f.ids.pm, '2026-11-20');
+    // Cedar has 8 urgent tasks (6 overdue, 1 due soon, 1 blocked) and one that is not urgent.
+    for (let i = 1; i <= 6; i += 1) await localTask(third.body.id, `Cedar overdue ${i}`, f.ids.pm, `2026-11-0${i}`);
+    await localTask(third.body.id, 'Cedar due soon', f.ids.pm, '2026-11-12', 'not_started');
+    await localTask(third.body.id, 'Cedar blocked', f.ids.pm, '2026-12-20', 'blocked');
+    await localTask(third.body.id, 'Draft the cedar timetable', f.ids.pm, '2026-12-15');
+    // Dogwood has open work, none of it urgent: it is left out.
+    const fourth = await f.pm.request('POST', `/projects/${f.parent.id}/sub-projects`, { name: 'Programme Dogwood' });
+    assert.equal(fourth.status, 201, JSON.stringify(fourth.body));
+    await t.pool.query(`UPDATE projects SET status = 'active' WHERE id = $1`, [fourth.body.id]);
+    await localTask(fourth.body.id, 'Plan the dogwood visit', f.ids.pm, '2026-12-15');
     await t.pool.query(`UPDATE notification_settings SET projects_may_change_digest = true`);
-    for (const p of [f.parent.id, f.a.id, f.b.id, third.body.id]) {
+    for (const p of [f.parent.id, f.a.id, f.b.id, third.body.id, fourth.body.id]) {
       await t.pool.query(
         `INSERT INTO project_notification_settings (project_id, digest_enabled, digest_frequency, digest_time) VALUES ($1, true, 'daily', '09:00')
          ON CONFLICT (project_id) DO UPDATE SET digest_enabled = true, digest_frequency = 'daily', digest_time = '09:00'`,
@@ -286,12 +312,22 @@ describe('combined views on a parent (D144 spec §8)', { skip: SKIP_NO_DB }, () 
       const mine = await digests(email);
       assert.deepEqual(mine.map((d) => d.subject), [`Action items: ${f.parent.name}`], `${email}: one digest, the parent's`);
       const body = mine[0].body;
-      // A section per sub-project with open work, in name order.
+      // A section per sub-project with something urgent, in name order: its counts, then its most urgent tasks.
       const at1 = body.indexOf(f.a.name);
       const at2 = body.indexOf(f.b.name);
       const at3 = body.indexOf('Programme Cedar');
       assert.ok(at1 > 0 && at2 > at1 && at3 > at2, body);
-      assert.ok(body.includes('Draft the cedar timetable') && body.includes(SHARED), body);
+      assert.ok(!body.includes('Programme Dogwood') && !body.includes('dogwood') && !body.includes('Draft the cedar timetable'), body);
+      const section = (from: number, to: number) => body.slice(from, to === -1 ? undefined : to);
+      const a = section(at1, at2);
+      assert.ok(a.includes('Overdue: 0; Due soon: 1; Blocked: 0') && a.includes(SOON) && !a.includes(SHARED) && !a.includes('more'), a);
+      const b = section(at2, at3);
+      assert.ok(b.includes('Overdue: 2; Due soon: 0; Blocked: 1') && b.includes(SHARED) && !b.includes('more'), b);
+      const cedar = section(at3, -1);
+      assert.ok(cedar.includes('Overdue: 6; Due soon: 1; Blocked: 1'), cedar);
+      const listed = cedar.split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2));
+      assert.deepEqual(listed, ['Cedar overdue 1', 'Cedar overdue 2', 'Cedar overdue 3', 'Cedar overdue 4', 'Cedar overdue 5']);
+      assert.ok(cedar.includes(`And 3 more. See them all on the grid: ${APP_URL}/#/projects/${f.parent.id}/grid`), cedar);
     }
     // Each sub-project's Member gets that sub-project's own digest, as today, and nothing of the others.
     const a = await digests('mem-a@example.org');

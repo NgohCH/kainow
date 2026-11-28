@@ -76,18 +76,23 @@ export async function loadSubProjectFacts(db: Db, parentId: string, now: Date): 
       )
     ).rows.map((r) => [r.id, r]),
   );
-  // The latest event in each sub-project's history: its tasks', questions', risks' and decisions' events, and its transitions.
+  // The latest event in each sub-project's history: its tasks', questions', risks' and decisions' events, and its
+  // transitions. Only live records count: the history of a Deleted record, or of one held in a case (cleaned or not),
+  // never moves "last activity" (the strict form, as for every view that leaves the sub-project).
   const activity = new Map(
     (
       await db.query<{ id: string; at: Date }>(
         `SELECT x.id, max(x.at) AS at FROM (
-           SELECT t.project_id AS id, e.at FROM task_events e JOIN tasks t ON t.id = e.task_id WHERE t.project_id = ANY($1::uuid[])
+           SELECT t.project_id AS id, e.at FROM task_events e JOIN tasks t ON t.id = e.task_id WHERE t.project_id = ANY($1::uuid[]) AND ${unheldRecordSql('t')}
            UNION ALL
-           SELECT q.project_id, e.at FROM record_events e JOIN questions q ON e.record_kind = 'question' AND q.id = e.record_id WHERE q.project_id = ANY($1::uuid[])
+           SELECT q.project_id, e.at FROM record_events e JOIN questions q ON e.record_kind = 'question' AND q.id = e.record_id
+            WHERE q.project_id = ANY($1::uuid[]) AND ${unheldRecordSql('q')}
            UNION ALL
-           SELECT r.project_id, e.at FROM record_events e JOIN risks r ON e.record_kind = 'risk' AND r.id = e.record_id WHERE r.project_id = ANY($1::uuid[])
+           SELECT r.project_id, e.at FROM record_events e JOIN risks r ON e.record_kind = 'risk' AND r.id = e.record_id
+            WHERE r.project_id = ANY($1::uuid[]) AND ${unheldRecordSql('r')}
            UNION ALL
-           SELECT d.project_id, e.at FROM record_events e JOIN decisions d ON e.record_kind = 'decision' AND d.id = e.record_id WHERE d.project_id = ANY($1::uuid[])
+           SELECT d.project_id, e.at FROM record_events e JOIN decisions d ON e.record_kind = 'decision' AND d.id = e.record_id
+            WHERE d.project_id = ANY($1::uuid[]) AND ${unheldRecordSql('d')}
            UNION ALL
            SELECT tr.project_id, tr.at FROM project_transitions tr WHERE tr.project_id = ANY($1::uuid[])
          ) x GROUP BY x.id`,
