@@ -165,6 +165,8 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
     ['task.reconciled', 'A parent task’s completion was reconciled with its subtasks.'],
     ['task.subtask_added', 'A subtask was added.'],
     ['task.assigned', 'A task shared from a parent project was given its first assignee in a sub-project, without approval (the task id only).'],
+    ['task.evidence_added', 'A completion output was attached to a task as evidence (the task, evidence and output ids only).'],
+    ['task.evidence_removed', 'Evidence was removed from a task (the task and evidence ids only).'],
     ['task.own_dates_set', 'A sub-project’s copy of a shared item was given its own due date through a change (the task id only).'],
     ['shared_item.amended', 'A parent project’s shared item was changed through a change; the copies follow through the queue (the item id and the fields only).'],
     ['shared_item.removed', 'A parent project’s shared item was removed through a change; its unfinished copies are cancelled through the queue (the item id only).'],
@@ -318,6 +320,8 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
     ['restored', 'The task was restored.'],
     ['assigned', 'A task shared from a parent project was given its first assignee in its sub-project, without approval.'],
     ['shared_changed', 'A task shared from a parent project took a change to the common part approved on the parent.'],
+    ['evidence_added', 'A completion output was attached to the task as evidence.'],
+    ['evidence_removed', 'Evidence was removed from the task.'],
   ]),
   ...group('record_events', 'Records', PERSON, 'question, risk or decision', [
     ['answered', 'A question was answered.'],
