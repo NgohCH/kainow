@@ -231,6 +231,15 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
         await new Promise((r) => setTimeout(r, 100));
       }
       assert.ok(Date.now() - started < 30_000);
+      // Removing it nudges too: both copies are cancelled at once, by the same item's next job, without the minute tick.
+      const removing = Date.now();
+      ok(await change(f.parent.id, 'remove_shared_item', 'shared_item', item, { reason: 'Dropped' }), 201);
+      const open = async () => (await copyIn(f.a.id, item)).concat(await copyIn(f.b.id, item)).filter((c) => c.status !== 'cancelled').length;
+      while ((await open()) > 0) {
+        if (Date.now() - removing > 20_000) throw new Error('the removal waited for the tick');
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      assert.ok(Date.now() - removing < 20_000);
     } finally {
       await boss.stop({ graceful: true, timeout: 5000 });
       await t.pool.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
