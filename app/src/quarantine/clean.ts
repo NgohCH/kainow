@@ -546,12 +546,13 @@ export async function findPlaces(
   projectId: string,
   marks: string[],
   except: { kind: ItemKind; id: string },
+  onlyTable?: string,
 ): Promise<Array<{ kind: ItemKind; id: string }>> {
   const params: unknown[] = [projectId, except.kind, except.id];
   const formParam = new Map<string, string>();
   const parts: string[] = [];
   for (const col of TEXT_COLUMNS) {
-    if (col.binary) continue;
+    if (col.binary || (onlyTable !== undefined && col.table !== onlyTable)) continue;
     const forms = formsFor(col, marks);
     if (forms.length === 0) continue;
     const id = JSON.stringify(forms);
@@ -571,6 +572,27 @@ export async function findPlaces(
     params,
   );
   return rows as Array<{ kind: ItemKind; id: string }>;
+}
+
+/**
+ * The places of a case in a sub-project (D144): those of the project itself (`findPlaces`), and the parent's shared
+ * items holding a mark. A shared copy's text is its parent's shared item's, which the sub-project's own Members read on
+ * the parent and which every other copy follows: when the reported text is found there, the shared item is a possible
+ * copy too, masked at once like any other place, so the cleaning reaches the parent and then, through the fan-out, every
+ * copy. A shared item is found as the proposal it was authorised from (its owner in the registry).
+ */
+export async function findPlacesWithParent(
+  c: PoolClient,
+  projectId: string,
+  marks: string[],
+  except: { kind: ItemKind; id: string },
+): Promise<Array<{ kind: ItemKind; id: string }>> {
+  const own = await findPlaces(c, projectId, marks, except);
+  const parent = (await c.query<{ id: string | null }>(`SELECT parent_id AS id FROM projects WHERE id = $1`, [projectId])).rows[0]?.id ?? null;
+  if (parent === null) return own;
+  const seen = new Set(own.map((p) => `${p.kind}:${p.id}`));
+  const shared = (await findPlaces(c, parent, marks, except, 'shared_items')).filter((p) => !seen.has(`${p.kind}:${p.id}`));
+  return [...own, ...shared];
 }
 
 // ---------------------------------------------------------------------------------------------------------------

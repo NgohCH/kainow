@@ -75,13 +75,18 @@ export const HELD_TEXT = 'Held for review: a suspected credential';
  * announcements space) is held in a case not yet cleaned, or masked as a possible copy. Its text is then copied nowhere
  * and read by nobody until that ends.
  */
-export const textHeldSql = (alias: string): string =>
+export const textHeldSql = (alias: string): string => `(${textUncleanedSql(alias)} OR ${textMaskedSql(alias)})`;
+
+/** Held and not yet cleaned: the proposal it came from is held in a case still waiting for the protected key. */
+const textUncleanedSql = (alias: string): string =>
   `(EXISTS (SELECT 1 FROM human_proposals hp JOIN quarantine_cases qc ON qc.id = hp.held_case_id
              WHERE hp.id = ${alias}.origin_proposal_id AND qc.state = 'held')
-    OR ${possibleCopySql('human_proposal', `${alias}.origin_proposal_id`)}
     OR EXISTS (SELECT 1 FROM extraction_items hx JOIN quarantine_cases qx ON qx.id = hx.held_case_id
-                WHERE hx.id = ${alias}.origin_item_id AND qx.state = 'held')
-    OR ${possibleCopySql('proposal', `${alias}.origin_item_id`)})`;
+                WHERE hx.id = ${alias}.origin_item_id AND qx.state = 'held'))`;
+
+/** Masked as a possible copy of a case's text and not yet decided: its text is cleaned, and under review. */
+const textMaskedSql = (alias: string): string =>
+  `(${possibleCopySql('human_proposal', `${alias}.origin_proposal_id`)} OR ${possibleCopySql('proposal', `${alias}.origin_item_id`)})`;
 
 /** How a copy's history names the fields the parent changed. */
 const FIELD_WORDS: Readonly<Record<CopyField, string>> = { title: 'title', description: 'description', dueOn: 'due date' };
@@ -113,6 +118,11 @@ export interface CommonPart {
   removed: boolean;
   /** Its text is held for a suspected credential and not yet cleaned: only its dates may go out. */
   textHeld: boolean;
+  /**
+   * Held only as a masked possible copy (a case in a sub-project found its text, D144): the text is cleaned, so a
+   * cleaning still goes out to every copy at once, while any other change of wording waits for the decision.
+   */
+  textMasked?: boolean;
 }
 
 /** A sub-project's copy, as it is now. */
@@ -156,7 +166,8 @@ const markers = (v: string | null): number => (v === null ? 0 : v.split(MARKER).
  *   amendment. Text counts as more cleaned when it holds more markers, so a further cleaning ("mark more") reaches a
  *   copy that took the first one.
  * - A copy with own dates keeps its due date.
- * - Flagged text never goes out: while the item's text is held only the due date does, and no copy is made.
+ * - Flagged text never goes out: while the item's text is held only the due date does, and no copy is made. Text held
+ *   only as a masked possible copy (`textMasked`) is cleaned already: a cleaning in it still reaches every copy.
  * - A copy that still holds the text the parent last sent (`sent`) takes the item's text whatever its markers. A copy
  *   whose text was cleaned in its own sub-project keeps it unless the item's text holds more markers (a further
  *   cleaning): the item may still hold what was cleaned in the copy. An open copy that keeps its cleaning against a
@@ -174,8 +185,10 @@ export function planCopy(item: CommonPart, copy: CopyState | null): CopyPlan {
     for (const k of ['title', 'description'] as const) {
       const from = copy[k] ?? null;
       const to = item[k] ?? null;
-      if (from === to || item.textHeld) continue;
-      if (markers(to) > markers(from)) fields[k] = { from: null, to };
+      if (from === to) continue;
+      const cleaning = markers(to) > markers(from);
+      if (item.textHeld && !(cleaning && item.textMasked)) continue;
+      if (cleaning) fields[k] = { from: null, to };
       else if (onlyCleaning) continue;
       else if (copy.sent[k]) fields[k] = { from, to };
       else kept = true;
@@ -296,6 +309,25 @@ export async function requeueRefused(c: PoolClient, subProjectIds: string | stri
     [ids, at],
   );
   if (r.rowCount) markDue(c);
+}
+
+/**
+ * Retries, by date, the changes refused for a missing required role (the one-minute tick, before it sends the outbox):
+ * a role appointed ahead becomes Active when its start date comes, with no event to retry on. A refused row is pending
+ * again once a membership of its sub-project has started since the row was refused (the day in UTC+8), so each start
+ * date retries it once; a row still missing its role is refused again, with a new date, and waits for the next start.
+ * Returns how many rows are pending again; the caller's outbox send then sends them.
+ */
+export async function retryRefusedByDate(db: Pool | PoolClient, at: Date): Promise<number> {
+  const r = await db.query(
+    `UPDATE shared_item_fanouts f SET state = 'pending', reason = NULL, sent_at = NULL, updated_at = $2
+      WHERE f.state = 'refused' AND f.reason = 'missing_accountability'
+        AND EXISTS (SELECT 1 FROM memberships m
+                     WHERE m.project_id = f.sub_project_id AND m.revoked_at IS NULL
+                       AND m.starts_on <= $1::date AND m.starts_on > ((f.updated_at AT TIME ZONE 'UTC') + interval '8 hours')::date)`,
+    [todayUtc8(at), at],
+  );
+  return r.rowCount ?? 0;
 }
 
 /**
@@ -521,11 +553,11 @@ export async function applyFanOut(deps: FanOutDeps, fanoutId: string): Promise<F
     const item = (
       await c.query(
         `SELECT s.id, s.title, s.description, to_char(s.due_on, 'YYYY-MM-DD') AS "dueOn", s.removed_at AS "removedAt", s.removed_reason AS "removedReason",
-                s.authorised_by AS "authorisedBy", ${textHeldSql('s')} AS "textHeld"
+                s.authorised_by AS "authorisedBy", ${textHeldSql('s')} AS "textHeld", NOT ${textUncleanedSql('s')} AS "textMasked"
            FROM shared_items s WHERE s.id = $1`,
         [row.itemId],
       )
-    ).rows[0] as { id: string; title: string; description: string | null; dueOn: string; removedAt: Date | null; removedReason: string | null; authorisedBy: string; textHeld: boolean };
+    ).rows[0] as { id: string; title: string; description: string | null; dueOn: string; removedAt: Date | null; removedReason: string | null; authorisedBy: string; textHeld: boolean; textMasked: boolean };
     const found = (
       await c.query(
         `SELECT t.id, t.status, t.title, t.description, to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", t.own_dates AS "ownDates",
@@ -545,7 +577,7 @@ export async function applyFanOut(deps: FanOutDeps, fanoutId: string): Promise<F
       },
     };
     const plan = planCopy(
-      { title: item.title, description: item.description, dueOn: item.dueOn, removed: item.removedAt !== null, textHeld: item.textHeld },
+      { title: item.title, description: item.description, dueOn: item.dueOn, removed: item.removedAt !== null, textHeld: item.textHeld, textMasked: item.textHeld && item.textMasked },
       copy ?? null,
     );
     if (plan.action === 'wait') {

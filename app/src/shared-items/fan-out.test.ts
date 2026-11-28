@@ -69,6 +69,15 @@ describe('flagged text never travels (D144, quarantine)', () => {
     assert.deepEqual(planCopy(held, null), { action: 'wait', reason: 'item_held' });
   });
 
+  test('text held only as a masked possible copy sends its cleaning at once, and nothing else of its wording', () => {
+    const masked = { ...item, title: `Rotate ${MARKER}`, description: 'New wording', textHeld: true, textMasked: true };
+    for (const status of ['not_started', 'completed'] as const) {
+      assert.deepEqual(planCopy(masked, copy({ status, title: `Rotate ${secret}` })), { action: 'update', fields: { title: { from: null, to: `Rotate ${MARKER}` } } });
+    }
+    // Held and not yet cleaned, nothing of its wording goes, whatever its markers.
+    assert.deepEqual(planCopy({ ...masked, textMasked: false }, copy({ title: `Rotate ${secret}` })), { action: 'none' });
+  });
+
   test('cleaned text replaces the raw text, keeping no "from", in open and finished copies alike', () => {
     const clean = { ...item, title: `Rotate ${MARKER}` };
     for (const status of ['not_started', 'completed', 'cancelled'] as const) {

@@ -44,7 +44,7 @@ import { loadOutputAccessRow, readsOutput } from '../outputs/readers';
 import { type ProjectContext, ProjectAccess, canReadContent } from '../projects/access.service';
 import { grantGivesAccess } from '../projects/grants';
 import { effectiveRoles } from '../projects/membership';
-import { cleanItem, findPlaces, releaseWithheldFiles, restoreOriginals } from './clean';
+import { cleanItem, findPlacesWithParent, releaseWithheldFiles, restoreOriginals } from './clean';
 import { MARKER, searchForms } from './clean-text';
 import { POSSIBLE_COPY_TEXT } from './labels';
 import { MAX_MARK_CHARS, MIN_MARK } from './mark-limits';
@@ -607,9 +607,10 @@ export class CasesService {
     let cleanedRows = 0;
     if (key) cleanedRows = (await cleanItem(db, key, caseId, kind, id, await ownMarks(db, kind, id, marks))).rows;
 
-    // Other places in the project: masked at once (cleaned, not held), or held until the key appears.
+    // Other places in the project (and, in a sub-project, its parent's shared items): masked at once (cleaned, not
+    // held), or held until the key appears.
     const derived = await quoteOnlyProposals(db, kind, id, marks);
-    const places = (await findPlaces(db, projectId, marks, { kind, id })).filter((p) => !(p.kind === 'proposal' && derived.has(p.id)));
+    const places = (await findPlacesWithParent(db, projectId, marks, { kind, id })).filter((p) => !(p.kind === 'proposal' && derived.has(p.id)));
     // A person's mark found in too many places is an ordinary word: refused, and the whole transaction (hold, cleaning)
     // rolls back. Kainow's own reports are credentials its check recognised, so they are never refused for this.
     if (reporterId !== null && places.length > MAX_PLACES) throw new BadRequestException(TOO_COMMON(places.length));
@@ -1057,7 +1058,7 @@ export class CasesService {
       const { cancelled, digests } = await cancelQueuedHolding(db, marks, { kind: c.kind, id: c.itemId });
       let rows = (await cleanItem(db, key, c.id, c.kind, c.itemId, await ownMarks(db, c.kind, c.itemId, marks))).rows;
       const derived = await quoteOnlyProposals(db, c.kind, c.itemId, marks);
-      const places = (await findPlaces(db, projectId, marks, { kind: c.kind, id: c.itemId })).filter((p) => !(p.kind === 'proposal' && derived.has(p.id)));
+      const places = (await findPlacesWithParent(db, projectId, marks, { kind: c.kind, id: c.itemId })).filter((p) => !(p.kind === 'proposal' && derived.has(p.id)));
       if (places.length > MAX_PLACES) throw new BadRequestException(TOO_COMMON(places.length));
       let added = 0;
       for (const p of places) {

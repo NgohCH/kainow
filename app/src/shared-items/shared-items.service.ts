@@ -285,7 +285,7 @@ export class SharedItemsService {
           WHERE s.parent_id = $1 AND t.own_dates AND t.status NOT IN ('completed', 'cancelled') AND ${liveRecordSql('t')}
             AND to_char(s.due_on, 'YYYY-MM-DD') IS DISTINCT FROM (
                   SELECT e.detail ->> 'parentDueOn' FROM task_events e
-                   WHERE e.task_id = t.id AND e.kind = 'amended' AND e.detail ? 'ownDates' ORDER BY e.at DESC, e.id DESC LIMIT 1)
+                   WHERE e.task_id = t.id AND e.kind IN ('amended', 'deadline_reviewed') AND e.detail ? 'ownDates' ORDER BY e.at DESC, e.id DESC LIMIT 1)
           ORDER BY lower(p.name), p.id`,
         [parentId],
       )
