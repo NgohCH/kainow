@@ -140,3 +140,19 @@ test('without update maintenance a network failure is the usual message and noth
   }) as typeof fetch;
   await assert.rejects(api.get('/projects'), (e: unknown) => e instanceof ApiError && e.message.startsWith('Cannot reach'));
 });
+
+test('two reads of the same address at once share one request, each with its own copy; a later read asks again (D144)', async () => {
+  const asked: string[] = [];
+  globalThis.fetch = (async (url: string) => {
+    asked.push(url);
+    return json({ projects: [{ id: 'p1' }] });
+  }) as typeof fetch;
+  const [a, b] = await Promise.all([api.get<{ projects: Array<{ id: string }> }>('/dashboard/me?x=1'), api.get<{ projects: Array<{ id: string }> }>('/dashboard/me?x=1')]);
+  assert.equal(asked.length, 1);
+  assert.deepEqual(a, b);
+  a.projects.push({ id: 'changed' });
+  assert.equal(b.projects.length, 1, 'one caller changing its reply does not change the other');
+  await api.get('/dashboard/me?x=1');
+  await api.get('/dashboard/me?x=2');
+  assert.equal(asked.length, 3);
+});

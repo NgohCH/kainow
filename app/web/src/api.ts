@@ -146,8 +146,23 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T;
 }
 
+/**
+ * Reads of the same address that are already on their way share one request: on Home the side menu and the page both
+ * read `/dashboard/me` at once (D144: for a leader of 300 sub-projects each read takes seconds). Each caller gets its own
+ * copy of the reply, so one caller changing it cannot change another's.
+ */
+const inFlight = new Map<string, Promise<unknown>>();
+function sharedGet<T>(path: string): Promise<T> {
+  let pending = inFlight.get(path);
+  if (!pending) {
+    pending = request<unknown>('GET', path).finally(() => inFlight.delete(path));
+    inFlight.set(path, pending);
+  }
+  return pending.then((data) => (data === undefined ? data : structuredClone(data)) as T);
+}
+
 export const api = {
-  get: <T>(path: string) => request<T>('GET', path),
+  get: <T>(path: string) => sharedGet<T>(path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
   delete: <T>(path: string, body?: unknown) => request<T>('DELETE', path, body),
