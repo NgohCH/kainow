@@ -49,6 +49,9 @@ interface World {
   /** Each sub-project's copy of the parent's shared item (D144), by sub-project; B's carries the marker in its local part. */
   copies: Record<string, string>;
   sharedItem: string;
+  /** The parent's announcement (D144, spec §10), and B's Member's reply to it, which names the marker. */
+  announcement: string;
+  bReply: string;
 }
 /** The common part of the shared item: the same in every sub-project, so never a marker. */
 const SHARED_TITLE = 'Submit the self-assessment report';
@@ -136,7 +139,13 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
       const up = await uploadFile(f.b.member, `/records/tasks/${target}/evidence/upload`, `${MARK}-site-visit.txt`, Buffer.from(`The ${MARK} site visit was held.`));
       assert.equal(up.status, 201, JSON.stringify(up.body));
     }
-    world = { task, copies, sharedItem: authorised.body.record.id };
+    // The parent's announcements space (D144, spec §10): the leadership posts, and B's Member replies naming the marker.
+    const started = await f.pm.request('POST', `/projects/${f.parent.id}/threads`, { kind: 'discussion', title: 'Accreditation visit' });
+    assert.equal(started.status, 201, JSON.stringify(started.body));
+    assert.equal((await f.pm.request('POST', `/threads/${started.body.id}/messages`, { body: 'The panel visits on 3 December.' })).status, 201);
+    const bReply = await f.b.member.request('POST', `/threads/${started.body.id}/messages`, { body: `The ${MARK} hall is booked for the panel.` });
+    assert.equal(bReply.status, 201, JSON.stringify(bReply.body));
+    world = { task, copies, sharedItem: authorised.body.record.id, announcement: started.body.id, bReply: bReply.body.id };
   });
   afterEach(async () => {
     await t?.close();
@@ -220,6 +229,14 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
           await part('own notes list', 'work', reply(v.member.request('GET', `/projects/${v.id}/notes`))),
         ];
       },
+    },
+    {
+      // D144 spec §10: a Member's reply is read by the leadership and the replier's own sub-project only.
+      name: 'announcements on the parent',
+      read: async (f, v, w) => [
+        await part('the thread', 'work', reply(v.member.request('GET', `/threads/${w.announcement}`))),
+        await part("B's reply, its versions", 'work', reply(v.member.request('GET', `/messages/${w.bReply}/versions`))),
+      ],
     },
     {
       name: 'history',
@@ -312,7 +329,6 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
       'dashboard',
       'timeline',
       'notes',
-      'discussion',
       'history/deletions',
       'output-settings',
       'notification-settings',

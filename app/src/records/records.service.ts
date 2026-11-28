@@ -136,7 +136,7 @@ export class RecordsService {
        UNION ALL SELECT 'decision', id FROM decisions WHERE ${col} = $1
        UNION ALL SELECT 'question', id FROM questions WHERE ${col} = $1
        UNION ALL SELECT 'risk', id FROM risks WHERE ${col} = $1
-       ${'proposalId' in origin ? `UNION ALL SELECT 'shared_item', id FROM shared_items WHERE origin_proposal_id = $1` : ''}`,
+       UNION ALL SELECT 'shared_item', id FROM shared_items WHERE ${col} = $1`,
       [id],
     );
     return rows[0] ? { kind: rows[0].kind, id: rows[0].id } : null;
@@ -347,16 +347,16 @@ export class RecordsService {
    * or Active sub-project through the queue. AI proposals and anything with an assignee or subtasks are refused.
    */
   private async sharedItemFrom(c: PoolClient, ctx: ProjectContext, origin: Origin, content: Content, body: Record<string, unknown>, user: AuthUser, at: Date) {
-    if (!('proposalId' in origin)) throw new ConflictException(NO_TASKS_ON_PARENT);
     const given = (v: unknown) => v !== undefined && v !== null && v !== '';
     if (given(body.assigneeId) || given(body.inviteEmail)) throw new BadRequestException(SHARED_ITEM_NO_ASSIGNEE);
     if (Array.isArray(body.subtasks) && body.subtasks.length > 0) throw new BadRequestException(SHARED_ITEM_NO_SUBTASKS);
     if (typeof body.dueOn !== 'string' || !isCalendarDate(body.dueOn)) throw new BadRequestException(SHARED_ITEM_NEEDS_DUE);
-    const proposed = (await c.query(`SELECT description FROM human_proposals WHERE id = $1`, [origin.proposalId])).rows[0];
+    // An AI proposal (from the parent's announcements space, D144 spec §10) has no description of its own.
+    const proposed = 'proposalId' in origin ? (await c.query(`SELECT description FROM human_proposals WHERE id = $1`, [origin.proposalId])).rows[0] : undefined;
     const description = body.description === undefined ? ((proposed?.description as string | null | undefined) ?? null) : readTaskDescription(body.description);
     const stageId = await parentStageOf(c, ctx.project.id, body.stageId);
     const id = await insertSharedItem(
-      c, { parentId: ctx.project.id, proposalId: origin.proposalId, title: content.text, description, dueOn: body.dueOn, stageId }, user.id, at,
+      c, { parentId: ctx.project.id, origin, title: content.text, description, dueOn: body.dueOn, stageId }, user.id, at,
     );
     return { kind: 'shared_item' as const, id };
   }

@@ -71,13 +71,17 @@ export function sentDigest(secret: string, copyId: string, field: 'title' | 'des
 export const HELD_TEXT = 'Held for review: a suspected credential';
 
 /**
- * Whether shared item `alias`'s text is held: the proposal it came from is held in a case not yet cleaned, or masked as
- * a possible copy. Its text is then copied nowhere and read by nobody until that ends.
+ * Whether shared item `alias`'s text is held: the proposal it came from (a people's one, or an AI one from the parent's
+ * announcements space) is held in a case not yet cleaned, or masked as a possible copy. Its text is then copied nowhere
+ * and read by nobody until that ends.
  */
 export const textHeldSql = (alias: string): string =>
   `(EXISTS (SELECT 1 FROM human_proposals hp JOIN quarantine_cases qc ON qc.id = hp.held_case_id
              WHERE hp.id = ${alias}.origin_proposal_id AND qc.state = 'held')
-    OR ${possibleCopySql('human_proposal', `${alias}.origin_proposal_id`)})`;
+    OR ${possibleCopySql('human_proposal', `${alias}.origin_proposal_id`)}
+    OR EXISTS (SELECT 1 FROM extraction_items hx JOIN quarantine_cases qx ON qx.id = hx.held_case_id
+                WHERE hx.id = ${alias}.origin_item_id AND qx.state = 'held')
+    OR ${possibleCopySql('proposal', `${alias}.origin_item_id`)})`;
 
 /** How a copy's history names the fields the parent changed. */
 const FIELD_WORDS: Readonly<Record<CopyField, string>> = { title: 'title', description: 'description', dueOn: 'due date' };
@@ -347,6 +351,8 @@ export async function afterQuarantineCase(c: PoolClient, caseId: string, at: Dat
       `SELECT s.id, s.parent_id AS "parentId", s.removed_at IS NOT NULL AS removed FROM shared_items s
         WHERE s.origin_proposal_id IN (SELECT item_id FROM quarantine_items WHERE case_id = $1 AND item_kind = 'human_proposal'
                                        UNION SELECT item_id FROM quarantine_possible_copies WHERE case_id = $1 AND item_kind = 'human_proposal')
+           OR s.origin_item_id IN (SELECT item_id FROM quarantine_items WHERE case_id = $1 AND item_kind = 'proposal'
+                                   UNION SELECT item_id FROM quarantine_possible_copies WHERE case_id = $1 AND item_kind = 'proposal')
            OR s.id::text IN (SELECT row_key ->> 'id' FROM quarantine_originals WHERE case_id = $1 AND table_name = 'shared_items')
         ORDER BY s.id`,
       [caseId],
@@ -387,7 +393,7 @@ export async function parentStageOf(db: Pool | PoolClient, parentId: string, val
  */
 export async function insertSharedItem(
   c: PoolClient,
-  input: { parentId: string; proposalId: string; title: string; description: string | null; dueOn: string; stageId: string | null },
+  input: { parentId: string; origin: { proposalId: string } | { itemId: string }; title: string; description: string | null; dueOn: string; stageId: string | null },
   userId: string,
   at: Date,
 ): Promise<string> {
@@ -395,9 +401,12 @@ export async function insertSharedItem(
   if (live >= MAX_SHARED_ITEMS) throw new ConflictException(TOO_MANY_SHARED_ITEMS);
   const id = uuidv7(at.getTime());
   await c.query(
-    `INSERT INTO shared_items (id, parent_id, title, description, due_on, stage_id, origin_proposal_id, authorised_by, authorised_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-    [id, input.parentId, input.title, input.description, input.dueOn, input.stageId, input.proposalId, userId, at],
+    `INSERT INTO shared_items (id, parent_id, title, description, due_on, stage_id, origin_proposal_id, origin_item_id, authorised_by, authorised_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [
+      id, input.parentId, input.title, input.description, input.dueOn, input.stageId,
+      'proposalId' in input.origin ? input.origin.proposalId : null, 'itemId' in input.origin ? input.origin.itemId : null, userId, at,
+    ],
   );
   await queueFanOut(c, { id, parentId: input.parentId }, 'create', at);
   return id;

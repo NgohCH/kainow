@@ -17,6 +17,7 @@ export type ProjectAction =
   | 'parent.view'
   | 'announcement.read'
   | 'announcement.reply'
+  | 'announcement.post'
   | 'project.stage'
   | 'project.stages'
   | 'note.import'
@@ -106,6 +107,12 @@ export const PROJECT_MATRIX: Readonly<Record<ProjectAction, MatrixRow>> = {
     roles: ['participant'],
     states: OPEN,
     refusal: 'Only people in the project or its sub-projects can reply to an announcement, and not while the project is Deferred or Closed.',
+  },
+  // Only the shared leadership starts a thread in the announcements space (spec §10); never a sub-project's Member.
+  'announcement.post': {
+    roles: ['pm', 'deputy_pm', 'owner', 'sponsor'],
+    states: OPEN,
+    refusal: 'Only the Project Manager, a Deputy, the Owner or a Sponsor of the parent project can start an announcement, and not while it is Deferred or Closed.',
   },
   'project.stage': { roles: ['pm'], states: ['active'], refusal: 'Only the Project Manager can change the stage, and only while the project is Active.' },
   // The project's own list of stages (D131): a delegated setting like the output and finance settings.

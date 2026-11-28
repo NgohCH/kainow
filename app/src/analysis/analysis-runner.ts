@@ -160,7 +160,10 @@ export class AnalysisRunner {
                       FROM discussion_messages m
                       JOIN LATERAL (SELECT id, body FROM message_versions WHERE message_id = m.id ORDER BY version_no DESC LIMIT 1) v ON true
                       JOIN users u ON u.id = m.author_id
-                     WHERE m.thread_id = $1 AND m.state = 'visible' AND m.held_case_id IS NULL`;
+                     WHERE m.thread_id = $1 AND m.state = 'visible' AND m.held_case_id IS NULL
+                       -- A reply that stays within a sub-project (D144, spec §10) is never part of a parent's space as a
+                       -- source: the transcript is read by the whole space's audience, and its proposals reach every sub-project.
+                       AND m.reply_scope_project_id IS NULL`;
     const shape = (rows: any[], isContext: boolean): TranscriptMessage[] => rows.map((r) => ({ ...r, isContext }));
     const selected = run.selectedMessageIds;
     const fresh = shape(

@@ -337,12 +337,14 @@ export class ExtractionService {
                  SELECT 'task' AS kind, id FROM tasks WHERE origin_item_id = i.id AND depth = 0
                  UNION ALL SELECT 'decision', id FROM decisions WHERE origin_item_id = i.id
                  UNION ALL SELECT 'question', id FROM questions WHERE origin_item_id = i.id
-                 UNION ALL SELECT 'risk', id FROM risks WHERE origin_item_id = i.id) x LIMIT 1) AS record,
+                 UNION ALL SELECT 'risk', id FROM risks WHERE origin_item_id = i.id
+                 UNION ALL SELECT 'shared_item', id FROM shared_items WHERE origin_item_id = i.id) x LIMIT 1) AS record,
               EXISTS (SELECT 1 FROM (
                  SELECT 'task' AS kind, id FROM tasks WHERE origin_item_id = i.id AND depth = 0
                  UNION ALL SELECT 'decision', id FROM decisions WHERE origin_item_id = i.id
                  UNION ALL SELECT 'question', id FROM questions WHERE origin_item_id = i.id
-                 UNION ALL SELECT 'risk', id FROM risks WHERE origin_item_id = i.id) x WHERE ${liveRecordRefSql('x.kind', 'x.id')}) AS "recordOpens"
+                 UNION ALL SELECT 'risk', id FROM risks WHERE origin_item_id = i.id
+                 UNION ALL SELECT 'shared_item', id FROM shared_items WHERE origin_item_id = i.id) x WHERE ${liveRecordRefSql('x.kind', 'x.id')}) AS "recordOpens"
          FROM extraction_items i
          ${LATEST_EDIT}
         WHERE i.run_id = $1 AND ${notHeldSql('i')} ORDER BY i.position`,
@@ -607,7 +609,8 @@ export class ExtractionService {
   async refuseIfAuthorised(client: Queryable, itemId: string): Promise<void> {
     const { rowCount } = await client.query(
       `SELECT 1 FROM tasks WHERE origin_item_id = $1 UNION ALL SELECT 1 FROM decisions WHERE origin_item_id = $1
-       UNION ALL SELECT 1 FROM questions WHERE origin_item_id = $1 UNION ALL SELECT 1 FROM risks WHERE origin_item_id = $1`,
+       UNION ALL SELECT 1 FROM questions WHERE origin_item_id = $1 UNION ALL SELECT 1 FROM risks WHERE origin_item_id = $1
+       UNION ALL SELECT 1 FROM shared_items WHERE origin_item_id = $1`,
       [itemId],
     );
     if (rowCount) throw new ConflictException(AUTHORISED_MESSAGE);

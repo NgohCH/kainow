@@ -4,7 +4,7 @@ import { writeAudit } from '../audit/audit';
 import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
 import { UUID } from '../common/uuid7';
 import { PG_POOL } from '../db/database.module';
-import { inAudience } from '../discussion/audience';
+import { inAudience, replyScopeVisibleSql } from '../discussion/audience';
 import { AudienceService } from '../discussion/audience.service';
 import { type ProjectContext, ProjectAccess } from '../projects/access.service';
 import { decide } from '../projects/matrix';
@@ -288,8 +288,10 @@ export class HistoryService {
         `SELECT m.id, m.message_no AS no, th.title AS "threadTitle", th.audience_id AS "audienceId",
                 u.display_name AS by, m.state_at AS at, m.state_reason AS reason
            FROM discussion_messages m JOIN discussion_threads th ON th.id = m.thread_id JOIN users u ON u.id = m.state_by
-          WHERE th.project_id = $1 AND m.state = 'deleted' AND m.held_case_id IS NULL AND th.held_case_id IS NULL${one('m.id')}`,
-        params,
+          WHERE th.project_id = $1 AND m.state = 'deleted' AND m.held_case_id IS NULL AND th.held_case_id IS NULL${one('m.id')}
+            -- A reply in a parent's announcements space keeps its sub-project's walls (D144): a grant never widens them.
+            AND ${replyScopeVisibleSql('m', 'th.project_id', `$${params.length + 1}`, `$${params.length + 2}`)}`,
+        [...params, user.id, ctx.today],
       );
       for (const r of rows) {
         if (!inAudience(ctx, await this.audiences.load(r.audienceId))) continue;

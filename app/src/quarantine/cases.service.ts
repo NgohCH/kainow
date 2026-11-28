@@ -30,7 +30,7 @@ import { readReason } from '../common/reason';
 import { UUID, uuidv7 } from '../common/uuid7';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { PG_POOL } from '../db/database.module';
-import { RESTRICTED_ROLES, inAudience } from '../discussion/audience';
+import { RESTRICTED_ROLES, inAudience, replyScopeVisibleSql } from '../discussion/audience';
 import { AudienceService } from '../discussion/audience.service';
 import { EMAIL_NUDGE, type EmailNudge } from '../email/nudge';
 import { writeOutbox } from '../email/outbox';
@@ -186,7 +186,10 @@ const CURRENT_TEXT: Record<ItemKind, string> = {
   question: `SELECT concat_ws(E'\\n', q.text, (SELECT string_agg(a.answer, E'\\n' ORDER BY a.id) FROM question_answers a WHERE a.question_id = q.id)) AS text FROM questions q WHERE q.id = $1`,
   risk: `SELECT concat_ws(E'\\n', description, mitigation) AS text FROM risks WHERE id = $1`,
   proposal: `SELECT concat_ws(E'\\n', i.text, i.owner, i.due, i.due_event, i.quote, array_to_string(i.alternatives, E'\\n'),
-                     (SELECT string_agg(concat_ws(E'\\n', e.text, e.owner, e.due, e.due_event, e.reason), E'\\n' ORDER BY e.edited_at, e.id) FROM extraction_item_edits e WHERE e.item_id = i.id)) AS text
+                     (SELECT string_agg(concat_ws(E'\\n', e.text, e.owner, e.due, e.due_event, e.reason), E'\\n' ORDER BY e.edited_at, e.id) FROM extraction_item_edits e WHERE e.item_id = i.id),
+                     -- An AI proposal on a parent includes the shared item made from it (D144), as a people's proposal does.
+                     (SELECT string_agg(concat_ws(E'\\n', si.title, si.description, si.removed_reason), E'\\n' ORDER BY si.id)
+                        FROM shared_items si WHERE si.origin_item_id = i.id)) AS text
                FROM extraction_items i WHERE i.id = $1`,
   // A people's proposal on a parent includes the shared item made from it (D144): its wording may have been amended since.
   human_proposal: `SELECT concat_ws(E'\\n', p.text, p.description, p.owner, p.due,
@@ -757,8 +760,15 @@ export class CasesService {
       case 'source':
         return source(id);
       case 'message': {
-        const m = await one(`SELECT thread_id, state, held_case_id FROM discussion_messages WHERE id = $1`);
-        return !!m && m.state === 'visible' && !held(m.held_case_id) && thread(m.thread_id);
+        // A reply in a parent's announcements space is read only within its sub-project's walls (D144).
+        const m = (
+          await db.query(
+            `SELECT m.thread_id, m.state, m.held_case_id, ${replyScopeVisibleSql('m', 'mt.project_id', '$2', '$3')} AS "inScope"
+               FROM discussion_messages m JOIN discussion_threads mt ON mt.id = m.thread_id WHERE m.id = $1`,
+            [id, ctx.viewerId, ctx.today],
+          )
+        ).rows[0];
+        return !!m && m.state === 'visible' && m.inScope === true && !held(m.held_case_id) && thread(m.thread_id);
       }
       case 'thread':
         return thread(id);

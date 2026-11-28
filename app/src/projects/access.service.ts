@@ -54,6 +54,11 @@ export interface ProjectContext {
    * Empty otherwise; absent where a context is built by hand.
    */
   childMemberOf?: string[];
+  /**
+   * Those of `childMemberOf` that are open (Draft, Planned or Active): their Members read the parent's announcements
+   * space and reply in it (spec §10). A Deferred or Closed (so also an archived) sub-project's Members do not.
+   */
+  openChildMemberOf?: string[];
 }
 
 /** All a sub-project's Member may do on its parent (D144, spec §5): read its name and its announcements, and reply. */
@@ -86,8 +91,8 @@ export function buildProjectContext(input: {
   user: AuthUser;
   today: string;
   parentId?: string | null;
-  /** On a parent: this person's memberships in its sub-projects (any state), each with its sub-project. */
-  subProjectRows?: Array<MembershipRow & { projectId: string }>;
+  /** On a parent: this person's memberships in its sub-projects (any state), each with its sub-project and its status. */
+  subProjectRows?: Array<MembershipRow & { projectId: string; projectStatus?: ProjectStatus }>;
 }): ProjectContext {
   const { project, rows, grants, user, today } = input;
   const roles = effectiveRoles(rows, user.id, today);
@@ -111,8 +116,15 @@ export function buildProjectContext(input: {
     leadUserId: rows.find((r) => r.isLead === true && membershipState(r, today) === 'active')?.userId ?? null,
     // Only when the person holds no role on the parent itself: the shared leadership acts through its own roles.
     childMemberOf: project.isParent === true && roles.length === 0 ? reachedThrough(input.subProjectRows ?? [], user.id, today) : [],
+    openChildMemberOf:
+      project.isParent === true && roles.length === 0
+        ? reachedThrough((input.subProjectRows ?? []).filter((r) => OPEN_SUB_PROJECT.includes(r.projectStatus as ProjectStatus)), user.id, today)
+        : [],
   };
 }
+
+/** The sub-project states whose Members read their parent's announcements (spec §10). */
+export const OPEN_SUB_PROJECT: readonly ProjectStatus[] = ['draft', 'planned', 'active'];
 
 /** The sub-projects in which this person holds an Active role today, by id. */
 function reachedThrough(rows: Array<MembershipRow & { projectId: string }>, userId: string, today: string): string[] {
@@ -125,7 +137,7 @@ export const reachesOnlyAsChildMember = (ctx: ProjectContext): boolean =>
   ctx.roles.length === 0 && ctx.grantKinds.length === 0 && (ctx.childMemberOf?.length ?? 0) > 0;
 
 /** The SELECT of one person's memberships in the sub-projects of the given parents (`$1` parent ids, `$2` the person). */
-export const SUB_PROJECT_ROWS_SQL = `SELECT s.parent_id AS "parentId", m.project_id AS "projectId", m.user_id AS "userId", m.role,
+export const SUB_PROJECT_ROWS_SQL = `SELECT s.parent_id AS "parentId", m.project_id AS "projectId", s.status AS "projectStatus", m.user_id AS "userId", m.role,
               to_char(m.starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(m.expires_on, 'YYYY-MM-DD') AS "expiresOn",
               m.revoked_at AS "revokedAt", m.held_at AS "heldAt", m.restored_at AS "restoredAt"
          FROM memberships m JOIN projects s ON s.id = m.project_id
@@ -188,7 +200,7 @@ export class ProjectAccess {
     // A parent's sub-project Members reach it through a narrow context (D144); read only when there is no role here.
     const subProjectRows =
       project.isParent && effectiveRoles(rows, user.id, today).length === 0
-        ? ((await db.query(SUB_PROJECT_ROWS_SQL, [[projectId], user.id])).rows as Array<MembershipRow & { projectId: string }>)
+        ? ((await db.query(SUB_PROJECT_ROWS_SQL, [[projectId], user.id])).rows as Array<MembershipRow & { projectId: string; projectStatus: ProjectStatus }>)
         : [];
     return buildProjectContext({ project, rows, grants, user, today, parentId, subProjectRows });
   }

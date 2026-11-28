@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
 import { UUID } from '../common/uuid7';
-import { audienceVisibleSql } from '../discussion/audience';
+import { audienceVisibleSql, replyScopeVisibleSql } from '../discussion/audience';
 import { liveMessageSql, liveSourceSql, notHeldSql, unheldRecordSql } from '../history/deleted-sql';
 import { type ProjectContext, canReadContent } from '../projects/access.service';
 import { hrefFor } from '../search/query';
@@ -119,6 +119,16 @@ export function sourceOkSql(s: string): string {
 function audienceSql(scope: MaterialScope, p: Params, a: string): string {
   if (scope.kind === 'personal') return audienceVisibleSql(a, p.add(scope.ctx.viewerId), p.add(scope.ctx.today));
   return `(${a}.mode = 'project' OR ${a}.id = ${p.add(scope.threadAudienceId)}::uuid)`;
+}
+
+/**
+ * The scope's reply-scope test over the message row `m` of a thread in project `projectExpr` (D144, spec §10). Personal:
+ * the requester's own reading. Thread: what every reader of the thread may read, so no reply that stays within a
+ * sub-project.
+ */
+function replySql(scope: MaterialScope, p: Params, m: string, projectExpr: string): string {
+  if (scope.kind === 'personal') return replyScopeVisibleSql(m, projectExpr, p.add(scope.ctx.viewerId), p.add(scope.ctx.today));
+  return `${m}.reply_scope_project_id IS NULL`;
 }
 
 const ids = (xs: string[] | undefined): string[] => (xs ?? []).filter((x) => typeof x === 'string' && UUID.test(x));
@@ -314,7 +324,7 @@ WITH c AS (
     JOIN audiences au ON au.id = th.audience_id
    WHERE p.owner_kind = 'message_version' AND p.project_id = ${proj}::uuid AND th.project_id = ${proj}::uuid
      AND ${liveMessageSql('m')} AND ${notHeldSql('th')}
-     AND ${audienceSql(scope, p, 'au')}
+     AND ${audienceSql(scope, p, 'au')} AND ${replySql(scope, p, 'm', 'th.project_id')}
      AND NOT EXISTS (SELECT 1 FROM message_versions v2 WHERE v2.message_id = mv.message_id AND v2.version_no > mv.version_no)
      AND ${match} ${messageOwner} ${within('mv.created_at')}
 )
@@ -461,6 +471,7 @@ export async function readableMaterial(db: Db, scope: MaterialScope | { kind: 'e
   const p = new Params();
   // Existing scope: any audience will do (the item only has to be there).
   const aud = (a: string): string => (scope.kind === 'existing' ? 'true' : audienceSql(scope, p, a));
+  const replies = (m: string): string => (scope.kind === 'existing' ? 'true' : replySql(scope, p, m, 'th.project_id'));
   const proj = p.add(scope.ctx.project.id);
   const a = p.add(items.map((i) => i.passageId));
   const b = p.add(items.map((i) => i.recordKind));
@@ -500,7 +511,7 @@ SELECT CASE
                         JOIN audiences au ON au.id = th.audience_id
                        WHERE p.id = i.passage_id AND p.owner_kind = 'message_version'
                          AND p.project_id = ${proj}::uuid AND th.project_id = ${proj}::uuid
-                         AND ${liveMessageSql('m')} AND ${notHeldSql('th')} AND ${aud('au')})
+                         AND ${liveMessageSql('m')} AND ${notHeldSql('th')} AND ${aud('au')} AND ${replies('m')})
          WHEN i.record_kind = 'task' THEN ${record('tasks')}
          WHEN i.record_kind = 'decision' THEN ${record('decisions')}
          WHEN i.record_kind = 'question' THEN ${record('questions')}

@@ -16,6 +16,7 @@ test('the matrix holds exactly the agreed rows', () => {
     'parent.view': ['participant', 'draft,planned,active,deferred,closed'],
     'announcement.read': ['participant', 'draft,planned,active,deferred,closed'],
     'announcement.reply': ['participant', 'draft,planned,active'],
+    'announcement.post': ['pm,deputy_pm,owner,sponsor', 'draft,planned,active'],
     'project.stage': ['pm', 'active'],
     'project.stages': ['pm,owner,sponsor', 'draft,planned,active'],
     'note.import': ['pm,deputy_pm,owner,sponsor', 'draft,planned,active'],

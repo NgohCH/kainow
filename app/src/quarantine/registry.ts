@@ -176,13 +176,21 @@ const FILE_ITEMS = (file: string): Partial<Record<ItemKind, string>> => ({
 /** A change request about an output version belongs to the output (target_id is the version). */
 const OUTPUT_OF_REQUEST = (r: string) =>
   `CASE WHEN ${r}.target_kind = 'output_version' THEN (SELECT output_id FROM output_versions WHERE id = ${r}.target_id)
-        WHEN ${r}.target_kind = 'shared_item' THEN (SELECT origin_proposal_id FROM shared_items WHERE id = ${r}.target_id) ELSE ${r}.target_id END`;
-/** A change to a parent's shared item (D144) belongs to the people's proposal the item came from, as the item does. */
+        WHEN ${r}.target_kind = 'shared_item' THEN (SELECT COALESCE(origin_proposal_id, origin_item_id) FROM shared_items WHERE id = ${r}.target_id)
+        ELSE ${r}.target_id END`;
+/**
+ * A change to a parent's shared item (D144) belongs to the proposal the item came from, as the item does: a people's
+ * proposal, or an AI one from the parent's announcements space.
+ */
 const REQUEST_KIND = (r: string) =>
-  `CASE ${r}.target_kind WHEN 'extraction_item' THEN 'proposal' WHEN 'output_version' THEN 'output' WHEN 'shared_item' THEN 'human_proposal' ELSE ${r}.target_kind END`;
+  `CASE ${r}.target_kind WHEN 'extraction_item' THEN 'proposal' WHEN 'output_version' THEN 'output'
+        WHEN 'shared_item' THEN CASE WHEN (SELECT origin_item_id FROM shared_items WHERE id = ${r}.target_id) IS NOT NULL THEN 'proposal' ELSE 'human_proposal' END
+        ELSE ${r}.target_kind END`;
 /** The requests about item $1 of `kind`, by their target; a proposal's also include those about the shared item made from it. */
 const REQUEST_ITEMS = (r: string): Partial<Record<ItemKind, string>> => ({
   ...each(ITEM_KINDS, (k) => (CHANGE_TARGET[k] ? `${r}.target_kind = '${CHANGE_TARGET[k]}' AND ${r}.target_id ${P}` : null)),
+  proposal: `((${r}.target_kind = 'extraction_item' AND ${r}.target_id ${P})
+              OR (${r}.target_kind = 'shared_item' AND ${r}.target_id IN (SELECT s.id FROM shared_items s WHERE s.origin_item_id ${P})))`,
   human_proposal: `((${r}.target_kind = 'human_proposal' AND ${r}.target_id ${P})
                     OR (${r}.target_kind = 'shared_item' AND ${r}.target_id IN (SELECT s.id FROM shared_items s WHERE s.origin_proposal_id ${P})))`,
   output: REQUEST_OUTPUT_ITEM(r),
@@ -662,15 +670,15 @@ const TABLES: TableDef[] = [
   // ---- Project-level reasons and text (no item; itemSql = the item's whole project, see projectWide) --------------------------------------------------------------
   { table: 'projects', project: `t.id ${P}`, text: ['name', 'purpose'] },
   // A parent's shared items (D144): the common part and the removal reason, typed by people on the parent. The common
-  // part comes from the people's proposal it was authorised from, so it belongs to that proposal: a case on the proposal
-  // cleans the item too, and the cleaned text then reaches the copies through the fan-out. Each copy's own text is in
-  // tasks, in its sub-project.
+  // part comes from the proposal it was authorised from (a people's one, or an AI one from the parent's announcements
+  // space), so it belongs to that proposal: a case on the proposal cleans the item too, and the cleaned text then
+  // reaches the copies through the fan-out. Each copy's own text is in tasks, in its sub-project.
   {
     table: 'shared_items',
     project: `t.parent_id ${P}`,
-    owner: { kind: `'human_proposal'`, id: 't.origin_proposal_id' },
+    owner: { kind: `CASE WHEN t.origin_item_id IS NOT NULL THEN 'proposal' ELSE 'human_proposal' END`, id: 'COALESCE(t.origin_proposal_id, t.origin_item_id)' },
     text: ['title', 'description', 'removed_reason'],
-    items: { human_proposal: `t.origin_proposal_id ${P}` },
+    items: { human_proposal: `t.origin_proposal_id ${P}`, proposal: `t.origin_item_id ${P}` },
   },
   { table: 'project_transitions', project: `t.project_id ${P}`, text: ['reason'] },
   { table: 'project_archive_events', project: `t.project_id ${P}`, text: ['reason'] },

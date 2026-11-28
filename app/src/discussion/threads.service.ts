@@ -5,15 +5,25 @@ import { writeAudit } from '../audit/audit';
 import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
 import { UUID, uuidv7 } from '../common/uuid7';
 import { PG_POOL } from '../db/database.module';
-import { type ProjectContext, ProjectAccess } from '../projects/access.service';
-import { type ProjectAction, decide } from '../projects/matrix';
+import { type ProjectContext, ProjectAccess, reachesOnlyAsChildMember } from '../projects/access.service';
+import { PROJECT_MATRIX, type ProjectAction, decide } from '../projects/matrix';
 import { todayUtc8 } from '../projects/membership';
 import { indexVersion } from '../assist/passage-index';
 import { formatMessageTime } from '../assist/passages';
 import { type ThreadAnswerView, threadAnswers } from '../assist/questions.service';
 import { onMaterialRemoved } from '../assist/removal';
 import { sha256Hex } from '../notes/text';
-import { type AudienceChange, type AudienceMode, type AudienceRow, type Person, RESTRICTED_ROLES, audienceVisibleSql, parseAudienceChange } from './audience';
+import {
+  type AudienceChange,
+  type AudienceMode,
+  type AudienceRow,
+  type Person,
+  RESTRICTED_ROLES,
+  audienceVisibleSql,
+  parentLeadershipSql,
+  parseAudienceChange,
+  replyScopeVisibleSql,
+} from './audience';
 import { MINUTES_LABEL } from '../notes/notes.service';
 import { AudienceService } from './audience.service';
 import { type MessageState, cleanBody, displayBody, refuseSecrets, replyQuote } from './messages';
@@ -42,6 +52,11 @@ export interface MessageView {
   deleteReason?: string;
   /** "Possible credential removed — awaiting check" on a place masked at once for a quarantine case (history spec 7.4). */
   quarantineLabel: string | null;
+  /**
+   * In a parent's announcements space (D144, spec §10): the sub-project a reply stays within, shown to the parent's
+   * leadership only (the sub-project's name). Null for everyone else, and for every message with no scope.
+   */
+  subProject: { id: string; name: string } | null;
 }
 
 export interface MessageVersionView {
@@ -104,6 +119,9 @@ export const STALE_EDIT = 'Someone changed this since you opened it';
 export const MEETING_ENDED = 'This meeting has ended.';
 const REASON_REQUIRED = 'A reason is required (up to 500 characters).';
 const BAD_TITLE = 'A title of 1 to 200 characters is required.';
+export const ANNOUNCEMENTS_ONLY = 'A parent project has an announcements space only: start a discussion there.';
+export const CHOOSE_SUB_PROJECT = 'Say which of your sub-projects you reply for.';
+const BAD_REPLY_TO = 'Reply to a message in this thread.';
 
 type ModerationAction = 'hide' | 'unhide' | 'delete' | 'restore';
 
@@ -176,7 +194,7 @@ export class ThreadsService {
    * it is refused with HELD (409) instead.
    */
   async readable(db: Db, user: AuthUser, t: ThreadRow, write = false): Promise<{ ctx: ProjectContext; audience: AudienceRow }> {
-    const ctx = await this.access.authorize(user, 'note.view', t.projectId, db);
+    const ctx = await this.readContext(db, user, t.projectId);
     const audience = await this.audiences.load(t.audienceId, db);
     this.audiences.assertReadable(ctx, audience);
     if (t.heldCaseId) {
@@ -190,6 +208,64 @@ export class ThreadsService {
     return decide({ action, roles: ctx.roles, status: ctx.project.status }).allowed;
   }
 
+  /**
+   * The project's context for reading its discussion. On a parent (D144, spec §10), someone whose only link is a
+   * sub-project membership reads the announcements space through `announcement.read`; everyone else as on any project.
+   */
+  private async readContext(db: Db, user: AuthUser, projectId: string): Promise<ProjectContext> {
+    const ctx = await this.access.load(projectId, user, db);
+    const onlyThroughSubProject = ctx?.project.isParent === true && ctx.roles.length === 0 && ctx.grantKinds.length === 0;
+    return this.access.allow(ctx, onlyThroughSubProject ? 'announcement.read' : 'note.view');
+  }
+
+  /** What posting, editing or deleting one's own message needs: on a parent, replying to an announcement (D144). */
+  private writeAction(ctx: ProjectContext): ProjectAction {
+    return ctx.project.isParent === true ? 'announcement.reply' : 'discussion.post';
+  }
+
+  /** Whether the person may post in the project's threads now (`canPost`). */
+  private mayWrite(ctx: ProjectContext): boolean {
+    try {
+      this.access.allow(ctx, this.writeAction(ctx));
+    } catch {
+      return false;
+    }
+    // A sub-project's Member replies only for an open sub-project of theirs.
+    return ctx.roles.length > 0 || (ctx.openChildMemberOf?.length ?? 0) > 0;
+  }
+
+  /**
+   * The message, for someone who may read it by the reply-scope rule (D144), or 404: a reply another sub-project made is
+   * answered exactly as a message that does not exist, before any other check could tell them apart.
+   */
+  private async assertMessageVisible(db: Db, user: AuthUser, messageId: string): Promise<void> {
+    const { rowCount } = await db.query(
+      `SELECT 1 FROM discussion_messages m JOIN discussion_threads mt ON mt.id = m.thread_id
+        WHERE m.id = $1 AND ${replyScopeVisibleSql('m', 'mt.project_id', '$2', '$3')}`,
+      [messageId, user.id, this.access.today()],
+    );
+    if (!rowCount) throw new NotFoundException();
+  }
+
+  /**
+   * The sub-project a new message stays within (D144, spec §10), or null. Only a parent's space has one: an answer
+   * keeps the scope of the reply it answers; otherwise the leadership posts for everyone, and a sub-project's Member
+   * replies for their open sub-project (naming it, when they belong to more than one).
+   */
+  private replyScope(ctx: ProjectContext, answering: string | null, chosen: unknown): string | null {
+    if (ctx.project.isParent !== true) return null;
+    const mine = ctx.openChildMemberOf ?? [];
+    if (answering !== null) {
+      if (ctx.roles.length > 0 || mine.includes(answering)) return answering;
+      throw new ForbiddenException(PROJECT_MATRIX['announcement.reply'].refusal);
+    }
+    if (ctx.roles.length > 0) return null;
+    if (mine.length === 0) throw new ForbiddenException(PROJECT_MATRIX['announcement.reply'].refusal);
+    if (mine.length === 1 && (chosen === undefined || chosen === null || chosen === mine[0])) return mine[0];
+    if (typeof chosen === 'string' && mine.includes(chosen)) return chosen;
+    throw new BadRequestException(CHOOSE_SUB_PROJECT);
+  }
+
   async people(db: Db, ids: string[]): Promise<Person[]> {
     if (ids.length === 0) return [];
     const { rows } = await db.query(`SELECT id, display_name AS "displayName" FROM users WHERE id = ANY($1::uuid[]) ORDER BY display_name, id`, [ids]);
@@ -201,19 +277,26 @@ export class ThreadsService {
    * a quarantine case shows its (stored, cleaned) text with who deleted it, when and why. Nobody else sees that text.
    */
   private async messageViews(db: Db, viewerId: string, where: string, params: unknown[], inspectDeleted = false): Promise<MessageView[]> {
+    // The reply-scope rule (D144) bounds every message read here, and the quote of the message replied to.
+    const u = `$${params.length + 1}`;
+    const d = `$${params.length + 2}`;
     const { rows } = await db.query(
       `SELECT m.id, m.message_no AS no, m.author_id AS "authorId", au.display_name AS "authorName", m.created_at AS "createdAt",
               m.state, m.state_reason AS "stateReason", sb.display_name AS "stateByName", m.state_at AS "stateAt",
               m.held_case_id IS NOT NULL AS held, v.version_no AS version, v.body,
-              r.id AS "replyId", r.message_no AS "replyNo", r.state AS "replyState", r.held_case_id IS NOT NULL AS "replyHeld", rv.body AS "replyBody"
+              r.id AS "replyId", r.message_no AS "replyNo", r.state AS "replyState", r.held_case_id IS NOT NULL AS "replyHeld", rv.body AS "replyBody",
+              sp.id AS "subProjectId", sp.name AS "subProjectName"
          FROM discussion_messages m
+         JOIN discussion_threads mt ON mt.id = m.thread_id
          JOIN users au ON au.id = m.author_id
          JOIN LATERAL (SELECT version_no, body FROM message_versions WHERE message_id = m.id ORDER BY version_no DESC LIMIT 1) v ON true
          LEFT JOIN users sb ON sb.id = m.state_by
-         LEFT JOIN discussion_messages r ON r.id = m.reply_to_id
+         LEFT JOIN discussion_messages r ON r.id = m.reply_to_id AND ${replyScopeVisibleSql('r', 'mt.project_id', u, d)}
          LEFT JOIN LATERAL (SELECT body FROM message_versions WHERE message_id = r.id ORDER BY version_no DESC LIMIT 1) rv ON true
-        WHERE ${where} ORDER BY m.message_no`,
-      params,
+         -- The sub-project's name labels a reply for the parent's leadership only.
+         LEFT JOIN projects sp ON sp.id = m.reply_scope_project_id AND ${parentLeadershipSql('mt.project_id', u, d)}
+        WHERE (${where}) AND ${replyScopeVisibleSql('m', 'mt.project_id', u, d)} ORDER BY m.message_no`,
+      [...params, viewerId, this.access.today()],
     );
     const possible = await possibleCopies(db, 'message', rows.map((r) => r.id));
     return rows.map((r) => {
@@ -233,6 +316,7 @@ export class ThreadsService {
         text: shown.text,
         notice: shown.notice,
         quarantineLabel: possible.has(r.id) ? POSSIBLE_COPY_TEXT : null,
+        subProject: r.subProjectId ? { id: r.subProjectId as string, name: r.subProjectName as string } : null,
         replyTo: r.replyId
           ? {
               id: r.replyId,
@@ -248,12 +332,17 @@ export class ThreadsService {
 
   async start(user: AuthUser, projectId: string, body: { kind: unknown; title: unknown; meetingDate?: unknown; audience?: unknown }): Promise<ThreadView> {
     const id = await this.inTransaction(async (db) => {
-      await this.access.authorize(user, 'discussion.post', projectId, db);
+      const ctx = await this.access.load(projectId, user, db);
+      // A parent's space (D144, spec §10): only its leadership starts a thread there; a sub-project's Member may reply.
+      const parent = ctx?.project.isParent === true;
+      if (parent && ctx && reachesOnlyAsChildMember(ctx)) throw new ForbiddenException(PROJECT_MATRIX['announcement.post'].refusal);
+      this.access.allow(ctx, parent ? 'announcement.post' : 'discussion.post');
       if (body.kind !== 'discussion' && body.kind !== 'meeting') throw new BadRequestException('Choose a discussion or a meeting.');
+      if (parent && body.kind !== 'discussion') throw new BadRequestException(ANNOUNCEMENTS_ONLY);
       const kind = body.kind;
       const title = parseTitle(body.title);
       refuseSecrets(title);
-      let change: AudienceChange = { mode: 'project', namedUserIds: [] };
+      let change: AudienceChange | { mode: 'parent_wide'; namedUserIds: [] } = parent ? { mode: 'parent_wide', namedUserIds: [] } : { mode: 'project', namedUserIds: [] };
       let meetingDate: string | null = null;
       if (kind === 'meeting') {
         if (body.audience !== undefined) change = parseAudienceChange(body.audience);
@@ -281,17 +370,26 @@ export class ThreadsService {
 
   /** Threads, meetings and published notes in the project the viewer may read, newest activity first. */
   async list(user: AuthUser, projectId: string): Promise<DiscussionListItem[]> {
-    const ctx = await this.access.authorize(user, 'note.view', projectId);
+    const ctx = await this.readContext(this.pool, user, projectId);
     const visible = (alias: string) => audienceVisibleSql(alias, '$2', '$3');
+    // Counts and last activity through the reply-scope rule (D144): a reply another sub-project made is not counted.
+    // Only a parent's space holds scoped replies; elsewhere the stored figures are what the rule gives.
+    const shown = (from: string) => `${from} WHERE cm.thread_id = t.id AND ${replyScopeVisibleSql('cm', 't.project_id', '$2', '$3')}`;
+    // Someone who reaches a parent only through a sub-project reads its announcements and nothing else of it.
+    const announcementsOnly = ctx.roles.length === 0 && ctx.grantKinds.length === 0;
     // A submission is for its submitter and for PM, Deputy, Owner and Sponsor, whatever audience is intended (spec 5.4).
     const reviewer = ctx.roles.some((r) => RESTRICTED_ROLES.includes(r));
     const { rows } = await this.pool.query(
       `SELECT * FROM (
-         SELECT t.kind, t.id, t.title, COALESCE(t.last_message_at, t.created_at) AS "lastActivityAt",
-                to_char(t.meeting_date, 'YYYY-MM-DD') AS "meetingDate", t.state, a.mode AS "audienceMode", t.next_message_no - 1 AS "messageCount", NULL AS label,
-                ${possibleCopyLabelSql('thread', 't.id')}
+         SELECT t.kind, t.id, t.title,
+                CASE WHEN a.mode = 'parent_wide'
+                     THEN COALESCE((SELECT max(cv.created_at) ${shown('FROM discussion_messages cm JOIN message_versions cv ON cv.message_id = cm.id')}), t.created_at)
+                     ELSE COALESCE(t.last_message_at, t.created_at) END AS "lastActivityAt",
+                to_char(t.meeting_date, 'YYYY-MM-DD') AS "meetingDate", t.state, a.mode AS "audienceMode",
+                CASE WHEN a.mode = 'parent_wide' THEN (SELECT count(*)::int ${shown('FROM discussion_messages cm')}) ELSE t.next_message_no - 1 END AS "messageCount",
+                NULL AS label, ${possibleCopyLabelSql('thread', 't.id')}
            FROM discussion_threads t JOIN audiences a ON a.id = t.audience_id
-          WHERE t.project_id = $1 AND t.held_case_id IS NULL AND ${visible('a')}
+          WHERE t.project_id = $1 AND t.held_case_id IS NULL AND ${visible('a')} AND (NOT $5::boolean OR a.mode = 'parent_wide')
          UNION ALL
          SELECT CASE WHEN s.publication <> 'published' THEN 'submission' WHEN s.kind = 'minutes' THEN 'minutes' ELSE 'notes' END,
                 s.id, s.title, max(v.created_at), NULL, NULL, a.mode, NULL,
@@ -299,11 +397,11 @@ export class ThreadsService {
                      WHEN s.kind = 'minutes' THEN '${MINUTES_LABEL}' END,
                 ${possibleCopyLabelSql('source', 's.id')}
            FROM sources s JOIN audiences a ON a.id = s.audience_id JOIN source_versions v ON v.source_id = s.id
-          WHERE s.project_id = $1 AND s.status = 'active' AND s.held_case_id IS NULL AND s.kind IN ('notes', 'minutes')
+          WHERE s.project_id = $1 AND s.status = 'active' AND s.held_case_id IS NULL AND s.kind IN ('notes', 'minutes') AND NOT $5::boolean
             AND ((s.publication = 'published' AND ${visible('a')}) OR (s.publication <> 'published' AND ($4::boolean OR s.submitted_by = $2::uuid)))
           GROUP BY s.id, a.mode
        ) items ORDER BY "lastActivityAt" DESC, id DESC`,
-      [projectId, user.id, this.access.today(), reviewer],
+      [projectId, user.id, this.access.today(), reviewer, announcementsOnly],
     );
     return rows as DiscussionListItem[];
   }
@@ -332,7 +430,7 @@ export class ThreadsService {
         this.pool,
         (await this.pool.query(`SELECT user_id AS id FROM meeting_attendees WHERE thread_id = $1`, [t.id])).rows.map((r) => r.id),
       ),
-      canPost: this.allowed(ctx, 'discussion.post') && t.state !== 'ended',
+      canPost: this.mayWrite(ctx) && t.state !== 'ended',
       canModerate: this.allowed(ctx, 'message.moderate'),
     };
   }
@@ -343,31 +441,40 @@ export class ThreadsService {
     await indexVersion(db, 'message_version', versionId, projectId, text, { messageNo, author, at: formatMessageTime(at) });
   }
 
-  async post(user: AuthUser, threadId: string, body: { body: unknown; replyToId?: unknown }): Promise<MessageView> {
+  async post(user: AuthUser, threadId: string, body: { body: unknown; replyToId?: unknown; subProjectId?: unknown }): Promise<MessageView> {
     const messageId = await this.inTransaction(async (db) => {
       // The thread row lock keeps message numbers gap-free and in order when two people post at once.
       const t = await this.threadRow(db, threadId, true);
-      await this.readable(db, user, t, true);
-      await this.access.authorize(user, 'discussion.post', t.projectId, db);
+      const { ctx } = await this.readable(db, user, t, true);
+      this.access.allow(ctx, this.writeAction(ctx));
       if (t.state === 'ended') throw new ConflictException(MEETING_ENDED);
       const text = cleanBody(body.body);
       refuseSecrets(text);
       let replyTo: string | null = null;
+      let answering: string | null = null;
       if (body.replyToId !== undefined && body.replyToId !== null) {
-        const ok =
-          typeof body.replyToId === 'string' &&
-          UUID.test(body.replyToId) &&
-          (await db.query(`SELECT 1 FROM discussion_messages WHERE id = $1 AND thread_id = $2`, [body.replyToId, t.id])).rowCount === 1;
-        if (!ok) throw new BadRequestException('Reply to a message in this thread.');
+        // Only a message this person may read: another sub-project's reply is refused as one that does not exist.
+        const found =
+          typeof body.replyToId === 'string' && UUID.test(body.replyToId)
+            ? await db.query(
+                `SELECT m.reply_scope_project_id AS scope FROM discussion_messages m
+                  WHERE m.id = $1 AND m.thread_id = $2 AND ${replyScopeVisibleSql('m', '$3::uuid', '$4', '$5')}`,
+                [body.replyToId, t.id, t.projectId, user.id, this.access.today()],
+              )
+            : null;
+        if (!found?.rowCount) throw new BadRequestException(BAD_REPLY_TO);
         replyTo = body.replyToId as string;
+        answering = found.rows[0].scope as string | null;
       }
+      const scope = this.replyScope(ctx, answering, body.subProjectId);
       const at = this.now();
       const no = (await db.query(`SELECT next_message_no AS n FROM discussion_threads WHERE id = $1`, [t.id])).rows[0].n as number;
       await db.query(`UPDATE discussion_threads SET next_message_no = $2, last_message_at = $3 WHERE id = $1`, [t.id, no + 1, at]);
       const id = uuidv7(at.getTime());
       await db.query(
-        `INSERT INTO discussion_messages (id, thread_id, message_no, author_id, reply_to_id, created_at) VALUES ($1, $2, $3, $4, $5, $6)`,
-        [id, t.id, no, user.id, replyTo, at],
+        `INSERT INTO discussion_messages (id, thread_id, message_no, author_id, reply_to_id, created_at, reply_scope_project_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [id, t.id, no, user.id, replyTo, at, scope],
       );
       const versionId = uuidv7(at.getTime());
       await db.query(
@@ -403,10 +510,11 @@ export class ThreadsService {
     await this.inTransaction(async (db) => {
       // The message row lock makes two edits based on the same version meet: the second sees the first and is refused.
       const m = await this.messageRow(db, messageId, true);
-      await this.readable(db, user, m.t, true);
+      const { ctx } = await this.readable(db, user, m.t, true);
+      await this.assertMessageVisible(db, user, messageId);
       if (m.heldCaseId) throw new ConflictException(HELD);
       if (m.authorId !== user.id) throw new ForbiddenException('Only the author can edit a message.');
-      await this.access.authorize(user, 'discussion.post', m.t.projectId, db);
+      this.access.allow(ctx, this.writeAction(ctx));
       if (m.t.state === 'ended') throw new ConflictException(MEETING_ENDED);
       if (m.state !== 'visible') throw new ConflictException('This message is hidden or deleted, so it cannot be edited.');
       const based = body.basedOnVersion;
@@ -440,11 +548,12 @@ export class ThreadsService {
     await this.inTransaction(async (db) => {
       // Thread row first, then message row: the order posts and edits use, so moderation cannot deadlock with them.
       const m = await this.messageRow(db, messageId, true);
-      await this.readable(db, user, m.t, true);
+      const { ctx } = await this.readable(db, user, m.t, true);
+      await this.assertMessageVisible(db, user, messageId);
       if (m.heldCaseId) throw new ConflictException(HELD);
       // Deleting one's own message needs only the right to post; every other move needs the moderator's (or restorer's) action.
-      if (action === 'delete' && m.authorId === user.id) await this.access.authorize(user, 'discussion.post', m.t.projectId, db);
-      else await this.access.authorize(user, MODERATION[action].matrix, m.t.projectId, db);
+      if (action === 'delete' && m.authorId === user.id) this.access.allow(ctx, this.writeAction(ctx));
+      else this.access.allow(ctx, MODERATION[action].matrix);
       const reason = readReason(body.reason, 'a reason', { max: 500, refusal: REASON_REQUIRED });
       const rule = MODERATION[action];
       if (!rule.from.includes(m.state)) throw new ConflictException(rule.refusal(m.state));
@@ -488,6 +597,7 @@ export class ThreadsService {
   async versions(user: AuthUser, messageId: string): Promise<MessageVersionView[]> {
     const m = await this.messageRow(this.pool, messageId);
     const { ctx } = await this.readable(this.pool, user, m.t);
+    await this.assertMessageVisible(this.pool, user, messageId);
     const held = (await this.pool.query(`SELECT held_case_id IS NOT NULL AS held FROM discussion_messages WHERE id = $1`, [messageId])).rows[0].held as boolean;
     if (held || (m.state === 'deleted' && ctx.inspectDeleted !== true)) throw new NotFoundException();
     if (m.state === 'hidden' && m.authorId !== user.id) return [];

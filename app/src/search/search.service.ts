@@ -2,7 +2,7 @@ import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common'
 import type { Pool, PoolClient } from 'pg';
 import type { AuthUser } from '../auth/tokens';
 import { UUID } from '../common/uuid7';
-import { activeManagerSql, audienceVisibleSql } from '../discussion/audience';
+import { activeManagerSql, audienceVisibleSql, replyScopeVisibleSql } from '../discussion/audience';
 import { PG_POOL } from '../db/database.module';
 import { summaryShownSql } from '../assist/material';
 import { loadOutputAccessRow, outputListedSql, readsOutput } from '../outputs/readers';
@@ -100,9 +100,11 @@ WITH hits AS (
      -- A Deleted or held record (and a question's answers with it) is not found (history spec 4.3): item_id is the record.
      AND ${unheldRecordRefSql('d.kind', 'd.item_id')}
      -- A held message, a message of a held thread, and a held proposal are not found (history spec 7.2); the view
-     -- already leaves out hidden and deleted messages.
+     -- already leaves out hidden and deleted messages. A reply in a parent's announcements space is found only by the
+     -- parent's leadership and its own sub-project's Members (D144, the reply-scope rule).
      AND (d.kind <> 'message' OR EXISTS (SELECT 1 FROM discussion_messages hm JOIN discussion_threads ht ON ht.id = hm.thread_id
-                                          WHERE hm.id = d.item_id AND hm.held_case_id IS NULL AND ht.held_case_id IS NULL))
+                                          WHERE hm.id = d.item_id AND hm.held_case_id IS NULL AND ht.held_case_id IS NULL
+                                            AND ${replyScopeVisibleSql('hm', 'ht.project_id', user, '$3')}))
      AND (d.kind <> 'ai_proposal' OR EXISTS (SELECT 1 FROM extraction_items hx WHERE hx.id = d.item_id AND hx.held_case_id IS NULL))
      -- A register entry (title, report type, categories; never file content) is found by those who may read it (spec 4.7):
      -- not Deleted, held or Withdrawn, and within its audience. An output in access review is confirmed again below.

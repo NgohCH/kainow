@@ -846,7 +846,8 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
     );
     refused(await change(f.parent.id, 'amend_task', 'task', old, { addSubtask: { title: 'Part', assigneeId: f.ids.pm, dueOn: '2026-12-01' }, reason: 'Split' }), 409, NO_TASKS_ON_PARENT);
 
-    // An AI proposal of an action is not made into a task on a parent either.
+    // An AI proposal of an action is not made into a task on a parent either: it becomes a shared item (D144, spec §10),
+    // which takes no assignee.
     const records = t.app.get(RecordsService);
     const ctx = await t.app.get(ProjectAccess).load(f.parent.id, { id: f.ids.own, email: 'own@example.org', displayName: 'own', role: 'member' });
     assert.ok(ctx);
@@ -855,7 +856,7 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
       await c.query('BEGIN');
       await assert.rejects(
         records.createFrom(c, ctx, { itemId: uuidv7() }, { kind: 'action', text: 'From the notes', owner: null }, { dueOn: '2026-12-01', assigneeId: f.ids.pm }, { id: f.ids.own } as never, t.clock.now()),
-        (e: { status?: number; message?: string }) => e.status === 409 && e.message === NO_TASKS_ON_PARENT,
+        (e: { status?: number; message?: string }) => e.status === 400 && e.message === SHARED_ITEM_NO_ASSIGNEE,
       );
     } finally {
       await c.query('ROLLBACK');
