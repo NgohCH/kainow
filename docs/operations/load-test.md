@@ -200,6 +200,7 @@ Removing one shared item, until every open copy was cancelled: 6.2 s.
 - **What changed.** The first measurement (below) missed: the grid's slowest tries 2.0 to 2.3 s, Home 3.6 s and My tasks 5 to 10 s. The cause: PostgreSQL compiled the figures query over the 150,000 copies before running it (JIT, about 1 s with the old query and 3 s with a first rewrite), and the application then counted 150,000 rows itself. The API's connections now run with JIT off (as the sweeps already did), the figures are counted in the database, and Home's side menu and page share one read of `/dashboard/me`.
 - **Removal.** Every open copy was cancelled 6.2 s after the approval. The 52 s wait seen the first time did not happen again; `shared-items.http` now checks that a removal reaches the copies with no minute tick running.
 - **Making the set.** The worker made the 150,000 copies in 51.5 minutes (about 49 a second).
+- **Parent digest.** Not measured in these runs. Since the final review it is bounded: per Active sub-project the overdue, due soon and blocked counts and at most 5 tasks, with "And n more" and a link to the grid, built once per run in a fixed number of queries (at most 1,500 tasks listed at 300 sub-projects, instead of every open task). One build at the limits is to be timed on the acceptance machine.
 
 ### First measurement: 28 November 2026 (before fix round 1)
 
