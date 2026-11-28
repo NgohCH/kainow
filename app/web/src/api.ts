@@ -317,6 +317,12 @@ export interface ProjectSummary {
   archived: boolean;
   /** Tasks assigned to you here that are not finished. */
   myOpenTasks: number;
+  /** A parent of sub-projects (D144), fixed at creation. */
+  isParent?: boolean;
+  /** The parent, for a sub-project. */
+  parent?: { id: string; name: string } | null;
+  /** On a parent only: how many sub-projects it has. */
+  subProjectCount?: number;
 }
 
 export interface AdminProjectRow {
@@ -338,6 +344,10 @@ export interface Membership {
   state: MembershipState;
   /** Shown to role managers for a held membership. */
   holdReason?: string | null;
+  /** A copy of the parent project's membership (shared leadership, D144): managed on the parent only. */
+  fromParent?: string | null;
+  /** This local Deputy is marked as the sub-project's lead. */
+  isLead?: boolean;
 }
 
 export interface Grant {
@@ -439,4 +449,24 @@ export interface Project {
   inspectDeleted?: boolean;
   /** Set while an Owner or Sponsor lets the Project Manager delete and restore records (D83). */
   recordDeletionDelegation?: { pm: string; by: string; reason: string; at: string } | null;
+  /** A parent of sub-projects (D144). */
+  isParent?: boolean;
+  /** The parent, for a sub-project. */
+  parent?: { id: string; name: string } | null;
+  /** On a parent: how many sub-projects it has. */
+  subProjectCount?: number;
+  /** On a sub-project: its lead, or the parent's Project Manager standing in (`marked` false). */
+  lead?: { userId: string; displayName: string; marked: boolean } | null;
 }
+
+/** A shared item's common part, as a sub-project's people read it on the parent (D144). */
+export interface CommonPart { id: string; title: string; description: string | null; dueOn: string; stage: { id: string; name: string } | null }
+
+/**
+ * What `GET /projects/:id` gives someone who reaches a parent only through one of its sub-projects: its name and state,
+ * and the shared items' common part. No members, settings or sub-project names.
+ */
+export interface ChildMemberParent { id: string; name: string; isParent: true; status: ProjectStatus; sharedItems?: CommonPart[] }
+
+/** The full project, or the parent as a sub-project's people see it. */
+export const isChildMemberView = (p: Project | ChildMemberParent): p is ChildMemberParent => !('myRoles' in p);

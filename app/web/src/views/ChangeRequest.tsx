@@ -36,7 +36,7 @@ function currentFor(request: RequestView, work?: WorkContext, description?: stri
   return {
     names,
     subtaskTitles: Object.fromEntries(work.tasks.map((t) => [t.id, t.title])),
-    ...(task ? { title: task.title, assigneeId: task.assignee.id, dueOn: task.dueOn, description } : {}),
+    ...(task ? { title: task.title, assigneeId: task.assignee.id ?? undefined, dueOn: task.dueOn, description } : {}),
     ...(decision ? { statement: decision.statement } : {}),
   };
 }

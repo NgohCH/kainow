@@ -38,7 +38,8 @@ export function TaskBoxView<T extends BoxTask>({ box, action, level = 4 }: { box
       {t.quarantineLabel && <StatusLabel meaning="review" word={t.quarantineLabel} />}
       <p className="meta task-box-line">
         <span>Due {dayLabel(t.dueOn)}</span>
-        <span>{t.assignee.displayName}</span>
+        {/* A shared copy with no assignee says "Not assigned" among its labels (D144). */}
+        {t.assignee.id !== null && <span>{t.assignee.displayName}</span>}
         {parent && <span>{parent}</span>}
         {progress && <span>{progress}</span>}
       </p>

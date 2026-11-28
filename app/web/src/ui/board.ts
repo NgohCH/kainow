@@ -18,7 +18,8 @@ export type BoardTask = {
   overdue: boolean;
   dueSoon: boolean;
   completedOn: string | null;
-  assignee: { id: string; displayName: string };
+  /** id null: a shared copy with no assignee yet ("Not assigned"). */
+  assignee: { id: string | null; displayName: string };
   projectId: string;
   projectName: string;
   /** Subtask progress the caller already knows (the server's count); it replaces the one worked out from the list. */
@@ -27,6 +28,10 @@ export type BoardTask = {
 
 export type BoardBox<T extends BoardTask = BoardTask> = { task: T; subtasks: { task: T; depth: number }[]; progress: { done: number; total: number } };
 export type BoardColumn<T extends BoardTask = BoardTask> = { key: string; heading: string; meaning?: Meaning; boxes: BoardBox<T>[]; folded: boolean };
+
+/** A shared copy's assignee before it has one (D144), and the key of its column on the board by assignee. */
+export const NOT_ASSIGNED = 'Not assigned';
+const NOT_ASSIGNED_KEY = 'not-assigned';
 
 /** Completed tasks stay on the board this many days. */
 export const COMPLETED_DAYS = 30;
@@ -156,12 +161,14 @@ export function byAssignee<T extends BoardTask>(tasks: readonly T[], today: stri
   }
   const people = new Map<string, { name: string; boxes: BoardBox<T>[] }>();
   for (const box of placed) {
-    const who = people.get(box.task.assignee.id) ?? { name: box.task.assignee.displayName, boxes: [] };
+    const key = box.task.assignee.id ?? NOT_ASSIGNED_KEY;
+    const who = people.get(key) ?? { name: box.task.assignee.id === null ? NOT_ASSIGNED : box.task.assignee.displayName, boxes: [] };
     who.boxes.push(box);
-    people.set(box.task.assignee.id, who);
+    people.set(key, who);
   }
+  // Shared copies waiting for their first assignee stand in one "Not assigned" column, first.
   return [...people.entries()]
-    .sort(([ia, a], [ib, b]) => cmp(a.name, b.name) || cmp(ia, ib))
+    .sort(([ia, a], [ib, b]) => Number(ib === NOT_ASSIGNED_KEY) - Number(ia === NOT_ASSIGNED_KEY) || cmp(a.name, b.name) || cmp(ia, ib))
     .map(([id, who]) => ({ key: id, heading: who.name, boxes: who.boxes.sort(order), folded: false }));
 }
 

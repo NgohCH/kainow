@@ -131,3 +131,9 @@ test('needs you columns drop empty ones, keep same-named projects apart and coun
   assert.equal(cols.reduce((n, c) => n + c.projects.reduce((m, p) => m + p.items.length, 0), 0), items.length);
   assert.deepEqual(needsYouColumns([]), []);
 });
+
+test('by assignee: shared copies with no assignee yet stand in one "Not assigned" column, first (D144)', () => {
+  const none = { id: null, displayName: 'Not assigned' };
+  const cols = byAssignee([t('a', { assignee: bob }), t('c1', { assignee: none }), t('b'), t('c2', { assignee: none })], TODAY);
+  assert.deepEqual(cols.map((c) => [c.heading, ids(c)]), [['Not assigned', ['c1', 'c2']], ['Ann Lee', ['b']], ['Bob Tan', ['a']]]);
+});

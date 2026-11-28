@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useReducer, useRef, useState } from 'react';
-import { ApiError, api, type Project } from '../api.ts';
+import { ApiError, api, type ChildMemberParent, type Project, type ProjectSummary } from '../api.ts';
 import {
   accessChangedLabel,
   audienceTag,
@@ -7,6 +7,7 @@ import {
   getThread,
   initialThread,
   isAccessLost,
+  isAnnouncements,
   type MessageActionName,
   formatMeetingDate,
   messageActions,
@@ -35,24 +36,53 @@ import { SummaryRequest } from './SummaryView.tsx';
 import { useFocusItem } from './useFocusItem.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
 
-/** The crumbs above a thread or meeting: Projects, the project, its Discussion tab. */
-const threadCrumbs = (projectId: string, projectName: string | undefined) => [
+/** The crumbs above a thread or meeting: Projects, the project, its Discussion tab (a parent's Announcements). */
+const threadCrumbs = (projectId: string, projectName: string | undefined, announcements = false) => [
   { text: 'Projects', href: '#/projects' },
-  { text: projectName ?? 'Project', href: `#/projects/${projectId}` },
-  { text: 'Discussion', href: `#/projects/${projectId}/discussion` },
+  { text: projectName ?? 'Project', href: `#/projects/${projectId}${announcements ? '/announcements' : ''}` },
+  announcements ? { text: 'Announcements', href: `#/projects/${projectId}/announcements` } : { text: 'Discussion', href: `#/projects/${projectId}/discussion` },
 ];
+
+/** The announcements space's audience, in words: who reads the leadership's posts, and who reads a reply (D144, spec §10). */
+const ANNOUNCEMENTS_LINE =
+  "Announcements: the parent project's leadership and the people of every open sub-project read the leadership's posts. A reply is read only by the leadership and the people of the replier's own sub-project.";
+
+/** The open sub-projects of this parent the person works in, for choosing which one a reply is for. */
+function useMySubProjects(parentId: string, enabled: boolean): Array<{ id: string; name: string }> {
+  const [subs, setSubs] = useState<Array<{ id: string; name: string }>>([]);
+  useEffect(() => {
+    if (!enabled) return setSubs([]);
+    let stale = false;
+    api.get<{ projects: ProjectSummary[] }>('/projects').then(
+      (r) => {
+        if (stale) return;
+        setSubs(
+          r.projects
+            .filter((p) => p.parent?.id === parentId && ['draft', 'planned', 'active'].includes(p.status) && p.myRoles.length > 0 && !p.archived)
+            .map((p) => ({ id: p.id, name: p.name }))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        );
+      },
+      () => !stale && setSubs([]),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [parentId, enabled]);
+  return subs;
+}
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
 /** One discussion thread or meeting: the messages, the composer and the analysis status. */
 export function Thread({ projectId, threadId, meId, messageNo, answerId = null }: { projectId: string; threadId: string; meId: string; messageNo: number | null; answerId?: string | null }) {
   const [first, setFirst] = useState<ThreadView | null>(null);
-  const [project, setProject] = useState<Project | null>(null);
+  const [project, setProject] = useState<Project | ChildMemberParent | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     getThread(threadId).then(setFirst, (e) => setError(e instanceof ApiError && e.status === 404 ? NOT_AVAILABLE : errText(e)));
-    api.get<{ project: Project }>(`/projects/${projectId}`).then(
+    api.get<{ project: Project | ChildMemberParent }>(`/projects/${projectId}`).then(
       (r) => setProject(r.project),
       () => undefined,
     );
@@ -69,9 +99,11 @@ export function Thread({ projectId, threadId, meId, messageNo, answerId = null }
   return <ThreadBody key={threadId} first={first} projectId={projectId} meId={meId} messageNo={messageNo} answerId={answerId} project={project} />;
 }
 
-function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { first: ThreadView; projectId: string; meId: string; messageNo: number | null; answerId: string | null; project: Project | null }) {
-  const roles: string[] = project?.myRoles ?? [];
-  const memberships = project?.memberships ?? [];
+function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { first: ThreadView; projectId: string; meId: string; messageNo: number | null; answerId: string | null; project: Project | ChildMemberParent | null }) {
+  // Someone who reaches a parent only through a sub-project reads its name and state, never its people.
+  const full = project && 'myRoles' in project ? project : null;
+  const roles: string[] = full?.myRoles ?? [];
+  const memberships = full?.memberships ?? [];
   const canRestore = roles.some((r) => r === 'pm' || r === 'deputy_pm');
   const open = project ? ['draft', 'planned', 'active'].includes(project.status) : false;
   const [s, dispatch] = useReducer(threadReducer, undefined, () => initialThread(first, meId));
@@ -84,6 +116,10 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
   const [selected, setSelected] = useState<string[]>([]);
   const composer = useRef<HTMLTextAreaElement>(null);
   const t = s.thread;
+  const announcements = isAnnouncements(t.audience);
+  // In a parent's announcements space a reply is for one sub-project: someone in several says which.
+  const mySubs = useMySubProjects(projectId, announcements && roles.length === 0);
+  const [replyFor, setReplyFor] = useState('');
 
   // Poll: every 5 seconds while the tab is visible, every 30 seconds otherwise; coming back to the tab polls at once.
   useEffect(() => {
@@ -156,7 +192,7 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
     setPosting(true);
     setPostError(null);
     try {
-      const message = await postMessage(t.id, s.draft, s.replyToId ?? undefined);
+      const message = await postMessage(t.id, s.draft, s.replyToId ?? undefined, mySubs.length > 1 && replyFor ? replyFor : undefined);
       dispatch({ type: 'posted', message });
       composer.current?.focus();
     } catch (err) {
@@ -171,8 +207,9 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
   const toggle = (id: string) => setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   const visibleIds = new Set(t.messages.filter((m) => m.state === 'visible').map((m) => m.id));
   const chosen = selected.filter((id) => visibleIds.has(id));
-  const audienceLine =
-    t.audience.mode === 'project'
+  const audienceLine = announcements
+    ? ANNOUNCEMENTS_LINE
+    : t.audience.mode === 'project'
       ? audienceTag('project')
       : `${audienceTag('restricted')}: ${t.audience.namedUsers.map((u) => u.displayName).join(', ') || 'no one named'}, plus the Project Manager, Deputies, Owner and Sponsors`;
   const meeting = t.kind === 'meeting';
@@ -184,7 +221,7 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
     return (
       <main className="page narrow">
         <p role="alert" className="error">{NOT_AVAILABLE}</p>
-        <a href={`#/projects/${projectId}/discussion`}>Back to Discussion</a>
+        <a href={`#/projects/${projectId}/${announcements ? 'announcements' : 'discussion'}`}>{announcements ? 'Back to Announcements' : 'Back to Discussion'}</a>
       </main>
     );
   }
@@ -197,9 +234,9 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
 
   return (
     <main className={meeting ? 'page thread' : 'page narrow thread'}>
-      <PageHeader crumbs={threadCrumbs(projectId, project?.name)} title={t.title} />
+      <PageHeader crumbs={threadCrumbs(projectId, project?.name, announcements)} title={t.title} />
       <p className="meta thread-facts">
-        {meeting ? 'Meeting' : 'Discussion'}
+        {meeting ? 'Meeting' : announcements ? 'Announcement' : 'Discussion'}
         {t.meetingDate ? ` · ${formatMeetingDate(t.meetingDate)}` : ''}
         {t.state === 'ended' ? ' · Ended' : ''}
         {' · '}
@@ -269,6 +306,19 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
               Replying to #{replyTarget.no} by {replyTarget.author.displayName}{' '}
               <button type="button" className="quiet" onClick={() => dispatch({ type: 'replyTo', id: null })}>Cancel reply</button>
             </p>
+          )}
+          {announcements && mySubs.length > 1 && (
+            <label>
+              Reply for
+              <select value={replyFor} onChange={(e) => setReplyFor(e.target.value)} required={!replyTarget}>
+                <option value="">Choose your sub-project</option>
+                {mySubs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <span className="hint">Your reply is read by the leadership and the people of that sub-project only. A reply to a reply stays with that reply's sub-project.</span>
+            </label>
+          )}
+          {announcements && mySubs.length <= 1 && roles.length === 0 && (
+            <p className="hint">Your reply is read by the leadership and the people of your own sub-project only.</p>
           )}
           <label>
             Write a message
@@ -404,6 +454,7 @@ function MessageItem({
           </label>
         )}
         {lines.byline}
+        {m.subProject && <> {' · '}<span className="badge">For {m.subProject.name}</span></>}
         {lines.edited && (
           <>
             {' · '}

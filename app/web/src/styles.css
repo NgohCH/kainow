@@ -1281,3 +1281,25 @@ button.stat-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow:
 [data-density="compact"] .timeline-line { padding: 0.2rem 0; }
 [data-density="compact"] .stat-grid { gap: 0.5rem; }
 [data-density="compact"] .stat-tile { padding: 0.45rem 0.8rem; }
+
+/* A parent project's views (D144). The grid is its own real table: it keeps its row and column headers at every width,
+   and below 700 px shows one sub-project's column, picked from the list above it. Wide pages scroll inside their box. */
+.parent-grid { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--surface); }
+.parent-grid caption { text-align: left; font-family: var(--serif); font-size: 18px; padding: 0 0 0.5rem; }
+.parent-grid th, .parent-grid td { text-align: left; padding: 0.5rem 0.7rem; border-bottom: 1px solid var(--muted-wash); vertical-align: top; }
+.parent-grid thead th { font-weight: 600; border-bottom-color: var(--rule); min-width: 9rem; }
+.parent-grid tbody th, .parent-grid tfoot th { font-weight: 600; min-width: 12rem; }
+.parent-grid tfoot :is(th, td) { border-top: 2px solid var(--rule); }
+.parent-grid td a { display: inline-block; }
+.grid-sub-facts { display: block; font-weight: 400; margin-top: 0.15rem; }
+.grid-picker { display: flex; flex-wrap: wrap; }
+.grid-picker select { max-width: 100%; }
+@media (max-width: 699px) {
+  .parent-grid thead th, .parent-grid tbody th, .parent-grid tfoot th { min-width: 0; width: 50%; }
+}
+.table-filters fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; align-items: baseline; }
+.table-filters fieldset legend { font-size: 13px; font-weight: 600; padding: 0; margin-bottom: 0.2rem; }
+.table-filters fieldset label.check { flex-direction: row; font-size: 13px; }
+.sub-project-fold { margin-top: 0.3rem; }
+.sub-project-fold ul { margin: 0.3rem 0 0; }
+.task-evidence li { margin: 0.25rem 0; }

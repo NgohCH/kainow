@@ -14,6 +14,8 @@ import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { attentionFlags, groupProjects } from '../ui/home.ts';
 import { projectMeaning } from '../ui/meanings.ts';
 import { projectsChanged } from '../ui/menu.ts';
+import { foldSubProjects } from '../ui/parentGrid.ts';
+import { plural } from '../format.ts';
 import type { StageTemplate } from '../ui/stages.ts';
 import { StageList } from './StageTemplates.tsx';
 
@@ -44,8 +46,31 @@ const HISTORY_COLUMNS: Record<'deferred' | 'closed', Column<Row>[]> = {
   ],
 };
 
+/** A parent's sub-projects, folded under it until opened (D144, spec §12): each linked, with its state. */
+function SubProjectFold({ parent, subs }: { parent: Row; subs: Row[] }) {
+  const [open, setOpen] = useState(false);
+  if (subs.length === 0) return null;
+  return (
+    <div className="sub-project-fold">
+      <button type="button" className="link-button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {open ? 'Hide' : 'Show'} its sub-projects<span className="visually-hidden"> of {parent.name}</span>
+      </button>
+      {open && (
+        <ul className="plain">
+          {subs.map((c) => (
+            <li key={c.id}>
+              <a href={`#/projects/${c.id}`}>{c.name}</a> <StatusLabel meaning={projectMeaning(c.status)} />
+              {c.archived && <span className="meta"> (archived)</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** The columns of the current projects, or of one History table: there the state's own columns take the State column's place. */
-function rowColumns(showManager: boolean, history?: 'deferred' | 'closed'): Column<Row>[] {
+function rowColumns(showManager: boolean, history?: 'deferred' | 'closed', children: ReadonlyMap<string, Row[]> = new Map()): Column<Row>[] {
   const cols: Column<Row>[] = [
     {
       key: 'project', header: 'Project', sortValue: (p) => p.name.toLowerCase(),
@@ -53,8 +78,11 @@ function rowColumns(showManager: boolean, history?: 'deferred' | 'closed'): Colu
         <>
           <a href={`#/projects/${p.id}`}>{p.name}</a>
           {p.archived && <span className="meta"> (archived)</span>}
+          {p.isParent && <span className="row-note"> Parent of {plural(p.subProjectCount ?? 0, 'sub-project')}</span>}
+          {p.parent && <span className="row-note"> Sub-project of {p.parent.name}</span>}
           <span className="row-note"> {p.access ? accessLabel(p.access) : `You: ${p.myRoles.map(roleLabel).join(', ')}`}</span>
           {p.myOpenTasks > 0 && <span className="row-note"> · Your open tasks: {p.myOpenTasks}</span>}
+          {p.isParent && <SubProjectFold parent={p} subs={children.get(p.id) ?? []} />}
         </>
       ),
     },
@@ -147,12 +175,15 @@ export function Projects({ isAdmin, history }: { isAdmin: boolean; history: { ar
   const rows: Row[] = useMemo(() => (projects ?? []).map((p) => ({ ...p, measures: measures.get(p.id), manager: managers.get(p.id) ?? null })), [projects, measures, managers]);
   const live = rows.filter((p) => !p.archived);
   const counts = (s: ProjectStatus) => live.filter((p) => p.status === s).length;
-  const shown = groupProjects(rows, state, archived);
+  // Sub-projects whose parent is listed fold under it; the rest stand on their own (D144).
+  const family = useMemo(() => foldSubProjects(rows), [rows]);
+  const shown = groupProjects(family.top, state, archived);
   const archivedCount = rows.length - live.length;
   const columns = useMemo(() => {
     const showManager = isAdmin && all !== null;
-    return { current: rowColumns(showManager), deferred: rowColumns(showManager, 'deferred'), closed: rowColumns(showManager, 'closed') };
-  }, [isAdmin, all]);
+    const c = family.children;
+    return { current: rowColumns(showManager, undefined, c), deferred: rowColumns(showManager, 'deferred', c), closed: rowColumns(showManager, 'closed', c) };
+  }, [isAdmin, all, family]);
 
   return (
     <main className="page">
@@ -239,6 +270,7 @@ function NewProject({ onCreated }: { onCreated: (p: Project) => void }) {
   const [plannedEnd, setPlannedEnd] = useState('');
   const [templates, setTemplates] = useState<StageTemplate[]>([]);
   const [templateId, setTemplateId] = useState('');
+  const [isParent, setIsParent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -266,6 +298,7 @@ function NewProject({ onCreated }: { onCreated: (p: Project) => void }) {
         contributingDepartmentIds: contributing,
         plannedEnd: plannedEnd || null,
         ...(templateId ? { stageTemplateId: templateId } : {}),
+        ...(isParent ? { isParent: true } : {}),
       });
       projectsChanged();
       onCreated(r.project);
@@ -337,10 +370,22 @@ function NewProject({ onCreated }: { onCreated: (p: Project) => void }) {
           Planned end (optional)
           <input type="date" value={plannedEnd} onChange={(e) => setPlannedEnd(e.target.value)} />
         </label>
+        <div>
+          <label className="check">
+            <input type="checkbox" checked={isParent} onChange={(e) => setIsParent(e.target.checked)} /> Parent of sub-projects
+          </label>
+          <p className="hint">
+            For work that repeats the same checklist across many teams, such as programmes or branches. The work happens in its sub-projects; it shares its leadership and items with each. This cannot be changed later.
+          </p>
+        </div>
         {departments.length === 0 && <p className="warn">No departments yet. An administrator adds them under Departments.</p>}
         {error && <p role="alert" className="error">{error}</p>}
         <button className="primary" disabled={busy}>Create project</button>
-        <p className="meta">You become its Project Manager. It starts as a Draft; appoint an Owner or Sponsor and a Member before making it Planned.</p>
+        <p className="meta">
+          {isParent
+            ? 'You become its Project Manager. It starts as a Draft; appoint an Owner or Sponsor before making it Planned, then create its sub-projects.'
+            : 'You become its Project Manager. It starts as a Draft; appoint an Owner or Sponsor and a Member before making it Planned.'}
+        </p>
       </form>
     </section>
   );

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { projectTabs, tabForHash, type ProjectTabsContext } from './projectTabs.ts';
+import { parseProjectHash, projectTabs, tabForHash, type ProjectTabsContext } from './projectTabs.ts';
 
 const member: ProjectTabsContext = {
   roles: ['member'],
@@ -73,4 +73,33 @@ test('tabForHash: old addresses keep their place', () => {
   assert.equal(tabForHash('deadline-review'), 'deadline-review');
   // A person's proposal was linked as notes/<id>: it now lives on the Proposals tab.
   assert.equal(tabForHash('notes', '0f8fad5b-d9cb-469f-a165-70867728950e'), 'proposals');
+});
+
+test('a parent of sub-projects has its own tabs: the seven of the design, then People and Outputs (D144)', () => {
+  const leader = { ...member, roles: ['pm'], isParent: true };
+  assert.deepEqual(texts(leader), ['Overview', 'Grid', 'Sub-projects', 'Shared items', 'Announcements', 'Timeline', 'Settings', 'People', 'Outputs']);
+  assert.deepEqual(keys(leader).slice(0, 5), ['overview', 'grid', 'sub-projects', 'shared-items', 'announcements']);
+  // The lifecycle tabs still come when they call for action.
+  assert.deepEqual(keys({ ...leader, closingNeeded: true }).slice(-1), ['closing']);
+  // No Work, Proposals, Notes or Discussion: a parent has no tasks of its own; its space is Announcements.
+  for (const k of ['work', 'proposals', 'notes', 'discussion', 'drafts', 'feedback']) assert.ok(!keys(leader).includes(k), k);
+});
+
+test('someone who reaches a parent only through a sub-project gets Announcements and the shared items only', () => {
+  const child = { ...member, roles: [], contentAllowed: false, isParent: true, childMember: true };
+  assert.deepEqual(keys(child), ['announcements', 'shared-items']);
+});
+
+test('the new tabs have addresses; the old ones keep working, with or without a page in the address', () => {
+  const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  for (const tab of ['grid', 'sub-projects', 'shared-items', 'announcements']) {
+    assert.deepEqual(parseProjectHash(`#/projects/${id}/${tab}`), { projectId: id, tab, itemId: undefined });
+  }
+  assert.deepEqual(parseProjectHash(`#/projects/${id}/grid?page=2&sort=name`), { projectId: id, tab: 'grid', itemId: undefined });
+  assert.deepEqual(parseProjectHash(`#/projects/${id}/work`), { projectId: id, tab: 'work', itemId: undefined });
+  assert.deepEqual(parseProjectHash(`#/projects/${id}`), { projectId: id, tab: 'overview', itemId: undefined });
+  assert.equal(parseProjectHash(`#/projects/${id}/gridiron`), null);
+  // On a parent the old Discussion address is its announcements space.
+  assert.equal(tabForHash('discussion', undefined, true), 'announcements');
+  assert.equal(tabForHash('discussion'), 'discussion');
 });

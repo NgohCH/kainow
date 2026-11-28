@@ -11,6 +11,7 @@ import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Person } from './AuthoriseForm.tsx';
 import type { WorkContext } from './ChangeForms.tsx';
 import { ChangeRequestPanel } from './ChangeRequest.tsx';
+import { TaskEvidence } from './Evidence.tsx';
 import { ModeLabel } from './ProjectCalendar.tsx';
 import type { Act, Propose } from './useRecordChanges.ts';
 import type { TaskDetail } from './useTaskDetail.ts';
@@ -43,7 +44,7 @@ export function TaskDetailParts({
   // Approvals first, as on the Work tab.
   const rank = (r: RequestView) => (r.mayApprove ? 0 : r.mayRevise ? 1 : 2);
   const waiting = requests.filter((r) => r.target.kind === 'task' && r.target.id === t.id).sort((a, b) => rank(a) - rank(b));
-  const names = Object.fromEntries([...people.map((p) => [p.userId, p.displayName]), [t.assignee.id, t.assignee.displayName]]);
+  const names = Object.fromEntries([...people.map((p) => [p.userId, p.displayName]), ...(t.assignee.id ? [[t.assignee.id, t.assignee.displayName]] : [])]);
   const related = (r: { id: string | null; title: string }) => (r.id ? <a href={taskHref(projectId, r.id)}>{r.title}</a> : r.title);
   const ActionsHeading = `h${level}` as 'h3';
 
@@ -55,14 +56,22 @@ export function TaskDetailParts({
         <dl className="facts">
           <dt>Assignee</dt>
           <dd>
-            {t.assignee.displayName}
+            {t.notAssigned ? <StatusLabel meaning="attention" word="Not assigned" /> : t.assignee.displayName}
+            {t.notAssigned && <span className="meta work-parent">It cannot be started until the sub-project&apos;s lead or Project Manager assigns it.</span>}
             {t.ownerAsWritten && <span className="meta work-parent">The notes say: {t.ownerAsWritten}</span>}
           </dd>
           <dt>Due</dt>
           <dd>
             {dayLabel(t.dueOn)}
+            {t.ownDates && <> <StatusLabel meaning="review" word="Own dates" /></>}
             <ModeLabel />
           </dd>
+          {t.sharedItemId && (
+            <>
+              <dt>Shared item</dt>
+              <dd>Shared from the parent project: its wording and due date are set there{t.ownDates ? ", except this sub-project's own due date" : ''}.</dd>
+            </>
+          )}
           <dt>Authorised by</dt>
           <dd>{reply.authorised.by}, {formatWhen(reply.authorised.at)}</dd>
           {reply.parent && (
@@ -91,6 +100,9 @@ export function TaskDetailParts({
       <Box title="Source" headingLevel={level}>
         {t.source ? <Evidence source={t.source} projectId={projectId} /> : <p className="meta">No quote from a note or discussion.</p>}
         <ProposalLink proposal={reply.proposal} projectId={projectId} title={t.title} />
+      </Box>
+      <Box title="Evidence" headingLevel={level}>
+        <TaskEvidence projectId={projectId} taskId={t.id} lines={reply.evidence ?? []} mayAdd={canPropose && status === 'active'} onChanged={changed} />
       </Box>
       <Box title="Subtasks" headingLevel={level}>
         {reply.subtasks.length === 0 ? (

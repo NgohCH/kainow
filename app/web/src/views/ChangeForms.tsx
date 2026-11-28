@@ -12,7 +12,7 @@ export interface WorkTask {
   title: string;
   /** Known on the task page; the list of work does not carry it. */
   description?: string | null;
-  assignee: { id: string; displayName: string };
+  assignee: { id: string | null; displayName: string };
   dueOn: string;
   status: string;
 }

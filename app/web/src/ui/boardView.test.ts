@@ -76,3 +76,8 @@ test('task labels: the status first, then each flag that holds, in the list row 
   ]);
   assert.deepEqual(taskLabelList({ status: 'completed', overdue: false }).map((l) => l.word), ['Completed']);
 });
+
+test('a shared copy says Not assigned until it has an assignee, and Own dates when it keeps its own due date (D144)', () => {
+  assert.deepEqual(taskLabelList({ status: 'not_started', overdue: false, notAssigned: true }).map((l) => [l.meaning, l.word]), [['draft', 'Not started'], ['attention', 'Not assigned']]);
+  assert.deepEqual(taskLabelList({ status: 'in_progress', overdue: false, ownDates: true }).map((l) => l.word), ['In progress', 'Own dates']);
+});

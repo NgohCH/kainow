@@ -46,6 +46,10 @@ export type LabelFields = {
   changeWaiting?: boolean;
   deadlineReviewRequired?: boolean;
   parentCancelled?: boolean;
+  /** A shared copy with no assignee yet (D144): it cannot be started until it has one. */
+  notAssigned?: boolean;
+  /** A shared copy keeping its own due date. */
+  ownDates?: boolean;
 };
 
 /** A task's labels, each a meaning (symbol and colour) with its word: its status first, then each flag that holds. */
@@ -58,6 +62,8 @@ export function taskLabelList(t: LabelFields): { meaning: Meaning; word: string 
   if (t.changeWaiting) out.push({ meaning: 'review', word: 'Change waiting' });
   if (t.deadlineReviewRequired) out.push({ meaning: 'overdue', word: 'Deadline review required' });
   if (t.parentCancelled) out.push({ meaning: 'review', word: 'Parent cancelled' });
+  if (t.notAssigned) out.push({ meaning: 'attention', word: 'Not assigned' });
+  if (t.ownDates) out.push({ meaning: 'review', word: 'Own dates' });
   return out;
 }
 

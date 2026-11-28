@@ -246,14 +246,16 @@ function SubmitForm({ projectId, policy, onDone, onCancel }: { projectId: string
 const yearOf = (day: string | null) => (day ? day.slice(0, 4) : '');
 
 /** The Outputs tab: the register (summary first, then filters and the list), Submit, export, and deleted entries. */
-export function ProjectOutputs({ projectId, outputId, roles, status, people }: {
+export function ProjectOutputs({ projectId, outputId, roles, status, people, isParent = false }: {
   projectId: string; outputId?: string; roles: ProjectRole[]; status: ProjectStatus; people: ProjectPeople;
+  /** A parent of sub-projects (D144): its grid, sub-projects table and status report are exported here too. */
+  isParent?: boolean;
 }) {
   if (outputId) return <OutputPage projectId={projectId} outputId={outputId} roles={roles} status={status} people={people} />;
-  return <OutputRegister projectId={projectId} roles={roles} />;
+  return <OutputRegister projectId={projectId} roles={roles} isParent={isParent} />;
 }
 
-function OutputRegister({ projectId, roles }: { projectId: string; roles: ProjectRole[] }) {
+function OutputRegister({ projectId, roles, isParent }: { projectId: string; roles: ProjectRole[]; isParent: boolean }) {
   const { policy } = useOutputPolicy(projectId);
   const types = useReportTypes();
   const [outputs, setOutputs] = useState<OutputSummary[] | null>(null);
@@ -413,6 +415,15 @@ function OutputRegister({ projectId, roles }: { projectId: string; roles: Projec
             load();
           }}
         />
+      )}
+      {isParent && policy?.mayExport && (
+        <section aria-labelledby="parent-exports-heading">
+          <h3 id="parent-exports-heading">Across the sub-projects</h3>
+          <p className="meta">The grid, the sub-projects table and a status report covering every sub-project. None includes evidence content, notes or a sub-project&apos;s own item titles. A saved status report is filed under Status reports.</p>
+          {(['grid', 'sub-projects', 'status'] as const).map((kind) => (
+            <ExportControls key={kind} projectId={projectId} kind={kind} policy={policy} onSaved={(m) => { setNotice(m); load(); }} />
+          ))}
+        </section>
       )}
       <DataTable caption="Outputs register" columns={columns} rows={shown} rowKey={(o) => o.id} loading={!outputs && !error} empty="No outputs match." />
       {manages && <DeletedOutputs projectId={projectId} onRestored={(m) => { setNotice(m); load(); }} />}
