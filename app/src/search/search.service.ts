@@ -2,7 +2,7 @@ import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common'
 import type { Pool, PoolClient } from 'pg';
 import type { AuthUser } from '../auth/tokens';
 import { UUID } from '../common/uuid7';
-import { activeManagerSql, audienceVisibleSql, replyScopeVisibleSql } from '../discussion/audience';
+import { activeManagerSql, audienceVisibleSql, replyScopeVisibleSql, viewerMessageNoSql } from '../discussion/audience';
 import { PG_POOL } from '../db/database.module';
 import { summaryShownSql } from '../assist/material';
 import { loadOutputAccessRow, outputListedSql, readsOutput } from '../outputs/readers';
@@ -65,6 +65,12 @@ export interface SearchStatementInput {
   scoped: boolean;
   offset: number;
   userId: string;
+  /**
+   * Parents among `ids` that the person reaches only through an open sub-project (D144, spec §10): there only the
+   * announcements space's messages are searched (never the parent's notes, records, people or name), within the
+   * reply-scope rule.
+   */
+  announcementsOnly?: string[];
 }
 
 /**
@@ -76,12 +82,15 @@ export interface SearchStatementInput {
 export function buildSearchStatement(input: SearchStatementInput): { text: string; values: unknown[] } {
   const match = input.patterns.map((_, i) => `d.text ILIKE $${7 + i}::text`).join(' AND ');
   const user = `$${7 + input.patterns.length}`;
+  const announcementsOnly = `$${8 + input.patterns.length}`;
   const text = `
 WITH hits AS (
   SELECT d.* FROM (SELECT * FROM search_documents UNION ALL SELECT * FROM search_output_documents) d
    WHERE d.project_id = ANY($1::uuid[])
      AND d.kind = ANY($2::text[])
      AND ${match}
+     AND (NOT (d.project_id = ANY(${announcementsOnly}::uuid[]))
+          OR (d.kind = 'message' AND EXISTS (SELECT 1 FROM audiences pa WHERE pa.id = d.audience_id AND pa.mode = 'parent_wide')))
      -- The one place that decides whether this person may read content bound to an audience. Rows of notes,
      -- minutes, their versions and proposals, and of discussion messages carry the audience_id of their source or
      -- thread; the project's read access was settled by the caller ($1 holds only readable projects), which is what
@@ -126,7 +135,13 @@ WITH hits AS (
    WHERE CASE WHEN $5::boolean THEN r.rn > $6::bigint AND r.rn <= $6::bigint + ${PAGE} ELSE r.rn <= ${FIRST} END
 )
 SELECT c.project_id AS "projectId", p.name AS "projectName", c.kind, c.item_id AS "itemId", c.run_id AS "runId", c.version_no AS "versionNo",
-       c.version_count AS "versionCount", c.is_current AS "isCurrent", c.source_id AS "threadId", c.message_no AS "messageNo", c.match_note AS "matchNote", c.ref_title AS title,
+       c.version_count AS "versionCount", c.is_current AS "isCurrent", c.source_id AS "threadId",
+       -- A message's number as this person sees it: per reader in a parent's announcements space (D144).
+       CASE WHEN c.kind = 'message'
+            THEN (SELECT ${viewerMessageNoSql('vm', 'vt.project_id', 'va.mode', user, '$3')}
+                    FROM discussion_messages vm JOIN discussion_threads vt ON vt.id = vm.thread_id JOIN audiences va ON va.id = vt.audience_id
+                   WHERE vm.id = c.item_id)
+            ELSE c.message_no END AS "messageNo", c.match_note AS "matchNote", c.ref_title AS title,
        c.status, c.total::int AS total,
        regexp_replace(
          (CASE WHEN c.start > 1 THEN '…' ELSE '' END) || substr(c.text, c.start, ${SNIPPET})
@@ -135,7 +150,7 @@ SELECT c.project_id AS "projectId", p.name AS "projectName", c.kind, c.item_id A
   FROM chosen c JOIN projects p ON p.id = c.project_id
  ORDER BY lower(p.name), p.id, c.rn`;
   const { ids, kinds, today, first, scoped, offset, patterns, userId } = input;
-  return { text, values: [ids, kinds, today, first, scoped, offset, ...patterns, userId] };
+  return { text, values: [ids, kinds, today, first, scoped, offset, ...patterns, userId, input.announcementsOnly ?? []] };
 }
 
 /**
@@ -200,7 +215,10 @@ export class SearchService {
     if (ids.length === 0) return { searched, projects: [] };
 
     const today = this.access.today();
-    const rows = await this.run(buildSearchStatement({ ids, kinds, patterns, today, first: words.find((w) => [...w].length >= 3) as string, scoped: project !== null, offset, userId: user.id }));
+    const announcementsOnly = ids.filter((id) => !canReadContent((readable.get(id) as Readable).ctx));
+    const rows = await this.run(
+      buildSearchStatement({ ids, kinds, patterns, today, first: words.find((w) => [...w].length >= 3) as string, scoped: project !== null, offset, userId: user.id, announcementsOnly }),
+    );
     return { searched, projects: this.build(rows, readable, await this.unreadableOutputs(rows, readable)) };
   }
 
@@ -228,15 +246,18 @@ export class SearchService {
 
   /**
    * Projects where the person holds a role Active today or a grant giving access today, archived ones on request. A
-   * fixed number of queries however many projects (a parent's leadership holds a role in each sub-project). A parent a
-   * sub-project's Member reaches only by name (D144) is not searched.
+   * fixed number of queries however many projects (a parent's leadership holds a role in each sub-project). A parent that
+   * a sub-project's Member reaches only through an open sub-project (D144) is searched for its announcements alone.
    */
   private async readable(user: AuthUser, withArchived: boolean): Promise<Map<string, Readable>> {
     const out = new Map<string, Readable>();
     const today = this.access.today();
     const ids = await this.access.visibleProjectIds(user.id);
     const contexts = await loadProjectContexts(this.pool, user, ids, today);
-    const reads = ids.map((id) => contexts.get(id)?.ctx).filter((ctx): ctx is ProjectContext => canReadContent(ctx ?? null));
+    // A parent reached only through an open sub-project is searched for its announcements alone (D144, spec §10).
+    const reads = ids
+      .map((id) => contexts.get(id)?.ctx)
+      .filter((ctx): ctx is ProjectContext => canReadContent(ctx ?? null) || (!!ctx?.project.isParent && (ctx.openChildMemberOf?.length ?? 0) > 0));
     const archive = await loadArchiveStates(this.pool, reads.map((ctx) => ctx.project.id), today);
     for (const ctx of reads) {
       const archived = archive.get(ctx.project.id)?.archived ?? false;

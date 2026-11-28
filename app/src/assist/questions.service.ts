@@ -6,7 +6,7 @@ import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
 import { UUID, uuidv7 } from '../common/uuid7';
 import { PG_POOL } from '../db/database.module';
 import { notHeldSql, refuseHeld } from '../history/deleted-sql';
-import { type AudienceMode, type Person, inAudience } from '../discussion/audience';
+import { type AudienceMode, type Person, inAudience, viewerMessageNoSql } from '../discussion/audience';
 import { refuseSecrets } from '../discussion/messages';
 import { NoteTextError, normaliseText, sha256Hex } from '../notes/text';
 import { type ProjectContext, ProjectAccess, canReadContent } from '../projects/access.service';
@@ -228,19 +228,23 @@ const LIST_LIMIT = 100;
 /**
  * The material the request stored, in found order, with a link to each passage or record. Material dropped at start
  * keeps its marker and flag but no location or link: it was not sent, and may be something the viewer cannot read now.
+ * With a `viewer`, a message's link carries the number that person sees (per reader in a parent's space, D144).
  */
-export async function answerSources(db: Db, requestId: string, projectId: string): Promise<AnswerSource[]> {
+export async function answerSources(db: Db, requestId: string, projectId: string, viewer?: { id: string; today: string }): Promise<AnswerSource[]> {
+  const messageNo = viewer ? viewerMessageNoSql('dm', 'dt.project_id', 'da.mode', '$2', '$3') : 'dm.message_no';
   const { rows } = await db.query(
     `SELECT m.marker, m.location, m.cited, m.dropped_at_start AS dropped, m.passage_id AS "passageId", m.record_kind AS "recordKind",
-            m.record_id AS "recordId", sv.source_id AS "sourceId", dm.thread_id AS "threadId", dm.message_no AS "messageNo", x.run_id AS "runId"
+            m.record_id AS "recordId", sv.source_id AS "sourceId", dm.thread_id AS "threadId", ${messageNo} AS "messageNo", x.run_id AS "runId"
        FROM ai_request_material m
        LEFT JOIN passages p ON p.id = m.passage_id
        LEFT JOIN source_versions sv ON p.owner_kind = 'source_version' AND sv.id = p.owner_id
        LEFT JOIN message_versions mv ON p.owner_kind = 'message_version' AND mv.id = p.owner_id
        LEFT JOIN discussion_messages dm ON dm.id = mv.message_id
+       LEFT JOIN discussion_threads dt ON dt.id = dm.thread_id
+       LEFT JOIN audiences da ON da.id = dt.audience_id
        LEFT JOIN extraction_items x ON m.record_kind = 'ai_proposal' AND x.id = m.record_id
       WHERE m.request_id = $1 ORDER BY m.ordinal`,
-    [requestId],
+    viewer ? [requestId, viewer.id, viewer.today] : [requestId],
   );
   return rows.map((r) => {
     if (r.dropped) return { marker: r.marker, location: null, href: null, cited: r.cited, dropped: true };
@@ -285,7 +289,7 @@ async function buildView(db: Db, ctx: ProjectContext, row: ViewRow): Promise<Ans
   if (seen === 'no_longer_readable') {
     return { ...base, answerMarkdown: null, notice: NO_LONGER_READABLE, sources: [], droppedCount: 0 };
   }
-  const sources = await answerSources(db, row.requestId, row.projectId);
+  const sources = await answerSources(db, row.requestId, row.projectId, { id: ctx.viewerId, today: ctx.today });
   let notice: string | null = null;
   if (row.hidden) notice = hiddenNotice(row);
   else if (ended) notice = `${UNAVAILABLE_PREFIX}${reason}`;

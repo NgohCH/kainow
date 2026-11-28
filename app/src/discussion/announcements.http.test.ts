@@ -2,9 +2,13 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { AnalysisRunner } from '../analysis/analysis-runner';
 import { insertRun } from '../analysis/runs';
-import { findMaterial } from '../assist/material';
+import { NOTHING_NEW } from '../analysis/analysis.service';
+import { loadThreadFacts } from '../analysis/facts';
+import { AssistRunner } from '../assist/assist-runner';
+import { SOME_CANNOT_READ } from '../assist/questions.service';
+import { findMaterial, readableMaterial } from '../assist/material';
 import { uuidv7 } from '../common/uuid7';
-import type { ModelClient, ModelRequest, ModelResult } from '../extraction/model';
+import type { JsonSchemaModel, ModelClient, ModelRequest, ModelResult } from '../extraction/model';
 import { ExtractionRunner } from '../extraction/runner';
 import { ProjectAccess } from '../projects/access.service';
 import { runFanOuts } from '../shared-items/fan-out';
@@ -60,6 +64,26 @@ class ExtractModel implements ModelClient {
   }
 }
 
+/** Answers citing one marker. */
+class AnswerModel implements JsonSchemaModel {
+  constructor(private readonly marker: string) {}
+  async callJson(): Promise<{ content: unknown; usage: { inputTokens: number; cachedInputTokens: number; outputTokens: number } }> {
+    return {
+      content: JSON.stringify({ answer_markdown: `The room is booked [${this.marker}].`, not_found: false, cited: [this.marker] }),
+      usage: { inputTokens: 2_000, cachedInputTokens: 0, outputTokens: 300 },
+    };
+  }
+}
+
+interface SearchHit {
+  kind: string;
+  id: string;
+  snippet: string;
+  href: string;
+}
+/** Every hit of a search, from every project. */
+const hitsOf = (body: { projects: Array<{ results: SearchHit[] }> }): SearchHit[] => body.projects.flatMap((p) => p.results);
+
 describe('announcements space on a parent (D144)', { skip: SKIP_NO_DB }, () => {
   let t: TestApp;
   let f: SiblingFamily;
@@ -90,7 +114,7 @@ describe('announcements space on a parent (D144)', { skip: SKIP_NO_DB }, () => {
     text((await findMaterial(t.pool, { kind: 'personal', ctx: await ctxOf(projectId, userId) }, words)).map((m) => m.text));
 
   beforeEach(async () => {
-    t = await startTestApp();
+    t = await startTestApp(undefined, { assistQueue: { enqueue: async () => undefined } });
     f = await seedSiblings(t);
     const started = await start(f.pm);
     assert.equal(started.status, 201, JSON.stringify(started.body));
@@ -187,7 +211,10 @@ describe('announcements space on a parent (D144)', { skip: SKIP_NO_DB }, () => {
   });
 
   test("search and AI answers on B never return A's reply", async () => {
-    await reply(f.a.member, `The ${A_MARK} room is booked.`, leadPost);
+    // The parent's own notes are never a sub-project Member's to find, in search or AI material.
+    const noteR = await f.pm.request('POST', `/projects/${f.parent.id}/notes`, { title: 'Panel logistics', text: 'The booked rooms list is kept by the registry.' });
+    assert.equal(noteR.status, 201, JSON.stringify(noteR.body));
+    const a = await reply(f.a.member, `The ${A_MARK} room is booked.`, leadPost);
     await reply(f.b.member, `The ${B_MARK} hall is booked.`, leadPost);
     // The leadership finds both (so absence below means something).
     const lead = text((await f.pm.request('GET', `/search?q=booked`)).body);
@@ -195,17 +222,87 @@ describe('announcements space on a parent (D144)', { skip: SKIP_NO_DB }, () => {
     const leadAi = await material(f.parent.id, f.ids.pm, [A_MARK, B_MARK]);
     assert.ok(leadAi.includes(A_MARK) && leadAi.includes(B_MARK), leadAi);
 
-    for (const q of [A_MARK, 'booked', `${A_MARK}&project=${f.parent.id}`]) {
+    // A's Member reaches the space through search: the leadership's post and A's own reply, never B's, nothing else of the parent.
+    const forA = hitsOf((await f.a.member.request('GET', `/search?q=booked`)).body);
+    assert.ok(forA.some((h) => h.id === a.id), JSON.stringify(forA));
+    assert.ok(!text(forA).includes(B_MARK) && !text(forA).includes('registry'), JSON.stringify(forA));
+    assert.ok(hitsOf((await f.a.member.request('GET', `/search?q=panel`)).body).some((h) => h.id === leadPost), 'A finds the post');
+    // B's Member finds the leadership's post, B's own reply, and never A's; every hit on the parent is a message.
+    for (const q of [A_MARK, 'booked', 'panel', 'accreditation', `${A_MARK}&project=${f.parent.id}`]) {
       const r = await f.b.member.request('GET', `/search?q=${q}`);
       assert.equal(r.status, 200);
-      assert.ok(!text(r.body).includes(A_MARK), q);
+      assert.ok(!text(r.body).includes(A_MARK) && !text(r.body).includes('registry'), `${q}: ${text(r.body)}`);
+      const parent = (r.body.projects as Array<{ id: string; results: SearchHit[] }>).find((p) => p.id === f.parent.id);
+      assert.ok(!parent || parent.results.every((h) => h.kind === 'message'), `${q}: ${JSON.stringify(parent)}`);
     }
-    for (const p of [f.b.id, f.parent.id]) assert.ok(!(await material(p, f.b.memberId, [A_MARK, 'booked'])).includes(A_MARK), p);
+    assert.ok(hitsOf((await f.b.member.request('GET', `/search?q=panel`)).body).some((h) => h.id === leadPost), 'B finds the post');
+    assert.ok(text((await f.b.member.request('GET', `/search?q=booked`)).body).includes(B_MARK), "B finds B's own reply");
+
+    // AI material on the parent: the same walls, so the filter is reached.
+    const aiA = await material(f.parent.id, f.a.memberId, [A_MARK, B_MARK, 'panel', 'booked']);
+    assert.ok(aiA.includes(A_MARK) && aiA.includes('accreditation panel') && !aiA.includes(B_MARK) && !aiA.includes('registry'), aiA);
+    const aiB = await material(f.parent.id, f.b.memberId, [A_MARK, B_MARK, 'panel', 'booked']);
+    assert.ok(aiB.includes(B_MARK) && aiB.includes('accreditation panel') && !aiB.includes(A_MARK) && !aiB.includes('registry'), aiB);
+    assert.ok(!(await material(f.b.id, f.b.memberId, [A_MARK, 'booked'])).includes(A_MARK));
+    // The recheck of what a request used follows the same walls.
+    const used = await findMaterial(t.pool, { kind: 'personal', ctx: await ctxOf(f.parent.id, f.ids.pm) }, [A_MARK]);
+    const fromA = used.filter((m) => m.text.toLowerCase().includes(A_MARK));
+    assert.ok(fromA.length > 0);
+    assert.deepEqual(await readableMaterial(t.pool, { kind: 'personal', ctx: await ctxOf(f.parent.id, f.a.memberId) }, fromA), fromA.map(() => true));
+    assert.deepEqual(await readableMaterial(t.pool, { kind: 'personal', ctx: await ctxOf(f.parent.id, f.b.memberId) }, fromA), fromA.map(() => false));
     // An AI answer shared into the thread is read by its whole audience: no reply is material for it.
     const audienceId = (await t.pool.query(`SELECT audience_id FROM discussion_threads WHERE id = $1`, [thread])).rows[0].audience_id;
     const threadScope = await findMaterial(t.pool, { kind: 'thread', ctx: await ctxOf(f.parent.id, f.ids.pm), threadAudienceId: audienceId }, [A_MARK, B_MARK, 'accreditation']);
     assert.ok(text(threadScope.map((m) => m.text)).includes('accreditation'), 'the post itself is material');
     assert.ok(!text(threadScope.map((m) => m.text)).includes(A_MARK) && !text(threadScope.map((m) => m.text)).includes(B_MARK));
+  });
+
+  test('each reader sees the messages numbered with no gap, in the thread, its paging, links and AI locations', async () => {
+    const a = await reply(f.a.member, `The ${A_MARK} room is booked.`, leadPost); // 2 overall
+    const b = await reply(f.b.member, `The ${B_MARK} hall is booked.`, leadPost); // 3
+    const answer = await reply(f.pm, 'Thank you, noted.', a.id); // 4, stays within A
+    const later = await reply(f.pm, 'The panel arrives at nine.'); // 5
+    const nos = async (c: Client) => (await view(c)).messages.map((m) => [m.id, m.no]);
+    assert.deepEqual(await nos(f.pm), [[leadPost, 1], [a.id, 2], [b.id, 3], [answer.id, 4], [later.id, 5]]);
+    assert.deepEqual(await nos(f.a.member), [[leadPost, 1], [a.id, 2], [answer.id, 3], [later.id, 4]]);
+    assert.deepEqual(await nos(f.b.member), [[leadPost, 1], [b.id, 2], [later.id, 3]]);
+    // The quote of a reply carries the reader's number; the message just posted, too.
+    const forA = (await view(f.a.member)).messages.find((m) => m.id === answer.id) as Message & { replyTo: { no: number } };
+    assert.equal(forA.replyTo.no, 2);
+    const mine = await reply(f.b.member, 'We will be there.');
+    assert.equal(mine.no, 4, "B's next message follows B's own numbering");
+    // Paging by the reader's own numbers.
+    const page = await f.b.member.request('GET', `/threads/${thread}?afterNo=2`);
+    assert.deepEqual((page.body.messages as Message[]).map((m) => [m.id, m.no]), [[later.id, 3], [mine.id, 4]]);
+    // Search links point at the reader's number.
+    const hit = hitsOf((await f.b.member.request('GET', `/search?q=nine`)).body).find((h) => h.id === later.id);
+    assert.ok(hit?.href.endsWith('?m=3'), JSON.stringify(hit));
+    assert.ok(hitsOf((await f.pm.request('GET', `/search?q=nine`)).body).find((h) => h.id === later.id)?.href.endsWith('?m=5'));
+    // AI material names no message number in the space, and its links carry the reader's number.
+    const items = await findMaterial(t.pool, { kind: 'personal', ctx: await ctxOf(f.parent.id, f.b.memberId) }, ['nine']);
+    assert.ok(items.length > 0 && items.every((m) => !m.location.includes('#')), JSON.stringify(items));
+    assert.ok(items.some((m) => m.href.endsWith('?m=3')), JSON.stringify(items));
+  });
+
+  test("a leadership answer citing A's reply is not shared into the space, and B's Member never meets it", async () => {
+    await aiReady(t.pool, f.parent.id);
+    await new SpendSettingsService(t.pool, t.clock.now).apply(MVP_SPEND_SETTINGS, f.ids.admin);
+    await reply(f.a.member, `The ${A_MARK} room is booked.`, leadPost);
+    const asked = await f.pm.request('POST', `/projects/${f.parent.id}/questions`, { question: `Which ${A_MARK} room is booked?` });
+    assert.equal(asked.status, 201, JSON.stringify(asked.body));
+    const cited = (asked.body.sources as Array<{ marker: string; location: string | null }>)[0];
+    assert.ok(cited, JSON.stringify(asked.body));
+    const runner = byAttempt(t.pool, 'ai_requests', new AssistRunner({ pool: t.pool, spend: new SpendService(t.pool, t.clock.now), ...aiDeps(new AnswerModel(cited.marker)), clock: t.clock.now }));
+    assert.equal(await runner.process(asked.body.id, 1, false), 'succeeded');
+    const shared = await f.pm.request('POST', `/questions/${asked.body.id}/share`, { threadId: thread });
+    assert.deepEqual([shared.status, shared.body.message], [409, SOME_CANNOT_READ]);
+    // Even shared by hand, B's Member never meets it: the answer is not shown to them.
+    await t.pool.query(`UPDATE ai_answers SET visibility = 'shared', shared_thread_id = $2, shared_by = $3, shared_at = now() WHERE request_id = $1`, [asked.body.id, thread, f.ids.pm]);
+    const seen = await view(f.b.member);
+    assert.ok(!text(seen).includes(A_MARK), text(seen));
+    assert.equal((await f.b.member.request('GET', `/questions/${asked.body.id}`)).status, 404);
+    // The leadership still reads it in the thread.
+    assert.ok(text(await view(f.pm)).includes(A_MARK));
   });
 
   test("a parent grant holder who is a Member of A sees A's replies through A only; the grant does not widen them", async () => {
@@ -261,6 +358,16 @@ describe('announcements space on a parent (D144)', { skip: SKIP_NO_DB }, () => {
     assert.equal(model.calls.length, 1);
     assert.ok(model.calls[0].user.includes('accreditation panel'), model.calls[0].user);
     assert.ok(!model.calls[0].user.includes(A_MARK), 'a reply is never sent with the space');
+
+    // The cursor passes A's reply, which was never sent: it waits for no analysis, and the Analyse button offers none.
+    assert.equal((await t.pool.query(`SELECT covers_through_no AS n FROM analysis_runs WHERE id = $1`, [run])).rows[0].n, 2);
+    await reply(f.b.member, `The ${B_MARK} hall is booked.`, leadPost);
+    const [facts] = await loadThreadFacts(t.pool, t.clock.now(), thread);
+    assert.equal(facts.facts.unanalysedCount, 0, 'a reply that stays within a sub-project never starts an analysis');
+    t.clock.advanceMinutes(30);
+    assert.equal((await loadThreadFacts(t.pool, t.clock.now())).some((x) => x.threadId === thread), false, 'no automatic run is due');
+    const button = await f.pm.request('POST', `/threads/${thread}/analyse`, {});
+    assert.deepEqual([button.status, button.body.message], [409, NOTHING_NEW]);
 
     const runId = (await t.pool.query(`SELECT extraction_run_id AS id FROM analysis_runs WHERE id = $1`, [run])).rows[0].id as string;
     const row = (await t.pool.query(`SELECT id, source_version_id AS "versionId" FROM extraction_items WHERE run_id = $1`, [runId])).rows[0];

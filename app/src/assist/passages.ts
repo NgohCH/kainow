@@ -94,7 +94,8 @@ export function splitPassages(text: string, kind: 'document' | 'message', label:
   if (kind === 'message') {
     const whole = trimmed(text, 0, text.length);
     if (!whole) return [];
-    const location = `Message #${label.messageNo ?? '?'} by ${label.author ?? 'unknown'}, ${label.at ?? ''}`.replace(/,\s*$/, '');
+    // No number when none is given: a parent's announcements space numbers its messages per reader (D144).
+    const location = `Message${label.messageNo === undefined ? '' : ` #${label.messageNo}`} by ${label.author ?? 'unknown'}, ${label.at ?? ''}`.replace(/,\s*$/, '');
     return splitLong(text, whole).map((s, ordinal) => ({ ordinal, start: s.start, end: s.end, body: text.slice(s.start, s.end), location }));
   }
 

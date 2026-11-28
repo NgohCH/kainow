@@ -1,4 +1,5 @@
 import { triggerLabel } from './labels';
+import { unscopedMessageSql } from '../discussion/audience';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
@@ -100,7 +101,8 @@ export class AnalysisService implements MeetingEndHook {
       }
       const ids = [...new Set(raw as string[])];
       const { rows } = await db.query(
-        `SELECT message_no AS no FROM discussion_messages WHERE thread_id = $1 AND state = 'visible' AND held_case_id IS NULL AND id = ANY($2::uuid[])`,
+        `SELECT message_no AS no FROM discussion_messages m
+          WHERE thread_id = $1 AND state = 'visible' AND held_case_id IS NULL AND id = ANY($2::uuid[]) AND ${unscopedMessageSql('m')}`,
         [t.id, ids],
       );
       if (rows.length !== ids.length) throw new BadRequestException(BAD_SELECTION);
@@ -150,7 +152,10 @@ export class AnalysisService implements MeetingEndHook {
   }
 
   private async requireMessages(db: PoolClient, threadId: string): Promise<void> {
-    const found = await db.query(`SELECT 1 FROM discussion_messages WHERE thread_id = $1 AND state = 'visible' AND held_case_id IS NULL LIMIT 1`, [threadId]);
+    const found = await db.query(
+      `SELECT 1 FROM discussion_messages m WHERE thread_id = $1 AND state = 'visible' AND held_case_id IS NULL AND ${unscopedMessageSql('m')} LIMIT 1`,
+      [threadId],
+    );
     if (found.rowCount === 0) throw new ConflictException(NO_MESSAGES);
   }
 

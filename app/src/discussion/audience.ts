@@ -96,6 +96,27 @@ export function replyScopeVisibleSql(m: string, projectExpr: string, userParam: 
     OR ${holdsActiveRoleSql(`${m}.reply_scope_project_id`, userParam, todayParam, ANY_ROLE, 'rsm')})`;
 }
 
+/**
+ * SQL: the message row `m` is one every reader of its thread reads, so no reply that stays within a sub-project (D144).
+ * What a parent's space offers as a whole: an AI answer shared into the thread, and analysis (its transcript, the
+ * unanalysed count, the Analyse button and its cursor).
+ */
+export const unscopedMessageSql = (m: string): string => `${m}.reply_scope_project_id IS NULL`;
+
+/**
+ * SQL: the number this person sees on message `m` (D144, spec §10). In a parent's announcements space (`modeExpr` is the
+ * thread's audience mode) messages are numbered 1, 2, 3… among those the person may read by the reply-scope rule, so
+ * no gap shows that another sub-project replied; elsewhere it is the stored `message_no` (nothing there is hidden by
+ * scope). For the leadership, who read everything, the two are the same.
+ */
+export function viewerMessageNoSql(m: string, projectExpr: string, modeExpr: string, userParam: string, todayParam: string): string {
+  return `CASE WHEN ${modeExpr} = 'parent_wide'
+      THEN (SELECT count(*)::int FROM discussion_messages vno
+             WHERE vno.thread_id = ${m}.thread_id AND vno.message_no <= ${m}.message_no
+               AND ${replyScopeVisibleSql('vno', projectExpr, userParam, todayParam)})
+      ELSE ${m}.message_no END`;
+}
+
 /** SQL: the person holds an Active role among `roleList` (default: PM, Deputy, Owner or Sponsor) on the project `projectExpr` today. */
 export function activeManagerSql(projectExpr: string, userParam: string, todayParam: string, roleList: readonly ProjectRole[] = RESTRICTED_ROLES): string {
   return holdsActiveRoleSql(projectExpr, userParam, todayParam, roleList, 'rm');

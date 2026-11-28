@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import { unscopedMessageSql } from '../discussion/audience';
 import type { ProjectStatus } from '../projects/matrix';
 import { ROLLING_WINDOW_MINUTES, type ThreadFacts } from './state';
 
@@ -50,6 +51,8 @@ export async function loadThreadFacts(db: Db, now: Date, threadId?: string): Pro
        CROSS JOIN LATERAL (
          SELECT count(*)::int AS n, max(m.created_at) AS newest FROM discussion_messages m
           WHERE m.thread_id = b.id AND m.state = 'visible' AND m.held_case_id IS NULL AND m.message_no > b.cursor
+            -- What the runner sends: never a reply that stays within a sub-project (D144), so one never starts a run.
+            AND ${unscopedMessageSql('m')}
        ) u
       WHERE $1::uuid IS NOT NULL OR (b.next_message_no - 1 > b.cursor AND u.n > 0)
       ORDER BY b.id`,

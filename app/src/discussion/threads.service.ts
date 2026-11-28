@@ -23,6 +23,7 @@ import {
   parentLeadershipSql,
   parseAudienceChange,
   replyScopeVisibleSql,
+  viewerMessageNoSql,
 } from './audience';
 import { MINUTES_LABEL } from '../notes/notes.service';
 import { AudienceService } from './audience.service';
@@ -281,13 +282,14 @@ export class ThreadsService {
     const u = `$${params.length + 1}`;
     const d = `$${params.length + 2}`;
     const { rows } = await db.query(
-      `SELECT m.id, m.message_no AS no, m.author_id AS "authorId", au.display_name AS "authorName", m.created_at AS "createdAt",
+      `SELECT m.id, ${viewerMessageNoSql('m', 'mt.project_id', 'ma.mode', u, d)} AS no, m.author_id AS "authorId", au.display_name AS "authorName", m.created_at AS "createdAt",
               m.state, m.state_reason AS "stateReason", sb.display_name AS "stateByName", m.state_at AS "stateAt",
               m.held_case_id IS NOT NULL AS held, v.version_no AS version, v.body,
-              r.id AS "replyId", r.message_no AS "replyNo", r.state AS "replyState", r.held_case_id IS NOT NULL AS "replyHeld", rv.body AS "replyBody",
+              r.id AS "replyId", ${viewerMessageNoSql('r', 'mt.project_id', 'ma.mode', u, d)} AS "replyNo", r.state AS "replyState", r.held_case_id IS NOT NULL AS "replyHeld", rv.body AS "replyBody",
               sp.id AS "subProjectId", sp.name AS "subProjectName"
          FROM discussion_messages m
          JOIN discussion_threads mt ON mt.id = m.thread_id
+         JOIN audiences ma ON ma.id = mt.audience_id
          JOIN users au ON au.id = m.author_id
          JOIN LATERAL (SELECT version_no, body FROM message_versions WHERE message_id = m.id ORDER BY version_no DESC LIMIT 1) v ON true
          LEFT JOIN users sb ON sb.id = m.state_by
@@ -409,7 +411,14 @@ export class ThreadsService {
   async get(user: AuthUser, threadId: string, afterNo = 0): Promise<ThreadView> {
     const t = await this.threadRow(this.pool, threadId);
     const { ctx, audience } = await this.readable(this.pool, user, t);
-    const messages = await this.messageViews(this.pool, user.id, 'm.thread_id = $1 AND m.message_no > $2', [t.id, afterNo], ctx.inspectDeleted === true);
+    // `afterNo` is a number this person was shown: in a parent's space, their own numbering (D144).
+    const messages = await this.messageViews(
+      this.pool,
+      user.id,
+      `m.thread_id = $1 AND ${viewerMessageNoSql('m', 'mt.project_id', 'ma.mode', '$3', '$4')} > $2`,
+      [t.id, afterNo],
+      ctx.inspectDeleted === true,
+    );
     // Each Deleted message shown to a holder of Inspect Deleted Content is an opening, recorded by kind and id only.
     const at = this.now();
     for (const m of messages) {
@@ -435,10 +444,20 @@ export class ThreadsService {
     };
   }
 
-  /** Writes the passage index for a new message version, in the same transaction (spec 4.1). */
+  /**
+   * Writes the passage index for a new message version, in the same transaction (spec 4.1). In a parent's announcements
+   * space the passage names no message number: readers are numbered each their own way there (D144).
+   */
   private async indexMessage(db: Db, versionId: string, projectId: string, messageNo: number, authorId: string, text: string, at: Date): Promise<void> {
     const author = (await db.query(`SELECT display_name AS n FROM users WHERE id = $1`, [authorId])).rows[0].n as string;
-    await indexVersion(db, 'message_version', versionId, projectId, text, { messageNo, author, at: formatMessageTime(at) });
+    const mode = (
+      await db.query(
+        `SELECT a.mode FROM message_versions mv JOIN discussion_messages dm ON dm.id = mv.message_id
+           JOIN discussion_threads th ON th.id = dm.thread_id JOIN audiences a ON a.id = th.audience_id WHERE mv.id = $1`,
+        [versionId],
+      )
+    ).rows[0]?.mode as AudienceMode | undefined;
+    await indexVersion(db, 'message_version', versionId, projectId, text, { messageNo: mode === 'parent_wide' ? undefined : messageNo, author, at: formatMessageTime(at) });
   }
 
   async post(user: AuthUser, threadId: string, body: { body: unknown; replyToId?: unknown; subProjectId?: unknown }): Promise<MessageView> {
