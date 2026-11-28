@@ -9,7 +9,7 @@ import { loadConfig } from '../config';
 import { uuidv7 } from '../common/uuid7';
 import { OrganisationProfileService } from '../organisation/organisation.service';
 import { SKIP_NO_DB, testDatabaseUrl } from '../testing/db';
-import { testEnv } from '../testing/fakes';
+import { NO_FAN_OUT_NUDGE, testEnv } from '../testing/fakes';
 import { type Client, type TestApp, startTestApp } from '../testing/http';
 import { seedProject, seedUser } from '../testing/projects';
 import { PROTECTED_KEY, type ProtectedKey } from './protected-key';
@@ -48,7 +48,7 @@ describe('protected key status', { skip: SKIP_NO_DB }, () => {
     const dir = mkdtempSync(join(tmpdir(), 'kainow-key-'));
     const path = join(dir, 'p.key');
     writeFileSync(path, randomBytes(32));
-    const app = await createApp(loadConfig({ ...testEnv(testDatabaseUrl() as string), KAINOW_PROTECTED_KEY_FILE: path }), { logger: false });
+    const app = await createApp(loadConfig({ ...testEnv(testDatabaseUrl() as string), KAINOW_PROTECTED_KEY_FILE: path }), { logger: false, fanOutNudge: NO_FAN_OUT_NUDGE });
     try {
       const key = app.get<ProtectedKey | null>(PROTECTED_KEY);
       assert.ok(key);
