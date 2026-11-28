@@ -26,6 +26,8 @@ const BASE = import.meta.env?.DEV ? '/api' : '';
 // Given by the server at sign-in and on /auth/me; sent back on every request that changes something.
 let csrfToken: string | null = null;
 export const setCsrfToken = (t: string | null | undefined): void => {
+  // Set on sign-in and cleared on sign-out: a read shared before belongs to the session before.
+  forgetSharedReads();
   csrfToken = t ?? null;
 };
 
@@ -103,6 +105,7 @@ function startRestartWatch(): void {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (method !== 'GET') forgetSharedReads();
   const isForm = body instanceof FormData;
   const isFile = body instanceof Blob;
   let res: Response;
@@ -147,16 +150,24 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 /**
- * Reads of the same address that are already on their way share one request: on Home the side menu and the page both
- * read `/dashboard/me` at once (D144: for a leader of 300 sub-projects each read takes seconds). Each caller gets its own
- * copy of the reply, so one caller changing it cannot change another's.
+ * Two reads of `GET /dashboard/me` (with the same query) already on their way share one request: on Home the side menu
+ * and the page both read it at once (D144: for a leader of 300 sub-projects each read was slow). Only that address is
+ * shared. Each caller gets its own copy of the reply. Any write, sign-in or sign-out forgets the shared read, so a read
+ * started after it always sends a request of its own, and one person never gets a reply read for another.
  */
+const SHARED_READ = '/dashboard/me';
 const inFlight = new Map<string, Promise<unknown>>();
+const forgetSharedReads = (): void => inFlight.clear();
 function sharedGet<T>(path: string): Promise<T> {
+  if (path.split('?')[0] !== SHARED_READ) return request<T>('GET', path);
   let pending = inFlight.get(path);
   if (!pending) {
-    pending = request<unknown>('GET', path).finally(() => inFlight.delete(path));
-    inFlight.set(path, pending);
+    const mine: Promise<unknown> = request<unknown>('GET', path).finally(() => {
+      // Only this read's own entry: a newer read of the same address may have replaced it meanwhile.
+      if (inFlight.get(path) === mine) inFlight.delete(path);
+    });
+    pending = mine;
+    inFlight.set(path, mine);
   }
   return pending.then((data) => (data === undefined ? data : structuredClone(data)) as T);
 }

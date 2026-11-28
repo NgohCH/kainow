@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { ApiError, NOTICE_HEADER, RESTART_MESSAGE, RESTART_RETRY_MS, api, isRestarting, onRestarting, resetRestartForTests, setRestartEnv } from './api.ts';
+import { ApiError, NOTICE_HEADER, RESTART_MESSAGE, RESTART_RETRY_MS, api, isRestarting, onRestarting, resetRestartForTests, setCsrfToken, setRestartEnv } from './api.ts';
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -155,4 +155,50 @@ test('two reads of the same address at once share one request, each with its own
   await api.get('/dashboard/me?x=1');
   await api.get('/dashboard/me?x=2');
   assert.equal(asked.length, 3);
+});
+
+/** A fetch whose replies the test releases one by one, recording each request's method and address. */
+function heldFetch() {
+  const asked: string[] = [];
+  const waiting: Array<() => void> = [];
+  globalThis.fetch = ((url: string, init?: RequestInit) => {
+    asked.push(`${init?.method ?? 'GET'} ${url}`);
+    return new Promise<Response>((resolve) => waiting.push(() => resolve(json({ asked: asked.length }))));
+  }) as typeof fetch;
+  return { asked, releaseAll: () => waiting.splice(0).forEach((r) => r()) };
+}
+
+test('a read of /dashboard/me issued after a write sends a request of its own, even while an earlier read is on its way (D144)', async () => {
+  const f = heldFetch();
+  const before = api.get('/dashboard/me?x=1');
+  const write = api.post('/me/preferences', { theme: 'dark' });
+  const after = api.get('/dashboard/me?x=1');
+  assert.deepEqual(f.asked.map((a) => a.split(' ')[0]), ['GET', 'POST', 'GET']);
+  f.releaseAll();
+  await Promise.all([before, write, after]);
+});
+
+test('after sign-out the next read of /dashboard/me sends a request of its own, even while the earlier one is pending (D144)', async () => {
+  const f = heldFetch();
+  const earlier = api.get('/dashboard/me?x=1');
+  const logout = api.post('/auth/logout');
+  const next = api.get('/dashboard/me?x=1');
+  assert.equal(f.asked.filter((a) => a.startsWith('GET')).length, 2);
+  // Signing in (a new session's token) forgets it too.
+  const another = api.get('/dashboard/me?x=1');
+  assert.equal(f.asked.filter((a) => a.startsWith('GET')).length, 2, 'shared while nothing changed');
+  setCsrfToken('a-new-session');
+  const signedIn = api.get('/dashboard/me?x=1');
+  assert.equal(f.asked.filter((a) => a.startsWith('GET')).length, 3);
+  f.releaseAll();
+  await Promise.all([earlier, logout, next, another, signedIn]);
+  setCsrfToken(null);
+});
+
+test('reads of any other address are never shared (D144)', async () => {
+  const f = heldFetch();
+  const reads = [api.get('/projects'), api.get('/projects'), api.get('/dashboard/mine'), api.get('/dashboard/mine')];
+  assert.equal(f.asked.length, 4);
+  f.releaseAll();
+  await Promise.all(reads);
 });
