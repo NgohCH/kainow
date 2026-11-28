@@ -22,7 +22,7 @@ The API refuses to start unless these are set:
 | Variable | Meaning |
 | --- | --- |
 | `DATABASE_URL` | PostgreSQL connection string. `migrate` needs only this. |
-| `AUTH_SECRET` | Random value of at least 32 characters, used to hash sign-in codes. The worker needs the same value (it keys the digests of shared-item copies with it). Keep it out of the database and the repo. |
+| `AUTH_SECRET` | Random value of at least 32 characters, used to hash sign-in codes. The worker needs the same value (it keys the digests of shared-item copies with it). Keep it out of the database and the repo. **Changing it freezes the wording of shared-item copies:** each copy remembers a digest, keyed by this value, of the wording the parent last gave it, so it can tell its own cleaned wording from the parent's. After a change no digest matches, every copy reads as cleaned in its sub-project and later wording changes on the parent no longer reach it (dates still do; the parent shows "Not applied"). A step that re-keys the copies must be written and run before go-live if the value is ever changed (D144). |
 | `SMTP_URL` and `SMTP_FROM` | Sends sign-in codes by email, for example `smtp://user:password@mail.example.org:587` and `Kainow <no-reply@example.org>`. |
 | `LOG_SIGN_IN_CODES=true` | Local development only: prints codes in the server log instead of emailing them. Ignored when `SMTP_URL` is set. |
 | `APP_URL` | Optional. The address people open Kainow at, used for links in emails (default `http://localhost:3000`). The API and the worker both read it. |
@@ -269,6 +269,40 @@ Design: [`docs/superpowers/specs/2026-11-25-v1-walkthrough-changes-11a1-design.m
 **Due soon** has one rule, `src/dashboards/due-soon.ts` (D139): seven working days ahead by the project's calendar; `MEASURES_VERSION` is 2. The reminder emails do not use it.
 
 **Checks.** The accessibility pass walks these pages on real projects (`tests/a11y/walkthrough.mjs`) and fails on any violation, console error, unexpected 4xx or 5xx reply, or sideways scroll; the browser smoke run follows a task link, My profile and each tab style.
+
+## Sub-projects (V1.0 sub-project 11a.3)
+
+Design: [`docs/superpowers/specs/2026-11-26-v1-sub-projects-11a3-design.md`](../docs/superpowers/specs/2026-11-26-v1-sub-projects-11a3-design.md); decision D144; catalogue entries C118 (300 sub-projects per parent) and C119 (500 shared items per parent).
+
+**What a person sees.** Work that repeats one checklist across many teams, such as "Full accreditation" for Programme A, Programme B and eight more, or a roll-out to every branch of Example Organisation, is one **parent project** with a **sub-project** per team.
+
+- A parent is made with "Parent of sub-projects" ticked on the New project form; this cannot be changed later. It has an Owner, a Sponsor and a Project Manager (and Deputies) but no Members and no tasks of its own. Those people lead every sub-project; they are set once, on the parent, and cannot be removed inside a sub-project.
+- Its Project Manager makes the sub-projects on the parent's Sub-projects tab, and may mark one of a sub-project's own Deputies as its **lead**. Each sub-project invites its own Members and works like any project.
+- A **shared item** is proposed on the parent's Shared items tab and authorised once by its Owner or Sponsor. It then appears as a task in every Planned or Active sub-project, marked "Not assigned"; there the lead or the Project Manager gives it its first assignee with Assign (no approval), and the team sets its status as for any task. "Applied to 198 of 200 sub-projects" on the parent shows how far it has reached, and names any sub-project that refused and why. A change or a removal is proposed on the parent and approved once. A sub-project may ask for its own due date for its copy ("Own dates").
+- **Evidence:** every task has an Evidence list. "Add evidence" uploads a file (it becomes a document of the project), or links a note, a document or an approved output. People see a line only if they may open what it links to; the parent shows only how many lines each copy has ("✓ 2 files").
+- **Announcements:** the parent has one discussion space. The leadership starts threads; everyone in an open sub-project reads them. A reply is read only by the leadership and by the replier's own sub-project.
+- **What a sub-project's team sees of the rest:** the parent's name, the shared items' wording and dates, and the announcements. Never another sub-project, not even its name.
+- The parent's **Grid** shows one row per shared item and one column per sub-project (ten to a page), each cell with the copy's status and labels; at phone width one sub-project at a time, chosen from a list. The **Sub-projects** tab is a sortable table (lead, state, progress, overdue, blocked, due soon, last activity); the **Overview** totals the open sub-projects. The grid, the table and a status report export as CSV.
+
+**Migrations:**
+
+| Migration | Columns and rules |
+| --- | --- |
+| `0042_sub_projects.sql` | `projects.is_parent`, `projects.parent_id` (one level, fixed at creation), names unique among a parent's sub-projects ignoring case |
+| `0043_shared_leadership.sql` | `memberships.from_parent` (a sub-project's copy of a parent leadership membership) and `memberships.is_lead` (one lead per sub-project) |
+| `0044_shared_items.sql` | `shared_items` (the common part), `tasks.shared_item_id`, `tasks.own_dates`, `shared_item_fanouts` (per sub-project: pending, applied, refused, waiting, not applied, with the reason) `tasks.shared_title_digest` and `shared_description_digest` (keyed by `AUTH_SECRET`); `tasks.assignee_id` may be empty for a copy not yet assigned |
+| `0045_task_evidence.sql` | `task_evidence` (a source version or an approved output per line) and the source kind `evidence` |
+| `0046_announcements.sql` | the `parent_wide` audience, `discussion_messages.reply_scope_project_id` (the sub-project a reply belongs to) and `shared_items.origin_item_id` (an AI proposal from the announcements) |
+
+**New pages and addresses** (every older address still works): `#/projects/:id/grid?page=&sort=&dir=`, `#/projects/:id/sub-projects?page=&sort=&dir=`, `#/projects/:id/shared-items` and `#/projects/:id/announcements` on a parent; a sub-project's pages are its own project's addresses.
+
+**New endpoints:** `POST /projects/:id/sub-projects`, `POST /projects/:id/sub-projects/:subId/lead`; `GET /projects/:id/grid`, `/sub-projects`, `/overview`, `/shared-items`; `POST /records/tasks/:id/assign`; `GET` and `POST /records/tasks/:id/evidence` and `POST /records/tasks/:id/evidence/:evidenceId/remove`; change kinds `amend_shared_item`, `remove_shared_item` and `set_own_dates`; export kinds `grid`, `sub-projects` and `status`. `POST /projects` accepts `isParent`.
+
+**The worker** delivers shared items through the `shared_items` queue (one job per shared item change; within it each sub-project is changed all or nothing, and a sub-project that refuses is retried when it clears). The API nudges the queue after each authorisation; a one-minute tick is the fallback. The worker needs the same `AUTH_SECRET` as the API.
+
+**Load figures** (300 sub-projects, 500 shared items, measured 28 November 2026) are in D144; `npm run load-test -- --seed-sub-projects` adds that set to a load-test database, and `npm run load-test -- --sub-projects --api-log <file> --base <url>` measures it (`docs/operations/load-test.md`).
+
+**Checks.** The accessibility pass walks a parent, its sub-projects, a shared copy and the announcements at 1200 px and 375 px, Light and Dark (`subProjectsWalk` in `tests/a11y/walkthrough.mjs`; `KAINOW_SUB_PROJECTS_ONLY=1` runs it alone); the browser smoke run creates a parent with two sub-projects, authorises a shared item, assigns its copy and opens the grid.
 
 ## Milestones
 

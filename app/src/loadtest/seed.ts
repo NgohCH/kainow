@@ -209,21 +209,25 @@ const noteText = (p: number, i: number): string => {
   ].join('\n');
 };
 
-interface InProcess {
+export interface InProcess {
   app: INestApplication;
   base: string;
   signIn(email: string): Promise<(method: string, path: string, body?: unknown) => Promise<{ status: number; body: any }>>;
 }
 
 /** The app in this process with a capturing code sender and no queues: content is written exactly as the routes write it. */
-async function startInProcess(databaseUrl: string): Promise<InProcess> {
+export async function startInProcess(databaseUrl: string): Promise<InProcess> {
   const sender = new CaptureSender();
-  const config = loadConfig({ DATABASE_URL: databaseUrl, AUTH_SECRET: randomBytes(32).toString('hex'), LOG_SIGN_IN_CODES: 'true', COOKIE_SECURE: 'false' });
+  // The installation's own secret when it is given: shared-item copies keep a digest keyed by it (D144), so copies written
+  // here then match what the installation's worker writes.
+  const config = loadConfig({ DATABASE_URL: databaseUrl, AUTH_SECRET: process.env.AUTH_SECRET?.trim() || randomBytes(32).toString('hex'), LOG_SIGN_IN_CODES: 'true', COOKIE_SECURE: 'false' });
   const app = await createApp(config, {
     codeSender: sender,
     logger: false,
     extractionQueue: { enqueue: async () => undefined },
     emailNudge: { nudge: async () => undefined },
+    // No queue client either: the worker's one-minute tick sends any shared-item fan-out (D144).
+    fanOutNudge: { nudge: async () => undefined },
     meetingEndHook: NO_MEETING_END_HOOK,
     analysisQueue: { enqueue: async () => undefined },
     assistQueue: { enqueue: async () => undefined },

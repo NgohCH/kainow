@@ -163,3 +163,38 @@ None.
 - `pg_stat_statements` is not loaded on that database server, so the slowest statements are not available.
 - One `storage` job waited 55 s before it started (p95 1.0 s); it is background filing of the new notes' source text, not something a person waits for.
 - The email figures are what the run's activity produced (28 notification emails); no daily digest or reminder fell inside the 30 minutes.
+
+## Sub-projects at their limits (11a.3, D144)
+
+A separate measurement for one parent project at both limits: 300 sub-projects (C118) and 500 shared items (C119), so 150,000 copies. It runs on a database the load-test seed made.
+
+1. After `--seed`: `DATABASE_URL=… AUTH_SECRET=… npm run load-test -- --seed-sub-projects`. Through the real routes of an in-process app (with the installation's `AUTH_SECRET`, which keys the copies' wording digests) it creates "Load Parent Programme" (load-001 its Project Manager, load-002 its Owner), authorises 500 shared items, then creates 300 sub-projects ("Branch 001" to "Branch 300"), gives each a Member (in the database) and moves each to Planned and Active. The copies themselves are made by the worker, through its queue: start the worker and wait until `shared_item_fanouts` has no `pending` row.
+2. With the API and the worker running: `DATABASE_URL=… npm run load-test -- --sub-projects --api-log api.log --base http://127.0.0.1:<port> --out sub-projects.md`. On its first run it gives about a third of the copies an assignee and a status, so the grid has a mix. It times five tries of each view after one warm-up, as the leadership (load-001), then removes one shared item (the parent is at 500) and authorises a new one, and follows the parent's progress until all 300 copies exist. It exits 1 when an aim is missed.
+
+### Measured: 28 November 2026
+
+The same PC as above; the API and the worker as Node processes; PostgreSQL 16 in Docker, shared with other development sessions. Measured on that machine; not a hardware guarantee.
+
+| What | Median ms | Slowest ms | Status | Aim |
+|---|---|---|---|---|
+| Grid, page 1, most overdue first (the default) | 1844 | 1992 | 200 | 2000 ms: met |
+| Grid, page 15, by name | 1847 | 2169 | 200 | 2000 ms: median met, slowest missed |
+| Grid, page 30 (the last), by progress | 1716 | 2263 | 200 | 2000 ms: median met, slowest missed |
+| Grid, page 1, by last activity | 1731 | 2216 | 200 | 2000 ms: median met, slowest missed |
+| Sub-projects table, page 1 | 1713 | 2181 | 200 | 2000 ms: median met, slowest missed |
+| Parent overview | 1899 | 2176 | 200 | 2000 ms: median met, slowest missed |
+| Shared items list (500, with progress) | 531 | 561 | 200 | 2000 ms: met |
+| The leader's Home (/dashboard/me) | 3596 | 3920 | 200 | 2000 ms: MISSED |
+| The leader's Projects list (GET /projects) | 381 | 413 | 200 | 2000 ms: met |
+| The parent's page (GET /projects/:id) | 24 | 26 | 200 | 2000 ms: met |
+| Search for a branch, as the leader | 57 | 74 | 200 | 2000 ms: met |
+| Removing one shared item (the reply, before the copies are cancelled) | 79 | 79 | 201 |  |
+| Authorising one shared item (the reply, before the copies are made) | 125 | 125 | 201 |  |
+
+Fan-out of one new shared item to 300 sub-projects: 8.9 s (aim 30 s: met); applied 300 of 300.
+Progress the parent showed meanwhile: Applied to 0 of 300 → Applied to 42 of 300 → Applied to 108 of 300 → Applied to 169 of 300 → Applied to 237 of 300 → Applied to 300 of 300.
+Removing one shared item, until every open copy was cancelled: 58.6 s.
+
+- **Aims.** Grid under 2 s (spec §13): the median of every page and order is under 2 s; the slowest tries took up to 2.26 s. Authorising one item within 30 s, with progress shown: met (8.9 s). The leadership's Home (`/dashboard/me`, 3.6 s) misses the 1 s page-read aim above: it reads every task of the 300 sub-projects to count them; its indexes exist, so nothing was tuned. My tasks (`/dashboard/me?includeArchived=0&showCompleted=1`) took 5 to 10 s for that leader. Reported to the Product Owner in D144.
+- **Removal.** The removal's queue job was sent at once but waited 52 s before the worker started it; it then cancelled the 300 copies in 5.5 s. The cause was not found.
+- **Making the set.** Creating and starting a sub-project took 0.16 s (median, slowest 0.45 s). The worker then made the 150,000 copies in 53 minutes, about 47 a second, while an accessibility run shared the PC.

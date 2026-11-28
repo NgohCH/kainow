@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const pg = createRequire(join(here, '..', '..', 'app', 'package.json'))('pg');
 import { randomUUID } from 'node:crypto';
-import { walkthrough } from './walkthrough.mjs';
+import { subProjectsWalk, walkthrough } from './walkthrough.mjs';
 
 const base = process.env.KAINOW_URL ?? 'http://localhost:3066';
 const EMAIL = process.env.KAINOW_EMAIL ?? 'a11y@example.org';
@@ -243,12 +243,15 @@ async function ownWindow(theirCookie, width) {
 }
 {
   const [wide, narrow] = [await ownWindow(cookie, 1200), await ownWindow(cookie, 375)];
-  await walkthrough({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, expectRefusal, user, memberId, department });
+  // KAINOW_SUB_PROJECTS_ONLY=1: only the sub-projects walk (a quick check while working on its screens).
+  if (!process.env.KAINOW_SUB_PROJECTS_ONLY) await walkthrough({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, expectRefusal, user, memberId, department });
+  // Sub-project 11a.3 (D144): a parent, its sub-projects, shared items and announcements, while one approval is enough.
+  await subProjectsWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, user, department });
   await wide.close();
   await narrow.close();
 }
-// KAINOW_WALK_ONLY=1: stop after the walk (a quick check while working on its screens; the full run is the one that counts).
-if (process.env.KAINOW_WALK_ONLY) {
+// KAINOW_WALK_ONLY=1: stop after the walks (a quick check while working on their screens; the full run is the one that counts).
+if (process.env.KAINOW_WALK_ONLY || process.env.KAINOW_SUB_PROJECTS_ONLY) {
   await db.end();
   await browser.close();
   report();

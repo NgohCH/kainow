@@ -8,6 +8,7 @@ import { type ExtractionAsked, JOURNEYS, type JourneyContext, type JourneyName, 
 import { type Machine, type RunResult, type Sample, type WorkerLag, aims, percentile, writeReport } from './report';
 import { ADMIN_EMAIL, assertLoadDatabase, loadEmail, seedLoad } from './seed';
 import { type Session, signIn } from './sessions';
+import { SUB_PROJECT_PARENT, measureSubProjects, seedSubProjects, subProjectReport } from './sub-projects';
 
 /**
  * The load test (10b spec 13): `--seed` fills an empty test database; a run drives N virtual people through the weighted
@@ -260,7 +261,7 @@ function args(argv: string[]): Map<string, string | true> | null {
   return out;
 }
 
-const KNOWN = new Set(['seed', 'users', 'minutes', 'think', 'base', 'ai-port', 'api-log', 'out', 'machine', 'disk', 'journey-seed']);
+const KNOWN = new Set(['seed', 'seed-sub-projects', 'sub-projects', 'users', 'minutes', 'think', 'base', 'ai-port', 'api-log', 'out', 'machine', 'disk', 'journey-seed']);
 
 /** Exit 0 when seeded, or when the run met every aim; 1 when refused, failed or an aim was missed; 2 for usage. */
 export async function runLoadTest(argv: string[], deps: CliDeps): Promise<number> {
@@ -285,6 +286,43 @@ export async function runLoadTest(argv: string[], deps: CliDeps): Promise<number
       return 0;
     } catch (err) {
       deps.err(err instanceof Error ? err.message : 'The seed failed.');
+      return 1;
+    }
+  }
+  if (a.has('seed-sub-projects')) {
+    if (a.size > 1) {
+      deps.err(USAGE);
+      return 2;
+    }
+    try {
+      const url = (deps.pool as unknown as { options: { connectionString?: string } }).options.connectionString ?? '';
+      const s = await seedSubProjects(deps.pool, url, { log: deps.out });
+      deps.out(
+        `Seeded in ${s.seconds} s: ${s.subProjects} sub-projects and ${s.sharedItems} shared items (${s.copies} copies queued for the worker to make) under "${SUB_PROJECT_PARENT}"; ` +
+          `each sub-project took ${s.subProjectSeconds.median} s to create and start (slowest ${s.subProjectSeconds.max} s).`,
+      );
+      return 0;
+    } catch (err) {
+      deps.err(err instanceof Error ? err.message : 'The sub-projects seed failed.');
+      return 1;
+    }
+  }
+  if (a.has('sub-projects')) {
+    const apiLog = a.get('api-log');
+    if (typeof apiLog !== 'string' || [...a.keys()].some((k) => !['sub-projects', 'api-log', 'base', 'out'].includes(k))) {
+      deps.err(USAGE);
+      return 2;
+    }
+    try {
+      const base = String(a.get('base') ?? 'http://127.0.0.1:3310').replace(/\/+$/, '');
+      const m = await measureSubProjects(deps.pool, base, () => readFileSync(apiLog, 'utf8'), { log: deps.out });
+      const out = String(a.get('out') ?? `sub-projects-${deps.now().toISOString().slice(0, 10)}.md`);
+      writeFileSync(out, `# Sub-projects load figures (D144)\n\n${subProjectReport(m)}\n`);
+      deps.out(`Report written to ${out}`);
+      const missed = m.fanOut.seconds === null || m.fanOut.seconds > m.fanOut.aimSeconds || m.timings.some((t) => t.aimMs !== undefined && Math.max(...t.ms) > t.aimMs);
+      return missed ? 1 : 0;
+    } catch (err) {
+      deps.err(err instanceof Error ? err.message : 'The sub-projects measurement failed.');
       return 1;
     }
   }
