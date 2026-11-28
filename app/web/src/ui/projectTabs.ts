@@ -103,6 +103,17 @@ export function tabForHash(tab: string | undefined, itemId?: string, isParent = 
   return tab;
 }
 
+/**
+ * What a project address shows. A person's proposal used to be linked as notes/<id>; it now sits on the Proposals tab.
+ * On a parent (D144) the Discussion is its announcements space and its proposals and notes are shared items; a run's
+ * review (`run`, from `#/runs/<id>`) is still shown, under the Shared items tab: its AI proposals become shared items.
+ */
+export function projectViewFor(tab: string, itemId: string | undefined, isParent: boolean): string {
+  if (isParent && tab === 'discussion') return 'announcements';
+  if (isParent && (tab === 'proposals' || tab === 'notes')) return 'shared-items';
+  return tab === 'notes' && itemId ? 'proposals' : tab;
+}
+
 const PROJECT_ADDRESS = /^#\/projects\/([0-9a-f-]{36})(?:\/(grid|sub-projects|shared-items|announcements|people|discussion|notes|proposals|work|drafts|review|settings|ai|feedback|closing|deadline-review|deleted|timeline|outputs|resources\/report|resources)(?:\/([0-9a-f-]{36}))?)?(?:\?[^#]*)?$/i;
 const TASK_ADDRESS = /^#\/projects\/([0-9a-f-]{36})\/tasks\/([0-9a-f-]{36})$/i;
 

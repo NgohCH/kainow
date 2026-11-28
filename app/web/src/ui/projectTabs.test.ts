@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseProjectHash, projectTabs, tabForHash, type ProjectTabsContext } from './projectTabs.ts';
+import { parseProjectHash, projectTabs, projectViewFor, tabForHash, type ProjectTabsContext } from './projectTabs.ts';
 
 const member: ProjectTabsContext = {
   roles: ['member'],
@@ -102,4 +102,18 @@ test('the new tabs have addresses; the old ones keep working, with or without a 
   // On a parent the old Discussion address is its announcements space.
   assert.equal(tabForHash('discussion', undefined, true), 'announcements');
   assert.equal(tabForHash('discussion'), 'discussion');
+});
+
+test('on a parent a run keeps its review view under the Shared items tab; the old Discussion and Proposals addresses move (D144)', () => {
+  const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  assert.equal(projectViewFor('run', id, true), 'run');
+  assert.equal(tabForHash('run', id, true), 'shared-items');
+  assert.equal(projectViewFor('discussion', undefined, true), 'announcements');
+  assert.equal(projectViewFor('proposals', id, true), 'shared-items');
+  assert.equal(projectViewFor('notes', id, true), 'shared-items');
+  // An ordinary project is as before.
+  assert.equal(projectViewFor('run', id, false), 'run');
+  assert.equal(projectViewFor('notes', id, false), 'proposals');
+  assert.equal(projectViewFor('notes', undefined, false), 'notes');
+  assert.equal(projectViewFor('discussion', undefined, false), 'discussion');
 });

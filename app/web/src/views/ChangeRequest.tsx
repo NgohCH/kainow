@@ -55,7 +55,11 @@ const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did n
  * One change request: current and proposed terms side by side, the approvals so far, the reason, and the actions
  * the server says this viewer may take (or why there are none). `onChanged` gets a short message to show.
  */
-export function ChangeRequestPanel({ request, work, onChanged, projectId, level = 3 }: { request: RequestView; work?: WorkContext; onChanged: (message: string) => void; projectId?: string; level?: 3 | 5 }) {
+export function ChangeRequestPanel({ request, work, current, onChanged, projectId, level = 3 }: {
+  request: RequestView; work?: WorkContext; onChanged: (message: string) => void; projectId?: string; level?: 3 | 5;
+  /** What the viewer knows of the target now, when it is not a record of the Work tab (a parent's shared item). */
+  current?: CurrentView;
+}) {
   const Title = `h${level}` as 'h3';
   const [mode, setMode] = useState<'reject' | 'withdraw' | 'revise' | 'accept' | null>(null);
   const [reason, setReason] = useState('');
@@ -65,7 +69,7 @@ export function ChangeRequestPanel({ request, work, onChanged, projectId, level 
   const [busy, setBusy] = useState(false);
   const amended = request.kind === 'amend_task' && 'description' in request.terms ? request.target.id : null;
   const { description, failed } = useTaskDescription(amended, work?.tasks.find((t) => t.id === amended)?.description);
-  const rows = termsRows(request.kind, request.terms, request.currentTerms ?? currentFor(request, work, amended ? descriptionNow(description, failed) : undefined));
+  const rows = termsRows(request.kind, request.terms, request.currentTerms ?? current ?? currentFor(request, work, amended ? descriptionNow(description, failed) : undefined));
   const pending = request.status === 'pending';
 
   /** Sends one action; shows the server's refusal if it fails. */

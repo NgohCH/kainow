@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api, type CommonPart, type Project } from '../api.ts';
-import { type RequestView, waitingLine } from '../changes.ts';
+import { type RequestView, sharedItemCurrent, waitingLine } from '../changes.ts';
 import { dayLabel } from '../dashboard.ts';
 import { formatWhen } from '../format.ts';
 import { taskHref } from '../taskPage.ts';
@@ -20,6 +20,9 @@ interface SharedItemView extends CommonPart {
   progress: { total: number; applied: number; pending: number; refused: Named[]; waiting: Named[]; notApplied: Named[] };
   ownDatesReview: Array<{ subProjectId: string; name: string; taskId: string; dueOn: string; parentDueOn: string }>;
 }
+
+/** An AI analysis run on the parent (its announcements space), as `GET /projects/:id/proposal-runs` lists it. */
+interface AiRun { runId: string; sourceTitle: string; finishedAt: string; waiting: number; total: number }
 
 /** A people's proposal of an action on the parent: once authorised it is a shared item. */
 interface Proposal {
@@ -91,6 +94,7 @@ export function SharedItemsCommon({ projectId, initial }: { projectId: string; i
 export function SharedItems({ project }: { project: Project }) {
   const [items, setItems] = useState<SharedItemView[] | null>(null);
   const [proposals, setProposals] = useState<Proposal[]>([]);
+  const [runs, setRuns] = useState<AiRun[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [proposing, setProposing] = useState(false);
@@ -105,6 +109,7 @@ export function SharedItems({ project }: { project: Project }) {
   const load = useCallback(() => {
     api.get<{ sharedItems: SharedItemView[] }>(`/projects/${project.id}/shared-items`).then((r) => setItems(r.sharedItems), (e) => setError(errText(e)));
     api.get<{ proposals: Proposal[] }>(`/projects/${project.id}/proposals`).then((r) => setProposals(r.proposals), () => setProposals([]));
+    api.get<{ runs: AiRun[] }>(`/projects/${project.id}/proposal-runs`).then((r) => setRuns(r.runs), () => setRuns([]));
     reloadRequests();
   }, [project.id, reloadRequests]);
   useEffect(load, [load]);
@@ -156,6 +161,20 @@ export function SharedItems({ project }: { project: Project }) {
             })
           }
         />
+      )}
+
+      {runs.some((r) => r.waiting > 0) && (
+        <Box title="Proposals from AI">
+          <p className="meta">The AI proposes shared items from the announcements. Each becomes a shared item only once an Owner or Sponsor authorises it.</p>
+          <ul className="plain">
+            {runs.filter((r) => r.waiting > 0).map((r) => (
+              <li key={r.runId}>
+                <a href={`#/runs/${r.runId}`}>Review {r.waiting} of {r.total} from {r.sourceTitle}</a>{' '}
+                <span className="meta">{formatWhen(r.finishedAt)}</span>
+              </li>
+            ))}
+          </ul>
+        </Box>
       )}
 
       {waiting.length > 0 && (
@@ -345,7 +364,9 @@ function SharedItemBox({ item, projectId, stages, changes, mayChange, run, onCha
           )}
         </>
       )}
-      {changes.map((r) => <ChangeRequestPanel key={`${r.id}:${r.version}`} request={r} projectId={projectId} onChanged={onChanged} level={5} />)}
+      {changes.map((r) => (
+        <ChangeRequestPanel key={`${r.id}:${r.version}`} request={r} projectId={projectId} current={sharedItemCurrent(item, stages)} onChanged={onChanged} level={5} />
+      ))}
       {mayChange && !item.removed && changes.length === 0 && mode === null && (
         <div className="decision">
           <button className="link-button" onClick={() => setMode('amend')}>Propose a change<span className="visually-hidden"> to {item.title}</span></button>

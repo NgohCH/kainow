@@ -94,6 +94,18 @@ export interface CurrentView {
   currency?: string;
   /** Stage id → name, for a shared item's stage. */
   stageNames?: Record<string, string>;
+  /** A shared item's stage now (null: none); left out when not known. */
+  stageId?: string | null;
+}
+
+/** What the approver of a change to a shared item sees beside it (D144): its wording, description, due date and stage now. */
+export function sharedItemCurrent(
+  item: { title: string; description: string | null; dueOn: string; stage: { id: string; name: string } | null },
+  stages: ReadonlyArray<{ id: string; name: string }>,
+): CurrentView {
+  const stageNames: Record<string, string> = Object.fromEntries(stages.map((s) => [s.id, s.name]));
+  if (item.stage) stageNames[item.stage.id] = item.stage.name;
+  return { title: item.title, description: item.description, dueOn: item.dueOn, stageId: item.stage?.id ?? null, stageNames };
 }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -174,7 +186,10 @@ export function termsRows(kind: ChangeKind, terms: Record<string, unknown>, curr
       add('Wording', current.title ?? '', str(terms.title));
       description(current.description === undefined ? '' : current.description || NO_DESCRIPTION);
       add('Due date', current.dueOn ?? '', str(terms.dueOn));
-      if (terms.stageId !== undefined) add('Stage', '', str(terms.stageId) ? (current.stageNames?.[str(terms.stageId)] ?? 'Another stage') : 'No stage');
+      if (terms.stageId !== undefined) {
+        const stageName = (id: string | null | undefined) => (id ? (current.stageNames?.[id] ?? 'Another stage') : 'No stage');
+        add('Stage', current.stageId === undefined ? '' : stageName(current.stageId), stageName(str(terms.stageId) || null));
+      }
       add('Reason', '', str(terms.reason));
       break;
     case 'remove_shared_item':

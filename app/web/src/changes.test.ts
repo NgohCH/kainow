@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type ChangeKind, approvalsLine, isPastDay, kindLabel, termsRows, todayUtc8, waitingLine } from './changes.ts';
+import { type ChangeKind, approvalsLine, isPastDay, kindLabel, sharedItemCurrent, termsRows, todayUtc8, waitingLine } from './changes.ts';
 
 test('the approvals line counts approvals and names who gave them', () => {
   assert.equal(approvalsLine({ requiredApprovals: 2, approvals: [{ name: 'Ann' }] }), 'Approvals 1 of 2: Ann');
@@ -116,4 +116,19 @@ test('termsRows for finance requests', () => {
 
 test('termsRows shows a finance amount without a code when the currency is unknown', () => {
   assert.deepEqual(termsRows('set_budget', { amount: '500' }, {}), [{ label: 'Budget', from: '', to: '500.00' }]);
+});
+
+test('a change to a shared item shows its wording, due date and stage now beside the proposed ones, stages by name (D144)', () => {
+  const stages = [{ id: 's1', name: 'Self-study' }, { id: 's2', name: 'Site visit' }];
+  const item = { title: 'Submit the self-study report', description: null, dueOn: '2026-12-10', stage: { id: 's1', name: 'Self-study' } };
+  const rows = termsRows('amend_shared_item', { title: 'Submit the final self-study report', dueOn: '2026-12-17', stageId: 's2', reason: 'Panel moved' }, sharedItemCurrent(item, stages));
+  assert.deepEqual(rows, [
+    { label: 'Wording', from: 'Submit the self-study report', to: 'Submit the final self-study report' },
+    { label: 'Due date', from: '2026-12-10', to: '2026-12-17' },
+    { label: 'Stage', from: 'Self-study', to: 'Site visit' },
+    { label: 'Reason', from: '', to: 'Panel moved' },
+  ]);
+  // Taken out of its stage, and an item with no stage given one.
+  assert.deepEqual(termsRows('amend_shared_item', { stageId: null, reason: 'r' }, sharedItemCurrent(item, stages)).find((r) => r.label === 'Stage'), { label: 'Stage', from: 'Self-study', to: 'No stage' });
+  assert.deepEqual(termsRows('amend_shared_item', { stageId: 's2', reason: 'r' }, sharedItemCurrent({ ...item, stage: null }, stages)).find((r) => r.label === 'Stage'), { label: 'Stage', from: 'No stage', to: 'Site visit' });
 });

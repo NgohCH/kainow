@@ -37,7 +37,7 @@ import { StageFlow } from '../ui/StageFlow.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { projectMeaning } from '../ui/meanings.ts';
-import { projectTabs, tabForHash } from '../ui/projectTabs.ts';
+import { projectTabs, projectViewFor, tabForHash } from '../ui/projectTabs.ts';
 import { ProjectProposals } from './ProjectProposals.tsx';
 import { Review } from './Review.tsx';
 import { ProjectApprovals } from './ApprovalSettings.tsx';
@@ -177,9 +177,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
   const isParent = project.isParent === true;
   // A person's proposal used to be linked as notes/<id>; it now sits on the Proposals tab. On a parent the Discussion is
   // its announcements space and its proposals are shared items (D144).
-  const view: ProjectView = isParent && (tab === 'discussion' || tab === 'proposals' || tab === 'notes' || tab === 'run')
-    ? (tabForHash(tab === 'notes' ? 'proposals' : tab, itemId, true) as ProjectView)
-    : tab === 'notes' && itemId ? 'proposals' : tab;
+  const view = projectViewFor(tab, itemId, isParent) as ProjectView;
   const current = tabForHash(tab, itemId, isParent);
   // The shared leadership of a sub-project holds its roles as copies of the parent's: they may open the parent.
   const leadsFromParent = project.memberships.some((m) => m.userId === meId && m.fromParent && m.state === 'active');
