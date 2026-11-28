@@ -297,6 +297,48 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
     });
   }
 
+  test("the parent's combined views, exports, status report, digest and grouping never reach a sub-project's Member (spec §8, §11)", async () => {
+    // The grid, the sub-projects table, the overview and their exports are the leadership's: 404 for every Member.
+    const views = ['grid', 'sub-projects', 'overview', 'export?kind=grid', 'export?kind=sub-projects', 'export?kind=status'];
+    for (const p of views) {
+      const lead = await f.pm.raw('GET', `/projects/${f.parent.id}/${p}`);
+      assert.equal(lead.status, 200, `${p}: ${lead.text.slice(0, 300)}`);
+      // The leadership sees B by name, and never B's local part: its block note, its evidence names, its own items' titles.
+      assert.ok(lead.text.toLowerCase().includes(B_WORD), `the leadership's ${p} names B`);
+      assert.ok(!lead.text.toLowerCase().includes(MARK), `the leadership's ${p} holds B's local part`);
+      for (const viewer of [f.a, f.b]) {
+        const r = await viewer.member.raw('GET', `/projects/${f.parent.id}/${p}`);
+        assert.equal(r.status, 404, `${viewer.name}: ${p}`);
+        assert.ok(!r.text.toLowerCase().includes(B_WORD) && !r.text.toLowerCase().includes(MARK), `${viewer.name}: ${p}`);
+      }
+    }
+    // Digests: the leadership gets one for the parent covering B; A's Member gets A's only, with nothing of B.
+    await t.pool.query(`UPDATE notification_settings SET projects_may_change_digest = true`);
+    for (const p of [f.parent.id, f.a.id, f.b.id]) {
+      await t.pool.query(
+        `INSERT INTO project_notification_settings (project_id, digest_enabled, digest_frequency, digest_time) VALUES ($1, true, 'daily', '09:00')
+         ON CONFLICT (project_id) DO UPDATE SET digest_enabled = true, digest_frequency = 'daily', digest_time = '09:00'`,
+        [p],
+      );
+    }
+    t.clock.ms = Date.UTC(2026, 10, 10, 1, 1);
+    await sweep().run();
+    const digests = async (email: string) =>
+      (await t.pool.query(`SELECT subject, text_body AS body FROM email_outbox WHERE kind = 'digest' AND to_address = $1`, [email])).rows as Array<{ subject: string; body: string }>;
+    const lead = await digests('pm@example.org');
+    assert.deepEqual(lead.map((d) => d.subject), [`Action items: ${f.parent.name}`]);
+    assert.ok(lead[0].body.toLowerCase().includes(B_WORD));
+    const a = await digests('mem-a@example.org');
+    assert.deepEqual(a.map((d) => d.subject), [`Action items: ${f.a.name}`]);
+    assert.ok(!text(a).includes(MARK) && !text(a).includes(B_WORD), JSON.stringify(a));
+    // Reviews and Needs you: the leadership's items in B are grouped under the parent; A's Member's never carry a parent or B.
+    const signedIn = await t.signIn('pm@example.org');
+    const pmItems = (await signedIn.request('GET', '/dashboard/me')).body.needsYou as Array<{ projectId: string; parent?: { id: string } }>;
+    assert.ok(pmItems.some((i) => i.projectId === f.b.id && i.parent?.id === f.parent.id), JSON.stringify(pmItems));
+    const aItems = (await (await t.signIn(f.a.email)).request('GET', '/dashboard/me')).body.needsYou as Array<Record<string, unknown>>;
+    assert.ok(aItems.every((i) => !('parent' in i)) && !text(aItems).includes(MARK) && !text(aItems).includes(B_WORD), JSON.stringify(aItems));
+  });
+
   test("A's Member gets 404 at every address of B", async () => {
     const paths = [
       `/projects/${f.b.id}`,

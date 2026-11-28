@@ -5,7 +5,8 @@ import { uuidv7 } from '../common/uuid7';
 import type { EmailRelevance } from '../email/relevance';
 import { writeOutbox } from '../email/outbox';
 import { type Calendar, isWorkingDay, stepBackWorking } from '../notifications/calendar';
-import { loadHolders } from '../notifications/recipients';
+import { type Holder, holdersOf, loadHolders } from '../notifications/recipients';
+import type { MembershipRow } from '../projects/membership';
 import type { DigestSchedule } from '../notifications/settings';
 import { todayUtc8 } from '../projects/membership';
 import { taskLink } from '../records/task-link';
@@ -42,6 +43,7 @@ export function asAtLine(asAt: Date): string {
 
 interface OpenTask {
   id: string;
+  projectId: string;
   title: string;
   /** Null for a shared copy no one has been given yet: listed under "Not assigned". */
   assigneeId: string | null;
@@ -51,24 +53,39 @@ interface OpenTask {
   review: boolean;
 }
 
-async function openTasks(db: Db, projectId: string): Promise<OpenTask[]> {
+async function openTasks(db: Db, projectIds: string[]): Promise<OpenTask[]> {
+  if (projectIds.length === 0) return [];
   const r = await db.query(
-    `SELECT t.id, t.title, t.assignee_id AS "assigneeId", u.display_name AS name, u.email,
+    `SELECT t.id, t.project_id AS "projectId", t.title, t.assignee_id AS "assigneeId", u.display_name AS name, u.email,
             to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", t.status, t.deadline_review_required AS review
        FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id
-      WHERE t.project_id = $1 AND t.status IN ('not_started', 'in_progress', 'blocked') AND ${unheldRecordSql('t')}`,
-    [projectId],
+      WHERE t.project_id = ANY($1::uuid[]) AND t.status IN ('not_started', 'in_progress', 'blocked') AND ${unheldRecordSql('t')}`,
+    [projectIds],
   );
   return r.rows.map((x) => ({
-    id: x.id, title: x.title, assigneeId: x.assigneeId, assignee: x.assigneeId === null ? NOT_ASSIGNED_NAME : ((x.name as string | null) ?? '').trim() || x.email,
+    id: x.id, projectId: x.projectId, title: x.title, assigneeId: x.assigneeId, assignee: x.assigneeId === null ? NOT_ASSIGNED_NAME : ((x.name as string | null) ?? '').trim() || x.email,
     dueOn: x.dueOn, status: x.status, review: x.review,
   }));
 }
 
-/** The number of open tasks in the project (not per recipient). */
+/**
+ * The projects a digest covers: the project itself, and for a parent its Active sub-projects (D144, spec §11: the
+ * leadership gets one digest per parent covering all its sub-projects), by name. A parent has no tasks of its own.
+ */
+async function coveredProjects(db: Db, projectId: string): Promise<{ name: string; isParent: boolean; subs: Array<{ id: string; name: string }> }> {
+  const p = (await db.query(`SELECT name, is_parent AS "isParent" FROM projects WHERE id = $1`, [projectId])).rows[0] as { name: string; isParent: boolean };
+  const subs = p.isParent
+    ? ((await db.query(`SELECT id, name FROM projects WHERE parent_id = $1 AND status = 'active' ORDER BY lower(name), name, id`, [projectId])).rows as Array<{ id: string; name: string }>)
+    : [];
+  return { ...p, subs };
+}
+
+/** The number of open tasks in the project, or in a parent's Active sub-projects (not per recipient). */
 export async function countOpen(db: Db, projectId: string): Promise<number> {
   const r = await db.query(
-    `SELECT count(*)::int AS n FROM tasks t WHERE t.project_id = $1 AND t.status IN ('not_started', 'in_progress', 'blocked') AND ${unheldRecordSql('t')}`,
+    `SELECT count(*)::int AS n FROM tasks t
+      WHERE (t.project_id = $1 OR t.project_id IN (SELECT s.id FROM projects s WHERE s.parent_id = $1 AND s.status = 'active'))
+        AND t.status IN ('not_started', 'in_progress', 'blocked') AND ${unheldRecordSql('t')}`,
     [projectId],
   );
   return r.rows[0].n;
@@ -84,16 +101,34 @@ export async function buildDigest(
   asAt: Date,
   appUrl = '',
 ): Promise<{ subject: string; body: string; openCount: number; taskIds: string[] }> {
-  const name = (await db.query(`SELECT name FROM projects WHERE id = $1`, [projectId])).rows[0].name as string;
+  const covered = await coveredProjects(db, projectId);
   const today = todayUtc8(asAt);
-  const tasks = await openTasks(db, projectId);
   const base = appUrl.replace(/\/+$/, '');
+  if (!covered.isParent) {
+    const tasks = await openTasks(db, [projectId]);
+    const parts = [covered.name, asAtLine(asAt), '', ...projectSection(tasks, recipientId, today, base, 'Other open tasks in this project')];
+    return { subject: `Action items: ${covered.name}`, body: parts.join('\n'), openCount: tasks.length, taskIds: tasks.map((x) => x.id) };
+  }
+  // A parent: a section per Active sub-project with open tasks, in name order.
+  const tasks = await openTasks(db, covered.subs.map((s) => s.id));
+  const parts = [covered.name, asAtLine(asAt)];
+  for (const sub of covered.subs) {
+    const mine = tasks.filter((t) => t.projectId === sub.id);
+    if (mine.length === 0) continue;
+    parts.push('', sub.name, ...projectSection(mine, recipientId, today, base, 'Other open tasks in this sub-project'));
+  }
+  if (tasks.length === 0) parts.push('', 'No open tasks in its sub-projects');
+  return { subject: `Action items: ${covered.name}`, body: parts.join('\n'), openCount: tasks.length, taskIds: tasks.map((x) => x.id) };
+}
+
+/** One project's part of a digest: the recipient's open tasks (overdue first), then everyone else's by assignee. */
+function projectSection(tasks: OpenTask[], recipientId: string, today: string, base: string, othersHeading: string): string[] {
   const line = (t: OpenTask): string => {
     const marks = [t.dueOn < today ? 'Overdue' : '', t.review ? 'Deadline review required' : ''].filter(Boolean);
     return [
       `- ${t.title}`,
       `  Assignee: ${t.assignee}; Due: ${longDate(t.dueOn)}; Status: ${STATUS_LABEL[t.status] ?? t.status}${marks.length ? `; ${marks.join('; ')}` : ''}`,
-      `  ${base}/${taskLink(projectId, t.id)}`,
+      `  ${base}/${taskLink(t.projectId, t.id)}`,
     ].join('\n');
   };
   const own = tasks
@@ -109,17 +144,37 @@ export async function buildDigest(
   }
   const others = [...groups.values()].sort((a, b) => a.assignee.localeCompare(b.assignee));
 
-  const parts = [name, asAtLine(asAt), '', 'Your open tasks', own.length ? own.map(line).join('\n') : 'None', '', 'Other open tasks in this project'];
+  const parts = ['Your open tasks', own.length ? own.map(line).join('\n') : 'None', '', othersHeading];
   if (others.length === 0) parts.push('None');
   for (const g of others) parts.push(g.assignee, ...g.list.sort(byDue).map(line));
-  return { subject: `Action items: ${name}`, body: parts.join('\n'), openCount: tasks.length, taskIds: tasks.map((x) => x.id) };
+  return parts;
 }
 
 export interface DigestRecipient { userId: string; email: string }
 
+/**
+ * The holders a project's digest goes to. In a sub-project whose parent is Active, the shared leadership gets the
+ * parent's digest instead (D144, spec §11), so only the sub-project's own roles count here: a leader who is also, say, an
+ * ordinary Member of it still gets this digest.
+ */
+async function digestHolders(db: Db, projectId: string, today: string): Promise<Holder[]> {
+  const parent = (await db.query(`SELECT p.status FROM projects s JOIN projects p ON p.id = s.parent_id WHERE s.id = $1`, [projectId])).rows[0] as { status: string } | undefined;
+  if (parent?.status !== 'active') return loadHolders(db, projectId, today);
+  const m = await db.query(
+    `SELECT m.user_id AS "userId", m.role, to_char(m.starts_on, 'YYYY-MM-DD') AS "startsOn",
+            to_char(m.expires_on, 'YYYY-MM-DD') AS "expiresOn", m.revoked_at AS "revokedAt",
+            m.held_at AS "heldAt", m.restored_at AS "restoredAt"
+       FROM memberships m JOIN users u ON u.id = m.user_id
+      WHERE m.project_id = $1 AND m.from_parent IS NULL AND u.status = 'active'
+      ORDER BY m.user_id, m.id`,
+    [projectId],
+  );
+  return holdersOf(m.rows as MembershipRow[], today);
+}
+
 /** Holders of an Active project role today with an Active account, minus people away today. An 'off' notice choice still receives digests. */
 export async function digestRecipients(db: Db, projectId: string, today: string): Promise<DigestRecipient[]> {
-  const holders = await loadHolders(db, projectId, today);
+  const holders = await digestHolders(db, projectId, today);
   if (holders.length === 0) return [];
   const r = await db.query(
     `SELECT u.id AS "userId", u.email FROM users u

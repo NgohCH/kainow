@@ -24,7 +24,7 @@ import { DOES_NOT_APPROVE_COMMITMENTS, approveOutputHandler, endOutputApprovalRe
 import { checkOutputAudience, createOutputAudience, withdrawOutput, writeOutputAudience } from './audience';
 import { type CheckStatus, KAINOW_FILES, NOT_RECOVERED, REGISTER_FAILED, REGISTER_PENDING, approvedPlaceOf, changeStateSql, checkActions, checkLabel, inKainowFiles, pathInDestination } from './checks';
 import { ALREADY_FILED, BEING_FILED, KEPT_LABEL, STORED_LABELS, LINKED_NOT_FILED, NOT_KEPT, NO_DESTINATION, REGISTER_FIRST, filingFailedLabel, requestFiling } from './filing';
-import { type ExportFilters, type ExportKind, assertMayExport, buildExport, defaultExportTitle, recordExport } from './exports';
+import { type ExportFilters, type ExportKind, assertExportHere, assertMayExport, buildExport, defaultExportTitle, recordExport } from './exports';
 import { effectiveFormats, outputRefusal } from './formats';
 import { outputFileName } from './naming';
 import { type ContributorInput, type OutputPatch, type RegisterInput, type SubmitInput, readTitle } from './outputs-input';
@@ -259,6 +259,7 @@ export class OutputsService {
    */
   private async fromExport(ctx: ProjectContext, projectId: string, input: Extract<SubmitInput, { kind: 'export' }>, at: Date): Promise<PreparedVersion> {
     await assertMayExport(this.pool, ctx);
+    assertExportHere(ctx, input.exportKind);
     await this.assertOutputFormat(projectId, 'csv');
     const built = await buildExport(this.pool, projectId, input.exportKind, input.filters, ctx, at, { shared: true });
     return {
@@ -271,7 +272,8 @@ export class OutputsService {
       aiAssisted: false,
       material: null,
       link: null,
-      defaultTypeId: await this.typeByName('Exports'),
+      // The status report across sub-projects (D144) is filed as a status report; every other export as an export.
+      defaultTypeId: await this.typeByName(input.exportKind === 'status' ? DEFAULT_REPORT_TYPES.status : 'Exports'),
       exported: { kind: input.exportKind, filters: input.filters, rows: built.rows },
     };
   }

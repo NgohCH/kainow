@@ -39,6 +39,11 @@ export interface NeedsYouItem {
   link: string;
   /** Possible credential copies only: how many places await a decision. */
   count?: number;
+  /**
+   * A sub-project's item, for a viewer who reads its parent (the shared leadership, or a grant holder there): the parent,
+   * so Reviews and Needs you group the items by sub-project under it (D144, spec §11). Absent otherwise.
+   */
+  parent?: { id: string; name: string };
 }
 
 export interface MyTask {
@@ -283,6 +288,12 @@ export class PersonalDashboardService {
       ...(await this.blocked(user, readable.map((c) => c.ctx))).map((r) => taskItem('blocked', r)),
       ...(await this.riskReviews(user, readableIds, soonEnds, nameOf)),
     ];
+    // Grouped under the parent for those who read it; a sub-project's Member reads only their own sub-project, ungrouped.
+    for (const item of needsYou) {
+      const parentId = contexts.get(item.projectId)?.ctx.parentId;
+      const parent = parentId ? contexts.get(parentId) : undefined;
+      if (parentId && parent && reads(parent.ctx)) item.parent = { id: parentId, name: parent.name };
+    }
     needsYou.sort((a, b) => {
       if (a.since !== b.since) return a.since === null ? 1 : b.since === null ? -1 : a.since.localeCompare(b.since);
       return a.projectName.localeCompare(b.projectName) || a.kind.localeCompare(b.kind) || a.link.localeCompare(b.link);

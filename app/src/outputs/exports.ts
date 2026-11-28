@@ -14,6 +14,9 @@ import { loadExportPolicy, mayExport } from './export-policy';
 export { type ExportPolicy, loadExportPolicy, mayExport } from './export-policy';
 import { isWholeProject, loadOutputAccessRow, readsOutput } from './readers';
 import { NOT_ASSIGNED_NAME } from '../records/tasks';
+import { PROJECT_STATUSES, type ProjectStatus } from '../projects/matrix';
+import { DEFAULT_STATES } from '../projects/parent-views';
+import { loadGridRows, loadLocalCounts, loadSubProjectFacts, subProjectRows } from '../projects/parent-views.service';
 
 /**
  * Project exports (D106, spec 7): a project's records as CSV, allowed when the organisation allows project exports,
@@ -22,15 +25,22 @@ import { NOT_ASSIGNED_NAME } from '../records/tasks';
  * file is built.
  */
 
-export const EXPORT_KINDS = ['tasks', 'decisions', 'questions', 'risks', 'outputs'] as const;
+export const EXPORT_KINDS = ['tasks', 'decisions', 'questions', 'risks', 'outputs', 'grid', 'sub-projects', 'status'] as const;
 export type ExportKind = (typeof EXPORT_KINDS)[number];
+/** A parent project's exports across its sub-projects (D144, spec §8): the grid, the sub-projects table and the status report. */
+export const PARENT_EXPORT_KINDS: readonly ExportKind[] = ['grid', 'sub-projects', 'status'];
+export const isParentExport = (kind: ExportKind): boolean => PARENT_EXPORT_KINDS.includes(kind);
+export const PARENT_EXPORTS_ONLY = 'The grid, the sub-projects table and the status report are exported from a parent project only.';
 
 export const EXPORTS_OFF = 'Project exports are turned off. An Enterprise Administrator can turn them on in Access and records settings.';
 export const NOT_AN_EXPORT_ROLE = 'Your role in this project is not one of those allowed to export its records. A PM, Owner or Sponsor can change this in Project settings › Outputs.';
 export const COVERAGE = 'All authorised records in the project except deleted ones and any under credential review';
 /** A saved register export becomes a Project-wide output, so it holds only what every reader of the project may read. */
 export const COVERAGE_SHARED = `${COVERAGE}. Restricted and unregistered outputs are omitted`;
-const BAD_KIND = 'Choose what to export: tasks, decisions, questions, risks or outputs.';
+/** Never evidence content or names, notes or the titles of a sub-project's own items (spec §8). */
+export const COVERAGE_PARENT =
+  "Every sub-project of the parent: each shared item's copies by status, and each sub-project's own items as counts only. No evidence content or names, notes or the titles of a sub-project's own items";
+const BAD_KIND = 'Choose what to export: tasks, decisions, questions, risks or outputs (or, on a parent project, grid, sub-projects or status).';
 
 /** Cut at this many characters per cell (spec 7.2). */
 export const MAX_CELL = 2_000;
@@ -42,9 +52,17 @@ export const EXPORT_COLUMNS: Readonly<Record<ExportKind, readonly string[]>> = {
   questions: ['id', 'question', 'requester', 'status', 'answers (count)', 'resolved on'],
   risks: ['id', 'description', 'severity', 'status', 'responsible person', 'review date', 'accepted reason'],
   outputs: ['id', 'title', 'report type', 'categories', 'issue date', 'author', 'latest version', 'latest status', 'filing state', 'last check'],
+  grid: ['shared item id', 'shared item', 'stage', 'due date', 'sub-project', 'status', 'labels', 'evidence (count)'],
+  'sub-projects': ['id', 'sub-project', 'state', 'lead', 'lead marked (yes/no)', 'progress (%)', 'overdue', 'blocked', 'due soon', 'last activity'],
+  status: [
+    'sub-project', 'state', 'progress (%)', 'shared items completed', 'shared items not cancelled', 'overdue', 'blocked', 'due soon',
+    'own items open', 'own items completed', 'last activity',
+  ],
 };
 
-const EXPORT_NAMES: Readonly<Record<ExportKind, string>> = { tasks: 'Tasks', decisions: 'Decisions', questions: 'Questions', risks: 'Risks', outputs: 'Output register' };
+const EXPORT_NAMES: Readonly<Record<ExportKind, string>> = {
+  tasks: 'Tasks', decisions: 'Decisions', questions: 'Questions', risks: 'Risks', outputs: 'Output register', grid: 'Grid', 'sub-projects': 'Sub-projects', status: 'Status report',
+};
 
 /** The screen filters an export may carry; each applies to the kinds noted. */
 export interface ExportFilters {
@@ -58,6 +76,8 @@ export interface ExportFilters {
   severity?: string;
   /** Outputs: one report type (primary or additional). */
   reportTypeId?: string;
+  /** Grid: the sub-project states shown (Draft, Planned and Active when none is chosen). */
+  states?: ProjectStatus[];
 }
 
 const STATUSES: Readonly<Record<ExportKind, readonly string[]>> = {
@@ -66,6 +86,10 @@ const STATUSES: Readonly<Record<ExportKind, readonly string[]>> = {
   questions: ['open', 'answered', 'resolved', 'withdrawn'],
   risks: ['open', 'mitigating', 'resolved', 'accepted'],
   outputs: ['submitted', 'registered', 'declined'],
+  // The grid's status filter is the copies' status: only lines of a copy in one of them.
+  grid: ['not_started', 'in_progress', 'blocked', 'completed', 'cancelled'],
+  'sub-projects': [],
+  status: [],
 };
 const SEVERITIES = ['low', 'medium', 'high', 'critical'];
 
@@ -103,6 +127,16 @@ export function parseExportFilters(kind: ExportKind, input: unknown): ExportFilt
       out.severity = severity;
     }
   }
+  if (kind === 'grid') {
+    const states = Array.isArray(src.states) ? src.states : typeof src.states === 'string' && src.states.trim() !== '' ? src.states.split(',') : [];
+    const chosen = [...new Set(states.map((x) => (typeof x === 'string' ? x.trim() : x)).filter((x) => x !== ''))];
+    if (chosen.length > 0) {
+      if (chosen.some((x) => typeof x !== 'string' || !(PROJECT_STATUSES as readonly string[]).includes(x))) {
+        throw new BadRequestException(`Choose states from: ${PROJECT_STATUSES.join(', ')}.`);
+      }
+      out.states = PROJECT_STATUSES.filter((x) => chosen.includes(x));
+    }
+  }
   if (kind === 'outputs') {
     const type = one(src.reportTypeId);
     if (type !== undefined) {
@@ -118,6 +152,11 @@ export async function assertMayExport(db: Pool | PoolClient, ctx: ProjectContext
   const policy = await loadExportPolicy(db, ctx.project.id);
   if (!policy.allowed) throw new ForbiddenException(EXPORTS_OFF);
   if (!mayExport(ctx, policy)) throw new ForbiddenException(NOT_AN_EXPORT_ROLE);
+}
+
+/** 400 for a parent's kind of export on a project that is not a parent. */
+export function assertExportHere(ctx: ProjectContext, kind: ExportKind): void {
+  if (isParentExport(kind) && ctx.project.isParent !== true) throw new BadRequestException(PARENT_EXPORTS_ONLY);
 }
 
 export interface BuiltExport {
@@ -286,6 +325,62 @@ async function outputRows(db: Pool | PoolClient, projectId: string, filters: Exp
   });
 }
 
+const NO_COPY = 'No copy';
+const yesNo = (b: boolean): string => (b ? 'yes' : 'no');
+const minute = (iso: string | null): string => (iso === null ? '' : utc8Minute(new Date(iso).toISOString()));
+const byName = (a: { name: string; id: string }, b: { name: string; id: string }) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+
+/**
+ * The grid across every sub-project in the chosen states (by name): a line per shared item and sub-project, with the
+ * copy's status, labels and evidence count. Never evidence names, notes or a sub-project's own items.
+ */
+async function gridTable(db: Pool | PoolClient, parentId: string, filters: ExportFilters, at: Date): Promise<Table> {
+  const states = filters.states ?? [...DEFAULT_STATES];
+  const subs = (await loadSubProjectFacts(db, parentId, at)).filter((s) => states.includes(s.state)).sort(byName);
+  const rows = await loadGridRows(db, parentId, subs.map((s) => s.id), null, at);
+  const out: Table = [];
+  for (const r of rows) {
+    r.cells.forEach((c, i) => {
+      if (filters.status && (c.status === null || !filters.status.includes(c.status))) return;
+      out.push([r.sharedItemId, r.title, r.stage?.name ?? '', r.due, subs[i].name, c.status ? words(c.status) : NO_COPY, c.labels.join('; '), c.evidenceCount]);
+    });
+  }
+  return out;
+}
+
+/** The sub-projects table, every state (by name): figures, the lead and whether it is marked. */
+async function subProjectsTable(db: Pool | PoolClient, parentId: string, at: Date): Promise<Table> {
+  const rows = (await subProjectRows(db, parentId, at)).sort(byName);
+  return rows.map((s) => [s.id, s.name, words(s.state), s.lead?.displayName ?? '', yesNo(s.lead?.marked === true), s.progress ?? '', s.overdue, s.blocked, s.dueSoon, minute(s.lastActivity)]);
+}
+
+/**
+ * The status report across sub-projects: a line per sub-project (the open ones by name, then the Deferred and Closed
+ * ones, shown apart and left out of the total), then the total of the open ones. Its own items as counts only.
+ */
+async function statusTable(db: Pool | PoolClient, parentId: string, at: Date): Promise<Table> {
+  const open = (s: { state: ProjectStatus }) => s.state !== 'deferred' && s.state !== 'closed';
+  const facts = (await loadSubProjectFacts(db, parentId, at)).sort((a, b) => Number(open(b)) - Number(open(a)) || byName(a, b));
+  const local = await loadLocalCounts(db, facts.map((s) => s.id));
+  const own = (id: string) => {
+    const c = local.get(id);
+    return { open: c ? c.not_started + c.in_progress + c.blocked : 0, completed: c?.completed ?? 0 };
+  };
+  const out: Table = facts.map((s) => [
+    s.name, words(s.state), s.progress ?? '', s.sharedCompleted, s.sharedCounted, s.overdue, s.blocked, s.dueSoon, own(s.id).open, own(s.id).completed, minute(s.lastActivity),
+  ]);
+  const counted = facts.filter(open);
+  const sum = (f: (s: (typeof facts)[number]) => number) => counted.reduce((n, s) => n + f(s), 0);
+  const done = sum((s) => s.sharedCompleted);
+  const notCancelled = sum((s) => s.sharedCounted);
+  const latest = counted.map((s) => s.lastActivity).filter((x): x is string => x !== null).sort().at(-1) ?? null;
+  out.push([
+    'All open sub-projects', '', notCancelled === 0 ? '' : Math.floor((done * 100) / notCancelled), done, notCancelled, sum((s) => s.overdue), sum((s) => s.blocked),
+    sum((s) => s.dueSoon), sum((s) => own(s.id).open), sum((s) => own(s.id).completed), minute(latest),
+  ]);
+  return out;
+}
+
 /** The `Filters` line: what was chosen, in words, or that nothing was. */
 async function describeFilters(db: Pool | PoolClient, projectId: string, f: ExportFilters): Promise<string> {
   const parts: string[] = [];
@@ -293,6 +388,7 @@ async function describeFilters(db: Pool | PoolClient, projectId: string, f: Expo
   if (f.assigneeId) parts.push(`assignee: ${(await db.query(`SELECT u.display_name FROM users u WHERE u.id = $1 AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.project_id = $2)`, [f.assigneeId, projectId])).rows[0]?.display_name ?? f.assigneeId}`);
   if (f.overdue) parts.push('overdue only');
   if (f.severity) parts.push(`severity: ${words(f.severity)}`);
+  if (f.states) parts.push(`sub-project states: ${f.states.map(words).join(', ')}`);
   if (f.reportTypeId) parts.push(`report type: ${(await db.query(`SELECT name FROM report_types WHERE id = $1`, [f.reportTypeId])).rows[0]?.name ?? f.reportTypeId}`);
   return parts.length > 0 ? parts.join('; ') : 'None (every record of this kind)';
 }
@@ -310,6 +406,9 @@ export async function buildExport(db: Pool | PoolClient, projectId: string, kind
     : kind === 'decisions' ? await decisionRows(db, projectId, filters)
     : kind === 'questions' ? await questionRows(db, projectId, filters)
     : kind === 'risks' ? await riskRows(db, projectId, filters)
+    : kind === 'grid' ? await gridTable(db, projectId, filters, at)
+    : kind === 'sub-projects' ? await subProjectsTable(db, projectId, at)
+    : kind === 'status' ? await statusTable(db, projectId, at)
     : await outputRows(db, projectId, filters, viewer, opts.shared === true, at);
   const project = (await db.query<{ name: string }>(`SELECT name FROM projects WHERE id = $1`, [projectId])).rows[0]?.name ?? '';
   const meta = {
@@ -317,7 +416,7 @@ export async function buildExport(db: Pool | PoolClient, projectId: string, kind
     Project: project,
     Filters: await describeFilters(db, projectId, filters),
     'Computed at': utc8Minute(at.toISOString()),
-    Coverage: kind === 'outputs' && opts.shared ? COVERAGE_SHARED : COVERAGE,
+    Coverage: isParentExport(kind) ? COVERAGE_PARENT : kind === 'outputs' && opts.shared ? COVERAGE_SHARED : COVERAGE,
   };
   const rows = table.map((r) => r.map((c) => (typeof c === 'string' ? cut(c) : c)));
   const text = toCsv(meta, [...EXPORT_COLUMNS[kind]], rows, { bom: true });
@@ -350,6 +449,7 @@ export class ExportsService {
     const kind = parseExportKind((query as Record<string, unknown> | null)?.kind);
     const filters = parseExportFilters(kind, query);
     await assertMayExport(this.pool, ctx);
+    assertExportHere(ctx, kind);
     const at = this.clock();
     const built = await buildExport(this.pool, projectId, kind, filters, ctx, at);
     await recordExport(this.pool, at, user.id, projectId, kind, filters, built.rows);
