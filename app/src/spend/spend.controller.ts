@@ -3,7 +3,7 @@ import { AnySignedInUser, RequireAction } from '../auth/access';
 import type { HttpRequest } from '../auth/auth.guard';
 import { can } from '../auth/permissions';
 import { readReason } from '../common/reason';
-import { ProjectAccess } from '../projects/access.service';
+import { ProjectAccess, reachesOnlyAsChildMember } from '../projects/access.service';
 import { decide } from '../projects/matrix';
 import { formatMicro } from './money';
 import { SpendService, type PeriodSummary } from './spend.service';
@@ -47,7 +47,12 @@ export class SpendController {
       if (!isAdmin) throw new ForbiddenException();
       return this.administratorView(user.id);
     }
-    const ctx = await this.access.context(user, projectId);
+    const loaded = await this.access.load(projectId, user);
+    // A sub-project's Member on its parent (D144) may open its announcements but has no AI allowance there: no meter.
+    if (loaded && !loaded.isAdmin && reachesOnlyAsChildMember(loaded)) {
+      return { configured: true, settings: null, projectId, meter: null, project: null, projectDay: null, projectMine: null };
+    }
+    const ctx = this.access.admit(loaded);
     const summary = await this.spend.summary(user.id, projectId);
     const manages = decide({ action: 'ai.usage.view', roles: ctx.roles, status: ctx.project.status }).allowed;
     const mine = summary.projectMine ?? summary.mine;

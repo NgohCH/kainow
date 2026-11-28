@@ -851,7 +851,8 @@ a.stat-tile.linked:hover { border-color: var(--accent); }
 
 /* A table wider than its box (between the stacked phone layout and a wide screen) scrolls inside the box, never the page. */
 .data-table-wrap { max-width: 100%; }
-.data-table-scroll { max-width: 100%; overflow-x: auto; }
+/* Positioned, so words hidden for screen readers in its far columns scroll with the table instead of widening the page. */
+.data-table-scroll { max-width: 100%; overflow-x: auto; position: relative; }
 .data-table-scroll:focus-visible { outline-offset: -3px; }
 .data-table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--surface); }
 .data-table caption { text-align: left; font-family: var(--serif); font-size: 18px; padding: 0 0 0.5rem; }
@@ -1297,9 +1298,10 @@ button.stat-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow:
 @media (max-width: 699px) {
   .parent-grid thead th, .parent-grid tbody th, .parent-grid tfoot th { min-width: 0; width: 50%; }
 }
-.table-filters fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; align-items: baseline; }
+/* Rows of check boxes 24 px apart at least, so each keeps its target space when they wrap (WCAG 2.2 target size). */
+.table-filters fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; align-items: center; }
 .table-filters fieldset legend { font-size: 13px; font-weight: 600; padding: 0; margin-bottom: 0.2rem; }
-.table-filters fieldset label.check { flex-direction: row; font-size: 13px; }
+.table-filters fieldset label.check { flex-direction: row; align-items: center; min-height: 24px; font-size: 13px; }
 .sub-project-fold { margin-top: 0.3rem; }
 .sub-project-fold ul { margin: 0.3rem 0 0; }
 .task-evidence li { margin: 0.25rem 0; }

@@ -423,6 +423,17 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
     await assert.rejects(access.authorize(user, 'parent.view', f.parent.id), (e: { status?: number }) => e.status === 404);
   });
 
+  test("the header's AI meter on the parent: none for a child member (no 404 on the pages they may open), still 404 for an outsider", async () => {
+    const mine = await f.a.member.request('GET', `/ai/spend?projectId=${f.parent.id}`);
+    assert.equal(mine.status, 200, JSON.stringify(mine.body));
+    assert.deepEqual(mine.body, { configured: true, settings: null, projectId: f.parent.id, meter: null, project: null, projectDay: null, projectMine: null });
+    assert.equal((await f.outsider.request('GET', `/ai/spend?projectId=${f.parent.id}`)).status, 404);
+    // The leadership's meter on the parent is unchanged: a reply of the usual shape.
+    const lead = await f.pm.request('GET', `/ai/spend?projectId=${f.parent.id}`);
+    assert.equal(lead.status, 200, JSON.stringify(lead.body));
+    assert.ok('projectMine' in lead.body && lead.body.projectId === f.parent.id);
+  });
+
   test("a child member reads the shared items' common part on the parent, never a sub-project's name, progress or copy", async () => {
     // B refuses the next item (its Owner is gone), so the leadership's list names B.
     await t.pool.query(`UPDATE memberships SET revoked_at = now() WHERE project_id = $1 AND role = 'owner'`, [f.b.id]);
