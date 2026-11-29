@@ -2,7 +2,7 @@
 // No database and no clock: the caller passes the tasks, links, calendar and today (UTC+8, YYYY-MM-DD).
 // Forecasts are never stored as dates and never replace approved dates.
 
-import { type Calendar, addWorkingDays, nextWorkingDay, spanWorkingDays, stepBackWorking, workingDaysBetween } from '../notifications/calendar';
+import { type Calendar, addWorkingDays, nextWorkingDay, onOrAfterWorking, spanWorkingDays, stepBackWorking, workingDaysBetween } from '../notifications/calendar';
 import type { TaskStatus } from '../records/tasks';
 
 export interface ScheduleTask {
@@ -181,7 +181,9 @@ export function forecastProject(input: {
     }
     const pushedStart = latest === null ? null : nextWorkingDay(cal, latest);
     const overdue = today > t.dueOn;
-    const baseFinish = overdue ? today : t.dueOn;
+    // An overdue task can finish today at the earliest: today, or the next working day when today is not one (calendar
+    // day counting keeps today), so it never shows 0 days late on a weekend or a holiday.
+    const baseFinish = overdue ? onOrAfterWorking(cal, today) : t.dueOn;
     let start: string;
     let finish: string;
     let pusher: string | null = null;

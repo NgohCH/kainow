@@ -353,6 +353,26 @@ describe('Reschedule (11a.4, spec §7)', { skip: SKIP_NO_DB }, () => {
     });
   });
 
+  test('on a Saturday an overdue task is offered the next working day as its new due date, never the weekend', async () => {
+    // Saturday 21 November 2026, 10:00 UTC+8.
+    t = await startTestApp(Date.UTC(2026, 10, 21, 2, 0, 0));
+    await seedUser(t.pool, 'admin@example.org', 'enterprise_administrator');
+    const pmId = await seedUser(t.pool, 'pm@example.org');
+    const ownerId = await seedUser(t.pool, 'owner@example.org');
+    const projectId = await seedProject(t.pool, { status: 'active', members: [{ userId: pmId, role: 'pm' }, { userId: ownerId, role: 'owner' }] });
+    const id = uuidv7();
+    await t.pool.query(
+      `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, due_on, status, authorised_by, authorised_at)
+       VALUES ($1, $2, NULL, 0, 'Old report', $3, '2026-11-19', 'not_started', $3, now())`,
+      [id, projectId, ownerId],
+    );
+    const pm = await t.signIn('pm@example.org');
+    const lines = ok(await pm.request('GET', `/projects/${projectId}/reschedule`)).lines as Line[];
+    assert.deepEqual(lines.map((l) => [l.taskId, l.to.dueOn, l.reason]), [[id, '2026-11-23', 'overdue']]);
+    const row = ok(await pm.request('GET', `/projects/${projectId}/schedule`)).rows.find((r: { id: string }) => r.id === id);
+    assert.deepEqual([row.forecastFinish, row.lateDays], ['2026-11-23', 2]);
+  });
+
   test("rescheduling a shared copy sets own dates under the sub-project's approvals", async () => {
     t = await startTestApp();
     const f = await seedSiblings(t);

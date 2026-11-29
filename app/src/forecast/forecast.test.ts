@@ -74,6 +74,35 @@ test('an overdue open task is forecast today; with a later predecessor it is for
   assert.deepEqual([c2.forecastStart, c2.forecastFinish, c2.pushedBy], ['2026-11-19', '2026-11-19', 'P']);
 });
 
+test('an overdue open task on a Saturday is forecast on the next working day, late by the working days to it', () => {
+  // Due Thu 19 Nov; today Sat 21 Nov: forecast Mon 23 Nov, 2 working days late (Fri 20, Mon 23).
+  const r = run([open('C', null, '2026-11-19'), open('S', '2026-11-19', '2026-11-20'), open('N', '2026-11-24', '2026-11-25')], [after('N', 'C')], '2026-11-21');
+  const c = r.tasks.get('C')!;
+  assert.deepEqual([c.forecastStart, c.forecastFinish, c.lateDays], ['2026-11-23', '2026-11-23', 2]);
+  // A task with a start keeps its own start and ends on that working day.
+  const s = r.tasks.get('S')!;
+  assert.deepEqual([s.forecastStart, s.forecastFinish, s.lateDays], ['2026-11-19', '2026-11-23', 1]);
+  // Its successor is pushed from the Monday, and slack is counted from it.
+  const n = r.tasks.get('N')!;
+  assert.deepEqual([n.forecastStart, n.forecastFinish, n.pushedBy], ['2026-11-24', '2026-11-25', null]);
+  assert.equal(c.slack, 0, 'C ends the day before N starts');
+  assert.equal(r.forecastFinish, '2026-11-25');
+  // A pushed overdue task whose finish is set by today ends on a working day too.
+  // P finished Tue 17, so Q (3 working days) is pushed to start Wed 18; today, Sun 22, sets its finish: Mon 23.
+  const p: ScheduleTask = { id: 'P', status: 'completed', plannedStart: null, dueOn: '2026-11-12', completedOn: '2026-11-17' };
+  const pushed = run([p, open('Q', '2026-11-16', '2026-11-18')], [after('Q', 'P')], '2026-11-22').tasks.get('Q')!;
+  assert.deepEqual([pushed.forecastStart, pushed.forecastFinish, pushed.lateDays], ['2026-11-19', '2026-11-23', 3]);
+});
+
+test('an overdue open task on a holiday is forecast on the next working day; calendar days keep today', () => {
+  // Due Wed 18 Nov; today Fri 20 Nov, an organisation holiday: forecast Mon 23 Nov, 2 working days late (Thu 19, Mon 23).
+  const c = run([open('C', null, '2026-11-18')], [], '2026-11-20', working).tasks.get('C')!;
+  assert.deepEqual([c.forecastStart, c.forecastFinish, c.lateDays], ['2026-11-23', '2026-11-23', 2]);
+  const calendar: Calendar = { ...working, dayCounting: 'calendar' };
+  const plain = run([open('C', null, '2026-11-18')], [], '2026-11-21', calendar).tasks.get('C')!;
+  assert.deepEqual([plain.forecastFinish, plain.lateDays], ['2026-11-21', 3]);
+});
+
 test('two equal-length chains ending together are both critical (ties)', () => {
   const r = run(
     [open('A1', null, '2026-11-10'), open('A2', '2026-11-11', '2026-11-12'), open('B1', null, '2026-11-10'), open('B2', '2026-11-11', '2026-11-12')],
