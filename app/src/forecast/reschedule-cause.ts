@@ -70,3 +70,24 @@ export function causeOrNull(v: unknown): RescheduleCause | null {
     return null;
   }
 }
+
+/**
+ * Why a shared item is rescheduled on its parent (plan call 10): the sub-project whose copy finishes latest was pushed by
+ * a task it starts after, n working days past the item's due date; or that copy is overdue. Ids and numbers only.
+ */
+export type ParentRescheduleCause = { kind: 'pushed'; subProjectId: string; lateDays: number } | { kind: 'overdue' };
+
+/** A parent cause as stored terms give it; refused (400) when malformed. */
+export function readParentCause(v: unknown): ParentRescheduleCause {
+  const o = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  if (o.kind === 'overdue') return { kind: 'overdue' };
+  if (o.kind !== 'pushed' || typeof o.subProjectId !== 'string' || !UUID.test(o.subProjectId)) throw new BadRequestException(BAD_CAUSE);
+  if (typeof o.lateDays !== 'number' || !Number.isInteger(o.lateDays) || o.lateDays < 0) throw new BadRequestException(BAD_CAUSE);
+  return { kind: 'pushed', subProjectId: o.subProjectId.toLowerCase(), lateDays: o.lateDays };
+}
+
+/** "a copy in <sub-project> is forecast n working days late", or "overdue". */
+export function wordParentCause(cause: ParentRescheduleCause, subProjectName: string): string {
+  if (cause.kind === 'overdue') return 'overdue';
+  return `a copy in ${cut(subProjectName)} is forecast ${lateText(cause.lateDays)}`;
+}

@@ -11,6 +11,7 @@ import { TASK_FINISHED } from '../changes/task-handlers';
 import { PG_POOL } from '../db/database.module';
 import { isCalendarDate } from '../extraction/due';
 import { checkStartBeforeDue, readPlannedStart } from '../forecast/links';
+import { readParentCause } from '../forecast/reschedule-cause';
 import { liveRecordSql } from '../history/deleted-sql';
 import { MARKER } from '../quarantine/clean-text';
 import { type ProjectContext, ProjectAccess, canReadContent, reachesOnlyAsChildMember } from '../projects/access.service';
@@ -115,6 +116,15 @@ export function sharedItemHandlers(): ChangeHandler[] {
       for (const k of ['title', 'description'] as const) {
         const v = out[k];
         if (typeof v === 'string' && v.includes(MARKER)) throw new BadRequestException(NO_TYPED_MARKER);
+      }
+      // A reschedule on the parent (11a.4, plan call 10) keeps why, as data only: a sub-project of this parent, never a title.
+      if (terms.cause !== undefined) {
+        const cause = readParentCause(terms.cause);
+        if (cause.kind === 'pushed') {
+          const sub = await c.query(`SELECT 1 FROM projects WHERE id = $1 AND parent_id = $2`, [cause.subProjectId, ctx.project.id]);
+          if (!sub.rowCount) throw new BadRequestException('Choose why the shared item is rescheduled.');
+        }
+        return { ...out, reason, cause };
       }
       return { ...out, reason };
     },

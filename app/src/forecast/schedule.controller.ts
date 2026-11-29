@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { AnySignedInUser } from '../auth/access';
 import type { HttpRequest } from '../auth/auth.guard';
 import type { AuthUser } from '../auth/tokens';
@@ -22,10 +22,18 @@ export class ScheduleController {
     private readonly reschedules: RescheduleService,
   ) {}
 
+  /** On a parent, `?page=&sort=&dir=&states=` as the grid: one summary row per sub-project (spec §9). */
   @Get('schedule')
   @AnySignedInUser()
-  schedule(@Param('id') id: string, @Req() req: HttpRequest) {
-    return this.forecasts.schedule(who(req), id);
+  schedule(@Param('id') id: string, @Query() query: Record<string, unknown>, @Req() req: HttpRequest) {
+    return this.forecasts.schedule(who(req), id, query);
+  }
+
+  /** A parent's row expanded: the sub-project's shared items with their forecasts, its local items counted. */
+  @Get('schedule/sub-projects/:subId')
+  @AnySignedInUser()
+  subProjectSchedule(@Param('id') id: string, @Param('subId') subId: string, @Req() req: HttpRequest) {
+    return this.forecasts.subProjectSchedule(who(req), id, subId);
   }
 
   /** The open tasks whose forecast differs from their approved dates: old and new dates, and why. */
@@ -35,11 +43,11 @@ export class ScheduleController {
     return this.reschedules.preview(who(req), id);
   }
 
-  /** { taskIds } — one reschedule_task request per listed line, in one batch. */
+  /** { taskIds } — one reschedule_task request per listed line, in one batch; on a parent { sharedItemIds } — one amend_shared_item each. */
   @Post('reschedule')
   @AnySignedInUser()
   @HttpCode(201)
   reschedule(@Param('id') id: string, @Body() b: unknown, @Req() req: HttpRequest) {
-    return this.reschedules.submit(who(req), id, b && typeof b === 'object' ? (b as { taskIds?: unknown }) : {});
+    return this.reschedules.submit(who(req), id, b && typeof b === 'object' ? (b as { taskIds?: unknown; sharedItemIds?: unknown }) : {});
   }
 }

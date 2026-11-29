@@ -233,6 +233,13 @@ export interface Overview {
   resources?: Record<LineStatus, number>;
 }
 
+/** The rule of `ParentViewsService.reader` on a context already loaded (`ProjectAccess.context`, so 404 for anyone else). */
+export function parentReader(ctx: ProjectContext): ProjectContext {
+  if (ctx.project.isParent !== true) throw new NotFoundException(NOT_FOUND);
+  if (!canReadContent(ctx)) throw new ForbiddenException(ONLY_LEADERSHIP_VIEWS);
+  return ctx;
+}
+
 @Injectable()
 export class ParentViewsService {
   constructor(
@@ -247,10 +254,7 @@ export class ParentViewsService {
    * parent; 403 for the Administrator with no role, who sees project details but never content.
    */
   async reader(user: AuthUser, parentId: string): Promise<ProjectContext> {
-    const ctx = await this.access.context(user, parentId);
-    if (ctx.project.isParent !== true) throw new NotFoundException(NOT_FOUND);
-    if (!canReadContent(ctx)) throw new ForbiddenException(ONLY_LEADERSHIP_VIEWS);
-    return ctx;
+    return parentReader(await this.access.context(user, parentId));
   }
 
   /** `GET /projects/:id/grid`. */

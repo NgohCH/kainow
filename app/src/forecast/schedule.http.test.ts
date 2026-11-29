@@ -291,12 +291,13 @@ describe('the schedule reply (11a.4)', { skip: SKIP_NO_DB }, () => {
     await link(b, a);
     assert.equal(await dash(), '2026-11-17');
     assert.equal(await dash(), (await schedule()).forecastFinish);
-    // A parent's forecast comes with its summary (later); its schedule says to use the summary.
+    // A parent's schedule is its summary: one row per sub-project (none here), and no forecast without one.
     const parent = await seedProject(t.pool, { status: 'active', name: 'Parent works', members: [{ userId: ids.pm, role: 'pm' }] });
     await markParent(t.pool, parent);
     assert.equal(await dash(parent), null);
     const r = await people.pm.request('GET', `/projects/${parent}/schedule`);
-    assert.equal(r.status, 409, JSON.stringify(r.body));
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual({ forecastFinish: r.body.forecastFinish, total: r.body.total, rows: r.body.rows }, { forecastFinish: null, total: 0, rows: [] });
   });
 
   test('an unchanged project is served from the cache', async () => {
