@@ -53,10 +53,20 @@ export function deadlineHandlers(): ChangeHandler[] {
             parentDueOn: (await c.query(`SELECT to_char(due_on, 'YYYY-MM-DD') AS d FROM shared_items WHERE id = $1`, [target.shared_item_id])).rows[0].d as string,
           }
         : null;
-      await c.query(`UPDATE tasks SET due_on = $2, deadline_review_required = false, own_dates = own_dates OR $3 WHERE id = $1`, [target.id, dueOn, copy !== null]);
+      // A review changes only the due date: one earlier than the planned start clears the start, and the history says
+      // so (11a.4, plan call 4).
+      const start = (target.plannedStart ?? null) as string | null;
+      const clearStart = start !== null && dueOn < start;
+      await c.query(
+        `UPDATE tasks SET due_on = $2, deadline_review_required = false, own_dates = own_dates OR $3, planned_start = CASE WHEN $4 THEN NULL ELSE planned_start END WHERE id = $1`,
+        [target.id, dueOn, copy !== null, clearStart],
+      );
       await c.query(
         `INSERT INTO task_events (id, task_id, kind, from_status, to_status, actor_id, at, detail) VALUES ($1, $2, 'deadline_reviewed', $3, $3, $4, $5, $6)`,
-        [uuidv7(at.getTime()), target.id, target.status, by, at, JSON.stringify({ dueOn: { from: target.dueOn, to: dueOn }, ...(copy ?? {}) })],
+        [
+          uuidv7(at.getTime()), target.id, target.status, by, at,
+          JSON.stringify({ dueOn: { from: target.dueOn, to: dueOn }, ...(copy ?? {}), ...(clearStart ? { plannedStart: { from: start, to: null } } : {}) }),
+        ],
       );
       await writeAudit(c, {
         at, action: 'task.deadline_reviewed', actorUserId: by, subjectType: 'project', subjectId: ctx.project.id,

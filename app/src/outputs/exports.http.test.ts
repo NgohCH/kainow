@@ -237,14 +237,14 @@ describe('project exports (D106)', { skip: SKIP_NO_DB }, () => {
 
     const tasks = await csv(c.pm, 'tasks');
     assert.deepEqual(tasks.header, [...EXPORT_COLUMNS.tasks]);
-    assert.deepEqual(tasks.header, ['id', 'parent id', 'title', 'assignee', 'assignee department', 'status', 'due date', 'next review', 'overdue (yes/no)', 'completed on', 'created on', 'authorised on']);
+    assert.deepEqual(tasks.header, ['id', 'parent id', 'title', 'assignee', 'assignee department', 'status', 'planned start', 'due date', 'next review', 'overdue (yes/no)', 'completed on', 'created on', 'authorised on']);
     const byTitle = Object.fromEntries(tasks.rows.map((r) => [r[2], r]));
-    assert.deepEqual(byTitle['Install pump'], [parent, '', 'Install pump', 'ann', '', 'Completed', '2026-11-05', '', 'no', '2026-11-06', '2026-11-02', '2026-11-02']);
+    assert.deepEqual(byTitle['Install pump'], [parent, '', 'Install pump', 'ann', '', 'Completed', '', '2026-11-05', '', 'no', '2026-11-06', '2026-11-02', '2026-11-02']);
     assert.equal(byTitle['Order parts'][1], parent, 'a subtask carries its parent id');
     assert.equal(byTitle['Order parts'][5], 'In progress');
-    assert.equal(byTitle['Test pump'][8], 'yes', 'overdue is read against today (UTC+8, 2026-11-09)');
-    assert.equal(byTitle['Order parts'][8], 'no');
-    assert.equal(byTitle['Reviewed late'][8], 'no', 'a task waiting for a deadline review is not overdue');
+    assert.equal(byTitle['Test pump'][9], 'yes', 'overdue is read against today (UTC+8, 2026-11-09)');
+    assert.equal(byTitle['Order parts'][9], 'no');
+    assert.equal(byTitle['Reviewed late'][9], 'no', 'a task waiting for a deadline review is not overdue');
     assert.deepEqual([sub, late, review].every((id) => tasks.rows.some((r) => r[0] === id)), true);
 
     const decisions = await csv(c.pm, 'decisions');
