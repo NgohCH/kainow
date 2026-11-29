@@ -29,6 +29,15 @@ export function pickerChoices(tasks: readonly PickerTask[], selfId: string | nul
     .map((t) => ({ id: t.id, label: STATE_WORD[t.status] ? `${t.title} (${STATE_WORD[t.status]})` : t.title }));
 }
 
+/**
+ * The proposed links a form starts with: only those it lists as choices, so what is sent is what the person sees ticked
+ * (a task held for review, Deleted or of another project is never chosen without their knowing).
+ */
+export function shownChoices(proposed: readonly string[], tasks: readonly PickerTask[], selfId: string | null): string[] {
+  const listed = new Set(pickerChoices(tasks, selfId, '').map((c) => c.id));
+  return proposed.filter((id) => listed.has(id));
+}
+
 /** Ticking or unticking one task; a 21st is refused with "At most 20 tasks" and nothing changes. */
 export function toggleChoice(chosen: readonly string[], id: string, on: boolean): { chosen: string[]; refused: string | null } {
   if (!on) return { chosen: chosen.filter((x) => x !== id), refused: null };

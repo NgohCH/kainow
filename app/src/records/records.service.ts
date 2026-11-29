@@ -103,6 +103,21 @@ export const isActiveIn = (ctx: ProjectContext, userId: string): boolean =>
   ctx.rows.some((m) => m.userId === userId && membershipState(m, ctx.today) === 'active');
 
 /**
+ * Of a proposal's stored "starts after" ids, those that are live tasks of the project now (neither Deleted nor held and
+ * uncleaned), in their order. A proposal's links are checked only for their form when proposed, so a stored id may since
+ * have been held, or never have been this project's: it is never shown, counted or used.
+ */
+async function liveStartLinks(db: Pool | PoolClient, projectId: string, lists: Array<string[] | null | undefined>): Promise<string[][]> {
+  const ids = [...new Set(lists.flatMap((l) => l ?? []))];
+  const live = new Set(
+    ids.length === 0
+      ? []
+      : (await db.query<{ id: string }>(`SELECT t.id FROM tasks t WHERE t.id = ANY($1::uuid[]) AND t.project_id = $2 AND ${liveRecordSql('t')}`, [ids, projectId])).rows.map((r) => r.id),
+  );
+  return lists.map((l) => (l ?? []).filter((id) => live.has(id)));
+}
+
+/**
  * A history's "starts after" changes are stored as task ids (11a.4); they are read back named as this reader may see
  * them: by the shown title, as a deleted record, or as "a task you cannot see".
  */
@@ -323,7 +338,10 @@ export class RecordsService {
         // The authoriser's planned start and links stand, none included; when they give none, the proposer's are used
         // (and checked now: a proposal's links are checked when it is authorised).
         const plannedStart = body.plannedStart === undefined ? ((proposed?.plannedStart as string | null | undefined) ?? null) : readPlannedStart(body.plannedStart);
-        const startsAfter = readStartLinks(body.startsAfter === undefined ? ((proposed?.startsAfter as string[] | undefined) ?? []) : body.startsAfter);
+        // The authoriser's list is checked as given; of the proposer's, only the tasks still live in this project are used.
+        const startsAfter = readStartLinks(
+          body.startsAfter === undefined ? (await liveStartLinks(c, ctx.project.id, [proposed?.startsAfter as string[] | undefined]))[0] : body.startsAfter,
+        );
         const taskId = await this.insertTask(
           c, ctx,
           { parentId: null, depth: 0, title: content.text, description, assigneeId: who.userId, ownerAsWritten: content.owner, dueOn, invitationId: who.invitationId, origin, followsTaskId: follows, plannedStart },
@@ -408,7 +426,7 @@ export class RecordsService {
     const plannedStart = body.plannedStart === undefined ? ((proposed?.plannedStart as string | null | undefined) ?? null) : readPlannedStart(body.plannedStart);
     checkStartBeforeDue(plannedStart, body.dueOn);
     // A parent has no tasks to start after: each sub-project links its own copy (11a.4).
-    const links: unknown = body.startsAfter === undefined ? ((proposed?.startsAfter as string[] | undefined) ?? []) : body.startsAfter;
+    const links: unknown = body.startsAfter === undefined ? (await liveStartLinks(c, ctx.project.id, [proposed?.startsAfter as string[] | undefined]))[0] : body.startsAfter;
     if (links !== null && !(Array.isArray(links) && links.length === 0)) throw new BadRequestException(START_LINKS_ON_PARENT);
     const stageId = await parentStageOf(c, ctx.project.id, body.stageId);
     const id = await insertSharedItem(
@@ -469,6 +487,11 @@ export class RecordsService {
          FROM human_proposals h JOIN users u ON u.id = h.proposed_by WHERE h.project_id = $1 AND ${notHeldSql('h')} ORDER BY h.proposed_at, h.id`,
       [projectId],
     );
+    // Only the proposed links to tasks live in this project now: a held or foreign one is never counted or pre-chosen.
+    const links = await liveStartLinks(this.pool, projectId, rows.map((r) => r.startsAfter as string[] | null));
+    rows.forEach((r, i) => {
+      r.startsAfter = links[i];
+    });
     const copiedFrom = await copiedFromViews(this.pool, this.access, user, rows.map((r) => r.copiedFromId as string | null));
     const records = await this.recordsOfProposals(rows.map((r) => r.id as string));
     const out = [];

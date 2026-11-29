@@ -3,7 +3,7 @@ import type { DueReading } from '../api.ts';
 import { INVITE, type ProposedSubtask } from '../authoriseMany.ts';
 import { NonWorkingDayNote } from './ProjectCalendar.tsx';
 import { PlannedStartField, StartsAfterField } from './ChangeForms.tsx';
-import type { PickerTask } from '../ui/startsAfterPicker.ts';
+import { type PickerTask, shownChoices } from '../ui/startsAfterPicker.ts';
 import { SEVERITY_LABEL, type Severity, defaultDueOn, likelyAssignee, splitNames } from '../records.ts';
 
 export interface Person {
@@ -121,7 +121,8 @@ export function AuthoriseForm({
   const [description, setDescription] = useState(proposed ?? '');
   const [rationale, setRationale] = useState('');
   const [plannedStart, setPlannedStart] = useState(proposedStart ?? '');
-  const [links, setLinks] = useState<string[]>(proposedLinks);
+  // Only the proposed links the picker shows are chosen: the count and the boxes agree, and nothing unseen is sent.
+  const [links, setLinks] = useState<string[]>(() => (tasks ? shownChoices(proposedLinks, tasks, null) : proposedLinks));
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {

@@ -193,7 +193,8 @@ describe('planned start and "starts after" links (11a.4)', { skip: SKIP_NO_DB },
     assert.deepEqual([unknown.status, unknown.body.message], [400, r.body.message], 'the same answer as a task that does not exist');
     const p = await propose({ startsAfter: [elsewhere] });
     assert.equal(p.status, 201, 'checked when authorised');
-    const auth = await owner.request('POST', `/proposals/${p.body.proposal.id}/authorise`, { assigneeId: ids.ann, dueOn: '2026-11-27' });
+    // Sent by the authoriser it is refused; stored by the proposer alone it is dropped (final review I-3).
+    const auth = await owner.request('POST', `/proposals/${p.body.proposal.id}/authorise`, { assigneeId: ids.ann, dueOn: '2026-11-27', startsAfter: [elsewhere] });
     assert.deepEqual([auth.status, auth.body.message], [400, r.body.message]);
     assert.equal(Number((await t.pool.query(`SELECT count(*) FROM task_start_links`)).rows[0].count), 0);
   });
@@ -245,11 +246,45 @@ describe('planned start and "starts after" links (11a.4)', { skip: SKIP_NO_DB },
       [caseId, projectId, h],
     );
     await t.pool.query(`UPDATE tasks SET held_case_id = $2 WHERE id = $1`, [h, caseId]);
-    const auth = await owner.request('POST', `/proposals/${p.body.proposal.id}/authorise`, { assigneeId: ids.ann, dueOn: '2026-11-27' });
+    // Sent by the authoriser, it is refused; the proposer's stored link alone is dropped (see the next test).
+    const auth = await owner.request('POST', `/proposals/${p.body.proposal.id}/authorise`, { assigneeId: ids.ann, dueOn: '2026-11-27', startsAfter: [h] });
     refused(auth, 400, 'A task can only start after another task of the same project.');
     assert.doesNotMatch(JSON.stringify(auth.body), /Secret/);
     refused(await amend(ann, a, { startsAfter: [h] }), 400, 'A task can only start after another task of the same project.');
     assert.equal(Number((await t.pool.query(`SELECT count(*) FROM task_start_links`)).rows[0].count), 0);
+  });
+
+  const hold = async (taskId: string) => {
+    const caseId = uuidv7();
+    await t.pool.query(
+      `INSERT INTO quarantine_cases (id, project_id, item_kind, item_id, reason, marked_length, state, waiting_for_key, reported_at)
+       VALUES ($1, $2, 'task', $3, 'Reported', 8, 'held', true, now())`,
+      [caseId, projectId, taskId],
+    );
+    await t.pool.query(`UPDATE tasks SET held_case_id = $2 WHERE id = $1`, [taskId, caseId]);
+  };
+
+  test('a proposal whose linked task is then held is listed and authorised without it', async () => {
+    const h = await task({ title: 'Secret pipe' });
+    const a = await task({ title: 'Alpha' });
+    const elsewhere = await task({ title: 'Other site survey', project: otherId });
+    const p = await propose({ startsAfter: [h, a, elsewhere, uuidv7()] });
+    assert.equal(p.status, 201, JSON.stringify(p.body));
+    await hold(h);
+    const list = (await owner.request('GET', `/projects/${projectId}/proposals`)).body.proposals;
+    const listed = list.find((x: { id: string }) => x.id === p.body.proposal.id);
+    assert.deepEqual(listed.startsAfter, [a], 'only the live tasks of this project');
+    assert.doesNotMatch(JSON.stringify(list), new RegExp(`${h}|${elsewhere}`));
+    // The Authorise form sends what it shows; authorising succeeds with the remaining link.
+    const r = await owner.request('POST', `/proposals/${p.body.proposal.id}/authorise`, { assigneeId: ids.ann, dueOn: '2026-11-27', startsAfter: listed.startsAfter });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.deepEqual((await page(r.body.record.id)).task.startsAfter, [{ id: a, title: 'Alpha', state: 'open' }]);
+    // Without links in the authorise terms, the proposer's are used, the ones no longer live (or never this project's) dropped.
+    const q = await propose({ text: 'Lay the slab', startsAfter: [h, a, elsewhere] });
+    const s2 = await owner.request('POST', `/proposals/${q.body.proposal.id}/authorise`, { assigneeId: ids.ann, dueOn: '2026-11-27' });
+    assert.equal(s2.status, 201, JSON.stringify(s2.body));
+    const stored = (await t.pool.query(`SELECT after_task_id AS id FROM task_start_links WHERE task_id = $1`, [s2.body.record.id])).rows.map((x) => x.id);
+    assert.deepEqual(stored, [a]);
   });
 
   test('a link to a Cancelled task shows state cancelled on the task page', async () => {

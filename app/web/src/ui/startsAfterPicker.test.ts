@@ -8,6 +8,7 @@ import {
   chosenText,
   nameStartIds,
   pickerChoices,
+  shownChoices,
   startAfterDue,
   startLinkWords,
   toggleChoice,
@@ -55,6 +56,13 @@ test('raw ids are named from the task list, never shown', () => {
   assert.deepEqual(nameStartIds(['b', 'zz'], tasks), ['Curriculum map', UNSEEN_TASK]);
   assert.equal(UNSEEN_TASK, 'a task you cannot see');
   assert.deepEqual(nameStartIds('not a list', tasks), []);
+});
+
+test('the Authorise form starts with only the proposed links it can show', () => {
+  // 'zz' is not in the list (held or not this project's) and 'd' is Deleted: neither is chosen, so neither is sent.
+  assert.deepEqual(shownChoices(['b', 'zz', 'd', 'c'], tasks, null), ['b', 'c']);
+  assert.deepEqual(shownChoices(['a', 'b'], tasks, 'a'), ['b'], 'never the task itself');
+  assert.deepEqual(shownChoices([], tasks, null), []);
 });
 
 test('a link is worded with its state', () => {
