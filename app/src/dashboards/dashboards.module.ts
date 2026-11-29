@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ChangesModule } from '../changes/changes.module';
+import { ForecastService } from '../forecast/forecast.service';
+import { ScheduleController } from '../forecast/schedule.controller';
 import { ProjectsModule } from '../projects/projects.module';
 import { DashboardsController } from './dashboards.controller';
 import { PersonalDashboardService } from './personal.service';
@@ -9,7 +11,7 @@ import { TimelineService } from './timeline.service';
 
 @Module({
   imports: [ProjectsModule, ChangesModule],
-  controllers: [DashboardsController],
-  providers: [ProjectDashboardService, TimelineService, PreferencesService, PersonalDashboardService],
+  controllers: [DashboardsController, ScheduleController],
+  providers: [ProjectDashboardService, TimelineService, PreferencesService, PersonalDashboardService, ForecastService],
 })
 export class DashboardsModule {}

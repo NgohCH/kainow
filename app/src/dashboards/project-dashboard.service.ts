@@ -5,23 +5,21 @@ import { PG_POOL } from '../db/database.module';
 import { liveRecordSql } from '../history/deleted-sql';
 import { type FinanceSummary, financeSummaryFor } from '../finance/finance.service';
 import { waitingProposals } from '../extraction/extraction.service';
+import { ForecastService } from '../forecast/forecast.service';
 import { ProjectAccess, canReadContent } from '../projects/access.service';
-import { POSSIBLE_COPY_TEXT, UNDER_REVIEW_TEXT, possibleCopySql } from '../quarantine/labels';
 import { neededByPassedSql, overlappingLineSql } from '../resources/line-sql';
 import { LINE_STATUSES, type LineStatus } from '../resources/vocabulary';
 import { COVERAGE_NOTE, type ProjectMeasures, loadProjectMeasures } from './measures';
+import { shown } from './shown';
 
 /** Roles that see who has been invited (the others see the count). */
 const NAME_ROLES = ['pm', 'deputy_pm', 'owner', 'sponsor'];
 
-/** The text a dashboard shows for a record: a cleaned held record shows the existing label, never its text. */
-export const shown = (alias: string, kind: 'decision' | 'question' | 'risk' | 'task', column: string): string =>
-  `CASE WHEN ${alias}.held_case_id IS NOT NULL THEN '${UNDER_REVIEW_TEXT}'
-        WHEN ${possibleCopySql(kind, `${alias}.id`)} THEN '${POSSIBLE_COPY_TEXT}'
-        ELSE ${alias}.${column} END`;
+export { shown } from './shown';
 
 export interface ProjectDashboard {
-  measures: ProjectMeasures;
+  /** `forecastFinish` (11a.4): the latest forecast finish of any open task, never a commitment; null on a parent (for now). */
+  measures: ProjectMeasures & { forecastFinish: string | null };
   invitations: { count: number; names?: string[] };
   decisions: { active: number; recent: { id: string; title: string; at: string }[] };
   questions: { oldestOpen: { id: string; text: string; at: string }[] };
@@ -43,6 +41,7 @@ export class ProjectDashboardService {
     @Inject(PG_POOL) private readonly pool: Pool,
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly access: ProjectAccess,
+    private readonly forecasts: ForecastService,
   ) {}
 
   async get(user: AuthUser, projectId: string): Promise<ProjectDashboard> {
@@ -114,8 +113,11 @@ export class ProjectDashboardService {
       )
     ).rows[0].n as number;
 
+    // Every reader of the Overview gets it, counted over every task (plan call 8); a parent's comes with its summary.
+    const forecastFinish = ctx.project.isParent === true ? null : await this.forecasts.finishFor(projectId, ctx.today);
+
     return {
-      measures,
+      measures: { ...measures, forecastFinish },
       invitations,
       decisions: { active: activeDecisions, recent: decisions.map((d) => ({ id: d.id, title: d.title, at: new Date(d.at).toISOString() })) },
       questions: { oldestOpen: questions.map((q) => ({ id: q.id, text: q.text, at: new Date(q.at).toISOString() })) },
