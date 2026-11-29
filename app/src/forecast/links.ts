@@ -20,6 +20,10 @@ export const startLoop = (titles: string[]) => `This would make a loop: ${titles
 
 type Db = Pool | PoolClient;
 
+/** Held for review and not yet cleaned, Deleted or not: such a task is never named, listed or shown by its id. */
+const heldSql = (alias: string): string =>
+  `(${alias}.held_case_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM quarantine_cases hq WHERE hq.id = ${alias}.held_case_id AND hq.state = 'cleaned'))`;
+
 /** The ids a request gives, each once, in order; anything but a list of ids is refused. */
 export function readStartLinks(v: unknown): string[] {
   if (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !UUID.test(x))) throw new BadRequestException(START_LINKS_FORM);
@@ -47,7 +51,7 @@ export async function setStartLinks(
   await c.query(`SELECT 1 FROM tasks WHERE id = $1 FOR UPDATE`, [taskId]);
   const current = (
     await c.query<{ id: string; live: boolean }>(
-      `SELECT l.after_task_id AS id, ${liveRecordSql('a')} OR a.deleted_at IS NOT NULL AS live
+      `SELECT l.after_task_id AS id, NOT ${heldSql('a')} AS live
          FROM task_start_links l JOIN tasks a ON a.id = l.after_task_id WHERE l.task_id = $1`,
       [taskId],
     )
@@ -104,8 +108,8 @@ export interface StartLink {
 }
 
 /**
- * What each task starts after, as every reader may see it: a target held for review and not yet cleaned is never
- * listed; a Deleted one is listed as deleted, without its title; the others by their shown title.
+ * What each task starts after, as every reader may see it: a target held for review and not yet cleaned (Deleted or not)
+ * is never listed; a Deleted one is listed as deleted, without its title; the others by their shown title.
  */
 export async function startLinksFor(db: Db, taskIds: string[]): Promise<Map<string, StartLink[]>> {
   const out = new Map<string, StartLink[]>();
@@ -115,7 +119,7 @@ export async function startLinksFor(db: Db, taskIds: string[]): Promise<Map<stri
             CASE WHEN a.deleted_at IS NOT NULL THEN '${DELETED_LINK}' ELSE ${shown('a', 'task', 'title')} END AS title,
             CASE WHEN a.deleted_at IS NOT NULL THEN 'deleted' ELSE a.status END AS status
        FROM task_start_links l JOIN tasks a ON a.id = l.after_task_id
-      WHERE l.task_id = ANY($1::uuid[]) AND (a.deleted_at IS NOT NULL OR ${liveRecordSql('a')})
+      WHERE l.task_id = ANY($1::uuid[]) AND NOT ${heldSql('a')}
       ORDER BY l.added_at, a.due_on, a.id`,
     [taskIds],
   );
@@ -127,12 +131,13 @@ export async function startLinksFor(db: Db, taskIds: string[]): Promise<Map<stri
 export async function namedTasks(db: Db, ids: string[]): Promise<Map<string, { id: string | null; title: string }>> {
   const out = new Map<string, { id: string | null; title: string }>();
   if (ids.length === 0) return out;
-  const { rows } = await db.query<{ id: string; title: string; deleted: boolean; live: boolean }>(
-    `SELECT x.id, ${shown('x', 'task', 'title')} AS title, x.deleted_at IS NOT NULL AS deleted, ${liveRecordSql('x')} AS live FROM tasks x WHERE x.id = ANY($1::uuid[])`,
+  const { rows } = await db.query<{ id: string; title: string; deleted: boolean; held: boolean }>(
+    `SELECT x.id, ${shown('x', 'task', 'title')} AS title, x.deleted_at IS NOT NULL AS deleted, ${heldSql('x')} AS held FROM tasks x WHERE x.id = ANY($1::uuid[])`,
     [ids],
   );
+  // Held first: a Deleted task that is also held is unseen, not "a deleted record" with its id.
   for (const r of rows) {
-    out.set(r.id, r.deleted ? { id: r.id, title: DELETED_LINK } : r.live ? { id: r.id, title: r.title } : { id: null, title: UNSEEN_TASK });
+    out.set(r.id, r.held ? { id: null, title: UNSEEN_TASK } : r.deleted ? { id: r.id, title: DELETED_LINK } : { id: r.id, title: r.title });
   }
   for (const id of ids) if (!out.has(id)) out.set(id, { id: null, title: UNSEEN_TASK });
   return out;

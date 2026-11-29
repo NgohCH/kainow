@@ -287,6 +287,25 @@ describe('planned start and "starts after" links (11a.4)', { skip: SKIP_NO_DB },
     assert.deepEqual(stored, [a]);
   });
 
+  test('a Deleted task that is also held is never listed or named by its id; a replacement list keeps the link', async () => {
+    const a = await task({ title: 'Alpha' });
+    const d = await task({ title: 'Secret pipe' });
+    const b = await task({ title: 'Beta' });
+    await amended(a, { startsAfter: [d] });
+    await t.pool.query(`UPDATE tasks SET deleted_at = now(), deleted_by = $2, delete_reason = 'Entered in error' WHERE id = $1`, [d, ids.pm]);
+    await hold(d);
+    const shown = await page(a);
+    assert.deepEqual(shown.task.startsAfter, [], 'not listed, as any held target');
+    const entry = shown.history.find((h: { kind: string; detail: { startsAfter?: unknown } | null }) => h.kind === 'amended' && h.detail?.startsAfter);
+    assert.deepEqual(entry.detail.startsAfter, { added: [{ id: null, title: UNSEEN }], removed: [] });
+    assert.doesNotMatch(JSON.stringify(shown), new RegExp(d));
+    assert.doesNotMatch(JSON.stringify(shown), /Secret/);
+    // Someone who cannot see it replaces the list: the link stays.
+    await amended(a, { startsAfter: [b] });
+    const kept = (await t.pool.query(`SELECT after_task_id AS id FROM task_start_links WHERE task_id = $1`, [a])).rows.map((x) => x.id).sort();
+    assert.deepEqual(kept, [d, b].sort());
+  });
+
   test('a link to a Cancelled task shows state cancelled on the task page', async () => {
     const a = await task({ title: 'Alpha' });
     const c = await task({ title: 'Gamma', status: 'cancelled' });
