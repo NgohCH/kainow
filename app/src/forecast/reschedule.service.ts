@@ -220,8 +220,10 @@ export class RescheduleService {
    * reschedule_task request per task sharing a new batch id, in one transaction: all of them or none.
    */
   async submit(user: AuthUser, projectId: string, input: { taskIds?: unknown; sharedItemIds?: unknown }) {
-    const parent = (await this.pool.query<{ isParent: boolean }>(`SELECT is_parent AS "isParent" FROM projects WHERE id::text = $1`, [projectId.toLowerCase()])).rows[0];
-    if (parent?.isParent === true) return this.submitParent(user, projectId, input);
+    // Access first: someone who may not see the project gets the same 404 whether or not it is a parent, and whatever
+    // the body holds.
+    const seen = await this.access.context(user, projectId);
+    if (seen.project.isParent === true) return this.submitParent(user, projectId, input);
     const list = input.taskIds;
     if (!Array.isArray(list) || list.some((x) => typeof x !== 'string')) throw new BadRequestException('Choose the tasks to reschedule.');
     if (list.length > MAX_RESCHEDULE) throw new BadRequestException(`Reschedule at most ${MAX_RESCHEDULE} tasks at a time.`);

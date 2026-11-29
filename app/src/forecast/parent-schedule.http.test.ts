@@ -379,4 +379,14 @@ describe("the parent's schedule (11a.4, spec §9)", { skip: SKIP_NO_DB }, () => 
     // Revising a plain amendment as before still works.
     assert.equal(ok(await f.pm.request('POST', `/changes/${plain.request.id}/revise`, { terms: { dueOn: '2026-12-30', reason: 'Later' }, reason: 'Later' })).request.version, 2);
   });
+  test('an outsider sending a reschedule gets the same 404 for a parent and for any other project', async () => {
+    for (const id of [f.parent.id, f.a.id]) {
+      for (const body of [{}, { taskIds: [] }, { sharedItemIds: [] }]) {
+        const r = await f.outsider.request('POST', `/projects/${id}/reschedule`, body);
+        assert.equal(r.status, 404, `${id === f.parent.id ? 'parent' : 'sub-project'} ${JSON.stringify(body)}: ${JSON.stringify(r.body)}`);
+        assert.deepEqual(r.body, (await f.outsider.request('POST', `/projects/${uuidv7()}/reschedule`, body)).body);
+      }
+    }
+  });
+
 });
