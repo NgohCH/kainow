@@ -70,6 +70,46 @@ export function addWorkingDays(cal: Calendar, date: string, n: number): string {
   return walk(cal, date, n, 1);
 }
 
+/** The first working day after `date`. Stepping is bounded by the calendar itself, not by a fixed count. */
+export function nextWorkingDay(cal: Calendar, date: string): string {
+  if (cal.dayCounting === 'calendar') return shiftDays(date, 1);
+  // The longest run of non-working days is at most the holidays plus one week.
+  const limit = cal.holidays.size + 8;
+  let d = date;
+  for (let i = 0; i < limit; i += 1) {
+    d = shiftDays(d, 1);
+    if (isWorkingDay(cal, d)) return d;
+  }
+  throw new Error('Calendar has no working day');
+}
+
+/** `date` if it is a working day, otherwise the next one. */
+export function onOrAfterWorking(cal: Calendar, date: string): string {
+  return isWorkingDay(cal, date) ? date : nextWorkingDay(cal, date);
+}
+
+/** The working days in (from, to]; negative when `to` is before `from`. One pass over the span, no step cap. */
+export function workingDaysBetween(cal: Calendar, from: string, to: string): number {
+  const a = dateMs(from);
+  const b = dateMs(to);
+  if (a === b) return 0;
+  const days = Math.round(Math.abs(b - a) / DAY_MS);
+  if (cal.dayCounting === 'calendar') return b > a ? days : -days;
+  let d = b > a ? from : to;
+  let count = 0;
+  for (let i = 0; i < days; i += 1) {
+    d = shiftDays(d, 1);
+    if (isWorkingDay(cal, d)) count += 1;
+  }
+  return b > a ? count : -count;
+}
+
+/** The working days in [start, due], never fewer than 1 (a lone non-working day still lasts one day). */
+export function spanWorkingDays(cal: Calendar, start: string, due: string): number {
+  if (dateMs(due) <= dateMs(start)) return 1;
+  return Math.max(1, workingDaysBetween(cal, start, due) + (isWorkingDay(cal, start) ? 1 : 0));
+}
+
 function requireWorkingDay(cal: Calendar, from: string): void {
   for (let i = 1; i <= MAX_STEPS; i += 1) {
     if (isWorkingDay(cal, shiftDays(from, i))) return;

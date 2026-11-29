@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  type Calendar, addWorkingDays, deadlineOf, escalationAt, isWorkingDay, nextSlot,
-  reminderAt, riskDueAt, riskMissedAt, slotOn, stepBackWorking,
+  type Calendar, addWorkingDays, deadlineOf, escalationAt, isWorkingDay, nextSlot, nextWorkingDay,
+  onOrAfterWorking, reminderAt, riskDueAt, riskMissedAt, slotOn, spanWorkingDays, stepBackWorking, workingDaysBetween,
 } from './calendar';
 
 const working: Calendar = { dayCounting: 'working', weekdays: [1, 2, 3, 4, 5], holidays: new Set(['2026-11-20']) };
@@ -65,4 +65,43 @@ test('a calendar with no working day is an error', () => {
   const none: Calendar = { dayCounting: 'working', weekdays: [], holidays: new Set() };
   assert.throws(() => stepBackWorking(none, '2026-11-16', 1));
   assert.throws(() => nextSlot(none, new Date('2026-11-16T00:00:00Z')));
+});
+
+test('nextWorkingDay skips weekends and the 2026-11-20 holiday', () => {
+  assert.equal(nextWorkingDay(working, '2026-11-19'), '2026-11-23');
+  assert.equal(nextWorkingDay(working, '2026-11-13'), '2026-11-16');
+  assert.equal(nextWorkingDay(working, '2026-11-21'), '2026-11-23');
+  assert.equal(nextWorkingDay(noHoliday, '2026-11-19'), '2026-11-20');
+  assert.equal(onOrAfterWorking(working, '2026-11-20'), '2026-11-23');
+  assert.equal(onOrAfterWorking(working, '2026-11-19'), '2026-11-19');
+});
+
+test('workingDaysBetween counts (from, to] and is negative backwards', () => {
+  assert.equal(workingDaysBetween(working, '2026-11-16', '2026-11-16'), 0);
+  assert.equal(workingDaysBetween(working, '2026-11-16', '2026-11-19'), 3);
+  assert.equal(workingDaysBetween(working, '2026-11-19', '2026-11-23'), 1); // 20 holiday, 21-22 weekend
+  assert.equal(workingDaysBetween(noHoliday, '2026-11-19', '2026-11-23'), 2);
+  assert.equal(workingDaysBetween(working, '2026-11-19', '2026-11-16'), -3);
+  assert.equal(workingDaysBetween(working, '2026-11-23', '2026-11-19'), -1);
+});
+
+test('spanWorkingDays of one day is 1, and a span over a holiday leaves it out', () => {
+  assert.equal(spanWorkingDays(working, '2026-11-16', '2026-11-16'), 1);
+  assert.equal(spanWorkingDays(working, '2026-11-21', '2026-11-21'), 1); // a lone non-working day still lasts 1
+  assert.equal(spanWorkingDays(working, '2026-11-18', '2026-11-23'), 3); // 18, 19, 23
+  assert.equal(spanWorkingDays(noHoliday, '2026-11-18', '2026-11-23'), 4);
+  assert.equal(spanWorkingDays(working, '2026-11-23', '2026-11-18'), 1);
+});
+
+test('calendar mode counts plain days', () => {
+  assert.equal(nextWorkingDay(calendar, '2026-11-20'), '2026-11-21');
+  assert.equal(workingDaysBetween(calendar, '2026-11-16', '2026-11-23'), 7);
+  assert.equal(spanWorkingDays(calendar, '2026-11-16', '2026-11-23'), 8);
+});
+
+test('a 2,500-working-day span returns without throwing', () => {
+  const n = workingDaysBetween(working, '2026-01-01', '2040-12-31');
+  assert.ok(n > 2500);
+  assert.equal(workingDaysBetween(working, '2040-12-31', '2026-01-01'), -n);
+  assert.ok(spanWorkingDays(working, '2026-01-01', '2040-12-31') >= n);
 });
