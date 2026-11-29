@@ -302,7 +302,7 @@ Rules (§5.3):
   - a percent tile shows "84%";
   - an unavailable value shows "Not available" plus its reason.
 - [ ] **Step 3: Run** `cd app/web && npm test`. Expected: FAIL.
-- [ ] **Step 4: Implement** the components and CSS (tokens only). The tile reuses `StatTile` (add a `tone` prop through `meaning`).
+- [ ] **Step 4: Implement** the components and CSS (tokens only). The tile reuses `StatTile` (add a `tone` prop through `meaning`). Each linked tile shows an "Open ›" cue at its **bottom right**, in normal flow after the note (not absolutely positioned), so it can never overlap the label; it is part of the tile's link, not a second link (PO, 30 November 2026).
 - [ ] **Step 5: Run** `cd app/web && npm test && npm run build`. Expected: PASS.
 - [ ] **Step 6: Commit** `feat(web): home tiles, charts with tables and compact lists (11a.5)`.
 

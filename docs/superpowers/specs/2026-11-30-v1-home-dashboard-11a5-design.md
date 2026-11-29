@@ -56,7 +56,7 @@ Monday 30 November 2026 · Updated 1 minute ago
 [Needs you        ] [My tasks         ] [My projects      ]          ← lists band (3 columns)
 ```
 
-- **Tiles** are the existing `StatTile`: label, big number, a short note, and a coloured top edge with its word (never colour alone). The whole tile is a link.
+- **Tiles** are the existing `StatTile`: label, big number, a short note, and a coloured top edge with its word (never colour alone). The whole tile is a link, and it shows an "Open ›" cue at its **bottom right**, below the note, so it never overlaps the title (PO, 30 November 2026).
 - **Charts** are drawn in-house as SVG or HTML, like `StackedBar` and the Timeline bars, with no new library. Each chart has a title naming the measure and period, its values written on or beside the marks, and a "Show as a table" toggle that swaps the chart for a table of the same numbers.
 - **Lists** are compact versions of today's Needs you, My tasks and My projects. Each shows its first **5** rows and an "All n ›" link to the full list.
   - Needs you opens the new page `#/needs-you`, the full queue with today's Board / By project views (C116 `views.needsYou` moves there).
