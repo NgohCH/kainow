@@ -229,3 +229,50 @@ Removing one shared item, until every open copy was cancelled: 58.6 s.
 - **Aims.** Grid under 2 s (spec §13): the median of every page and order is under 2 s; the slowest tries took up to 2.26 s. Authorising one item within 30 s, with progress shown: met (8.9 s). The leadership's Home (`/dashboard/me`, 3.6 s) misses the 1 s page-read aim above: it reads every task of the 300 sub-projects to count them; its indexes exist, so nothing was tuned. My tasks (`/dashboard/me?includeArchived=0&showCompleted=1`) took 5 to 10 s for that leader. Reported to the Product Owner in D144.
 - **Removal.** The removal's queue job was sent at once but waited 52 s before the worker started it; it then cancelled the 300 copies in 5.5 s. The cause was not found.
 - **Making the set.** Creating and starting a sub-project took 0.16 s (median, slowest 0.45 s). The worker then made the 150,000 copies in 53 minutes, about 47 a second, while an accessibility run shared the PC.
+
+## Gantt and forecasts (11a.4, D145)
+
+A separate measurement of the spec's size for the Gantt chart (spec §11): one project of **500 tasks with 1,000 "starts after" links**, worked out on the server in under 500 ms and drawn in the browser within 2 s; and the parent's Gantt with **300 sub-projects** (the sub-projects set above).
+
+1. After `--seed`: `DATABASE_URL=… AUTH_SECRET=… npm run load-test -- --seed-gantt`. A separate step, so `--seed` makes the same set as before for every other measure. Through the real routes of an in-process app it creates and starts "Load Gantt Project" (load-001 its Project Manager, load-002 its Owner, load-051 a Member); then, in one transaction, 500 tasks (470 top-level and 30 subtasks; 80 Completed, 16 more Completed and 4 Cancelled among the next 20, 60 In progress (every tenth of them Blocked), the rest Not started), each with a planned start 0 to 4 days before its due date, due over about five months from 40 days ago, and 1,000 links, each to an earlier task (so no loop; at most 3 per task, the limit being 20, C120).
+2. With the API running: `DATABASE_URL=… npm run load-test -- --schedule --api-log api.log --base http://127.0.0.1:<port> --out schedule.md`. As load-001 it times five tries of `GET /projects/:id/schedule` **cold** and five **warm**. Cold means the project's schedule version was raised just before the try (what any change to a task, a link or the calendar does), so the forecast is worked out afresh; warm means served from the cache. When the sub-projects set is in the same database it also times the parent's `/schedule` (page 1 cold, with every sub-project's version raised too, then warm, the last page by name, and one row expanded). It exits 1 when an aim is missed.
+3. In the browser: `KAINOW_URL=http://localhost:<port> KAINOW_API_LOG=api.log DATABASE_URL=… node tests/browsers/gantt-draw.mjs` (Playwright, installed Chrome; `KAINOW_WIDTH=375` for a phone width). Each of six tries opens a new tab and times, on the page's own clock, (1) a full load of the Timeline address, from the start of navigation until every task's bar is in the page and two frames have been painted, and (2) from the project's Overview, a click on the Timeline tab until the same. Every other try is cold (with `DATABASE_URL`). It also reports when the schedule's reply arrived, so the drawing itself can be told apart from loading the app.
+
+### Measured: 29 November 2026
+
+The development PC; the API and the worker as Node processes; PostgreSQL 16 in Docker, shared with other development sessions; a fresh load-test set with the Gantt project, and, in a database of its own, a fresh sub-projects set. The last run below was made with the PC otherwise quiet; the earlier runs the same day, while other sessions' containers used most of the CPU, are given after it. Measured on that machine; not a hardware guarantee.
+
+**The 500-task project, on the server** (`--schedule`; five tries each):
+
+| What | Median ms | Slowest ms | Status | Aim | Reply |
+|---|---|---|---|---|---|
+| `/schedule`, cold | 40 | 62 | 200 | 500 ms: met | 496 rows, 993 links, 31 critical, forecast finish 2027-06-02 |
+| `/schedule`, warm | 18 | 44 | 200 | 500 ms: met | as above |
+
+496 rows: the 4 Cancelled tasks are not rows; 993 links: the 7 from Cancelled tasks are not shown.
+
+**The 500-task project, in the browser** (`gantt-draw.mjs`, installed Chrome 157; six tries at 1280 px and four at 375 px, every other one cold):
+
+| What | Width | Median | Slowest | Aim |
+|---|---|---|---|---|
+| A click on the Timeline tab, until all 496 bars are painted | 1280 px | 0.44 s | 0.71 s | 2 s: met |
+| A full load of the Timeline address in a new tab (the app loads too) | 1280 px | 0.48 s | 1.34 s (the first try) | 2 s: met |
+| A click on the Timeline tab | 375 px | 0.23 s | 0.33 s | 2 s: met |
+| A full load of the Timeline address | 375 px | 0.54 s | 0.91 s | 2 s: met |
+
+The page never scrolled sideways. In a full load the schedule's reply arrived about 0.2 s after navigation started and the chart was painted 0.2 to 0.3 s after it.
+
+**The parent's Gantt, 300 sub-projects and 500 shared items (150,000 copies)** (`--schedule`; five tries each):
+
+| What | Median ms | Slowest ms | Status | Aim | Reply |
+|---|---|---|---|---|---|
+| Parent /schedule page 1, 300 sub-projects, cold | 1632 | 1949 | 200 | 2000 ms: met | 10 rows on page 1 of 30 (300 sub-projects), forecast finish 2027-03-08 |
+| Parent /schedule page 1, 300 sub-projects, warm | 846 | 972 | 200 | 2000 ms: met | as above |
+| Parent /schedule page 30 by name, warm | 995 | 1418 | 200 | 2000 ms: met | 10 rows on page 30 of 30 |
+| Parent row expanded (500 shared items of one sub-project), warm | 19 | 78 | 200 | 2000 ms: met | 500 shared items, 0 local items counted |
+
+Cold: every sub-project's forecast version raised before each try, so all 300 are worked out afresh. The parent's reply reads every task of its 300 sub-projects on each reading (only the calculation is cached), so it takes close to 1 s even warm: under the grid's 2 s aim, but the last page and the cold tries are above the load test's 1 s page-read aim. Reported to the Product Owner in D145.
+
+**Earlier runs the same day, the PC busy:** the 500-task `/schedule` 128 ms cold (slowest 191) and 68 ms warm in one run, 346 ms cold (slowest 487) and 154 ms warm in another (500 ms aim met in both); in the browser at 1280 px, the tab click 0.74 s (slowest 0.86 s) and a full load 1.79 s (slowest 2.14 s: the slowest tries missed the 2 s aim; the reply then arrived 0.6 to 1.6 s after navigation and the chart was painted about 0.4 s after it, so the time went on the app starting); a first run with an earlier version of the script gave a full load of 1.80 s (slowest 2.54 s). The parent: 1.05 s warm (slowest 1.12 s) and 1.76 s cold (slowest 2.52 s), measured while the server test suites ran.
+
+**Making the set:** the worker made the 150,000 copies in 106 minutes (about 24 a second, against 49 on 28 November), on the busy PC and while the accessibility runs shared it. Creating and starting each sub-project took 0.46 s (median, slowest 2.0 s).

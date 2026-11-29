@@ -8,6 +8,7 @@ import { type ExtractionAsked, JOURNEYS, type JourneyContext, type JourneyName, 
 import { type Machine, type RunResult, type Sample, type WorkerLag, aims, percentile, writeReport } from './report';
 import { ADMIN_EMAIL, assertLoadDatabase, loadEmail, seedLoad } from './seed';
 import { type Session, signIn } from './sessions';
+import { GANTT_PROJECT, measureSchedule, scheduleReport, seedGantt } from './gantt';
 import { SUB_PROJECT_PARENT, measureSubProjects, seedSubProjects, subProjectReport } from './sub-projects';
 
 /**
@@ -245,6 +246,8 @@ const USAGE = [
   '  npm run load-test -- --seed                      (DATABASE_URL: an empty migrated test database; KAINOW_PROTECTED_KEY_FILE: the installation key)',
   '  npm run load-test -- --users 10 --minutes 30 --api-log <file> [--think 5-20] [--base http://127.0.0.1:3310] [--ai-port 3311]',
   '                       [--out load-test-<date>.md] [--machine "<name>"] [--disk "<disk>"] [--journey-seed 1]',
+  '  npm run load-test -- --seed-sub-projects | --seed-gantt   (after --seed; AUTH_SECRET: the installation secret)',
+  '  npm run load-test -- --sub-projects | --schedule --api-log <file> [--base http://127.0.0.1:3310] [--out <file>.md]',
 ].join('\n');
 
 function args(argv: string[]): Map<string, string | true> | null {
@@ -261,7 +264,7 @@ function args(argv: string[]): Map<string, string | true> | null {
   return out;
 }
 
-const KNOWN = new Set(['seed', 'seed-sub-projects', 'sub-projects', 'users', 'minutes', 'think', 'base', 'ai-port', 'api-log', 'out', 'machine', 'disk', 'journey-seed']);
+const KNOWN = new Set(['seed', 'seed-sub-projects', 'sub-projects', 'seed-gantt', 'schedule', 'users', 'minutes', 'think', 'base', 'ai-port', 'api-log', 'out', 'machine', 'disk', 'journey-seed']);
 
 /** Exit 0 when seeded, or when the run met every aim; 1 when refused, failed or an aim was missed; 2 for usage. */
 export async function runLoadTest(argv: string[], deps: CliDeps): Promise<number> {
@@ -304,6 +307,42 @@ export async function runLoadTest(argv: string[], deps: CliDeps): Promise<number
       return 0;
     } catch (err) {
       deps.err(err instanceof Error ? err.message : 'The sub-projects seed failed.');
+      return 1;
+    }
+  }
+  if (a.has('seed-gantt')) {
+    if (a.size > 1) {
+      deps.err(USAGE);
+      return 2;
+    }
+    try {
+      const url = (deps.pool as unknown as { options: { connectionString?: string } }).options.connectionString ?? '';
+      const s = await seedGantt(deps.pool, url, { log: deps.out });
+      deps.out(`Seeded in ${s.seconds} s: "${GANTT_PROJECT}" with ${s.tasks} tasks and ${s.links} "starts after" links.`);
+      return 0;
+    } catch (err) {
+      deps.err(err instanceof Error ? err.message : 'The Gantt seed failed.');
+      return 1;
+    }
+  }
+  if (a.has('schedule')) {
+    const apiLog = a.get('api-log');
+    if (typeof apiLog !== 'string' || [...a.keys()].some((k) => !['schedule', 'api-log', 'base', 'out'].includes(k))) {
+      deps.err(USAGE);
+      return 2;
+    }
+    try {
+      const base = String(a.get('base') ?? 'http://127.0.0.1:3310').replace(/\/+$/, '');
+      const m = await measureSchedule(deps.pool, base, () => readFileSync(apiLog, 'utf8'), { log: deps.out });
+      const out = String(a.get('out') ?? `schedule-${deps.now().toISOString().slice(0, 10)}.md`);
+      writeFileSync(out, `# Schedule load figures (D145)
+
+${scheduleReport(m)}
+`);
+      deps.out(`Report written to ${out}`);
+      return m.timings.some((t) => t.status !== 200 || (t.aimMs !== undefined && Math.max(...t.ms) > t.aimMs)) ? 1 : 0;
+    } catch (err) {
+      deps.err(err instanceof Error ? err.message : 'The schedule measurement failed.');
       return 1;
     }
   }

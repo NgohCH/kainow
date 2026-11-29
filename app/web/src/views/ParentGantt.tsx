@@ -108,8 +108,18 @@ export function ParentGantt({ projectId, view, mayReschedule }: { projectId: str
 }
 
 function ExpandButton({ row, open, onToggle, compact = false }: { row: ParentScheduleRow; open: boolean; onToggle: (id: string) => void; compact?: boolean }) {
+  // In the chart's narrow name column: a disclosure triangle on the name's line, so each is a 24 px target (WCAG 2.2),
+  // with its words for screen readers and as a tooltip. In the List view: the words.
+  if (compact) {
+    return (
+      <button type="button" className="link-button gantt-expand" aria-expanded={open} title={`${open ? 'Hide' : 'Show'} shared items of ${row.name}`} onClick={() => onToggle(row.id)}>
+        <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+        <span className="visually-hidden">{open ? 'Hide shared items' : 'Show shared items'} of {row.name}</span>
+      </button>
+    );
+  }
   return (
-    <button type="button" className={`link-button${compact ? ' gantt-expand' : ''}`} aria-expanded={open} onClick={() => onToggle(row.id)}>
+    <button type="button" className="link-button" aria-expanded={open} onClick={() => onToggle(row.id)}>
       {open ? 'Hide shared items' : 'Show shared items'}<span className="visually-hidden"> of {row.name}</span>
     </button>
   );
@@ -149,9 +159,9 @@ function Drawing({ reply, expanded, onToggle }: { reply: ParentScheduleReply; ex
                 return (
                   <Fragment key={r.id}>
                     <div className="gantt-line">
-                      <span className="gantt-label">
-                        <a className="gantt-name" href={`#/projects/${r.id}/timeline`}>{r.name}</a>
+                      <span className="gantt-label gantt-label-row">
                         <ExpandButton row={row} open={!!more} onToggle={onToggle} compact />
+                        <a className="gantt-name" href={`#/projects/${r.id}/timeline`}>{r.name}</a>
                         <span className="visually-hidden">{[STATUS_LABEL[r.status], ...r.labels].join('. ')}.</span>
                       </span>
                       <div className="gantt-track" aria-hidden="true">

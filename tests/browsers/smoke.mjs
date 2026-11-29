@@ -443,7 +443,8 @@ const STEPS = [
     await page.locator('main').getByRole('button', { name: `Authorise ${run.item}` }).click();
     const authorise = page.getByRole('form', { name: `Authorise the shared item ${run.item}` });
     const due = new Date(Date.now() + 8 * 3600e3 + 14 * 86400e3).toISOString().slice(0, 10);
-    await authorise.getByLabel('Due date').fill(due);
+    // Since 11a.4 the form also has a Planned start, whose hint mentions the due date: the field whose label starts "Due date".
+    await authorise.locator('label').filter({ hasText: /^\s*Due date/ }).locator('input').fill(due);
     await authorise.getByRole('button', { name: 'Authorise', exact: true }).click();
     await page.getByText('Authorised. It is being shared with every Planned and Active sub-project.').waitFor();
     // The worker makes the copies; the page shows how far it has got.
@@ -492,6 +493,55 @@ const STEPS = [
     } else {
       for (const s of run.subs) await grid.getByRole('columnheader', { name: new RegExp('^' + escape(s.name)) }).waitFor();
     }
+  }],
+  // Sub-project 11a.4 (D145): the Gantt chart on the Timeline tab, on a project the Administrator is the Owner of (the seed's
+  // overdue tasks are forecast to finish today, so Reschedule has lines to offer).
+  ['Timeline shows the Gantt', async (page) => {
+    await openProject(page, REVIEW_PROJECTS[0]);
+    await projectTab(page, 'Timeline');
+    await page.getByRole('heading', { name: 'Timeline', level: 2 }).waitFor();
+    await chooseView(page, 'View', 'gantt');
+    await page.getByRole('group', { name: /^Gantt chart/ }).waitFor();
+    await page.locator('main .gantt-bar').first().waitFor();
+    await page.locator('main .gantt-finish').waitFor();
+  }],
+  ['Timeline List, then back to the Gantt', async (page) => {
+    await chooseView(page, 'View', 'list');
+    await page.getByRole('table', { name: /Tasks by stage/ }).locator('tbody tr').first().waitFor();
+    await notSideways(page);
+    await chooseView(page, 'View', 'gantt');
+    await page.locator('main .gantt-bar').first().waitFor();
+  }],
+  ['Open a bar in the side panel', async (page) => {
+    // The first task row's bar (a stage row comes first and has no bar); it opens the task in the side panel.
+    const line = page.locator('main .gantt-body .gantt-line').filter({ has: page.locator('.gantt-bar') }).first();
+    const title = (await line.locator('.gantt-name').textContent()).replace(/^↳\s*/, '').trim();
+    // A bar near the start of the window can sit under the sticky name column, which then takes the click: the bar's own
+    // click is sent instead.
+    const bar = line.locator('.gantt-bar');
+    await bar.click({ timeout: 5000 }).catch(() => bar.dispatchEvent('click'));
+    const panel = page.locator('main section.task-panel');
+    await panel.getByRole('heading', { name: title, level: 3, exact: true }).waitFor();
+    await notSideways(page);
+    await panel.getByRole('button', { name: /^Close/ }).click();
+    await panel.waitFor({ state: 'detached' });
+  }],
+  ['Send a Reschedule and approve it', async (page) => {
+    const open = page.locator('main').getByRole('button', { name: /^Reschedule \(\d+\)$/ });
+    if (!(await open.count())) throw new Error('no Reschedule button: no open task of the project is forecast away from its approved dates');
+    await open.click();
+    const form = page.getByRole('form', { name: 'Reschedule' });
+    const boxes = form.locator('tbody input[type=checkbox]:not([disabled])');
+    await boxes.first().waitFor();
+    // One line only: each browser and size sends its own, so the next run still has lines to choose from.
+    const n = await boxes.count();
+    for (let i = n - 1; i > 0; i--) await boxes.nth(i).uncheck();
+    await form.getByRole('button', { name: 'Send for approval' }).click();
+    await page.getByRole('status').filter({ hasText: 'Sent for approval' }).waitFor();
+    const batch = page.locator('main section.box').filter({ has: page.getByRole('heading', { name: 'Reschedule waiting for approval (1)', level: 3 }) }).first();
+    await batch.waitFor();
+    await batch.getByRole('button', { name: 'Approve all' }).first().click();
+    await page.getByRole('status').filter({ hasText: 'applied' }).waitFor();
   }],
   ['Sign out', async (page) => {
     // Sign out is in the person menu (the button with the person's name).

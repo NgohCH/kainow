@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const pg = createRequire(join(here, '..', '..', 'app', 'package.json'))('pg');
 import { randomUUID } from 'node:crypto';
-import { subProjectsWalk, walkthrough } from './walkthrough.mjs';
+import { ganttWalk, subProjectsWalk, walkthrough } from './walkthrough.mjs';
 
 const base = process.env.KAINOW_URL ?? 'http://localhost:3066';
 const EMAIL = process.env.KAINOW_EMAIL ?? 'a11y@example.org';
@@ -243,15 +243,18 @@ async function ownWindow(theirCookie, width) {
 }
 {
   const [wide, narrow] = [await ownWindow(cookie, 1200), await ownWindow(cookie, 375)];
-  // KAINOW_SUB_PROJECTS_ONLY=1: only the sub-projects walk (a quick check while working on its screens).
-  if (!process.env.KAINOW_SUB_PROJECTS_ONLY) await walkthrough({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, expectRefusal, user, memberId, department });
+  // KAINOW_SUB_PROJECTS_ONLY=1: only the sub-projects walk; KAINOW_GANTT_ONLY=1: only the Gantt walk (quick checks while working on their screens).
+  const only = process.env.KAINOW_SUB_PROJECTS_ONLY ? 'sub-projects' : process.env.KAINOW_GANTT_ONLY ? 'gantt' : null;
+  if (!only) await walkthrough({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, expectRefusal, user, memberId, department });
   // Sub-project 11a.3 (D144): a parent, its sub-projects, shared items and announcements, while one approval is enough.
-  await subProjectsWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, user, department });
+  if (only !== 'gantt') await subProjectsWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, user, department });
+  // Sub-project 11a.4 (D145): the Gantt chart, forecasts, Reschedule and the parent's Gantt, while one approval is enough.
+  if (only !== 'sub-projects') await ganttWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, user, memberId, department });
   await wide.close();
   await narrow.close();
 }
 // KAINOW_WALK_ONLY=1: stop after the walks (a quick check while working on their screens; the full run is the one that counts).
-if (process.env.KAINOW_WALK_ONLY || process.env.KAINOW_SUB_PROJECTS_ONLY) {
+if (process.env.KAINOW_WALK_ONLY || process.env.KAINOW_SUB_PROJECTS_ONLY || process.env.KAINOW_GANTT_ONLY) {
   await db.end();
   await browser.close();
   report();
@@ -638,6 +641,8 @@ for (const [theme, width] of [['wide', 1200], ['narrow', 375]]) {
     ['timeline with bars (a stage from before the window, the current stage and markers)', `#/projects/${barsProject}/timeline`],
     ['overview with closing, delegation and project approvals (a 120-character name)', `#/projects/${closeB}`],
   ];
+  // The timeline screen below is the Bars view (D132); since D145 a person's Timeline opens on the Gantt unless they chose Bars.
+  must('bars view', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false, views: { timeline: 'bars' } }));
   for (const [label, hash] of screens) {
     await goFresh(page, hash);
     if (label.includes('with a Change history')) await mustSeeChangeHistory(page);

@@ -22,7 +22,14 @@ The rules below define information and behaviour. Specific layouts and visual de
 | Leadership dashboard | Accessible project summaries: status, stage duration, progress, overdue/blocked work, significant risks and resource/budget indicators. |
 | Project timeline | Stages, task deadlines, review dates and recorded lifecycle events. |
 
-The timeline is not a Gantt chart. It must not infer task start dates, dependencies or resource bookings that were never recorded.
+The timeline must not infer task start dates, dependencies or resource bookings that were never recorded. Since D145 (26 November 2026) a task may record a planned start and "starts after" links, and the Timeline tab has three views, chosen by each person (C116): **Gantt** (first), **Bars** (D132's stage bars and markers above the month-by-month list) and **List** (the Gantt's full table).
+
+- **Gantt.** One row per task the reader may see, grouped by stage, subtasks under their parent; the approved bar from the planned start to the due date (one working day ending on the due date when there is no start, marked "No start date"), the status in a symbol and a word, a dotted forecast bar when the forecast differs ("Forecast: 4 working days late"), arrows for "starts after", "⚠ Starts before <task> ends", "◆ Critical" and "Can slip n working days"; zoom by week, month or quarter (for the visit only). Nothing can be dragged. The drawing is hidden from screen readers, which read a summary; the List view is the full equivalent. At 375 px the chart scrolls inside its own box.
+- **Forecasts** are Kainow's calculation, never commitments: a Completed task finishes on its completed-on date, an overdue open task today, any other task on its due date or later when a task it starts after is forecast to finish later. The project's forecast finish is shown with the planned end on the Overview. Forecasts are worked out again after any change and on the first reading after midnight UTC+8 (C121). They never change due dates, reminders, overdue labels, Due soon, dashboards, figures or deadline reviews, which keep using approved dates.
+- **Critical path and slack** are worked out per project: the open tasks with no slack on the chain that sets the forecast finish, and for every other open task how many working days it can slip.
+- **Reschedule** turns the forecasts into one batch of proposed date changes for the Owner or Sponsor to approve (Active projects only).
+- **On a parent project** the Gantt shows one summary row per sub-project, ten to a page, which opens to its shared items with their forecasts.
+- **Who sees what.** Rows, links and reasons show only tasks the reader may see. While a project holds a task under credential review that is not yet cleaned, everyone gets the forecast finish but no critical path and no slack.
 
 ## 3. Access and privacy
 
