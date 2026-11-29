@@ -3,7 +3,7 @@
  * and how a link is named. Pure; the form draws it as a filter box and a list of checkboxes. The server is the authority:
  * it refuses another project's task, a loop (naming it) and more than 20.
  */
-import type { StartLinkState } from '../dashboard.ts';
+import { dayLabel, type StartLinkState } from '../dashboard.ts';
 
 /** Most tasks one task may start after (C120; the server's MAX_START_LINKS). */
 export const MAX_START_LINKS = 20;
@@ -58,4 +58,17 @@ export function startLinkWords(link: { id: string | null; title: string; state: 
 /** The server's refusal when the start is after the due date; null when both are not given or the order is right. */
 export function startAfterDue(plannedStart: string, dueOn: string): string | null {
   return plannedStart !== '' && dueOn !== '' && plannedStart > dueOn ? START_AFTER_DUE : null;
+}
+
+/**
+ * The planned start on the "own dates" form (set_own_dates). A start the person changed to after the due date is refused
+ * by the server (START_AFTER_DUE); a start left as it is, with a new due date before it, is cleared by the server (plan
+ * call 4), so the form says so plainly instead of refusing.
+ */
+export function ownDatesStart(d: { startNow: string; start: string; dueOn: string }): { refusal: string | null; note: string | null } {
+  if (d.start !== d.startNow) return { refusal: startAfterDue(d.start, d.dueOn), note: null };
+  if (d.start !== '' && d.dueOn !== '' && d.start > d.dueOn) {
+    return { refusal: null, note: `This clears the planned start (${dayLabel(d.start)}), because it would be after the new due date.` };
+  }
+  return { refusal: null, note: null };
 }

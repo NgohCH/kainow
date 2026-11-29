@@ -107,6 +107,15 @@ describe('personal dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     assert.equal(kinds(await me('owner'), 'approval')[0]?.link, `#/projects/${projectId}/tasks/${id}`);
   });
 
+  test('a reschedule waiting for approval opens the Timeline, where its batch is approved in one click', async () => {
+    // Overdue, so its forecast differs from its approved dates.
+    const id = await task({ title: 'Lay the pipes', dueOn: '2026-11-02', status: 'in_progress' });
+    const r = await people.pm.request('POST', `/projects/${projectId}/reschedule`, { taskIds: [id] });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const owner = kinds(await me('owner'), 'approval');
+    assert.deepEqual(owner.map((n) => [n.label, n.link]), [['Reschedule a task', `#/projects/${projectId}/timeline`]]);
+  });
+
   test('approval appears for an eligible Owner, not after they approve, not for a Member', async () => {
     const text = 'Ann will export the records by 20 November 2026.';
     const versionId = (await people.pm.request('POST', `/projects/${projectId}/notes`, { title: 'N', text })).body.version.id;

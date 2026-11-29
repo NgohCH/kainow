@@ -1,6 +1,6 @@
 import { type FormEvent, type ReactNode, useId, useState } from 'react';
 import { isPastDay } from '../changes.ts';
-import { type PickerTask, AT_MOST, MAX_START_LINKS, chosenText, pickerChoices, startAfterDue, toggleChoice } from '../ui/startsAfterPicker.ts';
+import { type PickerTask, AT_MOST, MAX_START_LINKS, chosenText, ownDatesStart, pickerChoices, startAfterDue, toggleChoice } from '../ui/startsAfterPicker.ts';
 import { DescriptionField, INVITE, type Person, who } from './AuthoriseForm.tsx';
 import { NonWorkingDayNote } from './ProjectCalendar.tsx';
 import { amendDescription } from '../taskPage.ts';
@@ -77,11 +77,17 @@ export function PastWarning({ day }: { day: string }) {
  * "Planned start (optional)", placed before the due date (11a.4). A start after the due date is pointed out in the
  * server's words before sending; the server stays the authority. Blank means no start date.
  */
-export function PlannedStartField({ value, onChange, dueOn, changed = true, warnPast = true }: {
+export function PlannedStartField({ value, onChange, dueOn, changed = true, warnPast = true, ownDatesFrom }: {
   value: string; onChange: (v: string) => void; dueOn: string; changed?: boolean; warnPast?: boolean;
+  /**
+   * On the "own dates" form: the start in force. The server then refuses only a start the person changed; a start left
+   * as it is, after a new due date, is cleared, and a plain note says so.
+   */
+  ownDatesFrom?: string;
 }) {
   const id = useId();
-  const refusal = startAfterDue(value, dueOn);
+  const own = ownDatesFrom === undefined ? null : ownDatesStart({ startNow: ownDatesFrom, start: value, dueOn });
+  const refusal = own ? own.refusal : startAfterDue(value, dueOn);
   return (
     <>
       <label>
@@ -90,6 +96,7 @@ export function PlannedStartField({ value, onChange, dueOn, changed = true, warn
         <span className="hint">Blank: no start date. The task then counts as one working day, ending on its due date.</span>
       </label>
       {refusal && <p id={`${id}-after`} className="error" role="alert">{refusal}</p>}
+      {own?.note && <p className="meta" role="status">{own.note}</p>}
       {changed && warnPast && value !== '' && <PastWarning day={value} />}
       {changed && value !== '' && <NonWorkingDayNote date={value} />}
     </>

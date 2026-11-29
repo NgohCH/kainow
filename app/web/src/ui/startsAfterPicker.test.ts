@@ -11,6 +11,7 @@ import {
   startAfterDue,
   startLinkWords,
   toggleChoice,
+  ownDatesStart,
 } from './startsAfterPicker.ts';
 
 const tasks = [
@@ -69,4 +70,17 @@ test('the start must be on or before the due date, in the server words', () => {
   assert.equal(startAfterDue('2026-12-01', '2026-12-01'), null);
   assert.equal(startAfterDue('', '2026-12-01'), null);
   assert.equal(startAfterDue('2026-12-01', ''), null);
+});
+
+test('own dates: an unchanged start after the new due date is cleared, not refused', () => {
+  // The start is left as it is and the new due date is before it: the server clears the start (plan call 4).
+  assert.deepEqual(ownDatesStart({ startNow: '2026-12-05', start: '2026-12-05', dueOn: '2026-12-03' }), {
+    refusal: null,
+    note: 'This clears the planned start (5 Dec 2026), because it would be after the new due date.',
+  });
+  // The person changed the start to a day after the due date: the server refuses it.
+  assert.deepEqual(ownDatesStart({ startNow: '2026-12-01', start: '2026-12-06', dueOn: '2026-12-03' }), { refusal: START_AFTER_DUE, note: null });
+  // Nothing to say.
+  assert.deepEqual(ownDatesStart({ startNow: '2026-12-01', start: '2026-12-01', dueOn: '2026-12-03' }), { refusal: null, note: null });
+  assert.deepEqual(ownDatesStart({ startNow: '', start: '', dueOn: '2026-12-03' }), { refusal: null, note: null });
 });

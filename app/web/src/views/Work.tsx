@@ -805,7 +805,7 @@ function OwnDatesForm({ task, onSubmit, onCancel }: { task: TaskView; onSubmit: 
       aria-label={`Propose its own due date for ${task.title}`}
       onSubmit={(e) => { e.preventDefault(); void onSubmit({ dueOn, ...(plannedStart !== startNow ? { plannedStart: plannedStart || null } : {}), reason }); }}
     >
-      {task.plannedStart !== undefined && <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={dueOn} changed={plannedStart !== startNow} />}
+      {task.plannedStart !== undefined && <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={dueOn} changed={plannedStart !== startNow} ownDatesFrom={startNow} />}
       <label>
         Due date for this sub-project <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
       </label>
