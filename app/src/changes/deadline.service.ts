@@ -11,6 +11,7 @@ import { ChangesService, type Deliver } from './changes.service';
 import { NOT_A_REVIEWER } from './deadline-handlers';
 import { NOT_ASSIGNED_NAME } from '../records/tasks';
 import { shown } from '../dashboards/shown';
+import { causeOrNull, shownCauses } from '../forecast/reschedule-cause';
 
 export interface BatchResult {
   requestId: string;
@@ -19,6 +20,8 @@ export interface BatchResult {
   reason?: string;
   /** The task's title as every reader may see it, so a refused line is named (11a.4); absent for a task not shown. */
   title?: string;
+  /** For a reschedule: why it differs, worded as this person may see it now (11a.4). */
+  rescheduleReason?: string;
 }
 
 const isManager = (ctx: ProjectContext) => ctx.roles.includes('pm') || ctx.roles.includes('deputy_pm');
@@ -124,8 +127,9 @@ export class DeadlineService {
     if (!UUID.test(batchId)) throw new NotFoundException();
     const { rows } = await this.pool.query(
       `SELECT r.id, r.project_id AS "projectId", r.target_id AS "taskId", r.version,
-              (SELECT ${shown('t', 'task', 'title')} FROM tasks t WHERE r.target_kind = 'task' AND t.id = r.target_id AND ${liveRecordSql('t')}) AS title
-         FROM change_requests r WHERE r.batch_id = $1 AND r.status = 'pending' ORDER BY r.submitted_at, r.id`,
+              (SELECT ${shown('t', 'task', 'title')} FROM tasks t WHERE r.target_kind = 'task' AND t.id = r.target_id AND ${liveRecordSql('t')}) AS title,
+              CASE WHEN r.kind = 'reschedule_task' THEN v.terms -> 'cause' END AS cause
+         FROM change_requests r JOIN change_request_versions v ON v.request_id = r.id AND v.version = r.version WHERE r.batch_id = $1 AND r.status = 'pending' ORDER BY r.submitted_at, r.id`,
       [batchId],
     );
     if (rows.length === 0) {
@@ -137,8 +141,10 @@ export class DeadlineService {
     // Someone who is not an Owner or Sponsor of the project has nothing to approve.
     await this.access.context(user, rows[0].projectId);
     const results: BatchResult[] = [];
-    for (const r of rows as Array<{ id: string; taskId: string; version: number; title: string | null }>) {
-      const named = r.title === null ? {} : { title: r.title };
+    const causes = await shownCauses(this.pool, rows.map((r) => causeOrNull(r.cause)));
+    for (const [i, r] of (rows as Array<{ id: string; taskId: string; version: number; title: string | null }>).entries()) {
+      const cause = causes[i];
+      const named = { ...(r.title === null ? {} : { title: r.title }), ...(cause ? { rescheduleReason: cause.reason } : {}) };
       try {
         const out = await this.changes.approve(user, r.id, { version: r.version });
         results.push({ requestId: r.id, taskId: r.taskId, outcome: out.applied ? 'applied' : 'waiting', ...named });

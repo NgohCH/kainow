@@ -38,6 +38,7 @@ import { effectiveLead } from '../projects/shared-leadership';
 import { insertSharedItem, parentStageOf } from '../shared-items/fan-out';
 import { evidenceCount, evidenceLines } from './evidence.service';
 import { MAX_START_LINKS, TOO_MANY_START_LINKS, checkStartBeforeDue, namedTasks, readPlannedStart, readStartLinks, setStartLinks, startLinksFor } from '../forecast/links';
+import { causeOrNull, shownCauses } from '../forecast/reschedule-cause';
 
 export const MISSING_ACCOUNTABILITY = 'The project is missing a required role, so proposals cannot be approved until it is repaired.';
 export const NEEDS_ASSIGNEE = 'A task needs one assignee and a due date before it can be authorised.';
@@ -115,6 +116,24 @@ async function nameStartLinkHistory(db: Pool, history: Array<{ detail: unknown }
     const d = h.detail as { startsAfter?: Links } | null;
     if (d?.startsAfter) h.detail = { ...d, startsAfter: { added: named(d.startsAfter.added), removed: named(d.startsAfter.removed) } };
   }
+}
+
+/**
+ * A reschedule's history entry keeps the task it started after by id only (11a.4); it is read back worded as this reader
+ * may see it, the id dropped once that task is not visible.
+ */
+async function nameRescheduleHistory(db: Pool, history: Array<{ kind: string; detail: unknown }>): Promise<void> {
+  const entries = history.filter((h) => h.kind === 'amended' && !!(h.detail as { rescheduleBatch?: unknown } | null)?.rescheduleBatch);
+  if (entries.length === 0) return;
+  const causeIn = (d: Record<string, unknown>) =>
+    causeOrNull('lateDays' in d ? { kind: 'pushed', afterTaskId: d.afterTaskId ?? null, lateDays: d.lateDays } : { kind: 'overdue' });
+  const shownList = await shownCauses(db, entries.map((h) => causeIn(h.detail as Record<string, unknown>)));
+  entries.forEach((h, i) => {
+    const c = shownList[i];
+    if (!c) return;
+    const d = h.detail as Record<string, unknown>;
+    h.detail = { ...d, ...(c.cause.kind === 'pushed' ? { afterTaskId: c.cause.afterTaskId } : {}), rescheduleReason: c.reason };
+  });
 }
 
 @Injectable()
@@ -737,6 +756,7 @@ export class RecordsService {
       )
     ).rows;
     await nameStartLinkHistory(this.pool, history);
+    await nameRescheduleHistory(this.pool, history);
     const parent = tasks.find((t) => t.id === view.parentId);
     // A parent this viewer's lists do not show (held or Deleted) is not shown through its subtask either.
     const ownOnly = parent ? {} : { parentId: null, dueAfterParent: false, parentCancelled: false };

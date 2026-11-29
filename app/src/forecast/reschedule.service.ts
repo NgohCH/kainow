@@ -10,12 +10,10 @@ import { PG_POOL } from '../db/database.module';
 import { type ProjectContext, ProjectAccess } from '../projects/access.service';
 import { ForecastService, PARENT_USES_SUMMARY, differsFromApproved } from './forecast.service';
 import { type Dates, NOTHING_TO_RESCHEDULE, NOT_ACTIVE, NOT_A_RESCHEDULER, mayReschedule, rescheduleHandler } from './reschedule-handler';
+import { RESCHEDULED_NOTE, type RescheduleCause, wordCause } from './reschedule-cause';
 
 /** At most this many tasks in one batch (as deadline review). */
 export const MAX_RESCHEDULE = 500;
-/** A predecessor's title is cut to this many characters in a reason, so the reason stays within its 1,000. */
-const TITLE_IN_REASON = 200;
-export const UNSEEN_PREDECESSOR = 'a task you cannot see';
 export const OPEN_CHANGE = 'This task already has a change waiting for authorisation';
 
 export interface RescheduleLine {
@@ -23,21 +21,20 @@ export interface RescheduleLine {
   title: string;
   from: Dates;
   to: Dates;
+  /** Why it differs, as data: what is stored with the request. */
+  cause: RescheduleCause;
+  /** The cause worded for this reader (never stored). */
   reason: string;
 }
 
-const lateText = (n: number): string => (n === 1 ? '1 working day late' : `${n} working days late`);
-const cut = (title: string): string => (title.length > TITLE_IN_REASON ? `${title.slice(0, TITLE_IN_REASON - 1)}…` : title);
-
-/** Why a task's forecast differs: the task it starts after (by its visible title), or that it is overdue. */
-export function rescheduleReason(f: { pushedBy: string | null; lateDays: number }, dueOn: string, today: string, titleOf: (id: string) => string | undefined): string {
-  if (f.pushedBy !== null) {
-    const title = titleOf(f.pushedBy);
-    const name = title === undefined ? UNSEEN_PREDECESSOR : cut(title);
-    return f.lateDays > 0 ? `starts after ${name}, forecast ${lateText(f.lateDays)}` : `starts after ${name}`;
-  }
-  if (today > dueOn) return 'overdue';
-  return 'forecast differs from the approved dates';
+/**
+ * Why a task's forecast differs: the task it starts after, or that it is overdue. A predecessor this reader cannot see is
+ * never named and its id never kept (cannot happen while forecasts count visible tasks only; kept as a guard).
+ */
+export function causeOf(f: { pushedBy: string | null; lateDays: number }, visible: (id: string) => boolean): RescheduleCause {
+  if (f.pushedBy !== null) return { kind: 'pushed', afterTaskId: visible(f.pushedBy) ? f.pushedBy : null, lateDays: f.lateDays };
+  // Not pushed, the forecast differs only when the due date has passed.
+  return { kind: 'overdue' };
 }
 
 @Injectable()
@@ -70,13 +67,15 @@ export class RescheduleService {
     for (const r of rows) {
       const f = forecast.tasks.get(r.id);
       if (!f || !differsFromApproved(r, f)) continue;
+      const cause = causeOf(f, (id) => titles.has(id));
       out.push({
         taskId: r.id,
         title: r.title,
         from: { plannedStart: r.plannedStart, dueOn: r.dueOn },
         // A task without a planned start keeps none.
         to: { plannedStart: r.plannedStart === null ? null : f.forecastStart, dueOn: f.forecastFinish },
-        reason: rescheduleReason(f, r.dueOn, today, (id) => titles.get(id)),
+        cause,
+        reason: wordCause(cause, cause.kind === 'pushed' && cause.afterTaskId !== null ? titles.get(cause.afterTaskId) : undefined),
       });
     }
     return out;
@@ -121,7 +120,7 @@ export class RescheduleService {
       for (const l of lines) {
         const out = await this.changes.submitWithin(
           client, user, projectId,
-          { kind: 'reschedule_task', targetKind: 'task', targetId: l.taskId, terms: { from: l.from, to: l.to, reason: l.reason }, batchId, reason: l.reason },
+          { kind: 'reschedule_task', targetKind: 'task', targetId: l.taskId, terms: { from: l.from, to: l.to, cause: l.cause }, batchId, reason: RESCHEDULED_NOTE },
           {}, () => undefined,
         );
         requests.push({ requestId: out.request.id, taskId: l.taskId });

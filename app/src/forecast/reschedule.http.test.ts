@@ -5,6 +5,7 @@ import { SKIP_NO_DB } from '../testing/db';
 import { type Client, type Reply, type TestApp, startTestApp } from '../testing/http';
 import { seedProject, seedUser } from '../testing/projects';
 import { seedSiblings } from '../testing/sub-projects';
+import { RESCHEDULED_NOTE } from './reschedule-cause';
 import { CHANGED_SINCE, NOTHING_TO_RESCHEDULE, NOT_A_RESCHEDULER, NOT_ACTIVE, RESCHEDULE_FROM_SCHEDULE } from './reschedule-handler';
 
 interface Line {
@@ -12,6 +13,7 @@ interface Line {
   title: string;
   from: { plannedStart: string | null; dueOn: string };
   to: { plannedStart: string | null; dueOn: string };
+  cause: { kind: string; afterTaskId?: string | null; lateDays?: number };
   reason: string;
 }
 
@@ -96,20 +98,19 @@ describe('Reschedule (11a.4, spec §7)', { skip: SKIP_NO_DB }, () => {
 
     test('the preview lists every pushed and overdue task with old and new dates and the reason', async () => {
       const { a, b, d, o } = await seedPlan();
-      void a;
       const lines = await preview();
       const byId = new Map(lines.map((l) => [l.taskId, l]));
       assert.deepEqual([...byId.keys()].sort(), [b, d, o].sort());
       assert.deepEqual(byId.get(b), {
         taskId: b, title: 'Beta', from: { plannedStart: '2026-11-12', dueOn: '2026-11-13' }, to: { plannedStart: '2026-11-16', dueOn: '2026-11-17' },
-        reason: 'starts after Alpha, forecast 2 working days late',
+        cause: { kind: 'pushed', afterTaskId: a, lateDays: 2 }, reason: 'starts after Alpha, forecast 2 working days late',
       });
       assert.deepEqual(byId.get(d), {
         taskId: d, title: 'Delta', from: { plannedStart: null, dueOn: '2026-11-13' }, to: { plannedStart: null, dueOn: '2026-11-16' },
-        reason: 'starts after Alpha, forecast 1 working day late',
+        cause: { kind: 'pushed', afterTaskId: a, lateDays: 1 }, reason: 'starts after Alpha, forecast 1 working day late',
       });
       assert.deepEqual(byId.get(o), {
-        taskId: o, title: 'Old report', from: { plannedStart: null, dueOn: '2026-11-05' }, to: { plannedStart: null, dueOn: '2026-11-09' }, reason: 'overdue',
+        taskId: o, title: 'Old report', from: { plannedStart: null, dueOn: '2026-11-05' }, to: { plannedStart: null, dueOn: '2026-11-09' }, cause: { kind: 'overdue' }, reason: 'overdue',
       });
       // The schedule's count agrees with the preview.
       const schedule = ok(await people.pm.request('GET', `/projects/${projectId}/schedule`));
@@ -133,8 +134,9 @@ describe('Reschedule (11a.4, spec §7)', { skip: SKIP_NO_DB }, () => {
       for (const r of rows) {
         assert.deepEqual([r.kind, r.batchId, r.status], ['reschedule_task', sent.batchId, 'pending']);
         const line = lines.find((l) => l.taskId === r.taskId) as Line;
-        assert.deepEqual(r.terms, { from: line.from, to: line.to, reason: line.reason });
-        assert.equal(r.reason, line.reason);
+        // Stored as data: no other task's title in the terms or the reason.
+        assert.deepEqual(r.terms, { from: line.from, to: line.to, cause: line.cause });
+        assert.equal(r.reason, RESCHEDULED_NOTE);
       }
       // Nothing is written to the tasks yet.
       assert.deepEqual(await dates(b), { plannedStart: '2026-11-12', dueOn: '2026-11-13', ownDates: false });
@@ -156,11 +158,13 @@ describe('Reschedule (11a.4, spec §7)', { skip: SKIP_NO_DB }, () => {
     });
 
     test("the Owner approves the batch in one call; each task's history shows the shared batch", async () => {
-      const { b, d, o } = await seedPlan();
+      const { a, b, d, o } = await seedPlan();
       const sent = ok(await send([b, d, o]), 201);
       t.clock.advanceSeconds(60);
       const all = ok(await approveBatch(sent.batchId));
       assert.deepEqual(all.results.map((r: { outcome: string }) => r.outcome), ['applied', 'applied', 'applied']);
+      assert.equal(all.results.find((r: { taskId: string }) => r.taskId === b).rescheduleReason, 'starts after Alpha, forecast 2 working days late');
+      assert.equal(all.results.find((r: { taskId: string }) => r.taskId === o).rescheduleReason, 'overdue');
       assert.deepEqual(await dates(b), { plannedStart: '2026-11-16', dueOn: '2026-11-17', ownDates: false });
       assert.deepEqual(await dates(d), { plannedStart: null, dueOn: '2026-11-16', ownDates: false });
       assert.deepEqual(await dates(o), { plannedStart: null, dueOn: '2026-11-09', ownDates: false });
@@ -172,11 +176,15 @@ describe('Reschedule (11a.4, spec §7)', { skip: SKIP_NO_DB }, () => {
       const beta = events.find((e) => e.taskId === b);
       assert.deepEqual(beta.detail, {
         plannedStart: { from: '2026-11-12', to: '2026-11-16' }, dueOn: { from: '2026-11-13', to: '2026-11-17' }, rescheduleBatch: sent.batchId,
+        afterTaskId: a, lateDays: 2,
       });
-      assert.equal(beta.note, 'starts after Alpha, forecast 2 working days late');
-      // The task's history, as people read it, carries the batch too.
+      assert.equal(beta.note, RESCHEDULED_NOTE);
+      // The task's history, as people read it, carries the batch and the worded reason.
       const history = ok(await people.mem.request('GET', `/records/tasks/${b}`)).history;
-      assert.match(JSON.stringify(history), new RegExp(sent.batchId));
+      const entry = history.find((h: { kind: string; detail: { rescheduleBatch?: string } | null }) => h.kind === 'amended' && h.detail?.rescheduleBatch === sent.batchId);
+      assert.ok(entry);
+      assert.equal(entry.detail.rescheduleReason, 'starts after Alpha, forecast 2 working days late');
+      assert.equal(entry.detail.afterTaskId, a);
       // Once applied, nothing is left to reschedule.
       assert.deepEqual(await preview(), []);
       assert.equal(ok(await people.pm.request('GET', `/projects/${projectId}/schedule`)).rescheduleCount, 0);
@@ -289,6 +297,60 @@ describe('Reschedule (11a.4, spec §7)', { skip: SKIP_NO_DB }, () => {
       assert.deepEqual(sent.requests.map((r: { taskId: string }) => r.taskId), [o]);
       assert.doesNotMatch(JSON.stringify((await requests()).map((r) => r.terms)), /Secret/);
     });
+
+    test('a predecessor held after sending is no longer named by the request, the batch results or the history', async () => {
+      const { a, b } = await seedPlan();
+      const sent = ok(await send([b]), 201);
+      const pendingView = async () => {
+        const list = ok(await people.owner.request('GET', `/projects/${projectId}/changes?status=pending`));
+        return (Array.isArray(list) ? list : list.requests).find((r: { target: { id: string } }) => r.target.id === b);
+      };
+      assert.equal((await pendingView()).rescheduleReason, 'starts after Alpha, forecast 2 working days late');
+      assert.equal((await pendingView()).terms.cause.afterTaskId, a);
+      // Alpha is held and not yet cleaned.
+      const caseId = uuidv7();
+      await t.pool.query(
+        `INSERT INTO quarantine_cases (id, project_id, item_kind, item_id, reason, marked_length, state, waiting_for_key, reported_at)
+         VALUES ($1, $2, 'task', $3, 'Reported', 8, 'held', true, now())`,
+        [caseId, projectId, a],
+      );
+      await t.pool.query(`UPDATE tasks SET held_case_id = $2 WHERE id = $1`, [a, caseId]);
+      const unseen = 'starts after a task you cannot see, forecast 2 working days late';
+      const view = await pendingView();
+      assert.equal(view.rescheduleReason, unseen);
+      assert.doesNotMatch(JSON.stringify(view), /Alpha/);
+      assert.doesNotMatch(JSON.stringify(view), new RegExp(a));
+      // Nothing stored with the request holds Alpha's title.
+      assert.doesNotMatch(JSON.stringify(await requests()), /Alpha/);
+      t.clock.advanceSeconds(60);
+      const all = ok(await approveBatch(sent.batchId));
+      assert.deepEqual([all.results[0].outcome, all.results[0].rescheduleReason], ['applied', unseen]);
+      assert.doesNotMatch(JSON.stringify(all), /Alpha/);
+      assert.doesNotMatch(JSON.stringify(all), new RegExp(a));
+      const page = ok(await people.mem.request('GET', `/records/tasks/${b}`));
+      const entry = page.history.find((h: { kind: string; detail: { rescheduleBatch?: string } | null }) => h.detail?.rescheduleBatch === sent.batchId);
+      assert.deepEqual([entry.note, entry.detail.rescheduleReason, entry.detail.afterTaskId], [RESCHEDULED_NOTE, unseen, null]);
+      assert.doesNotMatch(JSON.stringify(page), /Alpha/);
+      assert.doesNotMatch(JSON.stringify(page), new RegExp(a));
+      assert.doesNotMatch(JSON.stringify((await t.pool.query(`SELECT note, detail FROM task_events WHERE task_id = $1`, [b])).rows), /Alpha/);
+      // Once the case is cleaned, the predecessor is named again under its label.
+      await t.pool.query(`UPDATE quarantine_cases SET state = 'cleaned', cleaned_at = now(), waiting_for_key = false WHERE id = $1`, [caseId]);
+      const again = ok(await people.mem.request('GET', `/records/tasks/${b}`)).history.find((h: { detail: { rescheduleBatch?: string } | null }) => h.detail?.rescheduleBatch === sent.batchId);
+      assert.equal(again.detail.afterTaskId, a);
+      assert.doesNotMatch(again.detail.rescheduleReason, /Alpha|cannot see/);
+    });
+
+    test('a visible predecessor with a credential-looking title does not stop the send', async () => {
+      const title = `the key is sk-${'a1B2c3D4e5'.repeat(3)}`;
+      const k = await task(title, { start: '2026-11-10', due: '2026-11-13' });
+      const b = await task('Beta', { start: '2026-11-12', due: '2026-11-13' });
+      await link(b, k);
+      const [line] = await preview();
+      assert.equal(line.reason, `starts after ${title}, forecast 2 working days late`);
+      const sent = ok(await send([b]), 201);
+      assert.equal(sent.requests.length, 1);
+      assert.doesNotMatch(JSON.stringify(await requests()), /sk-a1B2/);
+    });
   });
 
   test("rescheduling a shared copy sets own dates under the sub-project's approvals", async () => {
@@ -312,7 +374,7 @@ describe('Reschedule (11a.4, spec §7)', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(lines, [
       {
         taskId: copy, title: 'Submit the self-assessment report', from: { plannedStart: '2026-11-02', dueOn: '2026-11-05' },
-        to: { plannedStart: '2026-11-02', dueOn: '2026-11-09' }, reason: 'overdue',
+        to: { plannedStart: '2026-11-02', dueOn: '2026-11-09' }, cause: { kind: 'overdue' }, reason: 'overdue',
       },
     ]);
     const sent = ok(await f.pm.request('POST', `/projects/${f.a.id}/reschedule`, { taskIds: [copy] }), 201);

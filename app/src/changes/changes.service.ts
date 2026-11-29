@@ -19,6 +19,7 @@ import { type ChangeHandler, HANDLERS, type RequestRow, type Row, type TargetKin
 import { PolicyService } from './policy.service';
 import { type ChangeKind, approvalOutcome, kindAllowedIn } from './rules';
 import { forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
+import { causeOrNull, shownCauses } from '../forecast/reschedule-cause';
 
 export const MISSING_ACCOUNTABILITY = 'The project is missing a required role, so proposals cannot be approved until it is repaired.';
 export const NOT_ELIGIBLE = 'Only an Owner or Sponsor of this project can approve.';
@@ -104,6 +105,8 @@ export interface RequestView {
   mayWithdraw: boolean;
   why: string | null;
   batchId: string | null;
+  /** For a reschedule: why it differs, worded for this reader (the task it starts after named only while visible). */
+  rescheduleReason?: string;
 }
 
 export type Deliver = () => Promise<boolean>;
@@ -631,6 +634,11 @@ export class ChangesService {
         ? []
         : (await db.query(`SELECT i.id, ${KIND_IN_FORCE} AS kind FROM extraction_items i ${LATEST_EDIT} WHERE i.id = ANY($1::uuid[])`, [itemIds])).rows.map((x) => [x.id, x.kind]),
     );
+    // A reschedule's cause is stored as data and worded as this reader may see it now (11a.4).
+    const rescheduleRows = rows.filter((r) => r.kind === 'reschedule_task');
+    const causes = new Map(
+      (await shownCauses(db, rescheduleRows.map((r) => causeOrNull(versions.get(r.id)?.terms.cause)))).map((c, i) => [rescheduleRows[i].id, c]),
+    );
     // What each pending kind's handler says about the project, asked once per kind.
     const handlerBlocks = new Map<ChangeKind, string | null>();
     for (const kind of new Set(rows.filter((r) => r.status === 'pending').map((r) => r.kind))) {
@@ -643,6 +651,7 @@ export class ChangesService {
       const handlerBlock = handlerBlocks.get(r.kind) ?? null;
       const why = ChangesService.blocked(ctx, r, handlerBlock);
       const offer = r.kind === 'risk_handover' ? offers.get(r.targetId) : undefined;
+      const cause = causes.get(r.id) ?? null;
       return {
         id: r.id,
         kind: r.kind,
@@ -651,7 +660,7 @@ export class ChangesService {
         status: r.status,
         requiredApprovals: r.requiredApprovals,
         approvals: given.map((a) => ({ name: a.name, at: a.at })),
-        terms: version.terms,
+        terms: cause ? { ...version.terms, cause: cause.cause } : version.terms,
         reason: version.reason,
         outcomeReason: r.reason,
         submittedBy: names.get(r.submittedBy) as string,
@@ -665,6 +674,7 @@ export class ChangesService {
         mayWithdraw: pending && (r.submittedBy === user.id || (r.kind !== 'risk_handover' && ctx.roles.includes('pm'))),
         why,
         batchId: r.batchId,
+        ...(cause ? { rescheduleReason: cause.reason } : {}),
       };
     });
   }

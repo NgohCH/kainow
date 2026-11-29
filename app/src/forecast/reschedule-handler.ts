@@ -1,6 +1,6 @@
 // The reschedule_task change (11a.4, D145, spec §7): one task's forecast dates proposed as its new approved dates.
-// Requests of this kind are made only by RescheduleService, one per task in one batch; the terms and the reason are
-// worked out by the server, never typed.
+// Requests of this kind are made only by RescheduleService, one per task in one batch; the terms are worked out by the
+// server, never typed. Why the line differs is stored as data (`cause`), never as another task's title.
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { writeAudit } from '../audit/audit';
 import { uuidv7 } from '../common/uuid7';
@@ -9,6 +9,7 @@ import type { ChangeHandler, Row } from '../changes/handlers';
 import { checkReplacementDate } from '../changes/rules';
 import { TASK_FINISHED } from '../changes/task-handlers';
 import { checkStartBeforeDue } from './links';
+import { RESCHEDULED_NOTE, type RescheduleCause, readCause } from './reschedule-cause';
 
 export const CHANGED_SINCE = "This task's dates changed after the reschedule was proposed.";
 export const NOTHING_TO_RESCHEDULE = 'None of the chosen tasks needs new dates now.';
@@ -17,7 +18,6 @@ export const NOT_ACTIVE = 'Reschedule is offered only while the project is Activ
 export const RESCHEDULE_FROM_SCHEDULE = 'A reschedule is prepared from the schedule.';
 export const SAME_DATES = 'The new dates are the same as the approved ones.';
 const DATE_FORM = 'Dates must be in the form YYYY-MM-DD.';
-const REASON_NEEDED = 'A reason is required.';
 
 /** Who may propose a reschedule: an Active Project Manager, Deputy, Owner or Sponsor (spec §7). */
 export const mayReschedule = (roles: readonly string[]): boolean => roles.some((r) => r === 'pm' || r === 'deputy_pm' || r === 'owner' || r === 'sponsor');
@@ -48,8 +48,7 @@ export function rescheduleHandler(): ChangeHandler {
       if (target.status === 'completed' || target.status === 'cancelled') throw new ConflictException(TASK_FINISHED);
       const from = datesOf(terms.from);
       const to = datesOf(terms.to);
-      const reason = typeof terms.reason === 'string' ? terms.reason.trim() : '';
-      if (reason === '') throw new BadRequestException(REASON_NEEDED);
+      const cause = readCause(terms.cause);
       if (changedSince(target, from)) throw new ConflictException(CHANGED_SINCE);
       if (to.plannedStart === from.plannedStart && to.dueOn === from.dueOn) throw new ConflictException(SAME_DATES);
       checkStartBeforeDue(to.plannedStart, to.dueOn);
@@ -58,7 +57,7 @@ export function rescheduleHandler(): ChangeHandler {
         const refusal = checkReplacementDate({ previous: from.dueOn, proposed: to.dueOn, today: ctx.today });
         if (refusal) throw new ConflictException(refusal);
       }
-      return { from, to, reason };
+      return { from, to, cause };
     },
     async apply(c, ctx, target, terms, request, at) {
       const by = request.decidedBy as string;
@@ -72,6 +71,7 @@ export function rescheduleHandler(): ChangeHandler {
             await c.query(`SELECT to_char(due_on, 'YYYY-MM-DD') AS d, to_char(planned_start, 'YYYY-MM-DD') AS s FROM shared_items WHERE id = $1`, [target.shared_item_id])
           ).rows[0] as { d: string; s: string | null })
         : null;
+      const cause = terms.cause as RescheduleCause;
       const dueChanged = to.dueOn !== from.dueOn;
       await c.query(
         `UPDATE tasks SET planned_start = $2, due_on = $3, own_dates = own_dates OR $4, deadline_review_required = deadline_review_required AND NOT $5 WHERE id = $1`,
@@ -82,11 +82,13 @@ export function rescheduleHandler(): ChangeHandler {
         ...(to.plannedStart !== from.plannedStart ? { plannedStart: { from: from.plannedStart, to: to.plannedStart } } : {}),
         ...(dueChanged ? { dueOn: { from: from.dueOn, to: to.dueOn } } : {}),
         rescheduleBatch: request.batchId,
+        // The task it starts after by id only (null when it was not visible); the history names it as each reader may see it.
+        ...(cause.kind === 'pushed' ? { afterTaskId: cause.afterTaskId, lateDays: cause.lateDays } : {}),
         ...(parent ? { ownDates: { from: !!target.own_dates, to: true }, parentDueOn: parent.d, parentPlannedStart: parent.s } : {}),
       };
       await c.query(
         `INSERT INTO task_events (id, task_id, kind, from_status, to_status, note, actor_id, at, detail) VALUES ($1, $2, 'amended', $3, $3, $4, $5, $6, $7)`,
-        [uuidv7(at.getTime()), target.id, target.status, terms.reason, by, at, JSON.stringify(detail)],
+        [uuidv7(at.getTime()), target.id, target.status, RESCHEDULED_NOTE, by, at, JSON.stringify(detail)],
       );
       await writeAudit(c, {
         at, action: 'task.amended', actorUserId: by, subjectType: 'project', subjectId: ctx.project.id,
