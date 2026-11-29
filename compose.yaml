@@ -90,6 +90,7 @@ services:
     command: ["node", "dist/worker/main.js"]
     environment:
       <<: *kainow-env
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in the .env file (at least 32 characters)}
       SMTP_URL: ${SMTP_URL:-}
       SMTP_FROM: ${SMTP_FROM:-}
       LOG_SIGN_IN_CODES: ${LOG_SIGN_IN_CODES:-}

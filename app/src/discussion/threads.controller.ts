@@ -50,7 +50,7 @@ export class ThreadsController {
   @AnySignedInUser()
   @HttpCode(201)
   post(@Param('threadId') threadId: string, @Body() body: unknown, @Req() req: HttpRequest) {
-    return this.threads.post(who(req), threadId, { body: field(body, 'body'), replyToId: field(body, 'replyToId') });
+    return this.threads.post(who(req), threadId, { body: field(body, 'body'), replyToId: field(body, 'replyToId'), subProjectId: field(body, 'subProjectId') });
   }
 
   @Put('messages/:messageId')

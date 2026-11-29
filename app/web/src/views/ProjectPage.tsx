@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, api, type InvitationRow, type Membership, type Project } from '../api.ts';
+import { ApiError, api, type ChildMemberParent, type InvitationRow, type Membership, type Project, isChildMemberView } from '../api.ts';
 import { formatWhen, plural } from '../format.ts';
 import {
   type ClosureOutcome,
@@ -37,7 +37,7 @@ import { StageFlow } from '../ui/StageFlow.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { projectMeaning } from '../ui/meanings.ts';
-import { projectTabs, tabForHash } from '../ui/projectTabs.ts';
+import { projectTabs, projectViewFor, tabForHash } from '../ui/projectTabs.ts';
 import { ProjectProposals } from './ProjectProposals.tsx';
 import { Review } from './Review.tsx';
 import { ProjectApprovals } from './ApprovalSettings.tsx';
@@ -68,9 +68,14 @@ import { DeletionDelegationPanel } from './DeleteRestore.tsx';
 import { DeletionsList } from './HistoryList.tsx';
 import { CopiesAwaitingList, HeldForReviewList } from './HeldReview.tsx';
 import { type Act, ArchivePanel, DepartmentMove, GrantsSection, HandoverForm, HoldActions } from './ProjectAccessPanels.tsx';
+import { Announcements } from './Announcements.tsx';
+import { ParentGrid } from './ParentGrid.tsx';
+import { ParentOverview } from './ParentOverview.tsx';
+import { SharedItems, SharedItemsCommon } from './SharedItems.tsx';
+import { SubProjects } from './SubProjects.tsx';
 
 /** What the address shows: a tab's key (`resources/report` sits under Resources), `run`, one run's review under Proposals, or `task`, one task's page under Work. */
-export type ProjectView = 'overview' | 'resources' | 'resources/report' | 'people' | 'discussion' | 'notes' | 'proposals' | 'work' | 'drafts' | 'review' | 'settings' | 'ai' | 'feedback' | 'closing' | 'deadline-review' | 'deleted' | 'timeline' | 'outputs' | 'run' | 'task';
+export type ProjectView = 'overview' | 'grid' | 'sub-projects' | 'shared-items' | 'announcements' | 'resources' | 'resources/report' | 'people' | 'discussion' | 'notes' | 'proposals' | 'work' | 'drafts' | 'review' | 'settings' | 'ai' | 'feedback' | 'closing' | 'deadline-review' | 'deleted' | 'timeline' | 'outputs' | 'run' | 'task';
 
 /** What the binder tabs' badges and lifecycle tabs need. */
 interface TabCounts { waiting: number; overdue: number; mayPrepare: boolean; deadlineTasks: number }
@@ -79,7 +84,7 @@ const NO_COUNTS: TabCounts = { waiting: 0, overdue: 0, mayPrepare: false, deadli
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
 export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsReady, prefsFailed = false, onPrefs }: { projectId: string; tab: ProjectView; meId: string; itemId?: string; runId?: string; prefs: Prefs; prefsReady: boolean; prefsFailed?: boolean; onPrefs: (next: Prefs) => Promise<void> }) {
-  const [project, setProject] = useState<Project | null>(null);
+  const [loaded, setProject] = useState<Project | ChildMemberParent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const askButton = useRef<HTMLButtonElement>(null);
@@ -94,7 +99,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
   const [addNotes, setAddNotes] = useState(0);
 
   const load = useCallback(() => {
-    api.get<{ project: Project }>(`/projects/${projectId}`).then(
+    api.get<{ project: Project | ChildMemberParent }>(`/projects/${projectId}`).then(
       (r) => setProject(r.project),
       (e: Error) => setError(e.message),
     );
@@ -105,6 +110,8 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
 
   // Badges and the lifecycle tabs, read again on each tab change so a finished review clears its badge.
   const [counts, setCounts] = useState<TabCounts>(NO_COUNTS);
+  // Someone who reaches a parent only through a sub-project sees its name, announcements and shared items (D144).
+  const project = loaded && !isChildMemberView(loaded) ? loaded : null;
   const status = project?.status;
   const myRoles = project?.myRoles.join(',');
   useEffect(() => {
@@ -154,6 +161,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
     [load],
   );
 
+  if (loaded && isChildMemberView(loaded)) return <ChildParentPage project={loaded} tab={tab} />;
   if (!project) {
     return (
       <main className="page narrow">
@@ -166,10 +174,15 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
   const roles = project.myRoles;
   // Members read the notes; so does an Audit or Oversight grant holder, read-only.
   const contentAllowed = roles.length > 0 || project.access !== null;
-  // A person's proposal used to be linked as notes/<id>; it now sits on the Proposals tab.
-  const view: ProjectView = tab === 'notes' && itemId ? 'proposals' : tab;
-  const current = tabForHash(tab, itemId);
+  const isParent = project.isParent === true;
+  // A person's proposal used to be linked as notes/<id>; it now sits on the Proposals tab. On a parent the Discussion is
+  // its announcements space and its proposals are shared items (D144).
+  const view = projectViewFor(tab, itemId, isParent) as ProjectView;
+  const current = tabForHash(tab, itemId, isParent);
+  // The shared leadership of a sub-project holds its roles as copies of the parent's: they may open the parent.
+  const leadsFromParent = project.memberships.some((m) => m.userId === meId && m.fromParent && m.state === 'active');
   const tabs = projectTabs({
+    isParent,
     roles,
     isAdmin: project.isAdmin,
     contentAllowed,
@@ -195,8 +208,8 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
   const base = `#/projects/${project.id}`;
   const copiedWait = copiedDraftWait(project, roles.length, counts.waiting);
   // Notes are imported straight away by the managing roles; a Member submits them for one of those to publish.
-  const canAddNotes = roles.some((r) => r !== 'member') && open;
-  const canSubmitNotes = roles.length > 0 && !roles.some((r) => r !== 'member') && open;
+  const canAddNotes = roles.some((r) => r !== 'member') && open && !isParent;
+  const canSubmitNotes = roles.length > 0 && !roles.some((r) => r !== 'member') && open && !isParent;
   const pms = project.memberships.filter((m) => m.role === 'pm' && (m.state === 'active' || m.state === 'on_hold'));
 
   return (
@@ -214,7 +227,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           </div>
           {contentAllowed && (
             <div className="page-action decision no-print">
-              {roles.includes('pm') && <a className="button secondary" href={`${base}/duplicate`}>Duplicate project</a>}
+              {roles.includes('pm') && !isParent && !project.parent && <a className="button secondary" href={`${base}/duplicate`}>Duplicate project</a>}
               <button type="button" ref={askButton} aria-expanded={asking} onClick={() => setAsking((v) => !v)}>Ask about this project</button>
               {(canAddNotes || canSubmitNotes) && (
                 <button
@@ -236,6 +249,22 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
             <div><dt>Participating departments</dt><dd>{project.contributingDepartments.map((d) => d.name).join(', ')}</dd></div>
           )}
           <div><dt>Project Manager</dt><dd>{pms.length > 0 ? pms.map((m) => m.displayName).join(', ') : 'Not appointed'}</dd></div>
+          {isParent && <div><dt>Sub-projects</dt><dd>{contentAllowed ? <a href={`${base}/sub-projects`}>{plural(project.subProjectCount ?? 0, 'sub-project')}</a> : plural(project.subProjectCount ?? 0, 'sub-project')}</dd></div>}
+          {project.parent && (
+            <div>
+              <dt>Part of</dt>
+              <dd>
+                {leadsFromParent ? <a href={`#/projects/${project.parent.id}`}>{project.parent.name}</a> : project.parent.name}
+                {!leadsFromParent && roles.length > 0 && <> · <a href={`#/projects/${project.parent.id}/announcements`}>Its announcements</a></>}
+              </dd>
+            </div>
+          )}
+          {project.parent && project.lead !== undefined && (
+            <div>
+              <dt>Sub-project lead</dt>
+              <dd>{project.lead ? (project.lead.marked ? project.lead.displayName : `No lead — ${project.lead.displayName} stands in`) : 'No lead'}</dd>
+            </div>
+          )}
           {project.copiedFrom && <div><dt>Origin</dt><dd><CopiedFromLabel from={project.copiedFrom} /></dd></div>}
           {project.stageTemplate && <div><dt>Stages</dt><dd>{project.stageTemplate.name}</dd></div>}
           {project.stage && (
@@ -284,7 +313,14 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
       {view === 'overview' && copiedWait && (
         <p className="warn">{copiedWait} <a href={`${base}/proposals`}>Proposals</a>. {PROPOSALS_START}</p>
       )}
+      {view === 'overview' && isParent && contentAllowed && <ParentOverview projectId={project.id} />}
       {view === 'overview' && <Overview project={project} act={act} contentAllowed={contentAllowed} />}
+      {view === 'grid' && isParent && contentAllowed && <ParentGrid projectId={project.id} />}
+      {view === 'sub-projects' && isParent && contentAllowed && <SubProjects project={project} />}
+      {view === 'shared-items' && isParent && contentAllowed && <SharedItems project={project} />}
+      {view === 'announcements' && isParent && contentAllowed && (
+        <Announcements projectId={project.id} canStart={roles.some((r) => r === 'pm' || r === 'deputy_pm' || r === 'owner' || r === 'sponsor') && open} />
+      )}
       {view === 'timeline' && contentAllowed && <Timeline projectId={project.id} prefs={prefs} ready={prefsReady} onChange={onPrefs} />}
       {view === 'drafts' && contentAllowed && <Drafts projectId={project.id} draftId={itemId} />}
       {view === 'review' && contentAllowed && <AssistReview projectId={project.id} roles={roles} />}
@@ -297,6 +333,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           outputId={itemId}
           roles={roles}
           status={project.status}
+          isParent={isParent}
           people={{
             people: people.map((p) => ({ userId: p.userId, displayName: p.displayName })),
             departments: [project.owningDepartment, ...project.contributingDepartments],
@@ -310,7 +347,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
       {view === 'closing' && <Closing project={project} act={act} />}
       {view === 'deadline-review' && <DeadlineReview project={project} />}
       {view === 'people' && <People project={project} act={act} />}
-      {view === 'discussion' && contentAllowed && (
+      {view === 'discussion' && contentAllowed && !isParent && (
         <Discussion
           projectId={project.id}
           canStart={roles.length > 0 && open}
@@ -318,9 +355,9 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           memberships={project.memberships}
         />
       )}
-      {view === 'notes' && contentAllowed && <Notes projectId={project.id} canAdd={canAddNotes} canSubmit={canSubmitNotes} addRequest={addNotes} onAddHandled={() => setAddNotes(0)} />}
-      {view === 'proposals' && contentAllowed && proposalsStopped(project.status) && <p className="warn">{proposalsStopped(project.status)}</p>}
-      {view === 'proposals' && contentAllowed && (
+      {view === 'notes' && contentAllowed && !isParent && <Notes projectId={project.id} canAdd={canAddNotes} canSubmit={canSubmitNotes} addRequest={addNotes} onAddHandled={() => setAddNotes(0)} />}
+      {view === 'proposals' && contentAllowed && !isParent && proposalsStopped(project.status) && <p className="warn">{proposalsStopped(project.status)}</p>}
+      {view === 'proposals' && contentAllowed && !isParent && (
         <ProjectProposals
           projectId={project.id}
           canPropose={roles.length > 0 && open}
@@ -364,6 +401,38 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
       </div>
     </main>
     </ProjectCalendarProvider>
+  );
+}
+
+/**
+ * A parent as someone who reaches it only through one of its sub-projects sees it (D144, spec §5): its name and state, its
+ * announcements space and the shared items' common part. Nothing else of the parent, and nothing of any other sub-project.
+ */
+function ChildParentPage({ project, tab }: { project: ChildMemberParent; tab: ProjectView }) {
+  const base = `#/projects/${project.id}`;
+  const view = tab === 'shared-items' ? 'shared-items' : 'announcements';
+  const tabs = projectTabs({
+    roles: [], isAdmin: false, contentAllowed: false, inspectDeleted: false, status: project.status, closingNeeded: false,
+    deadlineReview: false, mayViewAi: false, waiting: 0, overdue: 0, isParent: true, childMember: true,
+  });
+  return (
+    <main className="page">
+      <header className="page-header project-header">
+        <nav aria-label="Breadcrumb" className="crumbs no-print">
+          <ol><li><a href="#/projects">Projects</a></li></ol>
+        </nav>
+        <div className="project-title">
+          <h1>{project.name}</h1>
+          <StatusLabel meaning={projectMeaning(project.status)} word={STATUS_LABEL[project.status]} />
+        </div>
+        <p className="meta">The parent project of your sub-project. You read its announcements and its shared items here.</p>
+      </header>
+      <BinderTabs label="Parent project" current={view} tabs={tabs.map((t) => ({ ...t, href: `${base}/${t.key}` }))} />
+      <div className="project-tab ruled">
+        {view === 'announcements' && <Announcements projectId={project.id} canStart={false} />}
+        {view === 'shared-items' && <SharedItemsCommon projectId={project.id} initial={project.sharedItems} />}
+      </div>
+    </main>
   );
 }
 
@@ -429,7 +498,7 @@ function Overview({ project, act, contentAllowed }: { project: Project; act: Act
 
   return (
     <>
-      <OverviewGlance project={project} contentAllowed={contentAllowed} dashboard={dashboard} />
+      {!project.isParent && <OverviewGlance project={project} contentAllowed={contentAllowed} dashboard={dashboard} />}
       <section aria-labelledby="about-heading" className="box">
         <div className="settings-box-head">
           <h2 id="about-heading" className="box-title">About</h2>
@@ -464,7 +533,7 @@ function Overview({ project, act, contentAllowed }: { project: Project; act: Act
           </dl>
         )}
       </section>
-      {contentAllowed && <ProjectFigures projectId={project.id} canReadWork={contentAllowed} state={dashboard} />}
+      {contentAllowed && !project.isParent && <ProjectFigures projectId={project.id} canReadWork={contentAllowed} state={dashboard} />}
 
       {atClosure && (atClosure.kept.length > 0 || atClosure.unresolved.length > 0) && (
         <section aria-labelledby="at-closure-heading" className="box">
@@ -859,7 +928,10 @@ const INVITATION_STATE_WORD: Record<InvitationRow['status'], string> = { invited
 
 /** The project's People tab (spec 7.6): who holds which role, hand-over, Audit and Oversight access, and invitations. */
 function People({ project, act }: { project: Project; act: Act }) {
-  const invitable = manageableRoles(project.myRoles, project.isAdmin, project.status);
+  // A parent has no Members; a sub-project's Owner, Sponsor and Project Manager come from its parent (D144).
+  const invitable = manageableRoles(project.myRoles, project.isAdmin, project.status).filter((r) =>
+    project.isParent ? r !== 'member' : project.parent ? r === 'deputy_pm' || r === 'member' : true,
+  );
   const current = project.memberships.filter((m) => m.state !== 'revoked');
   const past = project.memberships.filter((m) => m.state === 'revoked');
   const onHold = current.filter((m) => m.state === 'on_hold').length;
@@ -876,7 +948,16 @@ function People({ project, act }: { project: Project; act: Act }) {
         </span>
       ),
     },
-    { key: 'role', header: 'Role', sortValue: (m) => roleLabel(m.role), cell: (m) => roleLabel(m.role) },
+    {
+      key: 'role', header: 'Role', sortValue: (m) => roleLabel(m.role),
+      cell: (m) => (
+        <span>
+          {roleLabel(m.role)}
+          {m.isLead && <span className="meta work-parent">Sub-project lead</span>}
+          {m.fromParent && <span className="meta work-parent">Shared from the parent project</span>}
+        </span>
+      ),
+    },
     { key: 'dates', header: 'Dates', sortValue: (m) => m.startsOn, cell: (m) => `from ${m.startsOn}${m.expiresOn ? ` to ${m.expiresOn}` : ''}` },
     {
       key: 'state',
@@ -988,6 +1069,8 @@ function MemberActions({ m, project, act }: { m: Membership; project: Project; a
   const [mode, setMode] = useState<'none' | 'extend' | 'revoke'>('none');
   const [date, setDate] = useState(m.expiresOn ?? '');
   const [reason, setReason] = useState('');
+  // The shared leadership's roles in a sub-project are changed on the parent only.
+  if (m.fromParent) return <span className="meta">Managed on the parent project</span>;
   if (m.state !== 'on_hold' && !manage) return <span className="meta">None</span>;
   return (
     <div className="work-details">

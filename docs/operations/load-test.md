@@ -163,3 +163,69 @@ None.
 - `pg_stat_statements` is not loaded on that database server, so the slowest statements are not available.
 - One `storage` job waited 55 s before it started (p95 1.0 s); it is background filing of the new notes' source text, not something a person waits for.
 - The email figures are what the run's activity produced (28 notification emails); no daily digest or reminder fell inside the 30 minutes.
+
+## Sub-projects at their limits (11a.3, D144)
+
+A separate measurement for one parent project at both limits: 300 sub-projects (C118) and 500 shared items (C119), so 150,000 copies. It runs on a database the load-test seed made.
+
+1. After `--seed`: `DATABASE_URL=… AUTH_SECRET=… npm run load-test -- --seed-sub-projects`. Through the real routes of an in-process app (with the installation's `AUTH_SECRET`, which keys the copies' wording digests) it creates "Load Parent Programme" (load-001 its Project Manager, load-002 its Owner), authorises 500 shared items, then creates 300 sub-projects ("Branch 001" to "Branch 300"), gives each a Member (in the database) and moves each to Planned and Active. The copies themselves are made by the worker, through its queue: start the worker and wait until `shared_item_fanouts` has no `pending` row.
+2. With the API and the worker running: `DATABASE_URL=… npm run load-test -- --sub-projects --api-log api.log --base http://127.0.0.1:<port> --out sub-projects.md`. On its first run it gives about a third of the copies an assignee and a status, so the grid has a mix. It times five tries of each view after one warm-up, as the leadership (load-001), then removes one shared item (the parent is at 500) and authorises a new one, and follows the parent's progress until all 300 copies exist. It exits 1 when an aim is missed.
+
+### Measured: 28 November 2026, after fix round 1
+
+The same PC; the API and the worker as Node processes; PostgreSQL 16 in Docker, shared with other development sessions; a fresh set of the same size. Measured on that machine; not a hardware guarantee.
+
+| What | Median ms | Slowest ms | Status | Aim |
+|---|---|---|---|---|
+| Grid, page 1, most overdue first (the default) | 346 | 387 | 200 | 2000 ms: met |
+| Grid, page 15, by name | 339 | 360 | 200 | 2000 ms: met |
+| Grid, page 30 (the last), by progress | 339 | 398 | 200 | 2000 ms: met |
+| Grid, page 1, by last activity | 324 | 337 | 200 | 2000 ms: met |
+| Sub-projects table, page 1 | 332 | 732 | 200 | 2000 ms: met |
+| Parent overview | 329 | 405 | 200 | 2000 ms: met |
+| Shared items list (500, with progress) | 82 | 85 | 200 | 2000 ms: met |
+| The leader's Home (/dashboard/me) | 385 | 424 | 200 | 1000 ms: met |
+| The leader's My tasks (/dashboard/me with completed tasks) | 427 | 453 | 200 | 1000 ms: met |
+| The leader's Projects list (GET /projects) | 65 | 85 | 200 | 2000 ms: met |
+| The parent's page (GET /projects/:id) | 17 | 19 | 200 | 2000 ms: met |
+| Search for a branch, as the leader | 53 | 60 | 200 | 2000 ms: met |
+| Removing one shared item (the reply, before the copies are cancelled) | 47 | 47 | 201 |  |
+| Authorising one shared item (the reply, before the copies are made) | 97 | 97 | 201 |  |
+
+Fan-out of one new shared item to 300 sub-projects: 7 s (aim 30 s: met); applied 300 of 300.
+Progress the parent showed meanwhile: Applied to 0 of 300 → Applied to 24 of 300 → Applied to 67 of 300 → Applied to 109 of 300 → Applied to 140 of 300 → Applied to 169 of 300 → Applied to 205 of 300 → Applied to 244 of 300 → Applied to 287 of 300 → Applied to 300 of 300.
+Removing one shared item, until every open copy was cancelled: 6.2 s.
+
+- **Every aim met.** The grid under 2 s on every page and order (slowest 0.40 s); the leadership's Home 0.39 s and My tasks 0.43 s, under the 1 s page-read aim; one authorisation reaches all 300 sub-projects in 7.0 s (aim 30 s).
+- **What changed.** The first measurement (below) missed: the grid's slowest tries 2.0 to 2.3 s, Home 3.6 s and My tasks 5 to 10 s. The cause: PostgreSQL compiled the figures query over the 150,000 copies before running it (JIT, about 1 s with the old query and 3 s with a first rewrite), and the application then counted 150,000 rows itself. The API's connections now run with JIT off (as the sweeps already did), the figures are counted in the database, and Home's side menu and page share one read of `/dashboard/me`.
+- **Removal.** Every open copy was cancelled 6.2 s after the approval. The 52 s wait seen the first time did not happen again; `shared-items.http` now checks that a removal reaches the copies with no minute tick running.
+- **Making the set.** The worker made the 150,000 copies in 51.5 minutes (about 49 a second).
+- **Parent digest.** Not measured in these runs. Since the final review it is bounded: per Active sub-project the overdue, due soon and blocked counts and at most 5 tasks, with "And n more" and a link to the grid, built once per run in a fixed number of queries (at most 1,500 tasks listed at 300 sub-projects, instead of every open task). One build at the limits is to be timed on the acceptance machine.
+
+### First measurement: 28 November 2026 (before fix round 1)
+
+The same PC as above; the API and the worker as Node processes; PostgreSQL 16 in Docker, shared with other development sessions. Measured on that machine; not a hardware guarantee.
+
+| What | Median ms | Slowest ms | Status | Aim |
+|---|---|---|---|---|
+| Grid, page 1, most overdue first (the default) | 1844 | 1992 | 200 | 2000 ms: met |
+| Grid, page 15, by name | 1847 | 2169 | 200 | 2000 ms: median met, slowest missed |
+| Grid, page 30 (the last), by progress | 1716 | 2263 | 200 | 2000 ms: median met, slowest missed |
+| Grid, page 1, by last activity | 1731 | 2216 | 200 | 2000 ms: median met, slowest missed |
+| Sub-projects table, page 1 | 1713 | 2181 | 200 | 2000 ms: median met, slowest missed |
+| Parent overview | 1899 | 2176 | 200 | 2000 ms: median met, slowest missed |
+| Shared items list (500, with progress) | 531 | 561 | 200 | 2000 ms: met |
+| The leader's Home (/dashboard/me) | 3596 | 3920 | 200 | 2000 ms: MISSED |
+| The leader's Projects list (GET /projects) | 381 | 413 | 200 | 2000 ms: met |
+| The parent's page (GET /projects/:id) | 24 | 26 | 200 | 2000 ms: met |
+| Search for a branch, as the leader | 57 | 74 | 200 | 2000 ms: met |
+| Removing one shared item (the reply, before the copies are cancelled) | 79 | 79 | 201 |  |
+| Authorising one shared item (the reply, before the copies are made) | 125 | 125 | 201 |  |
+
+Fan-out of one new shared item to 300 sub-projects: 8.9 s (aim 30 s: met); applied 300 of 300.
+Progress the parent showed meanwhile: Applied to 0 of 300 → Applied to 42 of 300 → Applied to 108 of 300 → Applied to 169 of 300 → Applied to 237 of 300 → Applied to 300 of 300.
+Removing one shared item, until every open copy was cancelled: 58.6 s.
+
+- **Aims.** Grid under 2 s (spec §13): the median of every page and order is under 2 s; the slowest tries took up to 2.26 s. Authorising one item within 30 s, with progress shown: met (8.9 s). The leadership's Home (`/dashboard/me`, 3.6 s) misses the 1 s page-read aim above: it reads every task of the 300 sub-projects to count them; its indexes exist, so nothing was tuned. My tasks (`/dashboard/me?includeArchived=0&showCompleted=1`) took 5 to 10 s for that leader. Reported to the Product Owner in D144.
+- **Removal.** The removal's queue job was sent at once but waited 52 s before the worker started it; it then cancelled the 300 copies in 5.5 s. The cause was not found.
+- **Making the set.** Creating and starting a sub-project took 0.16 s (median, slowest 0.45 s). The worker then made the 150,000 copies in 53 minutes, about 47 a second, while an accessibility run shared the PC.

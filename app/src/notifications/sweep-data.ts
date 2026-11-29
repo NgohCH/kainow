@@ -50,12 +50,14 @@ export async function loadSweepData(pool: Pool, projectIds: string[], today: str
     `SELECT t.project_id AS "projectId", t.id, t.parent_id AS "parentId", t.title, t.assignee_id AS "assigneeId",
             to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", t.status, t.deadline_review_required AS "deadlineReviewRequired",
             COALESCE((SELECT max(e.at) FROM task_events e
-                       WHERE e.task_id = t.id AND (e.kind IN ('authorised', 'deadline_reviewed') OR (e.kind = 'amended' AND e.detail ? 'dueOn'))),
+                       WHERE e.task_id = t.id AND (e.kind IN ('authorised', 'deadline_reviewed') OR (e.kind IN ('amended', 'shared_changed') AND e.detail ? 'dueOn'))),
                      t.authorised_at) AS "dueSetAt",
             (SELECT count(*)::int FROM task_events e WHERE e.task_id = t.id AND e.kind = 'reopened') AS "reopenCount",
             t.invitation_id AS "invitationId", i.status AS "invStatus", i.expires_at AS "invExpiresAt"
        FROM tasks t LEFT JOIN invitations i ON i.id = t.invitation_id
       WHERE t.project_id = ANY($1::uuid[]) AND t.status NOT IN ('completed', 'cancelled') AND ${liveRecordSql('t')}
+        -- A shared copy no one has been given yet has nobody to remind (D144): it is skipped until it has an assignee.
+        AND t.assignee_id IS NOT NULL
       ORDER BY t.project_id, t.id`,
     [projectIds],
   );

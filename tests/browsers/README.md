@@ -28,7 +28,13 @@
 | 22 | Project dashboard | the project's Figures |
 | 23 | Analytics as Administrator | Analytics from the side menu, and Saved views |
 | 24 | Operations page | Operations from the side menu, and its Backups box |
-| 25 | Sign out | Sign out in the person menu (the button with the person's name): the sign-in page again |
+| 25 | Create a parent project | Projects, New project with "Parent of sub-projects" ticked: the parent's page; the Administrator is also made its Owner in the database, then Move to Planned and Make Active on its Overview |
+| 26 | Add two sub-projects | the parent's Sub-projects tab, New sub-project twice ("Programme A", "Programme B"): each "was created as a Draft"; a Member is added to each in the database; each is moved to Planned and Active on its own Overview, which names the parent |
+| 27 | Authorise a shared item | the parent's Shared items tab: Propose a shared item, then Authorise with a due date: "Authorised. It is being shared …", and within 90 s "Applied to 2 of 2 sub-projects" (the worker makes the copies) |
+| 28 | See it in both sub-projects | each sub-project's Work tab lists the item |
+| 29 | Assign it | the copy's task page in Programme A: "Not assigned", Assign, a person chosen: "Assigned. …" and the person's name |
+| 30 | Open the grid | the parent's Grid tab: the item's row and both sub-projects' columns (below 700 px, Programme B picked from the list) |
+| 31 | Sign out | Sign out in the person menu (the button with the person's name): the sign-in page again |
 
 **Browsers** (`BROWSERS`, a comma list; the default is all of them):
 
@@ -45,7 +51,7 @@ Sizes: desktop 1280×800, phone 390×844, tablet 820×1180 (the viewport only: n
 
 ## Running it
 
-It needs no Docker, no AI key and no worker. It needs a scratch database, seeded with the load-test seed (`docs/operations/load-test.md`: "Example Organisation", example.org, `load-001@example.org` is the Enterprise Administrator, the Project Manager of Load Project 01 and the Owner of Load Project 06), and the API running against it with its output in a file:
+It needs no Docker and no AI key. Since 11a.3 it needs the worker (steps 25 to 30: the copies of a shared item are made by its queue) and `DATABASE_URL` (the parent's Owner and the sub-projects' Members are added in the database; without it those steps are recorded "not checked"). It needs a scratch database, seeded with the load-test seed (`docs/operations/load-test.md`: "Example Organisation", example.org, `load-001@example.org` is the Enterprise Administrator, the Project Manager of Load Project 01 and the Owner of Load Project 06), and the API running against it with its output in a file:
 
 ```
 createdb kainow_browsers                                  # a throwaway database; never a real one
@@ -54,6 +60,7 @@ cd app && npm run build && npm run build:web && npm run migrate
 npm run load-test -- --seed                               # about 30 s; refuses a database that is not empty
 AUTH_SECRET=<32+ random characters> PORT=3312 APP_URL=http://localhost:3312 LOG_SIGN_IN_CODES=true COOKIE_SECURE=false \
   KAINOW_RELEASE_API=http://127.0.0.1:9 node dist/main.js > /tmp/browsers/api.log 2>&1 &     # keep this running
+AUTH_SECRET=<the same> KAINOW_RELEASE_API=http://127.0.0.1:9 node dist/worker/main.js > /tmp/browsers/worker.log 2>&1 &   # makes the shared items' copies
 cd ../tests/browsers && npm install && npx playwright install firefox webkit
 node node_modules/playwright-previous/cli.js install firefox                                 # the previous Firefox
 DATABASE_URL=postgres://.../kainow_browsers KAINOW_API_LOG=/tmp/browsers/api.log node smoke.mjs

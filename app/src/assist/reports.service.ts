@@ -32,6 +32,7 @@ import {
   renderFacts,
 } from './reports';
 import { type AssistRequest, type RequestMaterial, type RequestStatus, createRequest } from './requests';
+import { NOT_ASSIGNED_NAME } from '../records/tasks';
 
 type Db = Pick<PoolClient, 'query'>;
 
@@ -149,9 +150,9 @@ export async function draftAccess(db: Db, ctx: ProjectContext | null, row: Draft
 export async function loadReportRecords(db: Db, projectId: string): Promise<ReportRecords> {
   // One query at a time: db may be a single client inside a transaction.
   const tasks = await db.query(
-      `SELECT t.id, t.title, u.display_name AS assignee, to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", t.status, t.authorised_at AS "authorisedAt",
+      `SELECT t.id, t.title, COALESCE(u.display_name, '${NOT_ASSIGNED_NAME}') AS assignee, to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", t.status, t.authorised_at AS "authorisedAt",
               (SELECT max(e.at) FROM task_events e WHERE e.task_id = t.id AND e.kind = 'completed') AS "completedAt"
-         FROM tasks t JOIN users u ON u.id = t.assignee_id WHERE t.project_id = $1 AND ${unheldRecordSql('t')} ORDER BY t.due_on, t.id`,
+         FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id WHERE t.project_id = $1 AND ${unheldRecordSql('t')} ORDER BY t.due_on, t.id`,
       [projectId],
     );
   const decisions = await db.query(

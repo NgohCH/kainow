@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import { unscopedMessageSql } from '../discussion/audience';
 import type { Clock } from '../auth/tokens';
 import { sha256Hex } from '../notes/text';
 import { uuidv7 } from '../common/uuid7';
@@ -160,7 +161,10 @@ export class AnalysisRunner {
                       FROM discussion_messages m
                       JOIN LATERAL (SELECT id, body FROM message_versions WHERE message_id = m.id ORDER BY version_no DESC LIMIT 1) v ON true
                       JOIN users u ON u.id = m.author_id
-                     WHERE m.thread_id = $1 AND m.state = 'visible' AND m.held_case_id IS NULL`;
+                     WHERE m.thread_id = $1 AND m.state = 'visible' AND m.held_case_id IS NULL
+                       -- A reply that stays within a sub-project (D144, spec §10) is never part of a parent's space as a
+                       -- source: the transcript is read by the whole space's audience, and its proposals reach every sub-project.
+                       AND ${unscopedMessageSql('m')}`;
     const shape = (rows: any[], isContext: boolean): TranscriptMessage[] => rows.map((r) => ({ ...r, isContext }));
     const selected = run.selectedMessageIds;
     const fresh = shape(
@@ -228,9 +232,16 @@ export class AnalysisRunner {
         [extractionRunId, versionId, run.requestedBy, at],
       );
       // The cursor must reflect what was actually sent (spec 7.2): the messages still visible when the transcript was built.
+      // In a parent's space (D144) the cursor also passes the replies that stay within a sub-project right after the last
+      // message sent: they are never sent, so they never wait for an analysis. Elsewhere this is the last message sent.
       await client.query(
-        `UPDATE analysis_runs SET source_version_id = $2, extraction_run_id = $3, covers_from_no = $4, covers_through_no = $5 WHERE id = $1`,
-        [run.id, versionId, extractionRunId, coversFrom, coversThrough],
+        `UPDATE analysis_runs SET source_version_id = $2, extraction_run_id = $3, covers_from_no = $4,
+                covers_through_no = GREATEST($5::int, COALESCE(
+                  (SELECT min(m.message_no) - 1 FROM discussion_messages m WHERE m.thread_id = $6 AND m.message_no > $5::int AND ${unscopedMessageSql('m')}),
+                  (SELECT max(m.message_no) FROM discussion_messages m WHERE m.thread_id = $6),
+                  $5::int))
+          WHERE id = $1`,
+        [run.id, versionId, extractionRunId, coversFrom, coversThrough, run.threadId],
       );
       await client.query('COMMIT');
       return true;

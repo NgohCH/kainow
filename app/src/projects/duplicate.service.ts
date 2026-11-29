@@ -7,20 +7,16 @@ import { uuidv7 } from '../common/uuid7';
 import { PG_POOL } from '../db/database.module';
 import { isCalendarDate } from '../extraction/due';
 import { unheldRecordSql } from '../history/deleted-sql';
-import {
-  EMPTY_PROJECT, GROUP_OF, NOT_ALLOWED, type ProjectRow, applyProject, insertHoliday, loadOrgRow, loadProjectRow, parseProjectChanges, sameValue, saveProjectRow,
-} from '../notifications/settings';
+import { EMPTY_PROJECT, GROUP_OF, NOT_ALLOWED, type ProjectRow, applyProject, parseProjectChanges, sameValue } from '../notifications/settings';
 import { holidayInput } from '../notifications/settings.service';
-import {
-  DEFAULT_EXPORT_ROLES, NOT_DELEGATED, type ProjectOutputSettingsRow, parseOutputSettingsBody, readOutputSettings, saveOutputSettings,
-} from '../outputs/output-settings.service';
+import { NOT_DELEGATED, parseOutputSettingsBody } from '../outputs/output-settings.service';
 import { possibleCopySql } from '../quarantine/labels';
 import { quarantineMarkSql, shareSweeps } from '../quarantine/sweep-lock';
 import { type ProposedSubtask, insertHumanProposal } from '../records/human-proposal';
 import { readTaskDescription } from '../records/task-description';
 import { EMPTY, type Values, insertLine, mergeLineValues } from '../resources/lines.service';
-import { loadStorageSettings } from '../storage/settings';
 import { ProjectAccess } from './access.service';
+import { type CarriedSetting, DEFAULT_OUTPUTS, type Delegations, type OutputChoices, loadCarriedSettings, writeCarriedSettings } from './carried-settings';
 import { type CarriedText, DUPLICATE_LIMITS, duplicateProblems, unconfirmedTerms } from './duplicate';
 import { ProjectsService, SAME_STAGE_NAME, readStageName } from './projects.service';
 import { TEMPLATE_LIMITS } from './stage-templates';
@@ -30,31 +26,30 @@ export const COPIED_REASON = 'Copied from another project when this one was crea
 
 type Db = Pool | PoolClient;
 type Obj = Record<string, unknown>;
-/** What the copied output settings may hold: no destination, which names a connection and a folder. */
-type OutputChoices = Omit<ProjectOutputSettingsRow, 'destinationId'>;
 
 const MAX_WORDING = 2_000;
 const MAX_HOLIDAYS = 500;
 /** More keys than the limits leave room for are refused before they are looked at. */
 const MAX_KEYS = 5_000;
-const DEFAULT_OUTPUTS: OutputChoices = { inputFormats: null, outputFormats: null, exportRoles: [...DEFAULT_EXPORT_ROLES] };
 const APPROVALS_KEPT =
   "Keep the original's number of approvals or leave it to the organisation; the new project's Owner or a Sponsor can change it later.";
 
 export const LOAD_AGAIN = 'Load the project again.';
 export const REVIEWED_SINCE = 'Something in the original was put under review or cleaned after you opened this page. Load the project again.';
 export const UNDER_REVIEW = 'Something in the original is under review for a suspected credential. Create the copy when the review has ended.';
+/** D140 copies an ordinary project; copying a parent and its sub-projects is not offered (D144). */
+export const NOT_DUPLICABLE = 'A parent project or a sub-project cannot be duplicated.';
 export const JUST_CREATED =
   'You created this project a moment ago. To make another copy with the same name, wait a minute and press Create project again, or give it a different name.';
 const PAGE_HOURS = 24;
 /** A second Create of the same copy within this time is the same click sent twice. */
 const SAME_CREATE_SECONDS = 60;
 /** Whether a suspected credential in project $1 is still under review. */
-const OPEN_CASE_SQL = `EXISTS (SELECT 1 FROM quarantine_cases q WHERE q.project_id = $1::uuid AND q.state IN ('held', 'cleaned'))`;
+export const OPEN_CASE_SQL = `EXISTS (SELECT 1 FROM quarantine_cases q WHERE q.project_id = $1::uuid AND q.state IN ('held', 'cleaned'))`;
 
 /** Why a setting of the original starts at the organisation's value in the new project. */
 const notCarried = (what: string) => `The Administrator does not let projects set ${what} now, so the new project uses the organisation's.`;
-const NOT_CARRIED = {
+const NOT_CARRIED: Readonly<Record<CarriedSetting, string>> = {
   requiredApprovals: notCarried('their own number of approvals'),
   holidays: notCarried('their own holidays'),
   calendar: notCarried('their own working days'),
@@ -62,8 +57,7 @@ const NOT_CARRIED = {
   digest: notCarried('their own digest'),
   formats: notCarried('their own formats'),
   exportRoles: notCarried('who may export'),
-} as const;
-type CarriedSetting = keyof typeof NOT_CARRIED;
+};
 
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {});
 const trimmed = (v: unknown): string => (typeof v === 'string' ? v.normalize('NFC').trim() : '');
@@ -100,15 +94,6 @@ function readNewDue(v: unknown): string | null {
 
 /** `n` ids made now, in the order they are to be listed (a list of proposals made together is ordered by id). */
 const orderedIds = (n: number, at: Date): string[] => Array.from({ length: n }, () => uuidv7(at.getTime())).sort();
-
-interface Delegations {
-  calendar: boolean;
-  timings: boolean;
-  digest: boolean;
-  formats: boolean;
-  exportRoles: boolean;
-  approvals: boolean;
-}
 
 interface OfferedTask {
   id: string;
@@ -174,12 +159,11 @@ export class DuplicateService {
    * the rows are held to the end of the transaction, so none is deleted or held while it is copied.
    */
   private async load(db: Db, projectId: string, lock = false): Promise<Offer> {
-    const may = await this.delegations(db);
     const share = (alias: string) => (lock ? `FOR SHARE OF ${alias}` : '');
     const p = (
       await db.query(
         `SELECT p.id, p.name, p.purpose, to_char(p.planned_end, 'YYYY-MM-DD') AS "plannedEnd",
-                (SELECT st.id FROM stage_templates st WHERE st.id = p.stage_template_id AND st.status = 'active') AS "stageTemplateId", p.required_approvals AS "requiredApprovals",
+                (SELECT st.id FROM stage_templates st WHERE st.id = p.stage_template_id AND st.status = 'active') AS "stageTemplateId",
                 json_build_object('id', d.id, 'name', d.name, 'retired', d.status <> 'active') AS "owningDepartment"
            FROM projects p JOIN departments d ON d.id = p.owning_department_id WHERE p.id = $1`,
         [projectId],
@@ -192,34 +176,8 @@ export class DuplicateService {
       )
     ).rows;
     const stages = (await db.query(`SELECT id, name, substages FROM project_stages WHERE project_id = $1 AND status = 'active' ORDER BY position, id`, [projectId])).rows;
-    const holidays = (
-      await db.query(`SELECT id, to_char(on_date, 'YYYY-MM-DD') AS date, name FROM holidays WHERE project_id = $1 AND removed_at IS NULL ORDER BY on_date, id`, [projectId])
-    ).rows;
-    const own = await readOutputSettings(db, projectId);
-    const notifications = await loadProjectRow(db, projectId);
-    const outputs: OutputChoices = own ? { inputFormats: own.inputFormats, outputFormats: own.outputFormats, exportRoles: own.exportRoles } : { ...DEFAULT_OUTPUTS };
-    let requiredApprovals = p.requiredApprovals as number | null;
     // An exception is carried only where a project could set it now; elsewhere the new project starts as any other does.
-    const dropped = new Set<CarriedSetting>();
-    if (!may.approvals && requiredApprovals !== null) {
-      dropped.add('requiredApprovals');
-      requiredApprovals = null;
-    }
-    if (!may.calendar && holidays.length > 0) {
-      dropped.add('holidays');
-      holidays.length = 0;
-    }
-    for (const k of Object.keys(EMPTY_PROJECT) as (keyof ProjectRow)[]) {
-      if (may[GROUP_OF[k]] || sameValue(notifications[k], EMPTY_PROJECT[k])) continue;
-      dropped.add(GROUP_OF[k]);
-      (notifications as unknown as Obj)[k] = EMPTY_PROJECT[k];
-    }
-    for (const k of ['inputFormats', 'outputFormats', 'exportRoles'] as const) {
-      const group = k === 'exportRoles' ? 'exportRoles' : 'formats';
-      if (may[group] || sameValue(outputs[k], DEFAULT_OUTPUTS[k])) continue;
-      dropped.add(group);
-      (outputs as unknown as Obj)[k] = DEFAULT_OUTPUTS[k];
-    }
+    const carried = await loadCarriedSettings(db, projectId);
     const flat = (
       await db.query<OfferedTask>(
         `SELECT t.id, t.parent_id AS "parentId", t.title, t.description FROM tasks t
@@ -254,35 +212,22 @@ export class DuplicateService {
         owningDepartment: p.owningDepartment, contributingDepartments: contributing,
       },
       stages,
-      holidays,
-      requiredApprovals,
-      notifications,
-      outputs,
-      notCarried: [...dropped],
-      mayChange: may,
+      holidays: carried.holidays,
+      requiredApprovals: carried.requiredApprovals,
+      notifications: carried.notifications,
+      outputs: carried.outputs,
+      notCarried: carried.notCarried,
+      mayChange: carried.mayChange,
       tasks: flat.filter((t) => t.parentId === null).map((t) => ({ ...t, subtasks: below(t.id) })),
       risks,
       resources: lines,
     };
   }
 
-  /** What the Administrator lets projects set now. */
-  private async delegations(db: Db): Promise<Delegations> {
-    const org = await loadOrgRow(db);
-    const storage = await loadStorageSettings(db);
-    return {
-      calendar: org.projectsMayChangeCalendar,
-      timings: org.projectsMayChangeTimings,
-      digest: org.projectsMayChangeDigest,
-      formats: storage.projectsMayChangeFormats,
-      exportRoles: storage.projectsMaySetExportRoles,
-      approvals: (await db.query(`SELECT projects_may_override AS may FROM approval_policy WHERE id = 1`)).rows[0].may as boolean,
-    };
-  }
-
   /** The review page's content: everything offered, each text with its key. */
   async offer(user: AuthUser, projectId: string) {
     await this.access.authorize(user, 'project.duplicate', projectId);
+    await this.refuseFamily(this.pool, projectId);
     await this.projects.assertMayCreate(user);
     const { asOf, open } = await this.asOf(projectId);
     const o = await this.load(this.pool, projectId);
@@ -345,10 +290,17 @@ export class DuplicateService {
     if (rows[0]) throw new ConflictException({ statusCode: 409, error: 'Conflict', message: JUST_CREATED, projectId: rows[0].id });
   }
 
+  /** A parent or a sub-project is not duplicated (the link to its parent and its sub-projects would be lost). */
+  private async refuseFamily(db: Db, projectId: string): Promise<void> {
+    const { rows } = await db.query(`SELECT is_parent OR parent_id IS NOT NULL AS family FROM projects WHERE id = $1`, [projectId]);
+    if (rows[0]?.family) throw new ConflictException(NOT_DUPLICABLE);
+  }
+
   /** Creates the new Draft project with everything chosen, or nothing at all. */
   async duplicate(user: AuthUser, projectId: string, body: unknown) {
     // 404 or 403 before anything about the body is said.
     await this.access.authorize(user, 'project.duplicate', projectId);
+    await this.refuseFamily(this.pool, projectId);
     const b = obj(body);
     const at = this.now();
     const c = await this.pool.connect();
@@ -426,22 +378,7 @@ export class DuplicateService {
     });
 
     const id = await this.projects.insertNew(c, user, at, { details, stages, stageTemplateId: offer.original.stageTemplateId, first: false, copiedFromId: projectId });
-    if (settings.requiredApprovals !== null) {
-      await c.query(`UPDATE projects SET required_approvals = $2 WHERE id = $1`, [id, settings.requiredApprovals]);
-      await c.query(
-        `INSERT INTO approval_policy_changes (id, project_id, field, old_value, new_value, reason, pending_choice, actor_id, at) VALUES ($1, $2, 'required', NULL, $3, $4, 'keep', $5, $6)`,
-        [uuidv7(at.getTime()), id, String(settings.requiredApprovals), COPIED_REASON, user.id, at],
-      );
-      await writeAudit(c, {
-        at, action: 'approval_policy.project_changed', actorUserId: user.id, subjectType: 'project', subjectId: id,
-        detail: { from: null, to: settings.requiredApprovals, pending: 'keep' },
-      });
-    }
-    for (const h of holidays) await insertHoliday(c, id, h.date, h.name, COPIED_REASON, user.id, at);
-    await saveProjectRow(c, id, EMPTY_PROJECT, settings.notifications, COPIED_REASON, user.id, at);
-    if (!sameValue(settings.outputs, DEFAULT_OUTPUTS)) {
-      await saveOutputSettings(c, id, { ...DEFAULT_OUTPUTS, destinationId: null }, { ...settings.outputs, destinationId: null }, COPIED_REASON, user.id, at);
-    }
+    await writeCarriedSettings(c, id, { ...settings, holidays }, COPIED_REASON, user.id, at);
     const ids = orderedIds(tasks.length + risks.length, at);
     const proposals = [
       ...tasks.map((t) => ({ kind: 'action', text: t.title, description: t.description, due: t.due, proposedSubtasks: t.subtasks })),

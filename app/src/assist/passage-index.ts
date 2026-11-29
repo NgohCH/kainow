@@ -65,10 +65,13 @@ export async function backfillPassages(pool: Pool, log: (m: string) => void): Pr
     },
     {
       kind: 'message_version',
-      sql: `SELECT mv.id, t.project_id AS "projectId", mv.body AS text, m.message_no AS "messageNo", u.display_name AS author, mv.created_at AS "at"
+      // A parent's announcements space numbers messages per reader (D144): its passages name no number.
+      sql: `SELECT mv.id, t.project_id AS "projectId", mv.body AS text,
+                   CASE WHEN ta.mode = 'parent_wide' THEN NULL ELSE m.message_no END AS "messageNo", u.display_name AS author, mv.created_at AS "at"
               FROM message_versions mv
               JOIN discussion_messages m ON m.id = mv.message_id
               JOIN discussion_threads t ON t.id = m.thread_id
+              JOIN audiences ta ON ta.id = t.audience_id
               JOIN users u ON u.id = m.author_id
              WHERE mv.id > $1
                AND NOT EXISTS (SELECT 1 FROM passages p WHERE p.owner_kind = 'message_version' AND p.owner_id = mv.id)
@@ -84,7 +87,7 @@ export async function backfillPassages(pool: Pool, log: (m: string) => void): Pr
         await client.query('BEGIN');
         const { rows } = await client.query(phase.sql, [last]);
         for (const r of rows) {
-          const label = phase.kind === 'message_version' ? { messageNo: r.messageNo, author: r.author, at: formatMessageTime(r.at) } : {};
+          const label = phase.kind === 'message_version' ? { messageNo: r.messageNo ?? undefined, author: r.author, at: formatMessageTime(r.at) } : {};
           const written = await indexVersion(client, phase.kind, r.id, r.projectId, r.text, label);
           passages += written;
           if (written > 0) versions++;

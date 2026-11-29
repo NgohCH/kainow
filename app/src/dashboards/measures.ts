@@ -200,6 +200,35 @@ function stageDays(startedAt: Date, transitions: TransitionTime[], status: Proje
 /** The UTC+8 calendar day of a timestamptz column, as 'YYYY-MM-DD'. */
 const dayUtc8 = (column: string): string => `to_char(${column} AT TIME ZONE 'Asia/Kuala_Lumpur', 'YYYY-MM-DD')`;
 
+/** One project's task figures as the database counts them (`loadProjectMeasures`). */
+interface TaskFigures {
+  projectId: string;
+  leafCancelled: number;
+  leafTotal: number;
+  leafDone: number;
+  awaitingReview: number;
+  due: number;
+  dueDone: number;
+  late: number;
+  overdue: number;
+  blocked: number;
+  dueSoon: number;
+  deadlineReview: boolean;
+  nextDue: string | null;
+}
+
+/** `taskCompletion`, from the counts. */
+function completionOf(t: TaskFigures): Completion {
+  if (t.leafTotal === 0) return { state: 'not_measurable', cancelled: t.leafCancelled };
+  return { state: 'measurable', done: t.leafDone, total: t.leafTotal, cancelled: t.leafCancelled, percent: percent(t.leafDone, t.leafTotal) };
+}
+
+/** `onTimeCompletion`, from the counts. */
+function onTimeOf(t: TaskFigures): OnTime {
+  if (t.due === 0) return { state: 'nothing_due', awaitingReview: t.awaitingReview };
+  return { state: 'measured', due: t.due, done: t.dueDone, late: t.late, percent: percent(t.dueDone, t.due), awaitingReview: t.awaitingReview };
+}
+
 /**
  * The measures of each project, keyed by id. A fixed number of queries whatever the number of projects. Pending
  * invitations compare their expiry instant with `now` (the caller's clock; the real time by default).
@@ -216,7 +245,7 @@ export async function loadProjectMeasures(
 
   const projects = (
     await db.query(
-      `SELECT p.id, p.status, to_char(p.planned_end, 'YYYY-MM-DD') AS "plannedEnd",
+      `SELECT p.id, p.status, p.is_parent AS "isParent", to_char(p.planned_end, 'YYYY-MM-DD') AS "plannedEnd",
               (SELECT ${dayUtc8('tr.at')} FROM project_transitions tr WHERE tr.project_id = p.id AND tr.to_status = 'deferred' ORDER BY tr.at DESC, tr.id DESC LIMIT 1) AS "deferredOn",
               (SELECT ${dayUtc8('tr.at')} FROM project_transitions tr WHERE tr.project_id = p.id AND tr.to_status = 'closed' ORDER BY tr.at DESC, tr.id DESC LIMIT 1) AS "closedOn",
               s.stage, s.substage, s.started_at AS "stageStartedAt"
@@ -225,7 +254,7 @@ export async function loadProjectMeasures(
       [ids],
     )
   ).rows as Array<{
-    id: string; status: ProjectStatus; plannedEnd: string | null; deferredOn: string | null; closedOn: string | null;
+    id: string; status: ProjectStatus; isParent: boolean; plannedEnd: string | null; deferredOn: string | null; closedOn: string | null;
     stage: string | null; substage: string | null; stageStartedAt: Date | null;
   }>;
 
@@ -236,17 +265,45 @@ export async function loadProjectMeasures(
     )
   ).rows as Array<TransitionTime & { projectId: string }>;
 
-  // Every live task; a leaf has no live subtask (Deleted and uncleaned held subtasks do not count).
-  const tasks = (
+  // The day each project's on-time figure is measured to, and the last day of its "due soon" (its own calendar).
+  const calendars = await loadEffectiveMany(db, ids);
+  const referenceDays = projects.map((p) => referenceDay({ status: p.status, today, deferredOn: p.deferredOn, closedOn: p.closedOn }));
+  const soonEnds = projects.map((p) => dueSoonEnd(today, (calendars.get(p.id) as Effective).cal));
+
+  // The task figures, counted in the database (a parent's leadership may read 150,000 copies; D144): the same rules as
+  // `taskCompletion`, `onTimeCompletion` and `taskIndicators`. A leaf has no live subtask (Deleted and uncleaned held
+  // subtasks do not count; a subtask is always in its parent's project); a deadline review is pending on a task that is
+  // not finished. Written as a join, not a per-row subquery: the planner's estimate for the subquery was high enough to
+  // compile the query (JIT), which alone took about 3 s.
+  const taskFigures = (
     await db.query(
-      `SELECT t.project_id AS "projectId", t.status, to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn",
-              ${dayUtc8('t.completed_at')} AS "completedOn", t.deadline_review_required AS "deadlineReviewRequired",
-              NOT EXISTS (SELECT 1 FROM tasks c WHERE c.parent_id = t.id AND ${liveRecordSql('c')}) AS leaf
-         FROM tasks t
-        WHERE t.project_id = ANY($1::uuid[]) AND ${liveRecordSql('t')}`,
-      [ids],
+      `WITH p AS (SELECT * FROM unnest($1::uuid[], $2::date[], $3::date[]) AS p(id, ref, soon)),
+            parents AS (SELECT DISTINCT c.parent_id AS id FROM tasks c
+                         WHERE c.project_id = ANY($1::uuid[]) AND c.parent_id IS NOT NULL AND ${liveRecordSql('c')}),
+            t AS (SELECT t.project_id, t.status, t.due_on, (t.completed_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date AS done_on,
+                         t.status NOT IN ('completed', 'cancelled') AS open,
+                         t.status NOT IN ('completed', 'cancelled') AND t.deadline_review_required AS review,
+                         parents.id IS NULL AS leaf
+                    FROM tasks t LEFT JOIN parents ON parents.id = t.id
+                   WHERE t.project_id = ANY($1::uuid[]) AND ${liveRecordSql('t')})
+       SELECT p.id AS "projectId",
+              count(*) FILTER (WHERE t.leaf AND t.status = 'cancelled')::int AS "leafCancelled",
+              count(*) FILTER (WHERE t.leaf AND t.status <> 'cancelled')::int AS "leafTotal",
+              count(*) FILTER (WHERE t.leaf AND t.status = 'completed')::int AS "leafDone",
+              count(*) FILTER (WHERE t.leaf AND t.review)::int AS "awaitingReview",
+              count(*) FILTER (WHERE t.leaf AND t.status <> 'cancelled' AND NOT t.review AND t.due_on < p.ref)::int AS "due",
+              count(*) FILTER (WHERE t.leaf AND t.status = 'completed' AND t.due_on < p.ref)::int AS "dueDone",
+              count(*) FILTER (WHERE t.leaf AND t.status = 'completed' AND t.due_on < p.ref AND t.done_on > t.due_on)::int AS "late",
+              count(*) FILTER (WHERE t.open AND NOT t.review AND t.due_on < $4::date)::int AS overdue,
+              count(*) FILTER (WHERE t.status = 'blocked')::int AS blocked,
+              count(*) FILTER (WHERE t.open AND t.due_on >= $4::date AND t.due_on <= p.soon)::int AS "dueSoon",
+              coalesce(bool_or(t.review), false) AS "deadlineReview",
+              to_char(min(t.due_on) FILTER (WHERE t.open AND t.due_on >= $4::date), 'YYYY-MM-DD') AS "nextDue"
+         FROM p LEFT JOIN t ON t.project_id = p.id
+        GROUP BY p.id`,
+      [projects.map((p) => p.id), referenceDays, soonEnds, today],
     )
-  ).rows as Array<LeafRow & { projectId: string; leaf: boolean }>;
+  ).rows as TaskFigures[];
 
   const questions = (
     await db.query(
@@ -299,47 +356,39 @@ export async function loadProjectMeasures(
     }
     return m;
   };
-  const tasksBy = group(tasks);
+  const figuresBy = new Map(taskFigures.map((f) => [f.projectId, f]));
   const transitionsBy = group(transitions);
   const membersBy = group(memberships);
   const escalationsBy = group(escalations);
   const questionsBy = new Map(questions.map((q) => [q.projectId, q]));
   const risksBy = new Map(risks.map((r) => [r.projectId, r]));
   const invitationsBy = new Map(invitations.map((i) => [i.projectId, i.n]));
-  const calendars = await loadEffectiveMany(db, ids);
 
-  for (const p of projects) {
-    const all = tasksBy.get(p.id) ?? [];
-    const leaves = all.filter((t) => t.leaf);
-    const unfinished = all.filter((t) => t.status !== 'completed' && t.status !== 'cancelled');
-    const soonEnd = dueSoonEnd(today, (calendars.get(p.id) as Effective).cal);
-    const indicators = all.map((t) =>
-      taskIndicators({ status: t.status, dueOn: t.dueOn, parentDueOn: null, assigneeActive: true, invitationStatus: null, today, deadlineReviewRequired: t.deadlineReviewRequired }),
-    );
+  for (const [i, p] of projects.entries()) {
+    const t = figuresBy.get(p.id) as TaskFigures;
     const r = risksBy.get(p.id);
     const bySeverity: Record<Severity, number> = { low: r?.low ?? 0, medium: r?.medium ?? 0, high: r?.high ?? 0, critical: r?.critical ?? 0 };
     const escalationsOpen = escalationsBy.get(p.id)?.length ?? 0;
-    const nextDue = unfinished.map((t) => t.dueOn).filter((d) => d >= today).sort()[0] ?? null;
     out.set(p.id, {
       projectId: p.id,
-      completion: taskCompletion(leaves),
-      onTime: onTimeCompletion(leaves, referenceDay({ status: p.status, today, deferredOn: p.deferredOn, closedOn: p.closedOn })),
-      overdue: indicators.filter((i) => i.overdue).length,
-      blocked: all.filter((t) => t.status === 'blocked').length,
-      dueSoon: unfinished.filter((t) => t.dueOn >= today && t.dueOn <= soonEnd).length,
+      completion: completionOf(t),
+      onTime: onTimeOf(t),
+      overdue: t.overdue,
+      blocked: t.blocked,
+      dueSoon: t.dueSoon,
       stage: p.stage === null ? null : { stage: p.stage, substage: p.substage, ...stageDays(p.stageStartedAt as Date, transitionsBy.get(p.id) ?? [], p.status, today) },
       plannedEnd: plannedEnd(p.plannedEnd, today),
       questions: { open: questionsBy.get(p.id)?.open ?? 0, answered: questionsBy.get(p.id)?.answered ?? 0 },
       risks: { bySeverity, significant: bySeverity.high + bySeverity.critical, overdueReviews: r?.overdueReviews ?? 0 },
       flags: {
         // As the project context decides it: an Active project whose required roles are not all Active today.
-        missingRole: p.status === 'active' && !requiredRolesCheck(membersBy.get(p.id) ?? [], today, 'active').ok,
+        missingRole: p.status === 'active' && !requiredRolesCheck(membersBy.get(p.id) ?? [], today, 'active', { parent: p.isParent }).ok,
         noIndependentEscalation: escalationsOpen > 0,
-        deadlineReview: indicators.some((i) => i.deadlineReviewRequired),
+        deadlineReview: t.deadlineReview,
         escalationsOpen,
       },
       pendingInvitations: invitationsBy.get(p.id) ?? 0,
-      nextTaskDue: nextDue,
+      nextTaskDue: t.nextDue,
       nextRiskReview: r?.nextReview ?? null,
     });
   }

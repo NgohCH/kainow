@@ -67,7 +67,11 @@ export class GrantsService {
     // An Audit/Oversight grant that starts, ends or changes changes who may read the project's outputs (spec 5.5).
     if (kind !== 'requested' && kind !== 'declined') {
       const projectId = (await c.query<{ project_id: string }>(`SELECT project_id FROM access_grants WHERE id = $1`, [grantId])).rows[0].project_id;
-      await queueProjectSharing(c, projectId, kind === 'approved' || kind === 'extended' || kind === 'restored' ? 'normal' : 'urgent');
+      const priority = kind === 'approved' || kind === 'extended' || kind === 'restored' ? 'normal' : 'urgent';
+      await queueProjectSharing(c, projectId, priority);
+      // A grant on a parent project covers each of its sub-projects (D144), so their readers change with it.
+      const subs = (await c.query<{ id: string }>(`SELECT id FROM projects WHERE parent_id = $1 ORDER BY id`, [projectId])).rows;
+      for (const s of subs) await queueProjectSharing(c, s.id, priority);
     }
   }
 

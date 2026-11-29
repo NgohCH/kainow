@@ -11,7 +11,11 @@ export type ChangeKind =
   | 'risk_handover'
   | 'approve_output'
   | 'set_budget'
-  | 'finance_adjustment';
+  | 'finance_adjustment'
+  // Shared items on a parent (D144): the common part changed or the item removed, and a copy's own dates.
+  | 'amend_shared_item'
+  | 'remove_shared_item'
+  | 'set_own_dates';
 
 export function effectiveCount(
   org: { required: number; projectsMayOverride: boolean },
@@ -65,6 +69,13 @@ export function kindAllowedIn(
     case 'set_budget':
     case 'finance_adjustment':
       return projectStatus === 'draft' || projectStatus === 'planned' || projectStatus === 'active';
+    // On the parent, while shared items can be added (as authorising a proposal).
+    case 'amend_shared_item':
+    case 'remove_shared_item':
+      return projectStatus === 'planned' || projectStatus === 'active';
+    // A copy's dates change as any task's do: while its sub-project is Active.
+    case 'set_own_dates':
+      return projectStatus === 'active';
   }
 }
 

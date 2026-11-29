@@ -69,14 +69,20 @@ export function doubleHolding(rows: MembershipRow[], today: string): ProjectRole
  * The required roles: exactly one Project Manager, a Member who is a different person, and an Owner or
  * a Sponsor. 'accepted' counts Scheduled and Active appointments; 'active' counts Active ones only.
  * A Project Manager followed by a successor (dates that do not overlap) still counts as one.
+ * A parent of sub-projects has no Members (D144): with `parent` it needs its leadership only.
  */
-export function requiredRolesCheck(rows: MembershipRow[], today: string, mode: 'accepted' | 'active'): { ok: boolean; missing: string[] } {
+export function requiredRolesCheck(
+  rows: MembershipRow[],
+  today: string,
+  mode: 'accepted' | 'active',
+  opts: { parent?: boolean } = {},
+): { ok: boolean; missing: string[] } {
   const counted = rows.filter((r) => (mode === 'active' ? membershipState(r, today) === 'active' : current(r, today)));
   const pmRows = counted.filter((r) => r.role === 'pm');
   const pms = new Set(pmRows.map((r) => r.userId));
   const missing: string[] = [];
   if (pmRows.length === 0 || doubleHolding(pmRows, today) === 'pm') missing.push('a Project Manager');
-  else if (!counted.some((r) => r.role === 'member' && !pms.has(r.userId))) missing.push('a Member who is not the Project Manager');
+  else if (!opts.parent && !counted.some((r) => r.role === 'member' && !pms.has(r.userId))) missing.push('a Member who is not the Project Manager');
   if (!counted.some((r) => r.role === 'owner' || r.role === 'sponsor')) missing.push('an Owner or a Sponsor');
   return { ok: missing.length === 0, missing };
 }

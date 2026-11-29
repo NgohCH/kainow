@@ -36,7 +36,7 @@ import { flagSentence, mayDeleteRecord } from '../history.ts';
 import type { ProjectRole, ProjectStatus } from '../projects.ts';
 import { DeleteAction } from './DeleteRestore.tsx';
 import { QuarantineBar } from './ReportSecret.tsx';
-import type { Person } from './AuthoriseForm.tsx';
+import { Assignee, type Person, who } from './AuthoriseForm.tsx';
 import { ModeLabel } from './ProjectCalendar.tsx';
 import { type RequestView } from '../changes.ts';
 import { ChangeRequestPanel, useRequests } from './ChangeRequest.tsx';
@@ -63,7 +63,8 @@ export interface TaskView {
   parentId: string | null;
   depth: number;
   title: string;
-  assignee: { id: string; displayName: string };
+  /** A shared copy with no assignee yet has id null and the name "Not assigned" (D144). */
+  assignee: { id: string | null; displayName: string };
   ownerAsWritten: string | null;
   dueOn: string;
   status: TaskStatus;
@@ -84,6 +85,16 @@ export interface TaskView {
   followedBy: { id: string | null; title: string } | null;
   reviewFlags: ReviewFlag[];
   proposal?: ProposalRef | null;
+  /** A copy of a parent's shared item that has no assignee yet: it cannot be started. */
+  notAssigned?: boolean;
+  /** The parent's shared item this task copies, or null for the sub-project's own task. */
+  sharedItemId?: string | null;
+  /** This copy keeps its own due date, approved in the sub-project. */
+  ownDates?: boolean;
+  /** The viewer (the sub-project lead or its Project Manager) may give the copy its first assignee, without approval. */
+  mayAssign?: boolean;
+  /** How many evidence lines the task has. */
+  evidenceCount?: number;
 }
 interface QuestionView {
   id: string;
@@ -591,7 +602,7 @@ export function ProposalLink({ proposal, projectId, title }: { proposal: Proposa
   );
 }
 
-type TaskForm = TaskAction | 'amend' | 'subtask' | 'cancel' | 'followup';
+type TaskForm = TaskAction | 'amend' | 'subtask' | 'cancel' | 'followup' | 'assign' | 'own-dates';
 
 interface TaskActionsProps {
   projectId: string; t: TaskView; hasChildren: boolean; work: WorkContext; act: Act; propose: Propose; canPropose: boolean; canClear: boolean;
@@ -668,6 +679,9 @@ export function TaskActions({
   const mayProposeChange = canPropose && !finished && !t.changeWaiting;
   const mayAddSubtask = mayProposeChange && t.depth < 2 && work.people.length > 0;
   const mayFollowUp = canPropose && t.status === 'cancelled';
+  // A copy of a parent's shared item (D144): its first assignee is given here without approval; its own due date is a proposal.
+  const mayAssign = Boolean(t.mayAssign);
+  const mayOwnDates = Boolean(t.sharedItemId) && canPropose && !finished && !t.changeWaiting;
   const cancel = () => setOpen(null);
   return (
     <>
@@ -680,7 +694,9 @@ export function TaskActions({
               {TASK_ACTION_LABEL[a]}
             </button>
           ))}
+          {mayAssign && <button className="primary" data-opener={opener('assign')} onClick={() => setOpen('assign')}>Assign</button>}
           {mayProposeChange && <button className="link-button" data-opener={opener('amend')} onClick={() => setOpen('amend')}>Propose a change</button>}
+          {mayOwnDates && <button className="link-button" data-opener={opener('own-dates')} onClick={() => setOpen('own-dates')}>Propose its own due date</button>}
           {mayAddSubtask && <button className="link-button" data-opener={opener('subtask')} onClick={() => setOpen('subtask')}>Add subtask</button>}
           {mayProposeChange && <button className="link-button" data-opener={opener('cancel')} onClick={() => setOpen('cancel')}>Propose cancellation</button>}
           {mayFollowUp && <button className="link-button" data-opener={opener('followup')} onClick={() => setOpen('followup')}>Propose follow-up task</button>}
@@ -718,6 +734,19 @@ export function TaskActions({
             </div>
           </form>
         )}
+        {open === 'assign' && (
+          <AssignForm
+            task={t}
+            people={work.people}
+            onCancel={cancel}
+            onSubmit={async (body) => {
+              const ok = await act(`/records/tasks/${t.id}/assign`, body, 'Assigned. The history records who gave it its assignee.');
+              if (ok) setOpen(null);
+              return ok;
+            }}
+          />
+        )}
+        {open === 'own-dates' && <OwnDatesForm task={t} onSubmit={send('set_own_dates')} onCancel={cancel} />}
         {open === 'amend' && <AmendForm task={t} people={work.people} onSubmit={send('amend_task')} onCancel={cancel} />}
         {open === 'subtask' && <AddSubtaskForm task={t} people={work.people} onSubmit={send('amend_task')} onCancel={cancel} />}
         {open === 'cancel' && <CancelForm task={t} tasks={work.tasks} onSubmit={send('cancel_task')} onCancel={cancel} />}
@@ -734,6 +763,48 @@ export function TaskActions({
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * A shared copy's first assignee (D144, spec §6): given by the sub-project's lead or its Project Manager without approval,
+ * to someone with an Active role in the sub-project or invited by email. Any later change is a proposal, as for any task.
+ */
+function AssignForm({ task, people, onSubmit, onCancel }: { task: TaskView; people: Person[]; onSubmit: (body: Record<string, unknown>) => Promise<boolean>; onCancel: () => void }) {
+  const [value, setValue] = useState('');
+  const [email, setEmail] = useState('');
+  return (
+    <form className="inline-form stack change-form" aria-label={`Assign ${task.title}`} onSubmit={(e) => { e.preventDefault(); void onSubmit(who(value, email)); }}>
+      <p className="meta">This task is shared from the parent project and has no assignee yet. Giving it its first one needs no approval; a later change does.</p>
+      <Assignee label="Assignee" people={people} value={value} onChange={setValue} email={email} onEmail={setEmail} />
+      <div className="decision">
+        <button className="primary">Assign</button>
+        <button type="button" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * A different due date for this sub-project's copy (spec §6): approved by the Owner or Sponsor under the sub-project's
+ * approval settings. From then on the copy keeps "Own dates": a later change of the parent's date is listed there for review.
+ */
+function OwnDatesForm({ task, onSubmit, onCancel }: { task: TaskView; onSubmit: (terms: Record<string, unknown>) => Promise<boolean>; onCancel: () => void }) {
+  const [dueOn, setDueOn] = useState(task.dueOn);
+  const [reason, setReason] = useState('');
+  return (
+    <form className="inline-form stack change-form" aria-label={`Propose its own due date for ${task.title}`} onSubmit={(e) => { e.preventDefault(); void onSubmit({ dueOn, reason }); }}>
+      <label>
+        Due date for this sub-project <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
+      </label>
+      <label>
+        Reason <input required maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </label>
+      <div className="decision">
+        <button className="primary">Propose</button>
+        <button type="button" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
   );
 }
 

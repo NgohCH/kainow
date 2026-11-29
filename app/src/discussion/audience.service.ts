@@ -18,7 +18,7 @@ type Db = Pool | PoolClient;
 export interface SourceAccessRow {
   id: string;
   projectId: string;
-  kind: 'notes' | 'minutes' | 'discussion' | 'summary';
+  kind: 'notes' | 'minutes' | 'discussion' | 'summary' | 'evidence';
   publication: 'published' | 'submitted' | 'returned';
   submittedBy: string | null;
   audience: AudienceRow;
@@ -171,10 +171,13 @@ export class AudienceService {
     }
   }
 
-  /** Creates an audience for a new meeting, thread or source; `actor` is recorded as who named the people. */
-  async create(db: Db, projectId: string, change: AudienceChange, actor: AuthUser): Promise<string> {
+  /**
+   * Creates an audience for a new meeting, thread or source; `actor` is recorded as who named the people. A thread on a
+   * parent gets the `parent_wide` audience of its announcements space (D144), with nobody named.
+   */
+  async create(db: Db, projectId: string, change: AudienceChange | { mode: 'parent_wide'; namedUserIds: [] }, actor: AuthUser): Promise<string> {
     const ctx = await this.access.context(actor, projectId, db);
-    this.assertNamable(ctx, change);
+    if (change.mode !== 'parent_wide') this.assertNamable(ctx, change);
     const at = this.now();
     const id = uuidv7(at.getTime());
     await db.query(`INSERT INTO audiences (id, project_id, mode, created_at) VALUES ($1, $2, $3, $4)`, [id, projectId, change.mode, at]);

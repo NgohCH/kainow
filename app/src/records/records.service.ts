@@ -33,18 +33,28 @@ import { type QuestionAction, type RiskAction, SEVERITIES, type Severity, questi
 import { insertHumanProposal } from './human-proposal';
 import { type ProposalLink, proposalLinks } from './proposal-links';
 import { DESCRIPTION_FOR_ACTIONS, readTaskDescription } from './task-description';
-import { TASK_ACTIONS, type TaskAction, type TaskStatus, ancestorsToReopen, parentMayComplete, taskIndicators, taskTransition } from './tasks';
+import { NOT_ASSIGNED_NAME, TASK_ACTIONS, type TaskAction, type TaskStatus, ancestorsToReopen, parentMayComplete, taskIndicators, taskTransition } from './tasks';
+import { effectiveLead } from '../projects/shared-leadership';
+import { insertSharedItem, parentStageOf } from '../shared-items/fan-out';
+import { evidenceCount, evidenceLines } from './evidence.service';
 
 export const MISSING_ACCOUNTABILITY = 'The project is missing a required role, so proposals cannot be approved until it is repaired.';
 export const NEEDS_ASSIGNEE = 'A task needs one assignee and a due date before it can be authorised.';
 export const HUMAN_LABEL = 'Human proposal — no discussion source';
+/** A parent project has no tasks of its own (D144, spec §4): its actions become shared items. */
+export const NO_TASKS_ON_PARENT = 'A parent project has no tasks of its own. Propose the work as a shared item: each sub-project receives a copy.';
+export const SHARED_ITEM_NEEDS_DUE = 'A shared item needs a due date before it can be authorised.';
+export const SHARED_ITEM_NO_ASSIGNEE = 'A shared item has no assignee on the parent: each sub-project gives its own copy one.';
+export const SHARED_ITEM_NO_SUBTASKS = 'A shared item has no subtasks on the parent: each sub-project adds its own to its copy.';
+/** A shared copy that nobody has been given yet (D144): it cannot be started or changed until it has an assignee. */
+export const NOT_ASSIGNED = 'This shared task has no assignee yet. The sub-project lead or the Project Manager gives it one first.';
 /** A cleaned record held in an open case (it is in view only once cleaned, see liveRecordSql): its label, or NULL. */
 /** A record held in a cleaned case is under review; a record masked at once as a possible copy awaits its check (I3). */
 const UNDER_REVIEW_SQL = (alias: string, kind: 'task' | 'decision' | 'question' | 'risk') =>
   `CASE WHEN ${alias}.held_case_id IS NOT NULL THEN '${UNDER_REVIEW_TEXT}' WHEN ${possibleCopySql(kind, `${alias}.id`)} THEN '${POSSIBLE_COPY_TEXT}' END AS "quarantineLabel"`;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export type RecordKind = 'task' | 'decision' | 'question' | 'risk';
+export type RecordKind = 'task' | 'decision' | 'question' | 'risk' | 'shared_item';
 export interface Created {
   record: { kind: RecordKind; id: string; subtaskIds?: string[] };
   delivered?: boolean;
@@ -125,7 +135,8 @@ export class RecordsService {
       `SELECT 'task' AS kind, id FROM tasks WHERE ${col} = $1 AND depth = 0
        UNION ALL SELECT 'decision', id FROM decisions WHERE ${col} = $1
        UNION ALL SELECT 'question', id FROM questions WHERE ${col} = $1
-       UNION ALL SELECT 'risk', id FROM risks WHERE ${col} = $1`,
+       UNION ALL SELECT 'risk', id FROM risks WHERE ${col} = $1
+       UNION ALL SELECT 'shared_item', id FROM shared_items WHERE ${col} = $1`,
       [id],
     );
     return rows[0] ? { kind: rows[0].kind, id: rows[0].id } : null;
@@ -137,7 +148,8 @@ export class RecordsService {
       `SELECT 'task' AS kind, id, origin_proposal_id AS proposal FROM tasks WHERE origin_proposal_id = ANY($1::uuid[]) AND depth = 0
        UNION ALL SELECT 'decision', id, origin_proposal_id FROM decisions WHERE origin_proposal_id = ANY($1::uuid[])
        UNION ALL SELECT 'question', id, origin_proposal_id FROM questions WHERE origin_proposal_id = ANY($1::uuid[])
-       UNION ALL SELECT 'risk', id, origin_proposal_id FROM risks WHERE origin_proposal_id = ANY($1::uuid[])`,
+       UNION ALL SELECT 'risk', id, origin_proposal_id FROM risks WHERE origin_proposal_id = ANY($1::uuid[])
+       UNION ALL SELECT 'shared_item', id, origin_proposal_id FROM shared_items WHERE origin_proposal_id = ANY($1::uuid[])`,
       [proposalIds],
     );
     return new Map(rows.map((r) => [r.proposal as string, { kind: r.kind, id: r.id }]));
@@ -221,6 +233,8 @@ export class RecordsService {
     at: Date,
     note: string | null,
   ): Promise<string> {
+    // Every way a task is made comes here: none on a parent (authorising its action makes a shared item instead).
+    if (ctx.project.isParent) throw new ConflictException(NO_TASKS_ON_PARENT);
     const id = uuidv7(at.getTime());
     const o = t.origin ? originColumns(t.origin) : { item: null, proposal: null };
     await c.query(
@@ -250,6 +264,10 @@ export class RecordsService {
     let deliver: (() => Promise<boolean>) | null = null;
     switch (content.kind) {
       case 'action': {
+        if (ctx.project.isParent) {
+          record = await this.sharedItemFrom(c, ctx, origin, content, body, user, at);
+          break;
+        }
         const who = await this.assignee(c, ctx, user, body, at);
         const dueOn = this.dueOf(body.dueOn);
         deliver = who.deliver;
@@ -322,6 +340,25 @@ export class RecordsService {
     }
     await writeAudit(c, { at, action: `record.authorised`, actorUserId: user.id, subjectType: 'project', subjectId: ctx.project.id, detail: { kind: record.kind, id: record.id, ...('itemId' in origin ? { itemId: origin.itemId } : { proposalId: origin.proposalId }) } });
     return { record, deliver };
+  }
+
+  /**
+   * A parent's people's action, authorised (D144, spec §6): a shared item with no assignee, which reaches every Planned
+   * or Active sub-project through the queue. AI proposals and anything with an assignee or subtasks are refused.
+   */
+  private async sharedItemFrom(c: PoolClient, ctx: ProjectContext, origin: Origin, content: Content, body: Record<string, unknown>, user: AuthUser, at: Date) {
+    const given = (v: unknown) => v !== undefined && v !== null && v !== '';
+    if (given(body.assigneeId) || given(body.inviteEmail)) throw new BadRequestException(SHARED_ITEM_NO_ASSIGNEE);
+    if (Array.isArray(body.subtasks) && body.subtasks.length > 0) throw new BadRequestException(SHARED_ITEM_NO_SUBTASKS);
+    if (typeof body.dueOn !== 'string' || !isCalendarDate(body.dueOn)) throw new BadRequestException(SHARED_ITEM_NEEDS_DUE);
+    // An AI proposal (from the parent's announcements space, D144 spec §10) has no description of its own.
+    const proposed = 'proposalId' in origin ? (await c.query(`SELECT description FROM human_proposals WHERE id = $1`, [origin.proposalId])).rows[0] : undefined;
+    const description = body.description === undefined ? ((proposed?.description as string | null | undefined) ?? null) : readTaskDescription(body.description);
+    const stageId = await parentStageOf(c, ctx.project.id, body.stageId);
+    const id = await insertSharedItem(
+      c, { parentId: ctx.project.id, origin, title: content.text, description, dueOn: body.dueOn, stageId }, user.id, at,
+    );
+    return { kind: 'shared_item' as const, id };
   }
 
   /** A person's own proposal without a discussion source (V1.0 proposals §4). */
@@ -475,7 +512,7 @@ export class RecordsService {
            FROM tasks t WHERE t.id = $1 AND ${liveRecordSql('t')} ${lock ? 'FOR UPDATE' : ''}`,
         [taskId],
       )
-    ).rows[0] as { id: string; parentId: string | null; depth: number; assigneeId: string; status: TaskStatus; dueOn: string } | undefined;
+    ).rows[0] as { id: string; parentId: string | null; depth: number; assigneeId: string | null; status: TaskStatus; dueOn: string } | undefined;
     // Deleted between the two reads (the project lock is taken by then for a change).
     if (!task) throw new NotFoundException();
     return { ctx, task };
@@ -490,6 +527,7 @@ export class RecordsService {
     return this.tx(async (c) => {
       const { ctx, task } = await this.taskContext(c, user, taskId, true);
       if (ctx.roles.length === 0) throw new ForbiddenException(GRANT_READ_ONLY);
+      if (task.assigneeId === null) throw new ConflictException(NOT_ASSIGNED);
       const verdict = taskTransition({
         action,
         status: task.status,
@@ -667,6 +705,8 @@ export class RecordsService {
       authorised: { by: more.authorisedBy as string, at: more.authorisedAt as Date },
       blocked: block ? { reason: block.note as string | null, by: block.actor as string, at: block.at as Date } : null,
       proposal: view.proposal,
+      // Each line named only for a reader who may open it; otherwise "Evidence you cannot open" (D144, spec §7).
+      evidence: await evidenceLines(this.pool, this.audiences, ctx, user, task.id),
     };
   }
 
@@ -695,7 +735,8 @@ export class RecordsService {
   private async taskViews(ctx: ProjectContext, user: AuthUser, flagsOf: Awaited<ReturnType<RecordsService['openFlags']>>, links: Map<string, ProposalLink>) {
     const tasks = (
       await this.pool.query(
-        `SELECT t.id, t.parent_id AS "parentId", t.depth, t.title, t.assignee_id AS "assigneeId", u.display_name AS "assigneeName",
+        `SELECT t.id, t.parent_id AS "parentId", t.depth, t.title, t.assignee_id AS "assigneeId", COALESCE(u.display_name, '${NOT_ASSIGNED_NAME}') AS "assigneeName",
+                t.shared_item_id AS "sharedItemId", t.own_dates AS "ownDates",
                 t.owner_as_written AS "ownerAsWritten", to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", t.status,
                 to_char(p.due_on, 'YYYY-MM-DD') AS "parentDueOn",
                 CASE WHEN i.id IS NULL THEN NULL WHEN i.status = 'invited' AND i.expires_at <= $4 THEN 'expired' ELSE i.status END AS "invitationStatus",
@@ -709,7 +750,7 @@ export class RecordsService {
                 t.deadline_review_required AS "deadlineReviewRequired",
                 to_char(t.completed_at AT TIME ZONE 'Asia/Kuala_Lumpur', 'YYYY-MM-DD') AS "completedOn",
                 ${UNDER_REVIEW_SQL('t', 'task')}
-           FROM tasks t JOIN users u ON u.id = t.assignee_id
+           FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id
            LEFT JOIN tasks p ON p.id = t.parent_id
            LEFT JOIN tasks fo ON fo.id = t.follows_task_id
            LEFT JOIN invitations i ON i.id = t.invitation_id
@@ -724,20 +765,29 @@ export class RecordsService {
       )
     ).rows;
     const itemIds = tasks.filter((t) => t.itemId).map((t) => t.itemId as string);
-    const [flags, evidence, quoteChanged, blockNotes, calendar] = await Promise.all([
+    const [flags, evidence, quoteChanged, blockNotes, calendar, evidenceCounts] = await Promise.all([
       itemSourceFlags(this.pool, itemIds),
       itemDiscussionEvidence(this.pool, itemIds),
       quoteChangedItems(this.pool, itemIds),
       latestBlockNotes(this.pool, tasks.filter((t) => t.status === 'blocked' && !t.quarantineLabel).map((t) => t.id as string)),
       loadEffective(this.pool, ctx.project.id),
+      evidenceCount(this.pool, tasks.map((t) => t.id as string)),
     ]);
     const soonEnd = dueSoonEnd(ctx.today, calendar.cal);
+    // Who may give a shared copy its first assignee here: the sub-project's lead or the Project Manager (spec §14).
+    const assigner = ctx.roles.includes('pm') || (effectiveLead(ctx) !== null && effectiveLead(ctx) === user.id);
+    const mayAssignNow = assigner && (ctx.project.status === 'planned' || ctx.project.status === 'active');
     return tasks.map((t) => ({
       id: t.id,
       parentId: t.parentId,
       depth: t.depth,
       title: t.title,
-      assignee: { id: t.assigneeId, displayName: t.assigneeName },
+      // "Not assigned" stands where a name would (a shared copy before its first assignee).
+      assignee: { id: (t.assigneeId ?? null) as string | null, displayName: t.assigneeName as string },
+      notAssigned: t.assigneeId === null,
+      sharedItemId: (t.sharedItemId ?? null) as string | null,
+      ownDates: t.ownDates as boolean,
+      mayAssign: t.assigneeId === null && t.sharedItemId !== null && t.status === 'not_started' && mayAssignNow,
       ownerAsWritten: t.ownerAsWritten,
       dueOn: t.dueOn,
       status: t.status as TaskStatus,
@@ -749,7 +799,8 @@ export class RecordsService {
         status: t.status,
         dueOn: t.dueOn,
         parentDueOn: t.parentDueOn,
-        assigneeActive: isActiveIn(ctx, t.assigneeId),
+        // An unassigned copy waits for nobody's membership: "Not assigned" says what it needs.
+        assigneeActive: t.assigneeId === null || isActiveIn(ctx, t.assigneeId),
         invitationStatus: t.invitationStatus,
         today: ctx.today,
         deadlineReviewRequired: t.deadlineReviewRequired,
@@ -762,7 +813,7 @@ export class RecordsService {
       follows: (t.follows ?? null) as { id: string; title: string } | null,
       followedBy: (t.followedBy ?? null) as { id: string; title: string } | null,
       // What this viewer may do now (notes are asked for when they act).
-      mayAct: ctx.roles.length === 0 || t.status === 'cancelled' ? [] : TASK_ACTIONS.filter(
+      mayAct: ctx.roles.length === 0 || t.status === 'cancelled' || t.assigneeId === null ? [] : TASK_ACTIONS.filter(
         (action) =>
           !(t.deadlineReviewRequired && MARKED_REFUSES.includes(action)) &&
           taskTransition({
@@ -776,6 +827,8 @@ export class RecordsService {
       ),
       proposal: links.get(t.id) ?? null,
       reviewFlags: flagsOf('task', t.id),
+      // How many evidence lines the task has: a count, never names (D144, spec §7).
+      evidenceCount: evidenceCounts.get(t.id) ?? 0,
     }));
   }
 

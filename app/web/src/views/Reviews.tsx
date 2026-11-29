@@ -6,6 +6,7 @@ import { formatWhen } from '../format.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { reviewItems } from '../ui/home.ts';
+import { underParent } from '../ui/parentGrid.ts';
 
 const columns: Column<NeedsYouItem>[] = [
   { key: 'project', header: 'Project', sortValue: (i) => i.projectName.toLowerCase(), cell: (i) => i.projectName },
@@ -22,7 +23,8 @@ export function Reviews() {
   useEffect(() => {
     let stale = false;
     api.get<PersonalDashboard>(`/dashboard/me?${homeQuery(DEFAULT_PREFS.home, false)}`).then(
-      (r) => !stale && setItems(reviewItems(r.needsYou)),
+      // A sub-project's items stand under their parent for its leadership, by sub-project (D144).
+      (r) => !stale && setItems(underParent(reviewItems(r.needsYou))),
       (e: Error) => !stale && setError(e.message),
     );
     return () => {

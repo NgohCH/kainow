@@ -10,6 +10,7 @@ export interface Person {
 
 export interface AudienceView {
   id: string;
+  /** A parent project's announcements space reports `parent_wide` (D144): see isAnnouncements. */
   mode: 'project' | 'restricted';
   namedUsers: Person[];
   changedAt: string | null;
@@ -34,6 +35,8 @@ export interface MessageView {
   deletedAt?: string;
   deleteReason?: string;
   replyTo: { id: string; no: number; quote: string | null; notice: string | null } | null;
+  /** In a parent's announcements space, for its leadership only: the sub-project a reply was written for. */
+  subProject?: { id: string; name: string } | null;
 }
 
 export interface ThreadView {
@@ -61,7 +64,7 @@ export interface DiscussionItem {
   lastActivityAt: string;
   meetingDate: string | null;
   state: 'open' | 'ended' | null;
-  audienceMode: 'project' | 'restricted';
+  audienceMode: 'project' | 'restricted' | 'parent_wide';
   messageCount: number | null;
   label: string | null;
 }
@@ -87,8 +90,9 @@ export const listDiscussion = (projectId: string) =>
 export const startThread = (projectId: string, title: string) =>
   api.post<ThreadView>(`/projects/${projectId}/threads`, { kind: 'discussion', title });
 export const getThread = (threadId: string) => api.get<ThreadView>(`/threads/${threadId}`);
-export const postMessage = (threadId: string, body: string, replyToId?: string) =>
-  api.post<MessageView>(`/threads/${threadId}/messages`, { body, ...(replyToId ? { replyToId } : {}) });
+/** `subProjectId`: in a parent's announcements space, the sub-project a person in several replies for. */
+export const postMessage = (threadId: string, body: string, replyToId?: string, subProjectId?: string) =>
+  api.post<MessageView>(`/threads/${threadId}/messages`, { body, ...(replyToId ? { replyToId } : {}), ...(subProjectId ? { subProjectId } : {}) });
 export const editMessage = (messageId: string, body: string, basedOnVersion: number) =>
   api.put<MessageView>(`/messages/${messageId}`, { body, basedOnVersion });
 export const moderate = (messageId: string, action: ModerationAction, reason: string) =>
@@ -420,7 +424,10 @@ export function versionOriginText(v: { origin: 'paste' | 'upload' | 'meeting' | 
   }
 }
 
-export const restrictedLabel = (mode: 'project' | 'restricted'): string | null => (mode === 'restricted' ? 'Source restricted' : null);
+/** A parent project's announcements space (D144): its audience is the leadership and every open sub-project's people. */
+export const isAnnouncements = (audience: { mode: string }): boolean => audience.mode === 'parent_wide';
+
+export const restrictedLabel = (mode: 'project' | 'restricted' | 'parent_wide'): string | null => (mode === 'restricted' ? 'Source restricted' : null);
 
 const DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', year: 'numeric' });
 const DAY_TIME = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });

@@ -8,7 +8,7 @@ import { seedOrganisation } from '../testing/projects';
 import { loadConfig } from '../config';
 import { runMigrations } from '../db/migrate';
 import { SKIP_NO_DB, resetPublicSchema, testDatabaseUrl } from '../testing/db';
-import { CaptureSender, FakeClock, testEnv } from '../testing/fakes';
+import { CaptureSender, FakeClock, NO_FAN_OUT_NUDGE, testEnv } from '../testing/fakes';
 import { UsersService } from './users.service';
 
 const EMAIL = 'admin@example.org';
@@ -43,7 +43,7 @@ describe('people over HTTP', { skip: SKIP_NO_DB }, () => {
     adminId = (await new UsersService(pool, clock.now).create({ email: EMAIL, displayName: 'Admin' })).id;
     // New Administrators must be on an organisation email domain.
     await pool.query(`INSERT INTO eligible_domains (id, domain, added_by, added_at) VALUES (gen_random_uuid(), 'example.org', $1, now())`, [adminId]);
-    app = await createApp(config, { codeSender: sender, clock: clock.now, logger: false, extractionQueue: { enqueue: async () => undefined } });
+    app = await createApp(config, { codeSender: sender, clock: clock.now, logger: false, fanOutNudge: NO_FAN_OUT_NUDGE, extractionQueue: { enqueue: async () => undefined } });
     await app.listen(0);
     base = await app.getUrl();
     await api('POST', '/auth/request-code', { email: EMAIL }, false);

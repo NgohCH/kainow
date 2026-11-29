@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import { unscopedMessageSql } from '../discussion/audience';
 import { uuidv7 } from '../common/uuid7';
 import type { AnalysisQueue } from './queue';
 
@@ -25,7 +26,7 @@ export async function insertRun(db: Db, run: NewRun): Promise<string> {
   const id = uuidv7(run.at.getTime());
   await db.query(
     `INSERT INTO analysis_runs (id, thread_id, kind, trigger, requested_by, status, covers_from_no, covers_through_no, selected_message_ids, created_at)
-     VALUES ($1, $2, $3, $4, $5, 'queued', $6, COALESCE($7, (SELECT COALESCE(max(message_no), 0) FROM discussion_messages WHERE thread_id = $2 AND state = 'visible')), $8, $9)`,
+     VALUES ($1, $2, $3, $4, $5, 'queued', $6, COALESCE($7, (SELECT COALESCE(max(message_no), 0) FROM discussion_messages m WHERE thread_id = $2 AND state = 'visible' AND ${unscopedMessageSql('m')})), $8, $9)`,
     [id, run.threadId, run.kind, run.trigger, run.requestedBy, run.coversFromNo, run.coversThroughNo, run.selectedMessageIds ?? null, run.at],
   );
   return id;

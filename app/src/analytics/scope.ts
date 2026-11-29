@@ -14,7 +14,10 @@ export interface Scoped {
 
 const byName = (a: { name: string; id: string }, b: { name: string; id: string }) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 
-/** The projects the analytics filters select (status, department with owned/contributed, archived), ordered by name. Shared by every panel. */
+/**
+ * The projects the analytics filters select (status, department with owned/contributed, archived), ordered by name. Shared
+ * by every panel. A parent of sub-projects is a grouping, not a unit of work (D144): its sub-projects are counted, never it.
+ */
 export async function selectProjects(pool: Pool, f: AnalyticsFilters, today: string): Promise<Scoped[]> {
   const params: unknown[] = [f.statuses];
   let dept = '';
@@ -29,7 +32,7 @@ export async function selectProjects(pool: Pool, f: AnalyticsFilters, today: str
       `SELECT p.id, p.name, p.status, p.owning_department_id AS "departmentId", d.name AS department,
               COALESCE((SELECT array_agg(pd.department_id::text) FROM project_departments pd WHERE pd.project_id = p.id AND pd.department_id <> p.owning_department_id), '{}') AS contributing
          FROM projects p JOIN departments d ON d.id = p.owning_department_id
-        WHERE p.status = ANY($1::text[])${dept}`,
+        WHERE p.status = ANY($1::text[]) AND NOT p.is_parent${dept}`,
       params,
     )
   ).rows as Scoped[];

@@ -16,6 +16,7 @@ import { plural } from '../format.ts';
 import { HOME_SECTION_LABELS, openChoice, shownViews, type HomeSection, type Prefs, type Views } from '../prefs.ts';
 import { type ProjectStatus, roleLabel } from '../projects.ts';
 import { AttentionQueue } from '../ui/AttentionQueue.tsx';
+import { underParent } from '../ui/parentGrid.ts';
 import { Box } from '../ui/Box.tsx';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
@@ -157,7 +158,8 @@ export function Home({ userName, prefs, ready, failed, onChange }: { userName: s
             </label>
           </div>
         )}
-        {d && <AttentionQueue items={d.needsYou} empty={empty?.needsYou ?? ''} view={views.needsYou} />}
+        {/* The shared leadership's sub-project items stand under their parent, named with their sub-project (D144). */}
+        {d && <AttentionQueue items={underParent(d.needsYou)} empty={empty?.needsYou ?? ''} view={views.needsYou} />}
       </Box>
     ),
     myTasks: () => (

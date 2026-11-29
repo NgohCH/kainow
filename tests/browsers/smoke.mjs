@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
 import { REVIEW_NOTE, REVIEW_NOTE_PROJECT, createReviewRun } from './review-run.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -382,6 +383,116 @@ const STEPS = [
     await page.getByRole('heading', { name: 'Operations', level: 1 }).waitFor();
     await page.getByRole('heading', { name: 'Backups', level: 3, exact: true }).waitFor();
   }],
+  // Sub-projects (11a.3, D144): a parent made on screen, two sub-projects, a shared item authorised once that reaches both,
+  // given its first assignee in one of them, and the parent's grid. The Owner role and the sub-projects' Members are added
+  // in the database (no email is read), as review-run.mjs adds its run; the worker must run, since copies go through its queue.
+  ['Create a parent project', async (page, run) => {
+    if (!DATABASE_URL) throw new NotChecked('DATABASE_URL is not set, so the parent cannot be given its Owner');
+    run.parentName = `Smoke parent ${run.browser} ${run.size} ${Date.now().toString(36)}`;
+    await menuLink(page, 'Projects');
+    await page.getByRole('heading', { name: 'Projects', level: 1 }).waitFor();
+    await page.locator('main').getByRole('button', { name: 'New project', exact: true }).click();
+    const form = page.getByRole('region', { name: 'New project' });
+    await form.getByLabel('Name', { exact: true }).fill(run.parentName);
+    await form.getByLabel('Purpose').fill('The same checklist in every programme of Example Organisation.');
+    await form.getByLabel('Owning department').selectOption({ index: 1 });
+    await form.getByLabel('Parent of sub-projects').check();
+    await form.getByRole('button', { name: 'Create project' }).click();
+    await page.getByRole('heading', { name: run.parentName, level: 1 }).waitFor();
+    run.parentId = page.url().match(/#\/projects\/([0-9a-f-]{36})/)[1];
+    // The creator is its Project Manager; the Administrator is also its Owner, so it may authorise its shared items.
+    await sql("INSERT INTO memberships (id, project_id, user_id, role, starts_on) SELECT $1, $2, id, 'owner', (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date - 1 FROM users WHERE email = $3", [randomUUID(), run.parentId, EMAIL]);
+    await page.reload();
+    await page.getByRole('heading', { name: run.parentName, level: 1 }).waitFor();
+    await moveTo(page, 'Move to Planned');
+    await moveTo(page, 'Make Active');
+  }],
+  ['Add two sub-projects', async (page, run) => {
+    await projectTab(page, 'Sub-projects');
+    run.subs = [];
+    for (const [name, member] of [['Programme A', 'load-150@example.org'], ['Programme B', 'load-151@example.org']]) {
+      await page.locator('main').getByRole('button', { name: 'New sub-project', exact: true }).click();
+      const form = page.getByRole('region', { name: 'New sub-project' });
+      // The Name label also holds its hint, so the field's name starts with "Name".
+      await form.getByRole('textbox', { name: /^Name/ }).fill(name);
+      await form.getByRole('button', { name: 'Create sub-project' }).click();
+      await page.getByText(`"${name}" was created as a Draft.`).waitFor();
+      const id = (await sql('SELECT id FROM projects WHERE parent_id = $1 AND name = $2', [run.parentId, name]))[0].id;
+      await sql("INSERT INTO memberships (id, project_id, user_id, role, starts_on) SELECT $1, $2, id, 'member', (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date - 1 FROM users WHERE email = $3", [randomUUID(), id, member]);
+      run.subs.push({ id, name, member });
+    }
+    await page.locator('main table').getByRole('link', { name: 'Programme B', exact: true }).waitFor();
+    // Each is started on its own Overview: Planned gives it the parent's shared items.
+    for (const s of run.subs) {
+      await page.goto(`${base}/#/projects/${s.id}`);
+      await page.getByRole('heading', { name: s.name, level: 1 }).waitFor();
+      await page.getByText(run.parentName).first().waitFor();
+      await moveTo(page, 'Move to Planned');
+      await moveTo(page, 'Make Active');
+    }
+  }],
+  ['Authorise a shared item', async (page, run) => {
+    run.item = 'Submit the self-assessment report';
+    await page.goto(`${base}/#/projects/${run.parentId}/shared-items`);
+    await page.getByRole('heading', { name: 'Shared items', level: 2 }).waitFor();
+    await page.locator('main').getByRole('button', { name: 'Propose a shared item', exact: true }).click();
+    const form = page.getByRole('region', { name: 'Propose a shared item' });
+    await form.getByLabel('What is to be done').fill(run.item);
+    await form.getByRole('button', { name: 'Propose', exact: true }).click();
+    await page.getByText('Proposed. The Owner or a Sponsor authorises it here.').waitFor();
+    await page.locator('main').getByRole('button', { name: `Authorise ${run.item}` }).click();
+    const authorise = page.getByRole('form', { name: `Authorise the shared item ${run.item}` });
+    const due = new Date(Date.now() + 8 * 3600e3 + 14 * 86400e3).toISOString().slice(0, 10);
+    await authorise.getByLabel('Due date').fill(due);
+    await authorise.getByRole('button', { name: 'Authorise', exact: true }).click();
+    await page.getByText('Authorised. It is being shared with every Planned and Active sub-project.').waitFor();
+    // The worker makes the copies; the page shows how far it has got.
+    for (let i = 0; i < 25; i++) {
+      await page.reload();
+      await page.getByRole('heading', { name: 'Shared items', level: 2 }).waitFor();
+      // The heading comes before the list: wait for the list's words, not just count them.
+      if (await page.getByText('Applied to 2 of 2 sub-projects').first().waitFor({ timeout: 3000 }).then(() => true, () => false)) return;
+    }
+    throw new Error('the shared item was not applied to both sub-projects within 90 s (is the worker running?)');
+  }],
+  ['See it in both sub-projects', async (page, run) => {
+    for (const s of run.subs) {
+      await page.goto(`${base}/#/projects/${s.id}/work`);
+      await page.getByRole('heading', { name: 'Tasks', level: 2 }).waitFor();
+      await page.locator('main').getByText(run.item).first().waitFor();
+      s.copy = (await sql('SELECT t.id FROM tasks t JOIN shared_items i ON i.id = t.shared_item_id WHERE t.project_id = $1 AND i.title = $2', [s.id, run.item]))[0].id;
+    }
+  }],
+  ['Assign it', async (page, run) => {
+    const [a] = run.subs;
+    await page.goto(`${base}/#/projects/${a.id}/tasks/${a.copy}`);
+    await page.getByRole('heading', { name: run.item, level: 2 }).waitFor();
+    await page.locator('main').getByText('Not assigned').first().waitFor();
+    await page.locator('main').getByRole('button', { name: 'Assign', exact: true }).click();
+    const form = page.getByRole('form', { name: `Assign ${run.item}` });
+    const who = form.locator('label').filter({ hasText: /^\s*Assignee/ }).locator('select').first();
+    const person = await who.locator('option').filter({ hasText: /Load Person 150/ }).first().getAttribute('value');
+    await who.selectOption(person);
+    await form.getByRole('button', { name: 'Assign', exact: true }).click();
+    await page.getByText('Assigned. The history records who gave it its assignee.').waitFor();
+    await page.locator('main').getByText('Load Person 150').first().waitFor();
+  }],
+  ['Open the grid', async (page, run) => {
+    await page.goto(`${base}/#/projects/${run.parentId}`);
+    await page.getByRole('heading', { name: run.parentName, level: 1 }).waitFor();
+    await projectTab(page, 'Grid');
+    await page.getByRole('heading', { name: 'Grid', level: 2 }).waitFor();
+    const grid = page.locator('main table.parent-grid');
+    await grid.getByRole('rowheader', { name: new RegExp('^' + escape(run.item)) }).waitFor();
+    // Below 700 px one sub-project at a time, chosen from a list.
+    const picker = page.locator('main .grid-picker select');
+    if (await picker.isVisible()) {
+      await picker.selectOption({ label: (await picker.locator('option').filter({ hasText: /^Programme B/ }).first().textContent()) });
+      await grid.getByRole('columnheader', { name: /^Programme B/ }).waitFor();
+    } else {
+      for (const s of run.subs) await grid.getByRole('columnheader', { name: new RegExp('^' + escape(s.name)) }).waitFor();
+    }
+  }],
   ['Sign out', async (page) => {
     // Sign out is in the person menu (the button with the person's name).
     await openPersonMenu(page);
@@ -398,6 +509,25 @@ async function notSideways(page) {
 }
 
 /** A side-menu link. Below 900 px the side menu is closed behind the top bar's Menu button, so that is opened first. */
+/** One statement on the test installation's database (DATABASE_URL); its rows. */
+async function sql(text, params = []) {
+  const pg = createRequire(join(here, '..', '..', 'app', 'package.json'))('pg');
+  const db = new pg.Client({ connectionString: DATABASE_URL });
+  await db.connect();
+  try {
+    return (await db.query(text, params)).rows;
+  } finally {
+    await db.end();
+  }
+}
+
+/** A lifecycle change on the project's Overview: its button, then the same button in the form it opens. */
+async function moveTo(page, label) {
+  await page.locator('main').getByRole('button', { name: label, exact: true }).first().click();
+  await page.getByRole('form', { name: label }).getByRole('button', { name: label, exact: true }).click();
+  await page.getByText(`${label}: done.`).waitFor();
+}
+
 async function menuLink(page, name) {
   await toTop(page);
   const toggle = page.locator('#menu-toggle');

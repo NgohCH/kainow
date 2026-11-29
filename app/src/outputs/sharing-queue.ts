@@ -44,7 +44,8 @@ export async function queueUserSharing(c: PoolClient, userId: string, priority: 
         AND (EXISTS (SELECT 1 FROM storage_grants g WHERE g.folder_id = f.id AND g.user_id = $1 AND g.state <> 'revoked')
              OR (f.level = 'source_root' AND EXISTS (SELECT 1 FROM storage_admins a WHERE a.user_id = $1 AND a.ended_at IS NULL))
              OR split_part(f.key, '/', 2) IN (SELECT project_id::text FROM memberships WHERE user_id = $1
-                                               UNION SELECT project_id::text FROM access_grants WHERE user_id = $1))
+                                               UNION SELECT project_id::text FROM access_grants WHERE user_id = $1
+                                               UNION SELECT s.id::text FROM access_grants g JOIN projects s ON s.parent_id = g.project_id WHERE g.user_id = $1))
       ORDER BY f.id`,
     [userId],
   );

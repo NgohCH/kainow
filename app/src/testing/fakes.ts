@@ -57,3 +57,11 @@ export class FakeClock {
 export function differentCode(code: string): string {
   return String((Number(code) + 1) % 1_000_000).padStart(6, '0');
 }
+
+/**
+ * A shared-item fan-out nudge that does nothing, for suites that build the app with `createApp` themselves. Without it the
+ * app starts a real queue client in the background on start-up; when the test closes the app before that client is ready
+ * (the first run on a database without the queue's schema takes seconds to create it), the client starts afterwards and
+ * keeps the test process from ever exiting.
+ */
+export const NO_FAN_OUT_NUDGE = { nudge: async (): Promise<void> => undefined };

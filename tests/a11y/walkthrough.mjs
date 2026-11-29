@@ -8,13 +8,8 @@ const TODAY = "(now() at time zone 'Asia/Kuala_Lumpur')::date";
 /** Looks like a credential to Kainow (an API key), and is not one. */
 const FAKE_KEY = 'sk-' + 'example'.repeat(4);
 
-/**
- * `wide` and `narrow`: two signed-in pages of the administrator. `check(name, page)` audits a page. `signInAs(email)` gives
- * another person's page. `expectRefusal(page, status, path)` allows one refusal the walk asks for; the audit fails when it
- * does not come.
- */
-export async function walkthrough({ base, db, api, must, check, wide, narrow, signInAs, expectRefusal, user, memberId, department }) {
-  // --- Helpers ---------------------------------------------------------------------------------------------------------
+/** The walk's helpers, shared by the 11a.1 walk and the sub-projects walk (D144). */
+function helpers({ base, db, check, wide, narrow }) {
   const say = (ok, what) => {
     if (!ok) throw new Error(`walkthrough: ${what}`);
   };
@@ -132,6 +127,16 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
   };
   const member = (projectId, who, role, from = 0, until = null) =>
     db.query(`insert into memberships (id, project_id, user_id, role, starts_on, expires_on) values ($1, $2, $3, $4, ${TODAY} - $5::int, $6)`, [randomUUID(), projectId, who, role, from, until]);
+  return { say, open, settle, text, hashOf, needsYouView, focused, partText, sees, press, fill, both, follow, member };
+}
+
+/**
+ * `wide` and `narrow`: two signed-in pages of the administrator. `check(name, page)` audits a page. `signInAs(email)` gives
+ * another person's page. `expectRefusal(page, status, path)` allows one refusal the walk asks for; the audit fails when it
+ * does not come.
+ */
+export async function walkthrough({ base, db, api, must, check, wide, narrow, signInAs, expectRefusal, user, memberId, department }) {
+  const { say, open, settle, text, hashOf, needsYouView, focused, partText, sees, press, fill, both, follow, member } = helpers({ base, db, check, wide, narrow });
 
   // --- The project the walk works in: created, staffed and started ---------------------------------------------------------
   const project = async (name) => {
@@ -557,4 +562,194 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
   await wide.reload({ waitUntil: 'networkidle0' });
   say((await wide.$eval('html', (e) => e.getAttribute('data-tabs'))) === 'grey', 'the chosen tab style is not kept');
   must('preferences', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false, tabStyle: 'boxes' }));
+}
+
+/**
+ * The sub-projects walk (11a.3, D144): a parent made and led through the API, its sub-projects and shared items made on
+ * screen and through the API, then every new screen audited at both widths, in Light and in Dark: the parent's tabs, the
+ * grid (two pages, sorted on screen, and one sub-project picked at 375 px), a sub-project's page with its parent's name,
+ * a shared copy's task page ("Not assigned", Assign, evidence and its own dates), and the announcements with a reply that
+ * only its own sub-project and the leadership read. A shared item is authorised on screen and must reach both started
+ * sub-projects through the worker ("Applied to 2 of 2"). `signInAs(email)` gives another person's page (1200 px).
+ */
+export async function subProjectsWalk({ base, db, api, must, check, wide, narrow, signInAs, user, department }) {
+  const { say, open, settle, text, sees, press, fill, both } = helpers({ base, db, check, wide, narrow });
+  const person = async (email, name) => {
+    const id = randomUUID();
+    await db.query("insert into users (id, email, display_name, role) values ($1, $2, $3, 'member')", [id, email, name]);
+    return id;
+  };
+  const role = async (projectId, who, r) => {
+    const id = randomUUID();
+    await db.query(`insert into memberships (id, project_id, user_id, role, starts_on) values ($1, $2, $3, $4, ${TODAY} - 1)`, [id, projectId, who, r]);
+    return id;
+  };
+
+  // --- The parent and its leadership: the administrator is its Project Manager (as creator) and its Owner ------------------
+  const parentName = 'Example accreditation';
+  const parent = must('parent', await api('POST', '/projects', { name: parentName, purpose: 'Accredit every programme of Example Organisation.', owningDepartmentId: department.id, isParent: true })).project;
+  say(parent.isParent === true, 'the new project is not a parent');
+  await role(parent.id, user, 'owner');
+  for (const to of ['planned', 'active']) must(`parent ${to}`, await api('POST', `/projects/${parent.id}/transition`, { to }));
+  /** A shared item proposed by the Project Manager and authorised by the Owner (the administrator holds both). */
+  const share = async (words, dueOn, description) => {
+    const p = must('shared proposal', await api('POST', `/projects/${parent.id}/proposals`, { kind: 'action', text: words })).proposal;
+    const r = must('shared item', await api('POST', `/proposals/${p.id}/authorise`, { dueOn, ...(description ? { description } : {}) }));
+    say(r.record?.kind === 'shared_item', `an authorised parent proposal became ${r.record?.kind}`);
+    return r.record.id;
+  };
+  const selfAssessment = await share('Submit the self-assessment report', addDays(-3), 'Use the 2026 template of Example Organisation.');
+  await share('Collect the staff records', addDays(4));
+  await share('Book the review visit', addDays(40));
+
+  // --- Sub-projects: the first made on screen, the others through the API; two are started with their own people ----------
+  const parentHash = (tab = '') => `#/projects/${parent.id}${tab ? `/${tab}` : ''}`;
+  const newSub = 'section[aria-label="New sub-project"]';
+  await both('parent, sub-projects tab, empty with the New sub-project form open', parentHash('sub-projects'), (page) => press(page, 'New sub-project'));
+  await fill(wide, 'Name', 'Programme A', newSub);
+  await press(wide, 'Create sub-project', newSub);
+  await sees(wide, '"Programme A" was created as a Draft.');
+  const a = (await db.query('select id from projects where parent_id = $1 and name = $2', [parent.id, 'Programme A'])).rows[0].id;
+  const b = must('sub-project B', await api('POST', `/projects/${parent.id}/sub-projects`, { name: 'Programme B' })).id;
+  // Ten more, left as Drafts, so the grid and the table have a second page.
+  for (const letter of 'CDEFGHIJKL') must('sub-project', await api('POST', `/projects/${parent.id}/sub-projects`, { name: `Programme ${letter}` }));
+  const asterEmail = 'aster.a11y@example.org';
+  const aster = await person(asterEmail, 'Aster Member');
+  const birch = await person('birch.a11y@example.org', 'Birch Member');
+  const leadId = await person('lead.a11y@example.org', 'Lena Lead');
+  await role(a, aster, 'member');
+  await role(b, birch, 'member');
+  const leadMembership = await role(a, leadId, 'deputy_pm');
+  for (const sub of [a, b]) for (const to of ['planned', 'active']) must(`sub-project ${to}`, await api('POST', `/projects/${sub}/transition`, { to }));
+  must('lead', await api('POST', `/projects/${parent.id}/sub-projects/${a}/lead`, { membershipId: leadMembership }));
+  // The shared items reach a sub-project once it is Planned, through the worker's queue.
+  const copyOf = async (sub, item) => (await db.query('select id from tasks where project_id = $1 and shared_item_id = $2', [sub, item])).rows[0]?.id;
+  for (let i = 0; i < 240 && !((await copyOf(a, selfAssessment)) && (await copyOf(b, selfAssessment))); i++) await wait(500);
+  const copyA = await copyOf(a, selfAssessment);
+  say(copyA && (await copyOf(b, selfAssessment)), 'the shared items did not reach the started sub-projects (is the worker running?)');
+
+  // --- A shared item proposed and authorised on screen, then applied to both started sub-projects --------------------------
+  const proposeForm = 'section[aria-label="Propose a shared item"]';
+  await open(wide, parentHash('shared-items'));
+  await press(wide, 'Propose a shared item');
+  await fill(wide, 'What is to be done', 'Upload the signed declaration', proposeForm);
+  await check('wide: parent, shared items, the propose form filled', wide);
+  await press(wide, 'Propose', proposeForm);
+  await sees(wide, 'Proposed. The Owner or a Sponsor authorises it here.');
+  await press(wide, 'Authorise');
+  const authoriseForm = 'form[aria-label="Authorise the shared item Upload the signed declaration"]';
+  await fill(wide, 'Due date', addDays(10), authoriseForm);
+  await check('wide: parent, shared items, the authorise form open', wide);
+  await press(wide, 'Authorise', authoriseForm);
+  await sees(wide, 'Authorised. It is being shared with every Planned and Active sub-project.');
+  const declaration = (await db.query("select id from shared_items where parent_id = $1 and title = 'Upload the signed declaration'", [parent.id])).rows[0].id;
+  for (let i = 0; i < 240 && (await db.query("select count(*)::int as n from shared_item_fanouts where shared_item_id = $1 and state = 'applied'", [declaration])).rows[0].n < 2; i++) await wait(500);
+  await open(wide, parentHash('shared-items'));
+  await sees(wide, 'Applied to 2 of 2 sub-projects');
+  await both('parent, shared items with their progress', parentHash('shared-items'));
+  await both("parent, a shared item's Propose a change form", parentHash('shared-items'), (page) => press(page, /^Propose a change/));
+
+  // --- The parent's tabs, the grid's pages, its sort and (at 375 px) its picker ---------------------------------------------
+  const parentScreens = [
+    ['parent overview (totals, the five most behind)', parentHash()],
+    ['parent grid, page 1 (most overdue first)', parentHash('grid')],
+    ['parent grid, page 2', `${parentHash('grid')}?page=2`],
+    ['parent sub-projects table (lead, progress, page 1)', parentHash('sub-projects')],
+    ['parent sub-projects table, page 2', `${parentHash('sub-projects')}?page=2`],
+    ['parent announcements', parentHash('announcements')],
+    ['parent timeline', parentHash('timeline')],
+    ['parent settings (digests follow this setting)', parentHash('settings')],
+    ['parent people (the leadership)', parentHash('people')],
+    ['parent outputs (exports across the sub-projects)', parentHash('outputs')],
+    ['sub-project page as the leadership (part of the parent, its lead)', `#/projects/${a}`],
+    ['sub-project people (shared from the parent, the lead)', `#/projects/${a}/people`],
+    ['projects list with a parent and its sub-projects', '#/projects'],
+  ];
+  const auditParent = async (scheme) => {
+    for (const [label, hash] of parentScreens) await both(`${scheme}${label}`, hash);
+    await sees(wide, 'Programme A');
+    await both(`${scheme}parent grid, sorted by name on screen`, parentHash('grid'), async (page) => {
+      await fill(page, 'Sort sub-projects by', 'name');
+      await page.waitForFunction(() => location.hash.includes('sort=name'), { timeout: 8000 });
+      await settle(page);
+    });
+    await both(`${scheme}projects list, a parent's sub-projects shown`, '#/projects', (page) => press(page, /^Show its sub-projects/));
+    // At 375 px the grid shows one sub-project at a time, picked from a list.
+    await open(narrow, parentHash('grid'));
+    say(await narrow.$('main .grid-picker select'), 'the grid at 375 px has no sub-project picker');
+    await fill(narrow, 'Sub-project', 'Programme B');
+    await wait(300);
+    say((await narrow.$$eval('main table.parent-grid thead th', (h) => h.length)) === 2, 'the grid at 375 px shows more than one sub-project');
+    say((await text(narrow, 'main table.parent-grid thead')).includes('Programme B'), 'the picker did not show Programme B');
+    await check(`narrow: ${scheme}parent grid, one sub-project picked`, narrow);
+  };
+  await auditParent('');
+
+  // --- A shared copy's task page: Not assigned, then Assign, evidence and its own due date ---------------------------------
+  const taskHash = `#/projects/${a}/tasks/${copyA}`;
+  await both('copy task page, not assigned', taskHash);
+  await sees(wide, 'Not assigned');
+  await sees(wide, 'Shared from the parent project');
+  const assignForm = 'form[aria-label="Assign Submit the self-assessment report"]';
+  await both('copy task page, the Assign form open', taskHash, (page) => press(page, 'Assign'));
+  await fill(wide, 'Assignee', 'Aster Member', assignForm);
+  await press(wide, 'Assign', assignForm);
+  await sees(wide, 'Assigned. The history records who gave it its assignee.');
+  must('note', await api('POST', `/projects/${a}/notes`, { title: 'Programme A self-assessment', text: 'The programme team wrote the self-assessment in October.' }));
+  const linkForm = 'form[aria-label="Add evidence: link a note or document"]';
+  await both('copy task page, the link-a-note evidence form open', taskHash, (page) => press(page, 'Link a note or document'));
+  await fill(wide, 'Note or document', 'Programme A self-assessment', linkForm);
+  await wide.waitForFunction((f) => !document.querySelector(`${f} button.primary`)?.disabled, { timeout: 8000 }, linkForm);
+  await press(wide, 'Link as evidence', linkForm);
+  await sees(wide, 'The note was linked as evidence.');
+  await both('copy task page, the own due date form open', taskHash, (page) => press(page, 'Propose its own due date'));
+  must('own dates', await api('POST', `/projects/${a}/changes`, { kind: 'set_own_dates', targetKind: 'task', targetId: copyA, terms: { dueOn: addDays(12), reason: 'The programme starts later' }, approve: true }));
+  await both('copy task page, assigned, with evidence and its own dates', taskHash);
+  for (const words of ['Aster Member', 'Own dates', 'Programme A self-assessment']) await sees(wide, words);
+  await both('sub-project work tab with shared copies', `#/projects/${a}/work`);
+
+  // --- The announcements: the leadership posts, a member of Programme A replies, Programme B never sees the reply ----------
+  const thread = must('announcement', await api('POST', `/projects/${parent.id}/threads`, { kind: 'discussion', title: 'The review visits' }));
+  const threadId = thread.thread?.id ?? thread.id;
+  must('announcement message', await api('POST', `/threads/${threadId}/messages`, { body: 'The reviewers visit every programme in March.' }));
+  const threadHash = `#/projects/${parent.id}/threads/${threadId}`;
+  const reply = 'Programme A would prefer the second week of March.';
+  const member = await signInAs(asterEmail);
+  for (const [label, hash] of [
+    ['a member, their sub-project page (the parent named, its announcements)', `#/projects/${a}`],
+    ['a member, the parent (announcements and shared items only)', parentHash()],
+    ["a member, the parent's shared items (the common part)", parentHash('shared-items')],
+    ['a member, the announcement before replying', threadHash],
+  ]) {
+    for (const [width, name] of [[375, 'narrow'], [1200, 'wide']]) {
+      await member.page.setViewport({ width, height: 800 });
+      await open(member.page, hash);
+      if (hash === `#/projects/${a}`) await sees(member.page, `Part of ${parentName}`);
+      await check(`${name}: ${label}`, member.page);
+    }
+  }
+  say(!(await member.page.content()).includes('Programme B'), 'a member of Programme A meets Programme B');
+  await fill(member.page, 'Write a message', reply);
+  await press(member.page, 'Post');
+  await sees(member.page, reply);
+  await check('wide: a member, the announcement with their reply', member.page);
+  await member.close();
+  const other = await signInAs('birch.a11y@example.org');
+  await open(other.page, threadHash);
+  await sees(other.page, 'The reviewers visit every programme in March.');
+  say(!(await text(other.page)).includes(reply), "a member of Programme B reads Programme A's reply");
+  say(!(await other.page.content()).includes('Programme A'), 'a member of Programme B meets Programme A');
+  await other.close();
+  await both('the announcement as the leadership, with a reply for one sub-project', threadHash);
+  await sees(wide, 'For Programme A');
+
+  // --- The same screens in Dark -------------------------------------------------------------------------------------------
+  must('dark', await api('PUT', '/me/preferences', { theme: 'dark', accent: 'red', accentChosen: true }));
+  await auditParent('Dark, ');
+  for (const [label, hash] of [
+    ['parent shared items', parentHash('shared-items')],
+    ['copy task page, with evidence and its own dates', taskHash],
+    ['the announcement with a reply for one sub-project', threadHash],
+  ]) await both(`Dark, ${label}`, hash);
+  must('light', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false }));
 }

@@ -16,6 +16,9 @@ import { type ProjectRole, membershipState } from './membership';
 import { MembershipsService, checkMembershipsAfter, checkNewAppointment, cleanDates, cleanRole } from './memberships.service';
 import { OrganisationService } from './organisation.service';
 import { queueProjectSharing } from '../outputs/sharing-queue';
+import { NO_MEMBERS_ON_PARENT, checkSubProjectsAfter, lockParentFirst, refuseManagedFromParent, refuseRoleHere, syncLeadership } from './shared-leadership';
+import { requeueRefused } from '../shared-items/fan-out';
+import { forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NO_LONGER_VALID = 'This invitation link is no longer valid.';
@@ -68,9 +71,10 @@ export class InvitationsService {
       return out;
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);
+      forgetFanOutNudge(client);
       throw err;
     } finally {
-      client.release();
+      releaseWithNudge(client);
     }
   }
 
@@ -155,9 +159,12 @@ export class InvitationsService {
     const displayName = typeof input.displayName === 'string' && input.displayName.trim() !== '' ? input.displayName.trim().slice(0, 200) : null;
     const at = this.now();
     const result = await this.tx(async (c) => {
+      // A sub-project's parent is locked before it, as by the parent's own changes (D144).
+      await lockParentFirst(c, projectId);
       const ctx = await this.access.context(user, projectId, c, true);
       const v = canManageRole({ target: role, roles: ctx.roles, isAdmin: ctx.isAdmin, status: ctx.project.status, via: 'invitation' });
       if (!v.allowed) throw new ForbiddenException(v.reason);
+      refuseRoleHere(ctx, role);
       if (!(await this.org.isEligible(email))) throw new BadRequestException('That address is not in an eligible organisation domain.');
       const { startsOn, expiresOn } = cleanDates(ctx.project.createdOn, input.startsOn, input.expiresOn);
       if (expiresOn !== null && expiresOn < ctx.today) throw new BadRequestException(ALREADY_ENDED);
@@ -168,7 +175,7 @@ export class InvitationsService {
       if (waiting.rowCount) throw new ConflictException('An invitation is already waiting; send it again instead.');
       const existing = (await c.query(`SELECT id FROM users WHERE email = $1`, [email])).rows[0];
       // A new Owner or Project Manager replaces the current one when the invitation is accepted.
-      if (existing) checkNewAppointment(ctx, { userId: existing.id, role, startsOn, expiresOn, revokedAt: null });
+      if (existing) await checkSubProjectsAfter(c, ctx, checkNewAppointment(ctx, { userId: existing.id, role, startsOn, expiresOn, revokedAt: null }));
       const name = (await c.query(`SELECT name FROM projects WHERE id = $1`, [projectId])).rows[0].name as string;
       const issued = await this.issue(
         c,
@@ -274,6 +281,7 @@ export class InvitationsService {
     const at = this.now();
     return this.tx(async (c) => {
       const r = await this.loadForAnswer(c, user, token, at);
+      await lockParentFirst(c, r.project_id);
       const ctx = await this.access.load(r.project_id, user, c, true);
       if (!ctx) throw new ConflictException(NO_LONGER_VALID);
       if (ctx.project.status === 'deferred' || ctx.project.status === 'closed') {
@@ -285,9 +293,13 @@ export class InvitationsService {
       if (account?.status === 'disabled') throw new ForbiddenException('This account is disabled.');
       if (r.kind === 'handover') return this.acceptHandover(c, ctx, r, user, at);
       if (r.expires_on !== null && r.expires_on < ctx.today) throw new ConflictException(ALREADY_ENDED);
+      refuseRoleHere(ctx, r.role);
       const candidate = { userId: user.id, role: r.role, startsOn: r.starts_on, expiresOn: r.expires_on, revokedAt: null };
-      checkNewAppointment(ctx, candidate);
+      await checkSubProjectsAfter(c, ctx, checkNewAppointment(ctx, candidate));
       const membershipId = await this.memberships.insertAppointment(c, ctx, candidate, user.id, 'Accepted an invitation', at);
+      if (ctx.project.isParent) await syncLeadership(c, ctx.project.id, user.id, 'Accepted an invitation to the parent project', at);
+      // A change of people may clear what a sub-project refused of its parent's shared items (D144).
+      else if (ctx.parentId) await requeueRefused(c, ctx.project.id, at);
       await c.query(`UPDATE invitations SET status = 'accepted', responded_at = $2, membership_id = $3 WHERE id = $1`, [r.id, at, membershipId]);
       await writeAudit(c, { at, action: 'invitation.accepted', actorUserId: user.id, subjectType: 'project', subjectId: r.project_id, detail: { invitationId: r.id } });
       return { membership: { id: membershipId, projectId: r.project_id, role: r.role, startsOn: r.starts_on, expiresOn: r.expires_on, state: membershipState(candidate, ctx.today) } };
@@ -306,9 +318,13 @@ export class InvitationsService {
     const displayName = typeof input.displayName === 'string' && input.displayName.trim() !== '' ? input.displayName.trim().slice(0, 200) : null;
     const at = this.now();
     const result = await this.tx(async (c) => {
+      await lockParentFirst(c, projectId);
       const ctx = await this.access.context(user, projectId, c, true);
       const mine = ctx.rows.find((m) => m.userId === user.id && m.role === 'pm' && membershipState(m, ctx.today) === 'active');
       if (!mine) throw new ForbiddenException('Only the current Project Manager can hand over the project.');
+      // A sub-project's Project Manager is the parent's, handed over on the parent (D144); a parent has no Members.
+      refuseManagedFromParent(mine);
+      if (ctx.project.isParent && outgoingRole === 'member') throw new ConflictException(NO_MEMBERS_ON_PARENT);
       if (!['draft', 'planned', 'active'].includes(ctx.project.status)) {
         throw new ConflictException('A handover can only be made while the project is Draft, Planned or Active.');
       }
@@ -350,6 +366,7 @@ export class InvitationsService {
       ...(disposition ? [disposition] : []),
     ];
     checkMembershipsAfter(ctx, after);
+    await checkSubProjectsAfter(c, ctx, after);
     await c.query(`UPDATE memberships SET revoked_at = $2, revoked_by = $3, revoke_reason = 'Handed over' WHERE id = $1`, [outgoing.id, at, user.id]);
     await c.query(
       `INSERT INTO membership_events (id, membership_id, kind, previous_starts_on, previous_expires_on, actor_id, reason, at)
@@ -360,6 +377,9 @@ export class InvitationsService {
     const ctxAfter = { ...ctx, rows: ctx.rows.map((m) => (m.id === outgoing.id ? { ...m, revokedAt: at } : m)) };
     const membershipId = await this.memberships.insertAppointment(c, ctxAfter, incoming, user.id, 'Accepted a handover', at);
     if (disposition) await this.memberships.insertAppointment(c, ctxAfter, disposition, r.invited_by, 'Role after handing over', at);
+    if (ctx.project.isParent) await syncLeadership(c, ctx.project.id, user.id, 'Handed over on the parent project', at);
+    // A change of people may clear what a sub-project refused of its parent's shared items (D144).
+    else if (ctx.parentId) await requeueRefused(c, ctx.project.id, at);
     await c.query(`UPDATE invitations SET status = 'accepted', responded_at = $2, membership_id = $3 WHERE id = $1`, [r.id, at, membershipId]);
     await writeAudit(c, { at, action: 'invitation.handover_accepted', actorUserId: user.id, subjectType: 'project', subjectId: r.project_id, detail: { invitationId: r.id } });
     return { membership: { id: membershipId, projectId: r.project_id, role: 'pm' as const, startsOn: today, expiresOn: null, state: 'active' as const } };

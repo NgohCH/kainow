@@ -33,6 +33,7 @@ import { type StorageDeps, runStorageDaily } from '../storage/jobs';
 import { makeStorageNotify } from '../storage/notices';
 import { sendStorageOutbox } from '../storage/outbox';
 import { registerStorageWorker } from '../storage/storage-worker';
+import { registerFanOutWorker } from '../shared-items/fan-out.worker';
 // Every job handler, final-failure hook and daily task the worker runs registers itself on import (one list, tested).
 import './registrations';
 
@@ -115,6 +116,9 @@ async function main(): Promise<void> {
   };
   // Paused in protective mode like the other external work (spec 7.3): a fetched job waits a minute and is tried again.
   await registerStorageWorker(boss, storageDeps, (m) => storageLog.warn(m), operations);
+  // Shared items reaching each sub-project (D144): the outbox tick and the per-item jobs, paused in protective mode.
+  const sharedItemsLog = new Logger('SharedItems');
+  await registerFanOutWorker(boss, { pool, clock, secret: config.authSecret, log: (m) => sharedItemsLog.warn(m) }, operations);
   const storage = {
     sendOutbox: () => sendStorageOutbox(pool, boss),
     daily: () => runStorageDaily(storageDeps, (m) => storageLog.warn(m)),

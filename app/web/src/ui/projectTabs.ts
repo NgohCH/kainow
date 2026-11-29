@@ -24,13 +24,44 @@ export interface ProjectTabsContext {
   waiting: number;
   /** Overdue tasks. */
   overdue: number;
+  /** A parent of sub-projects (D144): its own set of tabs. */
+  isParent?: boolean;
+  /** Reaches the parent only through one of its sub-projects: Announcements and the shared items, nothing else. */
+  childMember?: boolean;
 }
 
 export interface ProjectTab { key: string; text: string; badge?: { count: number; meaning: Meaning } }
 
 const badge = (count: number, meaning: Meaning) => (count > 0 ? { badge: { count, meaning } } : {});
 
+/**
+ * A parent's tabs (spec §8): Overview, Grid, Sub-projects, Shared items, Announcements, Timeline, Settings, then People
+ * (its leadership is appointed there) and Outputs (its saved exports and status reports), then the lifecycle tabs as for
+ * any project. A parent has no tasks, proposals or notes of its own. Someone who reaches it only through a sub-project
+ * gets the announcements and the shared items' common part, the only parts the server lets them read.
+ */
+function parentTabs(ctx: ProjectTabsContext): ProjectTab[] {
+  if (ctx.childMember) return [{ key: 'announcements', text: 'Announcements' }, { key: 'shared-items', text: 'Shared items' }];
+  const c = ctx.contentAllowed;
+  const tabs: Array<ProjectTab | false> = [
+    { key: 'overview', text: 'Overview' },
+    c && { key: 'grid', text: 'Grid' },
+    c && { key: 'sub-projects', text: 'Sub-projects' },
+    c && { key: 'shared-items', text: 'Shared items', ...badge(ctx.waiting, 'review') },
+    c && { key: 'announcements', text: 'Announcements' },
+    c && { key: 'timeline', text: 'Timeline' },
+    { key: 'settings', text: 'Settings' },
+    { key: 'people', text: 'People' },
+    c && { key: 'outputs', text: 'Outputs' },
+    ctx.mayViewAi && { key: 'ai', text: 'AI' },
+    ctx.inspectDeleted && { key: 'deleted', text: 'Deleted items' },
+    ctx.closingNeeded && { key: 'closing', text: 'Closing' },
+  ];
+  return tabs.filter((t): t is ProjectTab => t !== false);
+}
+
 export function projectTabs(ctx: ProjectTabsContext): ProjectTab[] {
+  if (ctx.isParent) return parentTabs(ctx);
   const c = ctx.contentAllowed;
   const tabs: Array<ProjectTab | false> = [
     { key: 'overview', text: 'Overview' },
@@ -60,8 +91,11 @@ export function projectTabs(ctx: ProjectTabsContext): ProjectTab[] {
  * `notes/<id>` named a person's proposal while notes and proposals shared one tab (search results and Needs you still
  * link there): with an item it is the Proposals tab.
  */
-export function tabForHash(tab: string | undefined, itemId?: string): string {
+export function tabForHash(tab: string | undefined, itemId?: string, isParent = false): string {
   if (!tab) return 'overview';
+  // A parent's discussion space is its announcements space; its proposals are shared items to authorise.
+  if (isParent && tab === 'discussion') return 'announcements';
+  if (isParent && (tab === 'proposals' || tab === 'run')) return 'shared-items';
   if (tab === 'notes' && itemId) return 'proposals';
   if (tab === 'resources/report') return 'resources';
   if (tab === 'run') return 'proposals';
@@ -69,7 +103,18 @@ export function tabForHash(tab: string | undefined, itemId?: string): string {
   return tab;
 }
 
-const PROJECT_ADDRESS = /^#\/projects\/([0-9a-f-]{36})(?:\/(people|discussion|notes|proposals|work|drafts|review|settings|ai|feedback|closing|deadline-review|deleted|timeline|outputs|resources\/report|resources)(?:\/([0-9a-f-]{36}))?)?$/i;
+/**
+ * What a project address shows. A person's proposal used to be linked as notes/<id>; it now sits on the Proposals tab.
+ * On a parent (D144) the Discussion is its announcements space and its proposals and notes are shared items; a run's
+ * review (`run`, from `#/runs/<id>`) is still shown, under the Shared items tab: its AI proposals become shared items.
+ */
+export function projectViewFor(tab: string, itemId: string | undefined, isParent: boolean): string {
+  if (isParent && tab === 'discussion') return 'announcements';
+  if (isParent && (tab === 'proposals' || tab === 'notes')) return 'shared-items';
+  return tab === 'notes' && itemId ? 'proposals' : tab;
+}
+
+const PROJECT_ADDRESS = /^#\/projects\/([0-9a-f-]{36})(?:\/(grid|sub-projects|shared-items|announcements|people|discussion|notes|proposals|work|drafts|review|settings|ai|feedback|closing|deadline-review|deleted|timeline|outputs|resources\/report|resources)(?:\/([0-9a-f-]{36}))?)?(?:\?[^#]*)?$/i;
 const TASK_ADDRESS = /^#\/projects\/([0-9a-f-]{36})\/tasks\/([0-9a-f-]{36})$/i;
 
 /** What a project address shows: `tasks/<id>` is one task's page (`task`), `work/<id>` still the Work tab at that row. Null for any other address. */

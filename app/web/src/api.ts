@@ -26,6 +26,8 @@ const BASE = import.meta.env?.DEV ? '/api' : '';
 // Given by the server at sign-in and on /auth/me; sent back on every request that changes something.
 let csrfToken: string | null = null;
 export const setCsrfToken = (t: string | null | undefined): void => {
+  // Set on sign-in and cleared on sign-out: a read shared before belongs to the session before.
+  forgetSharedReads();
   csrfToken = t ?? null;
 };
 
@@ -103,6 +105,7 @@ function startRestartWatch(): void {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (method !== 'GET') forgetSharedReads();
   const isForm = body instanceof FormData;
   const isFile = body instanceof Blob;
   let res: Response;
@@ -146,8 +149,31 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T;
 }
 
+/**
+ * Two reads of `GET /dashboard/me` (with the same query) already on their way share one request: on Home the side menu
+ * and the page both read it at once (D144: for a leader of 300 sub-projects each read was slow). Only that address is
+ * shared. Each caller gets its own copy of the reply. Any write, sign-in or sign-out forgets the shared read, so a read
+ * started after it always sends a request of its own, and one person never gets a reply read for another.
+ */
+const SHARED_READ = '/dashboard/me';
+const inFlight = new Map<string, Promise<unknown>>();
+const forgetSharedReads = (): void => inFlight.clear();
+function sharedGet<T>(path: string): Promise<T> {
+  if (path.split('?')[0] !== SHARED_READ) return request<T>('GET', path);
+  let pending = inFlight.get(path);
+  if (!pending) {
+    const mine: Promise<unknown> = request<unknown>('GET', path).finally(() => {
+      // Only this read's own entry: a newer read of the same address may have replaced it meanwhile.
+      if (inFlight.get(path) === mine) inFlight.delete(path);
+    });
+    pending = mine;
+    inFlight.set(path, mine);
+  }
+  return pending.then((data) => (data === undefined ? data : structuredClone(data)) as T);
+}
+
 export const api = {
-  get: <T>(path: string) => request<T>('GET', path),
+  get: <T>(path: string) => sharedGet<T>(path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
   delete: <T>(path: string, body?: unknown) => request<T>('DELETE', path, body),
@@ -317,6 +343,12 @@ export interface ProjectSummary {
   archived: boolean;
   /** Tasks assigned to you here that are not finished. */
   myOpenTasks: number;
+  /** A parent of sub-projects (D144), fixed at creation. */
+  isParent?: boolean;
+  /** The parent, for a sub-project. */
+  parent?: { id: string; name: string } | null;
+  /** On a parent only: how many sub-projects it has. */
+  subProjectCount?: number;
 }
 
 export interface AdminProjectRow {
@@ -338,6 +370,10 @@ export interface Membership {
   state: MembershipState;
   /** Shown to role managers for a held membership. */
   holdReason?: string | null;
+  /** A copy of the parent project's membership (shared leadership, D144): managed on the parent only. */
+  fromParent?: string | null;
+  /** This local Deputy is marked as the sub-project's lead. */
+  isLead?: boolean;
 }
 
 export interface Grant {
@@ -439,4 +475,24 @@ export interface Project {
   inspectDeleted?: boolean;
   /** Set while an Owner or Sponsor lets the Project Manager delete and restore records (D83). */
   recordDeletionDelegation?: { pm: string; by: string; reason: string; at: string } | null;
+  /** A parent of sub-projects (D144). */
+  isParent?: boolean;
+  /** The parent, for a sub-project. */
+  parent?: { id: string; name: string } | null;
+  /** On a parent: how many sub-projects it has. */
+  subProjectCount?: number;
+  /** On a sub-project: its lead, or the parent's Project Manager standing in (`marked` false). */
+  lead?: { userId: string; displayName: string; marked: boolean } | null;
 }
+
+/** A shared item's common part, as a sub-project's people read it on the parent (D144). */
+export interface CommonPart { id: string; title: string; description: string | null; dueOn: string; stage: { id: string; name: string } | null }
+
+/**
+ * What `GET /projects/:id` gives someone who reaches a parent only through one of its sub-projects: its name and state,
+ * and the shared items' common part. No members, settings or sub-project names.
+ */
+export interface ChildMemberParent { id: string; name: string; isParent: true; status: ProjectStatus; sharedItems?: CommonPart[] }
+
+/** The full project, or the parent as a sub-project's people see it. */
+export const isChildMemberView = (p: Project | ChildMemberParent): p is ChildMemberParent => !('myRoles' in p);

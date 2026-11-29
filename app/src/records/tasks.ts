@@ -9,6 +9,9 @@ export type TaskStatus = 'not_started' | 'in_progress' | 'blocked' | 'completed'
 export type TaskAction = 'start' | 'block' | 'unblock' | 'complete' | 'reopen';
 export const TASK_ACTIONS: readonly TaskAction[] = ['start', 'block', 'unblock', 'complete', 'reopen'];
 
+/** What stands where an assignee's name would, for a shared copy no one has been given yet (D144). */
+export const NOT_ASSIGNED_NAME = 'Not assigned';
+
 export const STATUS_LABEL: Readonly<Record<TaskStatus, string>> = {
   not_started: 'Not Started',
   in_progress: 'In Progress',

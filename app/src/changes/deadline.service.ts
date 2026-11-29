@@ -9,6 +9,7 @@ import { type ProjectContext, ProjectAccess } from '../projects/access.service';
 import { membershipState } from '../projects/membership';
 import { ChangesService, type Deliver } from './changes.service';
 import { NOT_A_REVIEWER } from './deadline-handlers';
+import { NOT_ASSIGNED_NAME } from '../records/tasks';
 
 export interface BatchResult {
   requestId: string;
@@ -40,17 +41,18 @@ export class DeadlineService {
   async view(user: AuthUser, projectId: string) {
     const ctx = await this.manager(user, projectId);
     const { rows } = await this.pool.query(
-      `SELECT t.id, t.title, t.depth, t.parent_id AS "parentId", t.status, t.assignee_id AS "assigneeId", u.display_name AS "assigneeName",
+      `SELECT t.id, t.title, t.depth, t.parent_id AS "parentId", t.status, t.assignee_id AS "assigneeId", COALESCE(u.display_name, '${NOT_ASSIGNED_NAME}') AS "assigneeName",
               to_char(t.due_on, 'YYYY-MM-DD') AS "previousDueOn", to_char(p.due_on, 'YYYY-MM-DD') AS "parentDueOn",
               (SELECT json_build_object('id', r.id, 'kind', r.kind, 'version', r.version, 'dueOn', v.terms ->> 'dueOn')
                  FROM change_requests r JOIN change_request_versions v ON v.request_id = r.id AND v.version = r.version
                 WHERE r.target_kind = 'task' AND r.target_id = t.id AND r.status = 'pending' LIMIT 1) AS "pendingRequest"
-         FROM tasks t JOIN users u ON u.id = t.assignee_id LEFT JOIN tasks p ON p.id = t.parent_id
+         FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id LEFT JOIN tasks p ON p.id = t.parent_id
         WHERE t.project_id = $1 AND t.deadline_review_required AND t.status NOT IN ('completed', 'cancelled') AND ${liveRecordSql('t')}
         ORDER BY t.due_on, t.authorised_at, t.id`,
       [projectId],
     );
-    const stateOf = (userId: string): string => {
+    const stateOf = (userId: string | null): string => {
+      if (userId === null) return 'none';
       const states = ctx.rows.filter((m) => m.userId === userId).map((m) => membershipState(m, ctx.today));
       return MEMBERSHIP_ORDER.find((s) => states.includes(s)) ?? 'none';
     };
@@ -62,7 +64,7 @@ export class DeadlineService {
         depth: r.depth as number,
         parentId: r.parentId as string | null,
         status: r.status as string,
-        assignee: { id: r.assigneeId as string, displayName: r.assigneeName as string },
+        assignee: { id: r.assigneeId as string | null, displayName: r.assigneeName as string },
         membershipState: stateOf(r.assigneeId),
         previousDueOn: r.previousDueOn as string,
         parentDueOn: r.parentDueOn as string | null,

@@ -41,6 +41,7 @@ import { PROTECTED_KEY, type ProtectedKey } from './protected-key';
 import { stillInStorage } from '../storage/withhold';
 import { lockSweeps } from './sweep-lock';
 import { ITEM_KINDS, type ItemKind } from './registry';
+import { afterQuarantineCase, forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
 
 type Db = Pool | PoolClient;
 
@@ -132,9 +133,10 @@ async function inTransaction<T>(pool: Pool, work: (db: PoolClient) => Promise<T>
     return result;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);
+    forgetFanOutNudge(client);
     throw err;
   } finally {
-    client.release();
+    releaseWithNudge(client);
   }
 }
 
@@ -608,6 +610,8 @@ export class SecurityService {
         )
       ).rows;
       for (const p of places) await unhold(db, p.kind, p.id, c.id, at);
+      // The released text of a parent's shared item reaches its copies; copies back in view take what waited (D144).
+      await afterQuarantineCase(db, c.id, at);
       // Places nobody decided: their text is back, so the release dismisses them.
       const undecided = (
         await db.query<{ kind: ItemKind; id: string }>(

@@ -23,8 +23,8 @@ const NEVER_COPIED: string[] = [
   'project_department_changes', 'project_department_transfers', 'project_finance_changes', 'project_finance_settings', 'project_finance_state',
   'project_stage_changes', 'project_transitions', 'quarantine_cases', 'quarantine_events', 'quarantine_grant_cases', 'quarantine_items',
   'quarantine_originals', 'quarantine_possible_copies', 'question_answers', 'questions', 'record_deletion_delegations', 'report_draft_versions',
-  'report_drafts', 'review_flags', 'risks', 'source_events', 'source_version_meeting_dates', 'source_versions', 'sources', 'stored_file_moves',
-  'stored_file_withholds', 'stored_files', 'summaries', 'summary_marks', 'summary_versions', 'task_events', 'tasks', 'transcript_spans',
+  'report_drafts', 'review_flags', 'risks', 'shared_item_fanouts', 'shared_items', 'source_events', 'source_version_meeting_dates', 'source_versions', 'sources', 'stored_file_moves',
+  'stored_file_withholds', 'stored_files', 'summaries', 'summary_marks', 'summary_versions', 'task_events', 'task_evidence', 'tasks', 'transcript_spans',
 ];
 const OPEN = 'Something in the original is under review for a suspected credential. Create the copy when the review has ended.';
 const PASSWORD = 'password: hunter2hunter2';

@@ -172,6 +172,15 @@ function protectedKeySettings(env: NodeJS.ProcessEnv): { protectedKeyFile: strin
   return { protectedKeyFile, requireProtectedKey };
 }
 
+/** The server secret (sign-in codes, and the keyed digests of what the fan-out wrote to a shared item's copies). */
+function authSecretFrom(env: NodeJS.ProcessEnv): string {
+  const authSecret = env.AUTH_SECRET ?? '';
+  if (authSecret.length < 32) {
+    throw new Error('AUTH_SECRET must be set to a random value of at least 32 characters');
+  }
+  return authSecret;
+}
+
 /** Reads configuration from the environment. Secrets come only from here, never from files in the repo. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const database = loadDatabaseConfig(env);
@@ -182,10 +191,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error(`PORT must be an integer from 1 to 65535, got "${rawPort}"`);
   }
 
-  const authSecret = env.AUTH_SECRET ?? '';
-  if (authSecret.length < 32) {
-    throw new Error('AUTH_SECRET must be set to a random value of at least 32 characters');
-  }
+  const authSecret = authSecretFrom(env);
 
   const email = loadEmailConfig(env);
 
@@ -224,8 +230,13 @@ export interface WorkerConfig extends DatabaseConfig {
   protectedKeyFile: string | null;
   requireProtectedKey: boolean;
   release: ReleaseSource;
+  /** The API's AUTH_SECRET: the shared-item fan-out keys its digests of copy text with it. */
+  authSecret: string;
 }
 
 export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
-  return { ...loadDatabaseConfig(env), email: loadEmailConfig(env), appUrl: appUrlFrom(env), ...protectedKeySettings(env), release: releaseSourceFrom(env) };
+  return {
+    ...loadDatabaseConfig(env), email: loadEmailConfig(env), appUrl: appUrlFrom(env), ...protectedKeySettings(env), release: releaseSourceFrom(env),
+    authSecret: authSecretFrom(env),
+  };
 }

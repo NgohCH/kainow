@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { api } from '../api.ts';
+import { api, type ProjectSummary } from '../api.ts';
 import type { Branding } from '../branding.ts';
 import type { PersonalDashboard } from '../dashboard.ts';
 import { homeQuery } from '../dashboard.ts';
@@ -7,7 +7,7 @@ import { DEFAULT_PREFS, type Prefs } from '../prefs.ts';
 import { Customise } from '../views/Customise.tsx';
 import { OpsBanner } from '../views/OpsBanner.tsx';
 import { reviewItems } from './home.ts';
-import { PROJECTS_CHANGED, currentMenuHref, menuProjects, sideMenuGroups, type MenuContext, type MenuItem } from './menu.ts';
+import { PROJECTS_CHANGED, currentMenuHref, menuProjects, sideMenuGroups, type MenuContext, type MenuItem, type ProjectFamily } from './menu.ts';
 import { PERSON_BUTTON_ID, PersonMenu } from './PersonMenu.tsx';
 import { SideMenu } from './SideMenu.tsx';
 import { SpendMeter, TopBar, useSpend } from './TopBar.tsx';
@@ -36,8 +36,13 @@ function useMenuData(hash: string): MenuData {
     readFor.current = changes;
     // Only the latest read is shown. A read is not dropped when the page changes meanwhile (a new project opens at once).
     const mine = ++latest.current;
-    api.get<PersonalDashboard>(`/dashboard/me?${homeQuery(DEFAULT_PREFS.home, false)}`).then(
-      (d) => mine === latest.current && setData({ reviewCount: reviewItems(d.needsYou).length, projects: menuProjects(d.projects) }),
+    // Which projects are sub-projects of which parent comes from the Projects list (D144): without it the menu lists all.
+    const family = api.get<{ projects: ProjectSummary[] }>('/projects').then(
+      (r): ProjectFamily => new Map(r.projects.map((p) => [p.id, { parentId: p.parent?.id ?? null }])),
+      (): ProjectFamily => new Map(),
+    );
+    Promise.all([api.get<PersonalDashboard>(`/dashboard/me?${homeQuery(DEFAULT_PREFS.home, false)}`), family]).then(
+      ([d, f]) => mine === latest.current && setData({ reviewCount: reviewItems(d.needsYou).length, projects: menuProjects(d.projects, f) }),
       () => undefined,
     );
   }, [hash, changes]);

@@ -4,13 +4,14 @@ import { writeAudit } from '../audit/audit';
 import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
 import { UUID } from '../common/uuid7';
 import { PG_POOL } from '../db/database.module';
-import { inAudience } from '../discussion/audience';
+import { inAudience, replyScopeVisibleSql } from '../discussion/audience';
 import { AudienceService } from '../discussion/audience.service';
 import { type ProjectContext, ProjectAccess } from '../projects/access.service';
 import { decide } from '../projects/matrix';
 import { loadOutputAccessRow, readsOutput } from '../outputs/readers';
 import { mayActOnRecords } from './records-deletion.service';
 import { type RecordKind, RECORD_KINDS } from './final-states';
+import { NOT_ASSIGNED_NAME } from '../records/tasks';
 
 /** The output_events kinds (migration 0031). */
 export type OutputEventKind = string;
@@ -55,7 +56,8 @@ export interface DeletedItem {
   href: string;
 }
 
-const SOURCE_KIND: Readonly<Record<string, SourceItemKind>> = { notes: 'note', minutes: 'minutes', summary: 'summary' };
+// Evidence uploaded for a task (D144) is a note in the history: it is opened, deleted and restored as one.
+const SOURCE_KIND: Readonly<Record<string, SourceItemKind>> = { notes: 'note', minutes: 'minutes', summary: 'summary', evidence: 'note' };
 const RECORD_TITLE: Readonly<Record<RecordKind, { table: string; title: string }>> = {
   task: { table: 'tasks', title: 'title' },
   decision: { table: 'decisions', title: 'statement' },
@@ -90,7 +92,7 @@ export class HistoryService {
     const seesReporter = ctx.isAdmin || ctx.roles.some((r) => r === 'pm' || r === 'owner' || r === 'sponsor');
     const { rows } = await this.pool.query(
       `SELECT * FROM (
-         SELECT e.at, CASE s.kind WHEN 'notes' THEN 'note' ELSE s.kind END AS kind, e.kind AS action, u.display_name AS actor, e.reason,
+         SELECT e.at, CASE s.kind WHEN 'notes' THEN 'note' WHEN 'evidence' THEN 'note' ELSE s.kind END AS kind, e.kind AS action, u.display_name AS actor, e.reason,
                 s.id AS "itemId", NULL::text AS "itemKind", e.id AS "eventId", NULL::text AS label,
                 NULL::text AS "fromDepartment", NULL::text AS "toDepartment", NULL::text AS "folderChoice"
            FROM source_events e JOIN sources s ON s.id = e.source_id JOIN users u ON u.id = e.actor_id
@@ -193,7 +195,7 @@ export class HistoryService {
     const status = ctx.project.status;
     if (decide({ action: 'source.restore', roles: ctx.roles, status }).allowed) {
       const { rows } = await this.pool.query(
-        `SELECT s.id, s.kind FROM sources s WHERE s.project_id = $1 AND s.status = 'deleted' AND s.held_case_id IS NULL AND s.kind IN ('notes', 'minutes', 'summary')`,
+        `SELECT s.id, s.kind FROM sources s WHERE s.project_id = $1 AND s.status = 'deleted' AND s.held_case_id IS NULL AND s.kind IN ('notes', 'minutes', 'summary', 'evidence')`,
         [ctx.project.id],
       );
       for (const r of rows) {
@@ -258,7 +260,7 @@ export class HistoryService {
       const { rows } = await this.pool.query(
         `SELECT s.id, s.kind, s.title, u.display_name AS by, s.deleted_at AS at, s.delete_reason AS reason
            FROM sources s JOIN users u ON u.id = s.deleted_by
-          WHERE s.project_id = $1 AND s.status = 'deleted' AND s.held_case_id IS NULL AND s.kind IN ('notes', 'minutes', 'summary')${one('s.id')}`,
+          WHERE s.project_id = $1 AND s.status = 'deleted' AND s.held_case_id IS NULL AND s.kind IN ('notes', 'minutes', 'summary', 'evidence')${one('s.id')}`,
         params,
       );
       for (const r of rows) {
@@ -286,8 +288,10 @@ export class HistoryService {
         `SELECT m.id, m.message_no AS no, th.title AS "threadTitle", th.audience_id AS "audienceId",
                 u.display_name AS by, m.state_at AS at, m.state_reason AS reason
            FROM discussion_messages m JOIN discussion_threads th ON th.id = m.thread_id JOIN users u ON u.id = m.state_by
-          WHERE th.project_id = $1 AND m.state = 'deleted' AND m.held_case_id IS NULL AND th.held_case_id IS NULL${one('m.id')}`,
-        params,
+          WHERE th.project_id = $1 AND m.state = 'deleted' AND m.held_case_id IS NULL AND th.held_case_id IS NULL${one('m.id')}
+            -- A reply in a parent's announcements space keeps its sub-project's walls (D144): a grant never widens them.
+            AND ${replyScopeVisibleSql('m', 'th.project_id', `$${params.length + 1}`, `$${params.length + 2}`)}`,
+        [...params, user.id, ctx.today],
       );
       for (const r of rows) {
         if (!inAudience(ctx, await this.audiences.load(r.audienceId))) continue;
@@ -307,7 +311,7 @@ export class HistoryService {
         return one(`SELECT version_no AS "versionNo", text_content AS text FROM source_versions WHERE source_id = $1 ORDER BY version_no DESC LIMIT 1`);
       case 'task':
         return one(
-          `SELECT t.status, to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", u.display_name AS assignee, t.parent_id AS "parentId"
+          `SELECT t.status, to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", COALESCE(u.display_name, '${NOT_ASSIGNED_NAME}') AS assignee, t.parent_id AS "parentId"
              FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id WHERE t.id = $1`,
         );
       case 'decision':

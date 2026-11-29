@@ -71,6 +71,8 @@ export interface NeedsYouItem {
   since: string | null;
   link: string;
   count?: number;
+  /** A sub-project's item, for the shared leadership (and grant holders) of its parent: grouped under the parent (D144). */
+  parent?: { id: string; name: string };
 }
 
 export interface MyTask {

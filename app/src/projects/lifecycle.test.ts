@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type TransitionRequest, checkTransition } from './lifecycle';
+import { PARENT_CLOSED, PARENT_DEFERRED, SUB_PROJECTS_OPEN, type TransitionRequest, checkTransition } from './lifecycle';
 import { PROJECT_STATUSES } from './matrix';
 
 const ok = { allowed: true };
@@ -83,4 +83,43 @@ test("resuming or reopening continues in one of the project's own active stages 
     allowed: false,
     reason: 'Choose the stage to continue in.',
   });
+});
+
+test('a sub-project moves forward only while its parent is not Deferred or Closed; it may still be deferred or closed (D144)', () => {
+  const forward: Array<[TransitionRequest['from'], TransitionRequest['to'], Partial<TransitionRequest>]> = [
+    ['draft', 'planned', { roles: ['pm'] }],
+    ['draft', 'active', { roles: ['pm'] }],
+    ['planned', 'active', { roles: ['pm'] }],
+    ['deferred', 'active', { roles: ['pm'], stage: 'Execution' }],
+    ['closed', 'active', { roles: ['owner'], stage: 'Execution' }],
+  ];
+  for (const [from, to, over] of forward) {
+    assert.deepEqual(checkTransition(base({ from, to, ...over, parentStatus: 'deferred' })), { allowed: false, reason: PARENT_DEFERRED }, `${from} → ${to}`);
+    assert.deepEqual(checkTransition(base({ from, to, ...over, parentStatus: 'closed' })), { allowed: false, reason: PARENT_CLOSED }, `${from} → ${to}`);
+    assert.deepEqual(checkTransition(base({ from, to, ...over, parentStatus: 'active' })), ok, `${from} → ${to}`);
+  }
+  assert.deepEqual(checkTransition(base({ from: 'planned', to: 'closed', roles: ['owner'], outcome: 'abandoned', parentStatus: 'deferred' })), ok);
+  assert.deepEqual(checkTransition(base({ from: 'active', to: 'deferred', roles: ['pm'], parentStatus: 'deferred' })), ok);
+  // Who may act is said first.
+  assert.match((checkTransition(base({ from: 'planned', to: 'active', roles: ['member'], parentStatus: 'deferred' })) as { reason: string }).reason, /^Only /);
+});
+
+test('a parent closes only when no sub-project is Draft, Planned or Active (D144)', () => {
+  for (const from of ['active', 'deferred'] as const) {
+    assert.deepEqual(checkTransition(base({ from, to: 'closed', roles: ['owner'], outcome: 'delivered', openSubProjects: 1 })), { allowed: false, reason: SUB_PROJECTS_OPEN });
+    assert.deepEqual(checkTransition(base({ from, to: 'closed', roles: ['owner'], outcome: 'delivered', openSubProjects: 0 })), ok);
+  }
+  assert.deepEqual(checkTransition(base({ from: 'active', to: 'deferred', roles: ['pm'], openSubProjects: 3 })), ok);
+});
+
+test("a transition carried by the parent's own one does not ask who may act again (D144)", () => {
+  assert.deepEqual(checkTransition(base({ from: 'active', to: 'deferred', roles: [], byParent: true })), ok);
+  assert.deepEqual(checkTransition(base({ from: 'active', to: 'deferred', roles: [], byParent: true, reason: null })), { allowed: false, reason: 'A reason is required.' });
+  // Only the deferral: any other move carried by a parent still asks who may act.
+  for (const [from, to, over] of ALLOWED) {
+    if (from === 'active' && to === 'deferred') continue;
+    const r = checkTransition(base({ from, to, ...over, roles: [], isAdmin: false, byParent: true }));
+    assert.equal(r.allowed, false, `${from} → ${to}`);
+    assert.match((r as { reason: string }).reason, /^Only /, `${from} → ${to}`);
+  }
 });

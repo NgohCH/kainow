@@ -9,7 +9,7 @@ import { loadConfig, type AppConfig } from '../config';
 import { runMigrations } from '../db/migrate';
 import { seedOrganisation } from '../testing/projects';
 import { SKIP_NO_DB, resetPublicSchema, testDatabaseUrl } from '../testing/db';
-import { CaptureSender, FakeClock, differentCode, testEnv } from '../testing/fakes';
+import { CaptureSender, FakeClock, NO_FAN_OUT_NUDGE, differentCode, testEnv } from '../testing/fakes';
 import { UsersService } from '../users/users.service';
 
 const EMAIL = 'admin@example.org';
@@ -36,7 +36,7 @@ describe('sign-in over HTTP', { skip: SKIP_NO_DB }, () => {
     // New Administrators must be on an organisation email domain.
     await pool.query(`INSERT INTO eligible_domains (id, domain, added_by, added_at) VALUES (gen_random_uuid(), 'example.org', $1, now())`, [admin.id]);
     await pool.end();
-    app = await NestFactory.create(AppModule.register(config, { codeSender: sender, clock: clock.now }), { logger: false });
+    app = await NestFactory.create(AppModule.register(config, { codeSender: sender, clock: clock.now, fanOutNudge: NO_FAN_OUT_NUDGE }), { logger: false });
     await app.listen(0);
     base = await app.getUrl();
   }

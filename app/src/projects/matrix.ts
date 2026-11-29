@@ -13,6 +13,11 @@ export type ProjectAction =
   | 'note.view'
   | 'project.edit'
   | 'project.duplicate'
+  | 'subproject.create'
+  | 'parent.view'
+  | 'announcement.read'
+  | 'announcement.reply'
+  | 'announcement.post'
   | 'project.stage'
   | 'project.stages'
   | 'note.import'
@@ -58,6 +63,7 @@ export type ProjectAction =
   | 'output.audience'
   | 'output.delete'
   | 'output.restore'
+  | 'evidence.add'
   | 'resource.view'
   | 'resource.edit'
   | 'finance.record'
@@ -74,6 +80,7 @@ const ALL: readonly ProjectStatus[] = PROJECT_STATUSES;
 const OPEN: readonly ProjectStatus[] = ['draft', 'planned', 'active'];
 const NOT_PARTICIPANT = 'You are not a participant in this project.';
 const IMPORT = 'Only the Project Manager, a Deputy, the Owner or a Sponsor can add notes or run extraction, and not while the project is Deferred or Closed.';
+export const EVIDENCE = "Only the task's assignee, the Project Manager, a Deputy, the Owner or a Sponsor can add or remove evidence, and only while the project is Active.";
 const EDIT_PROPOSALS = 'Only the Project Manager, Owner or a Sponsor can edit proposals, and not while the project is Deferred or Closed.';
 
 export const PROJECT_MATRIX: Readonly<Record<ProjectAction, MatrixRow>> = {
@@ -86,6 +93,27 @@ export const PROJECT_MATRIX: Readonly<Record<ProjectAction, MatrixRow>> = {
   },
   // Only reads the original, so in every state; creating the new project has its own rule (D140).
   'project.duplicate': { roles: ['pm'], states: ALL, refusal: 'Only the Project Manager can duplicate a project.' },
+  // On a parent project (D144); sub-projects are created and worked in only while the parent is Planned or Active.
+  'subproject.create': {
+    roles: ['pm'],
+    states: ['planned', 'active'],
+    refusal: 'Only the Project Manager can create a sub-project, and only while the parent project is Planned or Active.',
+  },
+  // A parent's name, and its announcements space (D144): for its leadership, and for the Members of its sub-projects
+  // through the narrow child-member context (CHILD_MEMBER_ACTIONS in access.service.ts).
+  'parent.view': { roles: ['participant'], states: ALL, refusal: NOT_PARTICIPANT },
+  'announcement.read': { roles: ['participant'], states: ALL, refusal: NOT_PARTICIPANT },
+  'announcement.reply': {
+    roles: ['participant'],
+    states: OPEN,
+    refusal: 'Only people in the project or its sub-projects can reply to an announcement, and not while the project is Deferred or Closed.',
+  },
+  // Only the shared leadership starts a thread in the announcements space (spec §10); never a sub-project's Member.
+  'announcement.post': {
+    roles: ['pm', 'deputy_pm', 'owner', 'sponsor'],
+    states: OPEN,
+    refusal: 'Only the Project Manager, a Deputy, the Owner or a Sponsor of the parent project can start an announcement, and not while it is Deferred or Closed.',
+  },
   'project.stage': { roles: ['pm'], states: ['active'], refusal: 'Only the Project Manager can change the stage, and only while the project is Active.' },
   // The project's own list of stages (D131): a delegated setting like the output and finance settings.
   'project.stages': {
@@ -323,6 +351,13 @@ export const PROJECT_MATRIX: Readonly<Record<ProjectAction, MatrixRow>> = {
     roles: ['pm', 'deputy_pm'],
     states: ALL,
     refusal: 'Only the Project Manager or a Deputy can restore an output.',
+  },
+  // Evidence on a task (D144, spec §7): a Member qualifies only as the task's assignee, which the evidence service checks.
+  // It adds evidence to that task alone; it never lets a Member import other sources.
+  'evidence.add': {
+    roles: ['pm', 'deputy_pm', 'owner', 'sponsor', 'member'],
+    states: ['active'],
+    refusal: EVIDENCE,
   },
 };
 

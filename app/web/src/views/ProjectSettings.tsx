@@ -46,6 +46,9 @@ interface HolidaysResponse { holidays: Array<{ removedAt: string | null }>; orga
  * this project) and who may change it; then each setting in its own box, whose form opens in place. Everyone who can
  * read the project sees the values; someone who may not change a setting opens its details and history instead.
  */
+/** On a parent (D144): its leadership gets one digest for every sub-project, on this project's schedule. */
+export const PARENT_DIGEST_NOTE = 'Digests for the sub-projects follow this setting for the Project Manager, Deputy, Owner and Sponsor.';
+
 export function ProjectSettings({ project, reload, showFinance = false }: { project: Project; reload: () => void; showFinance?: boolean }) {
   const projectId = project.id;
   const [notices, setNotices] = useState<ProjectView | null>(null);
@@ -159,6 +162,7 @@ export function ProjectSettings({ project, reload, showFinance = false }: { proj
       current: notices ? (
         <p>
           {notices.dayCounting === 'working' ? 'Working Days' : 'Calendar Days'}; reminders {leadDaysText(notices.leadDays)} days before the due date; escalation after {plural(notices.escalationDays, 'day')}; action-item email: {digestText(notices.digest)}.
+          {project.isParent && <span className="hint"> {PARENT_DIGEST_NOTE}</span>}
         </p>
       ) : <p className="loading">Loading</p>,
       form: () => <NotificationSettingsForm projectId={projectId} onSaved={reloadAll} />,

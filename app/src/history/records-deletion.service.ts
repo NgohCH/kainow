@@ -13,6 +13,7 @@ import { effectiveRoles, membershipState } from '../projects/membership';
 import { HELD } from './deleted-sql';
 import { openRecordDelegation } from './delegation';
 import { type RecordKind, RECORD_KINDS, deletionRefusal } from './final-states';
+import { forgetFanOutNudge, releaseWithNudge, requeueWaitingCopies } from '../shared-items/fan-out';
 
 export const ALREADY_DELETED_RECORD = 'This record is already deleted.';
 export const NOT_DELETED_RECORD = 'This record is not deleted.';
@@ -76,9 +77,10 @@ export class RecordsDeletionService {
       return result;
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);
+      forgetFanOutNudge(client);
       throw err;
     } finally {
-      client.release();
+      releaseWithNudge(client);
     }
   }
 
@@ -208,6 +210,8 @@ export class RecordsDeletionService {
         await db.query(`UPDATE tasks SET deleted_at = NULL, deleted_by = NULL, delete_reason = NULL, deleted_with = NULL WHERE id = $1`, [s.id]);
         await this.event(db, 'task', s.id, 'restored', s.status, user, reason, at);
       }
+      // A restored copy of a shared item takes what its parent changed or removed meanwhile (D144).
+      if (r.kind === 'task') await requeueWaitingCopies(db, [r.id], at);
       await this.tellOwners(db, r, 'restored', user, at);
       await writeAudit(db, {
         at, action: 'record.restored', actorUserId: user.id, subjectType: r.kind, subjectId: r.id,

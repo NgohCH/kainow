@@ -11,6 +11,9 @@ import { membershipState } from './membership';
 import { checkMembershipsAfter } from './memberships.service';
 import { OrganisationService } from './organisation.service';
 import { queueProjectSharing } from '../outputs/sharing-queue';
+import { checkSubProjectsAfter, lockParentFirst, refuseManagedFromParent, syncLeadership } from './shared-leadership';
+import { requeueRefused } from '../shared-items/fan-out';
+import { forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
 
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
@@ -36,9 +39,10 @@ export class HoldsService {
       return out;
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);
+      forgetFanOutNudge(client);
       throw err;
     } finally {
-      client.release();
+      releaseWithNudge(client);
     }
   }
 
@@ -46,6 +50,8 @@ export class HoldsService {
     if (!UUID.test(membershipId)) throw new NotFoundException();
     const m = (await c.query(`SELECT project_id FROM memberships WHERE id = $1`, [membershipId])).rows[0];
     if (!m) throw new NotFoundException();
+    // A sub-project's parent is locked before it, as by the parent's own changes (D144).
+    if (lock) await lockParentFirst(c as PoolClient, m.project_id);
     const ctx = await this.access.context(user, m.project_id, c, lock);
     const row = ctx.rows.find((r) => r.id === membershipId);
     if (!row) throw new NotFoundException();
@@ -101,6 +107,8 @@ export class HoldsService {
       const { ctx, row } = await this.load(c, user, membershipId, true);
       const v = canManageRole({ target: row.role, roles: ctx.roles, isAdmin: ctx.isAdmin, status: ctx.project.status, via: 'appointment' });
       if (!v.allowed) throw new ForbiddenException(v.reason);
+      // A sub-project's copy of the parent's leadership is restored on the parent (D144).
+      refuseManagedFromParent(row);
       const state = membershipState(row, ctx.today);
       if (state === 'expired') throw new ConflictException('This membership has ended; extend it before restoring it.');
       if (state === 'revoked') throw new ConflictException('This membership was revoked; invite the person again instead.');
@@ -108,13 +116,18 @@ export class HoldsService {
       const account = (await c.query(`SELECT status FROM users WHERE id = $1`, [row.userId])).rows[0];
       if (account.status === 'disabled') throw new ConflictException('The account is disabled; an Administrator must enable it first.');
       if (!(await this.org.isEligible(row.email))) throw new ConflictException('That address is not in an eligible organisation domain.');
-      checkMembershipsAfter(ctx, ctx.rows.map((r) => (r.id === row.id ? { ...r, restoredAt: at } : r)));
+      const after = ctx.rows.map((r) => (r.id === row.id ? { ...r, restoredAt: at } : r));
+      checkMembershipsAfter(ctx, after);
+      await checkSubProjectsAfter(c, ctx, after);
       await c.query(`UPDATE memberships SET restored_at = $2, restored_by = $3, restore_reason = $4 WHERE id = $1`, [row.id, at, user.id, reason]);
       await c.query(`INSERT INTO membership_events (id, membership_id, kind, actor_id, reason, at) VALUES ($1, $2, 'restored', $3, $4, $5)`, [
         uuidv7(at.getTime()), row.id, user.id, reason, at,
       ]);
       await writeAudit(c, { at, action: 'membership.restored', actorUserId: user.id, subjectType: 'project', subjectId: ctx.project.id, detail: { membershipId: row.id } });
       await queueProjectSharing(c, ctx.project.id, 'normal');
+      if (ctx.project.isParent) await syncLeadership(c, ctx.project.id, user.id, reason, at);
+      // A change of people may clear what a sub-project refused of its parent's shared items (D144).
+      else if (ctx.parentId) await requeueRefused(c, ctx.project.id, at);
       const restored = { ...row, restoredAt: at };
       return { membership: { id: row.id, state: membershipState(restored, ctx.today) } };
     });

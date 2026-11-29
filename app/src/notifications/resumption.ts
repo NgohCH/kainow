@@ -43,7 +43,7 @@ export async function resumptionTrigger(
          FROM tasks t WHERE t.project_id = $1 AND t.status NOT IN ('completed', 'cancelled') AND ${liveRecordSql('t')} ORDER BY t.due_on, t.title, t.id`,
       [project.id],
     )
-  ).rows as { title: string; assigneeId: string; dueOn: string; review: boolean }[];
+  ).rows as { title: string; assigneeId: string | null; dueOn: string; review: boolean }[];
   const risks = (
     await pool.query(
       `SELECT description, to_char(review_on, 'YYYY-MM-DD') AS "reviewOn" FROM risks k
@@ -60,7 +60,7 @@ export async function resumptionTrigger(
   });
   const holderIds = new Set(ctx.holders.map((h) => h.userId));
   const pm = routeFor('resumption', { holders: ctx.holders, assigneeId: null, admins: [] }).to;
-  const assignees = open.map((t) => t.assigneeId).filter((id) => holderIds.has(id));
+  const assignees = open.map((t) => t.assigneeId).filter((id): id is string => id !== null && holderIds.has(id));
   const recipients = [...new Set([...pm, ...assignees])].sort();
   return {
     key,

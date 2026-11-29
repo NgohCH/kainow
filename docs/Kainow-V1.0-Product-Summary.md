@@ -277,7 +277,7 @@ AI output remains proposed; project-specific credentials and all applicable caps
 
 ## 15. Outside V1.0
 
-- Gantt charts and advanced portfolio views.
+- Gantt charts (left to sub-project 11a.4) and advanced portfolio views beyond a parent project's combined views of its own sub-projects (sub-projects are in V1.0 by D144, 26 November 2026).
 - Multiple organisations within one installation.
 - Participants outside same-organisation eligibility.
 - Public API and plugin loading.

@@ -6,7 +6,7 @@ import { writeAudit } from '../audit/audit';
 import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
 import { UUID, uuidv7 } from '../common/uuid7';
 import { PG_POOL } from '../db/database.module';
-import { type ProjectContext, ProjectAccess } from '../projects/access.service';
+import { type ProjectContext, ProjectAccess, reachesOnlyAsChildMember } from '../projects/access.service';
 import { GRANT_READ_ONLY, type ProjectStatus } from '../projects/matrix';
 import { membershipState } from '../projects/membership';
 import { ChangesService, type Deliver, type RequestView } from './changes.service';
@@ -192,6 +192,9 @@ export class ClosureService {
         if (input.handoverProjectId === projectId) throw new ConflictException(NOT_THIS_PROJECT);
         // Only a project the closer can see; any other is answered as if it did not exist.
         if (!UUID.test(input.handoverProjectId) || !(await this.access.visibleProjectIds(user.id, c)).includes(input.handoverProjectId)) throw new NotFoundException();
+        // A parent the closer reaches only as a sub-project's Member (D144) is answered the same way.
+        const receivingCtx = await this.access.load(input.handoverProjectId, user, c);
+        if (!receivingCtx || reachesOnlyAsChildMember(receivingCtx)) throw new NotFoundException();
         handoverProjectId = input.handoverProjectId;
         const receiving = (await c.query(`SELECT status FROM projects WHERE id = $1`, [handoverProjectId])).rows[0];
         if (receiving?.status !== 'active') throw new ConflictException(RECEIVING_NOT_ACTIVE);

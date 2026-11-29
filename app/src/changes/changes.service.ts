@@ -18,6 +18,7 @@ import type { Created } from '../records/records.service';
 import { type ChangeHandler, HANDLERS, type RequestRow, type Row, type TargetKind } from './handlers';
 import { PolicyService } from './policy.service';
 import { type ChangeKind, approvalOutcome, kindAllowedIn } from './rules';
+import { forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
 
 export const MISSING_ACCOUNTABILITY = 'The project is missing a required role, so proposals cannot be approved until it is repaired.';
 export const NOT_ELIGIBLE = 'Only an Owner or Sponsor of this project can approve.';
@@ -29,12 +30,13 @@ export const notEnough = (need: number, have: number) => `Not enough approvers: 
 
 const KINDS: readonly ChangeKind[] = [
   'authorise_proposal', 'amend_task', 'cancel_task', 'supersede_decision', 'withdraw_decision', 'deadline_review', 'reconcile_completion', 'risk_handover', 'approve_output',
-  'set_budget', 'finance_adjustment',
+  'set_budget', 'finance_adjustment', 'amend_shared_item', 'remove_shared_item', 'set_own_dates',
 ];
 const STATUSES: readonly RequestRow['status'][] = ['pending', 'authorised', 'rejected', 'withdrawn', 'superseded'];
-const TARGET_KINDS: readonly TargetKind[] = ['extraction_item', 'human_proposal', 'task', 'decision', 'risk', 'output_version', 'project_budget', 'expenditure'];
+const TARGET_KINDS: readonly TargetKind[] = ['extraction_item', 'human_proposal', 'task', 'decision', 'risk', 'output_version', 'project_budget', 'expenditure', 'shared_item'];
 const NOUN: Record<TargetKind, string> = {
   extraction_item: 'proposal', human_proposal: 'proposal', task: 'task', decision: 'decision', risk: 'risk', output_version: 'output', project_budget: 'budget', expenditure: 'spending entry',
+  shared_item: 'shared item',
 };
 const STATUS_LABEL: Record<ProjectStatus, string> = { draft: 'Draft', planned: 'Planned', active: 'Active', deferred: 'Deferred', closed: 'Closed' };
 
@@ -60,6 +62,8 @@ export const TARGET_SQL: Record<TargetKind, string> = {
   // A budget's target is its project (target id = project id).
   project_budget: `SELECT p.id, p.id AS "projectId" FROM projects p WHERE p.id = $1 FOR UPDATE`,
   expenditure: `SELECT x.id, x.project_id AS "projectId", x.amount::text AS amount, x.currency FROM expenditures x WHERE x.id = $1 FOR UPDATE`,
+  // A parent's shared item (D144): its project is the parent.
+  shared_item: `SELECT x.*, x.parent_id AS "projectId", to_char(x.due_on, 'YYYY-MM-DD') AS "dueOn" FROM shared_items x WHERE x.id = $1 FOR UPDATE`,
 };
 
 const REQUEST_COLUMNS = `id, project_id AS "projectId", kind, target_kind AS "targetKind", target_id AS "targetId", batch_id AS "batchId", version,
@@ -224,9 +228,10 @@ export class ChangesService {
       return out;
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);
+      forgetFanOutNudge(client);
       throw err;
     } finally {
-      client.release();
+      releaseWithNudge(client);
     }
   }
 

@@ -30,7 +30,7 @@ import { readReason } from '../common/reason';
 import { UUID, uuidv7 } from '../common/uuid7';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { PG_POOL } from '../db/database.module';
-import { RESTRICTED_ROLES, inAudience } from '../discussion/audience';
+import { RESTRICTED_ROLES, inAudience, replyScopeVisibleSql } from '../discussion/audience';
 import { AudienceService } from '../discussion/audience.service';
 import { EMAIL_NUDGE, type EmailNudge } from '../email/nudge';
 import { writeOutbox } from '../email/outbox';
@@ -44,7 +44,7 @@ import { loadOutputAccessRow, readsOutput } from '../outputs/readers';
 import { type ProjectContext, ProjectAccess, canReadContent } from '../projects/access.service';
 import { grantGivesAccess } from '../projects/grants';
 import { effectiveRoles } from '../projects/membership';
-import { cleanItem, findPlaces, releaseWithheldFiles, restoreOriginals } from './clean';
+import { cleanItem, findPlacesWithParent, releaseWithheldFiles, restoreOriginals } from './clean';
 import { MARKER, searchForms } from './clean-text';
 import { POSSIBLE_COPY_TEXT } from './labels';
 import { MAX_MARK_CHARS, MIN_MARK } from './mark-limits';
@@ -52,6 +52,7 @@ import { taskLink } from '../records/task-link';
 import { PROTECTED_KEY, type ProtectedKey } from './protected-key';
 import { lockSweeps } from './sweep-lock';
 import { ITEM_KINDS, ITEM_PROJECT, type ItemKind, TEXT_COLUMNS } from './registry';
+import { afterQuarantineCase, forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
 
 export { POSSIBLE_COPY_TEXT, MIN_MARK, MAX_MARK_CHARS };
 /** The reason on a queued email cancelled because it holds the reported text (spec 7.2). */
@@ -185,11 +186,17 @@ const CURRENT_TEXT: Record<ItemKind, string> = {
   question: `SELECT concat_ws(E'\\n', q.text, (SELECT string_agg(a.answer, E'\\n' ORDER BY a.id) FROM question_answers a WHERE a.question_id = q.id)) AS text FROM questions q WHERE q.id = $1`,
   risk: `SELECT concat_ws(E'\\n', description, mitigation) AS text FROM risks WHERE id = $1`,
   proposal: `SELECT concat_ws(E'\\n', i.text, i.owner, i.due, i.due_event, i.quote, array_to_string(i.alternatives, E'\\n'),
-                     (SELECT string_agg(concat_ws(E'\\n', e.text, e.owner, e.due, e.due_event, e.reason), E'\\n' ORDER BY e.edited_at, e.id) FROM extraction_item_edits e WHERE e.item_id = i.id)) AS text
+                     (SELECT string_agg(concat_ws(E'\\n', e.text, e.owner, e.due, e.due_event, e.reason), E'\\n' ORDER BY e.edited_at, e.id) FROM extraction_item_edits e WHERE e.item_id = i.id),
+                     -- An AI proposal on a parent includes the shared item made from it (D144), as a people's proposal does.
+                     (SELECT string_agg(concat_ws(E'\\n', si.title, si.description, si.removed_reason), E'\\n' ORDER BY si.id)
+                        FROM shared_items si WHERE si.origin_item_id = i.id)) AS text
                FROM extraction_items i WHERE i.id = $1`,
+  // A people's proposal on a parent includes the shared item made from it (D144): its wording may have been amended since.
   human_proposal: `SELECT concat_ws(E'\\n', p.text, p.description, p.owner, p.due,
                             (SELECT string_agg(concat_ws(E'\\n', s.sub->>'title', s.sub->>'description'), E'\\n' ORDER BY s.n)
-                               FROM jsonb_array_elements(p.proposed_subtasks) WITH ORDINALITY s(sub, n))) AS text
+                               FROM jsonb_array_elements(p.proposed_subtasks) WITH ORDINALITY s(sub, n)),
+                            (SELECT string_agg(concat_ws(E'\\n', si.title, si.description, si.removed_reason), E'\\n' ORDER BY si.id)
+                               FROM shared_items si WHERE si.origin_proposal_id = p.id)) AS text
                      FROM human_proposals p WHERE p.id = $1`,
   answer: `SELECT concat_ws(E'\\n', question, answer_markdown) AS text FROM ai_answers WHERE request_id = $1`,
   report_draft: `SELECT concat_ws(E'\\n', d.title, d.brief, (SELECT v.body FROM report_draft_versions v WHERE v.draft_id = d.id ORDER BY v.version_no DESC LIMIT 1)) AS text FROM report_drafts d WHERE d.id = $1`,
@@ -245,7 +252,7 @@ const KIND_WORDS: Record<ItemKind, string> = {
   summary: 'a shareable summary', minutes_draft: 'a minutes draft', feedback: 'a feedback note', thread: 'a thread title',
   output: 'an output',
 };
-const SOURCE_WORDS: Record<string, string> = { notes: 'a note', minutes: 'meeting minutes', summary: 'a shareable summary', discussion: 'a discussion transcript' };
+const SOURCE_WORDS: Record<string, string> = { notes: 'a note', minutes: 'meeting minutes', summary: 'a shareable summary', discussion: 'a discussion transcript', evidence: 'evidence on a task' };
 
 /** The registered column whose itemSql lists a kind's rows of `table` (one column per table is enough to find the rows). */
 const columnOf = (table: string, column: string) => TEXT_COLUMNS.find((c) => c.table === table && c.column === column);
@@ -377,6 +384,8 @@ async function quoteOnlyProposals(db: Db, kind: ItemKind, id: string, marks: str
 async function markCleaned(db: Db, caseId: string, projectId: string, at: Date, detail: Record<string, unknown>): Promise<void> {
   await db.query(`UPDATE quarantine_cases SET state = 'cleaned', cleaned_at = $2, waiting_for_key = false WHERE id = $1`, [caseId, at]);
   await event(db, { caseId, projectId, actorId: null, action: 'cleaned', detail, at });
+  // Cleaned text of a parent's shared item reaches its copies, and copies back in view take what waited (D144).
+  await afterQuarantineCase(db as PoolClient, caseId, at);
 }
 
 async function inTransaction<T>(pool: Pool, work: (db: PoolClient) => Promise<T>): Promise<T> {
@@ -388,9 +397,10 @@ async function inTransaction<T>(pool: Pool, work: (db: PoolClient) => Promise<T>
     return result;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);
+    forgetFanOutNudge(client);
     throw err;
   } finally {
-    client.release();
+    releaseWithNudge(client);
   }
 }
 
@@ -597,9 +607,10 @@ export class CasesService {
     let cleanedRows = 0;
     if (key) cleanedRows = (await cleanItem(db, key, caseId, kind, id, await ownMarks(db, kind, id, marks))).rows;
 
-    // Other places in the project: masked at once (cleaned, not held), or held until the key appears.
+    // Other places in the project (and, in a sub-project, its parent's shared items): masked at once (cleaned, not
+    // held), or held until the key appears.
     const derived = await quoteOnlyProposals(db, kind, id, marks);
-    const places = (await findPlaces(db, projectId, marks, { kind, id })).filter((p) => !(p.kind === 'proposal' && derived.has(p.id)));
+    const places = (await findPlacesWithParent(db, projectId, marks, { kind, id })).filter((p) => !(p.kind === 'proposal' && derived.has(p.id)));
     // A person's mark found in too many places is an ordinary word: refused, and the whole transaction (hold, cleaning)
     // rolls back. Kainow's own reports are credentials its check recognised, so they are never refused for this.
     if (reporterId !== null && places.length > MAX_PLACES) throw new BadRequestException(TOO_COMMON(places.length));
@@ -750,8 +761,15 @@ export class CasesService {
       case 'source':
         return source(id);
       case 'message': {
-        const m = await one(`SELECT thread_id, state, held_case_id FROM discussion_messages WHERE id = $1`);
-        return !!m && m.state === 'visible' && !held(m.held_case_id) && thread(m.thread_id);
+        // A reply in a parent's announcements space is read only within its sub-project's walls (D144).
+        const m = (
+          await db.query(
+            `SELECT m.thread_id, m.state, m.held_case_id, ${replyScopeVisibleSql('m', 'mt.project_id', '$2', '$3')} AS "inScope"
+               FROM discussion_messages m JOIN discussion_threads mt ON mt.id = m.thread_id WHERE m.id = $1`,
+            [id, ctx.viewerId, ctx.today],
+          )
+        ).rows[0];
+        return !!m && m.state === 'visible' && m.inScope === true && !held(m.held_case_id) && thread(m.thread_id);
       }
       case 'thread':
         return thread(id);
@@ -932,6 +950,8 @@ export class CasesService {
         });
         out.push({ kind: d.kind, id: d.id, decision: d.decision, changedSinceCleaning: changed });
       }
+      // A decided place may be a shared item's proposal or a copy: what waited on it goes out (D144).
+      await afterQuarantineCase(db, c.id, at);
       return { decided: out };
     });
   }
@@ -1038,7 +1058,7 @@ export class CasesService {
       const { cancelled, digests } = await cancelQueuedHolding(db, marks, { kind: c.kind, id: c.itemId });
       let rows = (await cleanItem(db, key, c.id, c.kind, c.itemId, await ownMarks(db, c.kind, c.itemId, marks))).rows;
       const derived = await quoteOnlyProposals(db, c.kind, c.itemId, marks);
-      const places = (await findPlaces(db, projectId, marks, { kind: c.kind, id: c.itemId })).filter((p) => !(p.kind === 'proposal' && derived.has(p.id)));
+      const places = (await findPlacesWithParent(db, projectId, marks, { kind: c.kind, id: c.itemId })).filter((p) => !(p.kind === 'proposal' && derived.has(p.id)));
       if (places.length > MAX_PLACES) throw new BadRequestException(TOO_COMMON(places.length));
       let added = 0;
       for (const p of places) {
@@ -1055,6 +1075,8 @@ export class CasesService {
         added += ins.rowCount ?? 0;
       }
       for (const d of digests) await requeueDigest(db, d, at);
+      // More text cleaned in a parent's shared item reaches its copies (D144).
+      await afterQuarantineCase(db, c.id, at);
       await db.query(`UPDATE quarantine_cases SET marked_length = marked_length + $2 WHERE id = $1`, [c.id, marks.reduce((n, m) => n + m.length, 0)]);
       await event(db, { caseId: c.id, projectId, actorId: user.id, action: 'marked_more', kind: c.kind, itemId: c.itemId, detail: { marks: marks.length, rows, places: places.length, emailsCancelled: cancelled }, at });
       if (added > 0) {
@@ -1101,6 +1123,7 @@ export class CasesService {
       }
       const copies =(await db.query<{ kind: ItemKind; id: string }>(`SELECT item_kind AS kind, item_id AS id FROM quarantine_items WHERE case_id = $1 AND role = 'copy' ORDER BY item_kind, item_id`, [c.id])).rows;
       for (const p of copies) await unhold(db, p.kind, p.id, c.id, at);
+      await afterQuarantineCase(db, c.id, at);
       await event(db, { caseId: c.id, projectId: c.projectId, actorId: user.id, action: 'released', kind: c.kind, itemId: c.itemId, reason, detail: { copies: copies.length }, at });
       const told = await this.notifyReleased(db, c, at);
       await event(db, { caseId: c.id, projectId: c.projectId, actorId: null, action: 'notified', detail: { released: told }, at });

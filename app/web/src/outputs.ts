@@ -251,8 +251,12 @@ export const EXPORT_ROLE_LABEL: Readonly<Record<ExportRole, string>> = {
 // What a screen offers
 // ---------------------------------------------------------------------------------------------------------------
 
-export type ExportKind = 'tasks' | 'decisions' | 'questions' | 'risks' | 'outputs';
-export const EXPORT_NAME: Readonly<Record<ExportKind, string>> = { tasks: 'tasks', decisions: 'decisions', questions: 'questions', risks: 'risks', outputs: 'output register' };
+export type ExportKind = 'tasks' | 'decisions' | 'questions' | 'risks' | 'outputs' | 'grid' | 'sub-projects' | 'status';
+export const EXPORT_NAME: Readonly<Record<ExportKind, string>> = {
+  tasks: 'tasks', decisions: 'decisions', questions: 'questions', risks: 'risks', outputs: 'output register',
+  // A parent project's exports (D144): never evidence content, notes or a sub-project's own item titles.
+  grid: 'grid of shared items', 'sub-projects': 'sub-projects table', status: 'status report across sub-projects',
+};
 
 /**
  * The export controls a person sees: none unless the server says they may export ("Export CSV" is hidden, not

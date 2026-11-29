@@ -38,9 +38,21 @@ export const projectsChanged = (): void => {
 /** How many projects the menu lists before "All projects". */
 export const MENU_PROJECTS = 10;
 
-/** The menu's projects: current ones only (as Home's), the first ten by name, and whether there are more. */
-export function menuProjects(projects: readonly PersonalProject[]): { items: MenuItem[]; more: boolean } {
-  const current = homeProjects(projects.filter((p) => !p.archived)).current;
+/** Which project is a sub-project of which parent (from the Projects list): absent, a project is taken as ordinary. */
+export type ProjectFamily = ReadonlyMap<string, { parentId: string | null }>;
+
+/**
+ * The menu's projects: current ones only (as Home's), the first ten by name, and whether there are more. A sub-project
+ * whose parent is listed too is left out (D144, spec §12): the shared leadership finds it on the parent; a sub-project's
+ * own people, who never see the parent here, get their sub-project.
+ */
+export function menuProjects(projects: readonly PersonalProject[], family: ProjectFamily = new Map()): { items: MenuItem[]; more: boolean } {
+  const ids = new Set(projects.map((p) => p.id));
+  const underListedParent = (p: PersonalProject) => {
+    const parentId = family.get(p.id)?.parentId;
+    return parentId !== null && parentId !== undefined && ids.has(parentId);
+  };
+  const current = homeProjects(projects.filter((p) => !p.archived && !underListedParent(p))).current;
   const sorted = [...current].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
   return {
     items: sorted.slice(0, MENU_PROJECTS).map((p) => (p.onHold || !p.header ? { text: p.name, note: 'membership on hold' } : { href: `#/projects/${p.id}`, text: p.name })),

@@ -3,6 +3,7 @@ import { ApiError, api } from '../api.ts';
 import type { RequestView } from '../changes.ts';
 import type { TaskHistoryEntry, TaskStatus } from '../records.ts';
 import type { ProposalRef } from '../taskPage.ts';
+import type { EvidenceLine } from './Evidence.tsx';
 import type { Records, TaskView } from './Work.tsx';
 import { useRecordChanges } from './useRecordChanges.ts';
 
@@ -14,6 +15,8 @@ export interface TaskReply {
   authorised: { by: string; at: string };
   blocked: { reason: string | null; by: string; at: string } | null;
   proposal: ProposalRef | null;
+  /** The task's Evidence list (D144, spec §7); lines the reader may not open carry no label. */
+  evidence?: EvidenceLine[];
 }
 export interface TaskDetail { reply: TaskReply; records: Records; requests: RequestView[] }
 

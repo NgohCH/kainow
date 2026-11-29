@@ -7,12 +7,12 @@ import { test } from 'node:test';
 import { createApp } from './bootstrap';
 import { loadConfig } from './config';
 import { SKIP_NO_DB, testDatabaseUrl } from './testing/db';
-import { testEnv } from './testing/fakes';
+import { NO_FAN_OUT_NUDGE, testEnv } from './testing/fakes';
 
 test('the web app is served without sign-in, with strict headers, and the API still needs sign-in', { skip: SKIP_NO_DB }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kainow-web-'));
   writeFileSync(join(dir, 'index.html'), '<!doctype html><title>Kainow</title>');
-  const app = await createApp(loadConfig(testEnv(testDatabaseUrl() as string)), { logger: false, webDir: dir, extractionQueue: { enqueue: async () => undefined } });
+  const app = await createApp(loadConfig(testEnv(testDatabaseUrl() as string)), { logger: false, fanOutNudge: NO_FAN_OUT_NUDGE, webDir: dir, extractionQueue: { enqueue: async () => undefined } });
   await app.listen(0);
   try {
     const base = await app.getUrl();

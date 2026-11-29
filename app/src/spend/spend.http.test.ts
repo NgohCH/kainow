@@ -9,7 +9,7 @@ import { loadConfig } from '../config';
 import { runMigrations } from '../db/migrate';
 import { seedOrganisation } from '../testing/projects';
 import { SKIP_NO_DB, resetPublicSchema, testDatabaseUrl } from '../testing/db';
-import { CaptureSender, FakeClock, testEnv } from '../testing/fakes';
+import { CaptureSender, FakeClock, NO_FAN_OUT_NUDGE, testEnv } from '../testing/fakes';
 import { UsersService } from '../users/users.service';
 
 const EMAIL = 'admin@example.org';
@@ -43,7 +43,7 @@ describe('spend settings over HTTP', { skip: SKIP_NO_DB }, () => {
     await seedOrganisation(pool);
     await new UsersService(pool, clock.now).create({ email: EMAIL, displayName: 'Admin' });
     await pool.end();
-    app = await NestFactory.create(AppModule.register(config, { codeSender: sender, clock: clock.now }), { logger: false });
+    app = await NestFactory.create(AppModule.register(config, { codeSender: sender, clock: clock.now, fanOutNudge: NO_FAN_OUT_NUDGE }), { logger: false });
     await app.listen(0);
     base = await app.getUrl();
     await call('POST', '/auth/request-code', { email: EMAIL }, false);
