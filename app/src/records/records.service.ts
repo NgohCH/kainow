@@ -122,12 +122,12 @@ async function nameStartLinkHistory(db: Pool, history: Array<{ detail: unknown }
  * A reschedule's history entry keeps the task it started after by id only (11a.4); it is read back worded as this reader
  * may see it, the id dropped once that task is not visible.
  */
-async function nameRescheduleHistory(db: Pool, history: Array<{ kind: string; detail: unknown }>): Promise<void> {
+async function nameRescheduleHistory(db: Pool, projectId: string, history: Array<{ kind: string; detail: unknown }>): Promise<void> {
   const entries = history.filter((h) => h.kind === 'amended' && !!(h.detail as { rescheduleBatch?: unknown } | null)?.rescheduleBatch);
   if (entries.length === 0) return;
   const causeIn = (d: Record<string, unknown>) =>
     causeOrNull('lateDays' in d ? { kind: 'pushed', afterTaskId: d.afterTaskId ?? null, lateDays: d.lateDays } : { kind: 'overdue' });
-  const shownList = await shownCauses(db, entries.map((h) => causeIn(h.detail as Record<string, unknown>)));
+  const shownList = await shownCauses(db, entries.map((h) => ({ cause: causeIn(h.detail as Record<string, unknown>), projectId })));
   entries.forEach((h, i) => {
     const c = shownList[i];
     if (!c) return;
@@ -756,7 +756,7 @@ export class RecordsService {
       )
     ).rows;
     await nameStartLinkHistory(this.pool, history);
-    await nameRescheduleHistory(this.pool, history);
+    await nameRescheduleHistory(this.pool, ctx.project.id, history);
     const parent = tasks.find((t) => t.id === view.parentId);
     // A parent this viewer's lists do not show (held or Deleted) is not shown through its subtask either.
     const ownOnly = parent ? {} : { parentId: null, dueAfterParent: false, parentCancelled: false };

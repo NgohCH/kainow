@@ -44,6 +44,10 @@ export class ChangesController {
     }
     // Its dates and reason are worked out by the server from the forecast, never typed (11a.4, spec §7).
     if (x.kind === 'reschedule_task') throw new BadRequestException(RESCHEDULE_FROM_SCHEDULE);
+    // A shared item's reschedule (an amendment with a cause) is prepared by Reschedule on the parent, never typed.
+    if (x.kind === 'amend_shared_item' && x.terms && typeof x.terms === 'object' && (x.terms as Record<string, unknown>).cause !== undefined) {
+      throw new BadRequestException(RESCHEDULE_FROM_SCHEDULE);
+    }
     return this.changes.submit(
       who(req),
       id,

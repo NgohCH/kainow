@@ -10,7 +10,9 @@ import { testEnv } from '../testing/fakes';
 import { type Reply, type TestApp, startTestApp } from '../testing/http';
 import { type SiblingFamily, seedSiblings, seedSubProjects } from '../testing/sub-projects';
 import { setScheduleCacheSize } from './forecast.service';
-import { RESCHEDULED_NOTE } from './reschedule-cause';
+import { RESCHEDULED_NOTE, RESCHEDULE_NO_REVISE } from './reschedule-cause';
+import { RESCHEDULE_FROM_SCHEDULE } from './reschedule-handler';
+import { seedProject } from '../testing/projects';
 
 /**
  * The parent's schedule (11a.4, spec §7 and §9, plan call 10): one summary row per sub-project, sorted and paged as the
@@ -331,5 +333,50 @@ describe("the parent's schedule (11a.4, spec §9)", { skip: SKIP_NO_DB }, () => 
 
     // Once the item is on time, nothing is offered.
     assert.deepEqual(ok(await f.pm.request('GET', `/projects/${f.parent.id}/reschedule`)).lines, []);
+  });
+
+  test("a parent's reschedule cannot be revised or typed, and a cause naming a project outside the parent is not passed on", async () => {
+    const item = await sharedItem('Submit the self-assessment report', '2026-11-13', '2026-11-10');
+    const pre = await task(f.a.id, `Prepare the ${MARK} pack`, { due: '2026-11-17' });
+    const copyA = await task(f.a.id, 'Submit the self-assessment report', { start: '2026-11-10', due: '2026-11-13', item });
+    await link(f.a.id, copyA, pre);
+    const sent = ok(await f.pm.request('POST', `/projects/${f.parent.id}/reschedule`, { sharedItemIds: [item] }), 201);
+    const requestId = sent.requests[0].requestId as string;
+    const elsewhere = await seedProject(t.pool, { status: 'active', name: 'Elsewhere works', members: [{ userId: f.ids.pm, role: 'pm' }] });
+    const typed = { kind: 'pushed', subProjectId: elsewhere, lateDays: 9 };
+    const revised = await f.pm.request('POST', `/changes/${requestId}/revise`, { terms: { dueOn: '2026-12-31', reason: 'Typed', cause: typed }, reason: 'Typed dates' });
+    assert.equal(revised.status, 409, JSON.stringify(revised.body));
+    assert.equal(revised.body.message, RESCHEDULE_NO_REVISE);
+    const listed = async () => {
+      const list = ok(await f.pm.request('GET', `/projects/${f.parent.id}/changes?status=pending`));
+      return (Array.isArray(list) ? list : list.requests).find((r: { id: string }) => r.id === requestId);
+    };
+    assert.equal((await listed()).mayRevise, false);
+    // A cause stored with a project that is not one of this parent's sub-projects is passed on without it.
+    await t.pool.query(
+      `INSERT INTO change_request_versions (request_id, version, terms, reason, author_id, at)
+       SELECT request_id, 2, jsonb_set(terms, '{cause}', $2::jsonb), reason, author_id, now() FROM change_request_versions WHERE request_id = $1 AND version = 1`,
+      [requestId, JSON.stringify(typed)],
+    );
+    await t.pool.query(`UPDATE change_requests SET version = 2 WHERE id = $1`, [requestId]);
+    const view = await listed();
+    assert.deepEqual(view.terms.cause, { kind: 'pushed', subProjectId: null, lateDays: 9 });
+    assert.ok(!JSON.stringify(view).includes(elsewhere));
+    // Withdrawn, a plain amendment cannot carry a cause, typed on the general route or added by a revision.
+    ok(await f.pm.request('POST', `/changes/${requestId}/withdraw`, { reason: 'Reschedule again' }));
+    const cause = { kind: 'pushed', subProjectId: f.a.id, lateDays: 6 };
+    const typedSubmit = await f.pm.request('POST', `/projects/${f.parent.id}/changes`, {
+      kind: 'amend_shared_item', targetKind: 'shared_item', targetId: item, terms: { dueOn: '2026-12-31', reason: 'Typed', cause },
+    });
+    assert.equal(typedSubmit.status, 400, JSON.stringify(typedSubmit.body));
+    assert.equal(typedSubmit.body.message, RESCHEDULE_FROM_SCHEDULE);
+    const plain = ok(await f.pm.request('POST', `/projects/${f.parent.id}/changes`, {
+      kind: 'amend_shared_item', targetKind: 'shared_item', targetId: item, terms: { dueOn: '2026-12-31', reason: 'Later' },
+    }), 201);
+    const added = await f.pm.request('POST', `/changes/${plain.request.id}/revise`, { terms: { dueOn: '2026-12-30', reason: 'Later', cause }, reason: 'Later' });
+    assert.equal(added.status, 409, JSON.stringify(added.body));
+    assert.equal(added.body.message, RESCHEDULE_NO_REVISE);
+    // Revising a plain amendment as before still works.
+    assert.equal(ok(await f.pm.request('POST', `/changes/${plain.request.id}/revise`, { terms: { dueOn: '2026-12-30', reason: 'Later' }, reason: 'Later' })).request.version, 2);
   });
 });

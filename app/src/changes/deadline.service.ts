@@ -141,7 +141,7 @@ export class DeadlineService {
     // Someone who is not an Owner or Sponsor of the project has nothing to approve.
     await this.access.context(user, rows[0].projectId);
     const results: BatchResult[] = [];
-    const causes = await shownCauses(this.pool, rows.map((r) => causeOrNull(r.cause)));
+    const causes = await shownCauses(this.pool, rows.map((r) => ({ cause: causeOrNull(r.cause), projectId: r.projectId as string })));
     for (const [i, r] of (rows as Array<{ id: string; taskId: string; version: number; title: string | null }>).entries()) {
       const cause = causes[i];
       const named = { ...(r.title === null ? {} : { title: r.title }), ...(cause ? { rescheduleReason: cause.reason } : {}) };

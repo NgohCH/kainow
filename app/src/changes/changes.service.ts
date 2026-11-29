@@ -19,7 +19,7 @@ import { type ChangeHandler, HANDLERS, type RequestRow, type Row, type TargetKin
 import { PolicyService } from './policy.service';
 import { type ChangeKind, approvalOutcome, kindAllowedIn } from './rules';
 import { forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
-import { causeOrNull, shownCauses } from '../forecast/reschedule-cause';
+import { RESCHEDULE_NO_REVISE, causeOrNull, shownCauses, shownParentCauses } from '../forecast/reschedule-cause';
 
 export const MISSING_ACCOUNTABILITY = 'The project is missing a required role, so proposals cannot be approved until it is repaired.';
 export const NOT_ELIGIBLE = 'Only an Owner or Sponsor of this project can approve.';
@@ -537,6 +537,13 @@ export class ChangesService {
       if (!kindAllowedIn(request.kind, ctx.project.status, 'submit', { closureBatch: isClosureBatch(request.batchId, request.projectId) })) {
         throw new ConflictException(`This change cannot be proposed while the project is ${STATUS_LABEL[ctx.project.status]}.`);
       }
+      // A reschedule's dates and cause are the server's (11a.4): it is withdrawn and sent again, never revised, and a
+      // plain amendment is not turned into one.
+      if (request.kind === 'reschedule_task') throw new ConflictException(RESCHEDULE_NO_REVISE);
+      if (request.kind === 'amend_shared_item') {
+        const now = (await c.query(`SELECT terms ? 'cause' AS caused FROM change_request_versions WHERE request_id = $1 AND version = $2`, [request.id, request.version])).rows[0];
+        if (now?.caused || terms.cause !== undefined) throw new ConflictException(RESCHEDULE_NO_REVISE);
+      }
       const handler = this.handler(request.kind);
       if (!handler) throw new ConflictException('This kind of change cannot be revised yet.');
       const target = await this.lockTarget(c, request.targetKind, request.targetId, request.projectId, handler.targetInOtherProject);
@@ -637,7 +644,12 @@ export class ChangesService {
     // A reschedule's cause is stored as data and worded as this reader may see it now (11a.4).
     const rescheduleRows = rows.filter((r) => r.kind === 'reschedule_task');
     const causes = new Map(
-      (await shownCauses(db, rescheduleRows.map((r) => causeOrNull(versions.get(r.id)?.terms.cause)))).map((c, i) => [rescheduleRows[i].id, c]),
+      (await shownCauses(db, rescheduleRows.map((r) => ({ cause: causeOrNull(versions.get(r.id)?.terms.cause), projectId: r.projectId })))).map((c, i) => [rescheduleRows[i].id, c]),
+    );
+    // On a parent, a shared item's reschedule names a sub-project by id; one that is not this parent's is passed on as null.
+    const parentRows = rows.filter((r) => r.kind === 'amend_shared_item' && versions.get(r.id)?.terms.cause !== undefined);
+    const parentCauses = new Map(
+      (await shownParentCauses(db, ctx.project.id, parentRows.map((r) => versions.get(r.id)?.terms.cause))).map((c, i) => [parentRows[i].id, c]),
     );
     // What each pending kind's handler says about the project, asked once per kind.
     const handlerBlocks = new Map<ChangeKind, string | null>();
@@ -660,7 +672,7 @@ export class ChangesService {
         status: r.status,
         requiredApprovals: r.requiredApprovals,
         approvals: given.map((a) => ({ name: a.name, at: a.at })),
-        terms: cause ? { ...version.terms, cause: cause.cause } : version.terms,
+        terms: cause ? { ...version.terms, cause: cause.cause } : parentCauses.has(r.id) ? { ...version.terms, cause: parentCauses.get(r.id) } : version.terms,
         reason: version.reason,
         outcomeReason: r.reason,
         submittedBy: names.get(r.submittedBy) as string,
@@ -669,7 +681,8 @@ export class ChangesService {
         ...(proposalKinds.has(r.targetId) && r.targetKind === 'extraction_item' ? { proposal: { kind: proposalKinds.get(r.targetId) as string } } : {}),
         ...(r.kind === 'approve_output' ? { ...(outputs.get(r.targetId) ? { output: outputs.get(r.targetId) } : {}), notice: DOES_NOT_APPROVE_COMMITMENTS } : {}),
         mayApprove: changeMayApprove(ctx, r, given.map((a) => a.userId), user.id, handlerBlock),
-        mayRevise: pending && r.submittedBy === user.id,
+        // A reschedule (and a parent's, an amend_shared_item with a cause) is withdrawn and sent again, never revised.
+        mayRevise: pending && r.submittedBy === user.id && r.kind !== 'reschedule_task' && !parentCauses.has(r.id),
         // The receiving project declines a hand-over (an Owner or Sponsor rejects it); only the offerer withdraws it.
         mayWithdraw: pending && (r.submittedBy === user.id || (r.kind !== 'risk_handover' && ctx.roles.includes('pm'))),
         why,

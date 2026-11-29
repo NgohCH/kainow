@@ -9,7 +9,7 @@ import type { ChangeHandler, Row } from '../changes/handlers';
 import { checkReplacementDate } from '../changes/rules';
 import { TASK_FINISHED } from '../changes/task-handlers';
 import { checkStartBeforeDue } from './links';
-import { RESCHEDULED_NOTE, type RescheduleCause, readCause } from './reschedule-cause';
+import { RESCHEDULED_NOTE, type RescheduleCause, checkCauseInProject, readCause } from './reschedule-cause';
 
 export const CHANGED_SINCE = "This task's dates changed after the reschedule was proposed.";
 export const NOTHING_TO_RESCHEDULE = 'None of the chosen tasks needs new dates now.';
@@ -44,11 +44,13 @@ export function rescheduleHandler(): ChangeHandler {
     targetKind: 'task',
     mayPropose: (ctx) => (mayReschedule(ctx.roles) ? null : NOT_A_RESCHEDULER),
     // Run when it is proposed and again at every approval, on the task locked as it is then.
-    async validate(_c, ctx, target, terms) {
+    async validate(c, ctx, target, terms) {
       if (target.status === 'completed' || target.status === 'cancelled') throw new ConflictException(TASK_FINISHED);
       const from = datesOf(terms.from);
       const to = datesOf(terms.to);
       const cause = readCause(terms.cause);
+      // The task it starts after is one of this project's: a cause never points elsewhere.
+      await checkCauseInProject(c, cause, ctx.project.id);
       if (changedSince(target, from)) throw new ConflictException(CHANGED_SINCE);
       if (to.plannedStart === from.plannedStart && to.dueOn === from.dueOn) throw new ConflictException(SAME_DATES);
       checkStartBeforeDue(to.plannedStart, to.dueOn);

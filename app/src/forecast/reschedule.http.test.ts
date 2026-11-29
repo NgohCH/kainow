@@ -5,7 +5,7 @@ import { SKIP_NO_DB } from '../testing/db';
 import { type Client, type Reply, type TestApp, startTestApp } from '../testing/http';
 import { seedProject, seedUser } from '../testing/projects';
 import { seedSiblings } from '../testing/sub-projects';
-import { RESCHEDULED_NOTE } from './reschedule-cause';
+import { RESCHEDULED_NOTE, RESCHEDULE_NO_REVISE } from './reschedule-cause';
 import { CHANGED_SINCE, NOTHING_TO_RESCHEDULE, NOT_A_RESCHEDULER, NOT_ACTIVE, RESCHEDULE_FROM_SCHEDULE } from './reschedule-handler';
 
 interface Line {
@@ -338,6 +338,70 @@ describe('Reschedule (11a.4, spec §7)', { skip: SKIP_NO_DB }, () => {
       const again = ok(await people.mem.request('GET', `/records/tasks/${b}`)).history.find((h: { detail: { rescheduleBatch?: string } | null }) => h.detail?.rescheduleBatch === sent.batchId);
       assert.equal(again.detail.afterTaskId, a);
       assert.doesNotMatch(again.detail.rescheduleReason, /Alpha|cannot see/);
+    });
+
+    test("a reschedule cannot be revised, and a cause naming another project's task is never named", async () => {
+      const { b } = await seedPlan();
+      const sent = ok(await send([b]), 201);
+      const requestId = sent.requests[0].requestId as string;
+      // A task of another project, which the Owner and the PM may both read.
+      const otherId = await seedProject(t.pool, { status: 'active', name: 'Other works', members: [{ userId: ids.pm, role: 'pm' }, { userId: ids.owner, role: 'owner' }] });
+      const foreign = uuidv7();
+      await t.pool.query(
+        `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, due_on, status, authorised_by, authorised_at)
+         VALUES ($1, $2, NULL, 0, 'Foreign tender figures', $3, '2026-11-20', 'not_started', $3, now())`,
+        [foreign, otherId, ids.owner],
+      );
+      const typed = { kind: 'pushed', afterTaskId: foreign, lateDays: 9 };
+      const before = (await requests())[0].terms;
+      const revised = await people.pm.request('POST', `/changes/${requestId}/revise`, {
+        terms: { from: before.from, to: { plannedStart: null, dueOn: '2026-12-31' }, cause: typed }, reason: 'Typed dates',
+      });
+      refused(revised, 409, RESCHEDULE_NO_REVISE);
+      assert.equal((await t.pool.query(`SELECT version FROM change_requests WHERE id = $1`, [requestId])).rows[0].version, 1);
+      const listed = async (who: string) => {
+        const list = ok(await people[who].request('GET', `/projects/${projectId}/changes?status=pending`));
+        return (Array.isArray(list) ? list : list.requests).find((r: { id: string }) => r.id === requestId);
+      };
+      assert.equal((await listed('pm')).mayRevise, false, 'Revise is not offered');
+      // A cause stored with another project's task (as a revision could store one before this fix) is never named.
+      await t.pool.query(
+        `INSERT INTO change_request_versions (request_id, version, terms, reason, author_id, at)
+         SELECT request_id, 2, jsonb_set(terms, '{cause}', $2::jsonb), reason, author_id, now() FROM change_request_versions WHERE request_id = $1 AND version = 1`,
+        [requestId, JSON.stringify(typed)],
+      );
+      await t.pool.query(`UPDATE change_requests SET version = 2 WHERE id = $1`, [requestId]);
+      const unseen = 'starts after a task you cannot see, forecast 9 working days late';
+      for (const who of ['pm', 'owner']) {
+        const view = await listed(who);
+        assert.deepEqual([view.rescheduleReason, view.terms.cause.afterTaskId], [unseen, null], who);
+        assert.doesNotMatch(JSON.stringify(view), /Foreign/);
+        assert.doesNotMatch(JSON.stringify(view), new RegExp(foreign));
+      }
+      // Approval checks the cause again: refused, and the batch results do not name it either.
+      t.clock.advanceSeconds(60);
+      const all = ok(await approveBatch(sent.batchId));
+      assert.deepEqual([all.results[0].outcome, all.results[0].rescheduleReason], ['refused', unseen]);
+      assert.doesNotMatch(JSON.stringify(all), /Foreign/);
+      assert.doesNotMatch(JSON.stringify(all), new RegExp(foreign));
+      assert.equal((await t.pool.query(`SELECT status FROM change_requests WHERE id = $1`, [requestId])).rows[0].status, 'pending');
+      // A history entry holding that id is not named on the task page.
+      await t.pool.query(
+        `INSERT INTO task_events (id, task_id, kind, from_status, to_status, note, actor_id, at, detail) VALUES ($1, $2, 'amended', 'not_started', 'not_started', $3, $4, now(), $5)`,
+        [uuidv7(), b, RESCHEDULED_NOTE, ids.owner, JSON.stringify({ dueOn: { from: '2026-11-13', to: '2026-11-17' }, rescheduleBatch: sent.batchId, afterTaskId: foreign, lateDays: 9 })],
+      );
+      for (const who of ['mem', 'owner']) {
+        const page = ok(await people[who].request('GET', `/records/tasks/${b}`));
+        const entry = page.history.find((h: { detail: { rescheduleBatch?: string } | null }) => h.detail?.rescheduleBatch === sent.batchId);
+        assert.deepEqual([entry.detail.rescheduleReason, entry.detail.afterTaskId], [unseen, null], who);
+        assert.doesNotMatch(JSON.stringify(page), /Foreign/);
+        assert.doesNotMatch(JSON.stringify(page), new RegExp(foreign));
+      }
+      // The general route refuses a typed reschedule as before.
+      refused(
+        await people.pm.request('POST', `/projects/${projectId}/changes`, { kind: 'reschedule_task', targetKind: 'task', targetId: b, terms: { cause: typed } }),
+        400, RESCHEDULE_FROM_SCHEDULE,
+      );
     });
 
     test('a visible predecessor with a credential-looking title does not stop the send', async () => {
