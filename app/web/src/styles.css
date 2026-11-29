@@ -760,6 +760,47 @@ fieldset { min-width: 0; }
 /* A run of close dates: a line from the first to the last, under its symbol and total. */
 .tl-run { width: calc(var(--len) * 100%); margin-top: 0.5rem; border-top: 2px solid var(--muted); }
 @media (max-width: 40rem) { .tl-plot { --label-w: 7rem; } }
+/* The Gantt chart (11a.4, D145): positions come in as --x and --w in rem from the window's start (ui/ganttLayout.ts);
+   each line is 2.6rem (LINE_REM) and the bars' middles sit at 0.75rem and 1.75rem (APPROVED_MID, FORECAST_MID). Every bar
+   state has its symbol and word in the notes beside it; colour is never the only sign. */
+.gantt-finish { font-weight: 600; margin: 0 0 0.6rem; }
+.gantt-scroll { overflow-x: auto; max-width: 100%; border: 1px solid var(--rule); border-radius: 4px; }
+.gantt-plot { --label-w: 13rem; position: relative; width: max-content; min-width: 100%; padding-right: 1rem; box-sizing: border-box; }
+.gantt-body { position: relative; }
+.gantt-line { display: grid; grid-template-columns: var(--label-w) var(--plot-w); height: 2.6rem; border-bottom: 1px solid var(--muted-wash); box-sizing: border-box; }
+.gantt-label { position: sticky; left: 0; z-index: 2; background: var(--surface); display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 0 0.6rem 0 calc(0.5rem + var(--depth, 0) * 0.9rem); border-right: 1px solid var(--rule); font-size: 0.9rem; overflow: hidden; }
+.gantt-name { padding: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.gantt-who { font-size: 0.8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gantt-group { background: var(--well); }
+.gantt-group .gantt-label { background: var(--well); }
+.gantt-stage { font-weight: 600; }
+.gantt-track { position: relative; }
+.gantt-axis { background: var(--surface); }
+.gantt-month, .gantt-today { position: absolute; left: calc(var(--x) * 1rem); padding-left: 0.25rem; font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
+.gantt-month { top: 0.2rem; }
+.gantt-today { top: 1.3rem; color: var(--accent-deep); font-weight: 600; background: var(--surface); }
+.gantt-overlay { position: absolute; top: 0; bottom: 0; left: var(--label-w); width: var(--plot-w); pointer-events: none; z-index: 1; }
+.gantt-grid, .gantt-today-line { position: absolute; top: 0; bottom: 0; left: calc(var(--x) * 1rem); border-left: 1px solid var(--rule); }
+.gantt-today-line { border-left: 2px solid var(--accent-deep); }
+.gantt-arrows { position: absolute; top: 0; left: 0; overflow: visible; }
+.gantt-arrows path { fill: none; stroke: var(--muted); stroke-width: 0.08; }
+.gantt-arrows path.heavy { stroke: var(--ink); stroke-width: 0.19; }
+.gantt-head path { fill: var(--muted); stroke: none; }
+.gantt-head.heavy path { fill: var(--ink); }
+.gantt-bar, .gantt-forecast-bar { position: absolute; left: calc(var(--x) * 1rem); width: max(4px, calc(var(--w) * 1rem)); height: 0.8rem; border-radius: 3px; box-sizing: border-box; cursor: pointer; z-index: 1; }
+.gantt-bar { top: 0.35rem; background: var(--mw); border: 1px solid var(--mc); }
+.gantt-bar.critical { border-width: 3px; }
+/* The forecast: a dotted outline in the overdue colour, labelled in words beside it. */
+.gantt-forecast-bar { top: 1.35rem; background: none; border: 2px dotted var(--m-overdue); }
+.gantt-notes { position: absolute; top: 50%; transform: translateY(-50%); left: calc(var(--x) * 1rem + 0.5rem); font-size: 0.8rem; white-space: nowrap; color: var(--ink); background: var(--surface); padding: 0 0.2rem; border-radius: 3px; z-index: 1; }
+.schedule-sub { padding-left: 0.9rem; }
+@media (max-width: 40rem) { .gantt-plot { --label-w: 8.5rem; } }
+@media (forced-colors: active) {
+  .gantt-bar { border-color: CanvasText; }
+  .gantt-forecast-bar { border-color: Highlight; }
+  .gantt-arrows path { stroke: CanvasText; }
+  .gantt-head path { fill: CanvasText; }
+}
 .about-figures { margin: 0.75rem 0; }
 /* Analytics definitions */
 .definitions dt { font-weight: 600; margin-top: 0.75rem; }

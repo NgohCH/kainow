@@ -321,7 +321,24 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
       {view === 'announcements' && isParent && contentAllowed && (
         <Announcements projectId={project.id} canStart={roles.some((r) => r === 'pm' || r === 'deputy_pm' || r === 'owner' || r === 'sponsor') && open} />
       )}
-      {view === 'timeline' && contentAllowed && <Timeline projectId={project.id} prefs={prefs} ready={prefsReady} onChange={onPrefs} />}
+      {view === 'timeline' && contentAllowed && (
+        <Timeline
+          projectId={project.id}
+          prefs={prefs}
+          ready={prefsReady}
+          failed={prefsFailed}
+          onChange={onPrefs}
+          isParent={isParent}
+          panel={{
+            people,
+            canPropose: roles.length > 0,
+            canClear: roles.some((r) => r === 'pm' || r === 'deputy_pm'),
+            roles,
+            status: project.status,
+            delegated: Boolean(project.recordDeletionDelegation),
+          }}
+        />
+      )}
       {view === 'drafts' && contentAllowed && <Drafts projectId={project.id} draftId={itemId} />}
       {view === 'review' && contentAllowed && <AssistReview projectId={project.id} roles={roles} />}
       {view === 'feedback' && contentAllowed && <Feedback projectId={project.id} />}
