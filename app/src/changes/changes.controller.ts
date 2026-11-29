@@ -8,6 +8,7 @@ import { DeadlineService } from './deadline.service';
 import { FlagsService } from './flags.service';
 import type { TargetKind } from './handlers';
 import type { ChangeKind } from './rules';
+import { RESCHEDULE_FROM_SCHEDULE } from '../forecast/reschedule-handler';
 
 export const CLOSURE_BATCH_ONLY = 'A cancellation for closing is prepared on the Closing screen.';
 
@@ -41,6 +42,8 @@ export class ChangesController {
       batchId = x.batchId.toLowerCase();
       if (batchId === id.toLowerCase()) throw new BadRequestException(CLOSURE_BATCH_ONLY);
     }
+    // Its dates and reason are worked out by the server from the forecast, never typed (11a.4, spec §7).
+    if (x.kind === 'reschedule_task') throw new BadRequestException(RESCHEDULE_FROM_SCHEDULE);
     return this.changes.submit(
       who(req),
       id,

@@ -20,7 +20,18 @@ export const PARENT_USES_SUMMARY = 'A parent project shows one summary row per s
 export const SCHEDULE_NEEDS_CONTENT = "Only people with a role in this project, or an Audit or Oversight grant on it, can see its schedule.";
 
 /** Who is offered Reschedule (spec §7), on an Active project only. */
-const RESCHEDULERS = ['pm', 'deputy_pm', 'owner', 'sponsor'];
+export const RESCHEDULERS: readonly string[] = ['pm', 'deputy_pm', 'owner', 'sponsor'];
+
+/**
+ * Whether an open task's forecast differs from its approved dates: the finish from the due date, or, for a task with a
+ * planned start, the start from it. The one rule for the schedule's `rescheduleCount` and the Reschedule preview.
+ */
+export const differsFromApproved = (
+  task: { status: TaskStatus; plannedStart: string | null; dueOn: string },
+  f: { forecastStart: string; forecastFinish: string },
+): boolean =>
+  task.status !== 'completed' && task.status !== 'cancelled' &&
+  (f.forecastFinish !== task.dueOn || (task.plannedStart !== null && f.forecastStart !== task.plannedStart));
 
 export type StartLinkState = 'open' | 'completed' | 'cancelled' | 'deleted';
 
@@ -280,7 +291,7 @@ export class ForecastService {
       if (open && f.lateDays > 0) lateCount += 1;
       if (critical) criticalCount += 1;
       warningCount += warnings.length;
-      if (open && (f.forecastFinish !== r.dueOn || (r.plannedStart !== null && f.forecastStart !== r.plannedStart))) rescheduleCount += 1;
+      if (differsFromApproved(r, f)) rescheduleCount += 1;
       out.push({
         ...r,
         noStartDate: f.noStartDate,

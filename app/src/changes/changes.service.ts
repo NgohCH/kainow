@@ -31,6 +31,7 @@ export const notEnough = (need: number, have: number) => `Not enough approvers: 
 const KINDS: readonly ChangeKind[] = [
   'authorise_proposal', 'amend_task', 'cancel_task', 'supersede_decision', 'withdraw_decision', 'deadline_review', 'reconcile_completion', 'risk_handover', 'approve_output',
   'set_budget', 'finance_adjustment', 'amend_shared_item', 'remove_shared_item', 'set_own_dates',
+  'reschedule_task',
 ];
 const STATUSES: readonly RequestRow['status'][] = ['pending', 'authorised', 'rejected', 'withdrawn', 'superseded'];
 const TARGET_KINDS: readonly TargetKind[] = ['extraction_item', 'human_proposal', 'task', 'decision', 'risk', 'output_version', 'project_budget', 'expenditure', 'shared_item'];

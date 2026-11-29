@@ -15,7 +15,9 @@ export type ChangeKind =
   // Shared items on a parent (D144): the common part changed or the item removed, and a copy's own dates.
   | 'amend_shared_item'
   | 'remove_shared_item'
-  | 'set_own_dates';
+  | 'set_own_dates'
+  // Forecasts turned into new approved dates, one per task, in one batch (11a.4, spec §7).
+  | 'reschedule_task';
 
 export function effectiveCount(
   org: { required: number; projectsMayOverride: boolean },
@@ -75,6 +77,9 @@ export function kindAllowedIn(
       return projectStatus === 'planned' || projectStatus === 'active';
     // A copy's dates change as any task's do: while its sub-project is Active.
     case 'set_own_dates':
+      return projectStatus === 'active';
+    // Reschedule is offered on Active projects only; Deferred and Closed ones keep deadline review (Q05).
+    case 'reschedule_task':
       return projectStatus === 'active';
   }
 }
