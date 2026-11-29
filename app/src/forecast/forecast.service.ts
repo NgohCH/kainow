@@ -19,7 +19,7 @@ import { HELD_TEXT, SHARED_ITEM_ORDER, textHeldSql } from '../shared-items/fan-o
 import { type ProjectForecast, type ScheduleLink, type ScheduleTask, forecastProject } from './forecast';
 
 /** At most this many calculations are kept, in one process-wide Map; the oldest goes first. */
-export const SCHEDULE_CACHE_SIZE = 200;
+export const SCHEDULE_CACHE_SIZE = 1000;
 export const SCHEDULE_NEEDS_CONTENT = "Only people with a role in this project, or an Audit or Oversight grant on it, can see its schedule.";
 
 /** The sub-projects whose forecasts are worked out (plan call 10): a Draft, Deferred or Closed one has none. */
@@ -89,7 +89,7 @@ export interface ParentScheduleRow {
   id: string;
   name: string;
   status: ProjectStatus;
-  /** The earliest planned start of its live tasks; with none, their earliest due date. */
+  /** The earliest of each live, non-Cancelled task's planned start, or its due date when it has none. */
   earliestStart: string | null;
   /** The latest due date of its live tasks not Cancelled. */
   latestDue: string | null;
@@ -160,9 +160,18 @@ let calculations = 0;
 /** How many calculations this process has made (for tests: a cached reply makes none). */
 export const scheduleCalculations = (): number => calculations;
 
+let cacheSize = SCHEDULE_CACHE_SIZE;
+/** For tests: how many calculations the cache keeps (oldest dropped first); returns the previous size. */
+export function setScheduleCacheSize(n: number): number {
+  const was = cacheSize;
+  cacheSize = n;
+  while (CACHE.size > cacheSize) CACHE.delete(CACHE.keys().next().value as string);
+  return was;
+}
+
 function remember(key: string, value: Calculation): void {
   CACHE.delete(key);
-  while (CACHE.size >= SCHEDULE_CACHE_SIZE) CACHE.delete(CACHE.keys().next().value as string);
+  while (CACHE.size >= cacheSize) CACHE.delete(CACHE.keys().next().value as string);
   CACHE.set(key, value);
 }
 
@@ -194,18 +203,16 @@ const VERSIONS_SQL = `SELECT id, schedule_version::text AS version FROM projects
 const later = (a: string | null, b: string | null): string | null => (a === null ? b : b === null ? a : a >= b ? a : b);
 const earlier = (a: string | null, b: string | null): string | null => (a === null ? b : b === null ? a : a <= b ? a : b);
 
-/** What one sub-project's tasks give its summary row (live tasks only). */
+/** What one sub-project's tasks give its summary row (live tasks not Cancelled only). */
 function datesOf(tasks: TaskRow[]): { earliestStart: string | null; latestDue: string | null } {
-  let start: string | null = null;
-  let firstDue: string | null = null;
+  let earliestStart: string | null = null;
   let latestDue: string | null = null;
   for (const t of tasks) {
-    if (!t.live) continue;
-    start = earlier(start, t.plannedStart);
-    firstDue = earlier(firstDue, t.dueOn);
-    if (t.status !== 'cancelled') latestDue = later(latestDue, t.dueOn);
+    if (!t.live || t.status === 'cancelled') continue;
+    earliestStart = earlier(earliestStart, t.plannedStart ?? t.dueOn);
+    latestDue = later(latestDue, t.dueOn);
   }
-  return { earliestStart: start ?? firstDue, latestDue };
+  return { earliestStart, latestDue };
 }
 
 /** One project's tasks and, when worked out, its calculation. */
@@ -303,7 +310,14 @@ export class ForecastService {
       tasks.get(projectId)?.push(row);
     }
     const key = (id: string) => `${id}:${versions.get(id)}:${today}`;
-    const misses = ids.filter((id) => calculate.has(id) && !CACHE.has(key(id)));
+    // Each result is kept here for this call: a call may work out more projects than the cache holds, so one written
+    // earlier in the call may already be gone from it.
+    const calcs = new Map<string, Calculation>();
+    for (const id of ids) {
+      const cached = calculate.has(id) ? CACHE.get(key(id)) : undefined;
+      if (cached) calcs.set(id, cached);
+    }
+    const misses = ids.filter((id) => calculate.has(id) && !calcs.has(id));
     if (misses.length > 0) {
       const links = new Map<string, StoredLink[]>(misses.map((id) => [id, []]));
       for (const l of (await c.query<StoredLink & { projectId: string }>(LINKS_MANY_SQL, [misses])).rows) {
@@ -312,11 +326,13 @@ export class ForecastService {
       }
       const calendars = await loadEffectiveMany(c, misses);
       for (const id of misses) {
-        remember(key(id), this.compute(tasks.get(id) as TaskRow[], links.get(id) as StoredLink[], (calendars.get(id) as Effective).cal, today));
+        const calc = this.compute(tasks.get(id) as TaskRow[], links.get(id) as StoredLink[], (calendars.get(id) as Effective).cal, today);
+        calcs.set(id, calc);
+        remember(key(id), calc);
       }
     }
     for (const id of ids) {
-      const calc = calculate.has(id) ? (CACHE.get(key(id)) as Calculation) : null;
+      const calc = calcs.get(id) ?? null;
       out.set(id, { tasks: tasks.get(id) as TaskRow[], forecast: calc?.forecast ?? null, hidden: calc?.hidden ?? false });
     }
     return out;

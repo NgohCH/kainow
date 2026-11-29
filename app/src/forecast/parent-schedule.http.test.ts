@@ -9,6 +9,7 @@ import { SKIP_NO_DB } from '../testing/db';
 import { testEnv } from '../testing/fakes';
 import { type Reply, type TestApp, startTestApp } from '../testing/http';
 import { type SiblingFamily, seedSiblings, seedSubProjects } from '../testing/sub-projects';
+import { setScheduleCacheSize } from './forecast.service';
 import { RESCHEDULED_NOTE } from './reschedule-cause';
 
 /**
@@ -80,7 +81,11 @@ describe("the parent's schedule (11a.4, spec §9)", { skip: SKIP_NO_DB }, () => 
   test('3 sub-projects: rows sorted as the grid, 10 per page, parent forecast = latest open sub-project\'s, Finishes last on the latest (ties both)', async () => {
     await task(f.a.id, 'Collect the module outlines', { start: '2026-11-10', due: '2026-11-13' });
     await task(f.a.id, 'Book the panel room', { due: '2026-11-16', status: 'cancelled' });
+    // A Cancelled task starts no bar.
+    await task(f.a.id, 'Hire the coach', { start: '2026-11-02', due: '2026-11-05', status: 'cancelled' });
     await task(f.b.id, 'Draft the evidence index', { start: '2026-11-11', due: '2026-11-27' });
+    // A task with no start counts from its due date, when that is earlier than any other task's start.
+    await task(f.b.id, 'Print the cover sheets', { due: '2026-11-10' });
     await task(c.id, 'Check the staff records', { due: '2026-11-27' });
     // A's shared copy is Completed: half of its shared copies are done, as the grid counts them.
     const item = await sharedItem('Submit the self-assessment report', '2026-11-12');
@@ -101,6 +106,7 @@ describe("the parent's schedule (11a.4, spec §9)", { skip: SKIP_NO_DB }, () => 
       forecastFinish: '2026-11-13', lateDays: 0, finishesLast: false,
     });
     assert.equal(b.finishesLast, true);
+    assert.equal(b.earliestStart, '2026-11-10', 'the earliest of each task start, or its due date when it has none');
     assert.equal(cr.finishesLast, true, 'a tie marks both');
     assert.equal(cr.earliestStart, '2026-11-27', 'no task has a start: the earliest due date');
     assert.equal(cr.percentDone, 0);
@@ -202,6 +208,19 @@ describe("the parent's schedule (11a.4, spec §9)", { skip: SKIP_NO_DB }, () => 
     const admin = await f.admin.request('GET', `/projects/${f.parent.id}/schedule`);
     assert.equal(admin.status, 403);
     assert.equal(admin.body.message, ONLY_LEADERSHIP_VIEWS);
+  });
+
+  test('every open sub-project has its forecast even when the cache holds fewer calculations than there are sub-projects', async () => {
+    for (const id of [f.a.id, f.b.id, c.id]) await task(id, 'Collect the module outlines', { due: '2026-11-20' });
+    const was = setScheduleCacheSize(2);
+    try {
+      const s = await schedule('?sort=name');
+      assert.deepEqual((s.rows as Row[]).map((r) => r.forecastFinish), ['2026-11-20', '2026-11-20', '2026-11-20']);
+      assert.equal(s.forecastFinish, '2026-11-20');
+      assert.deepEqual((s.rows as Row[]).map((r) => r.finishesLast), [true, true, true]);
+    } finally {
+      setScheduleCacheSize(was);
+    }
   });
 
   test('the parent schedule runs a fixed number of queries, however many sub-projects', async () => {
