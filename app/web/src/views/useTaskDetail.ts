@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import type { RequestView } from '../changes.ts';
+import type { ScheduleReply } from '../dashboard.ts';
 import type { TaskHistoryEntry, TaskStatus } from '../records.ts';
 import type { ProposalRef } from '../taskPage.ts';
 import type { EvidenceLine } from './Evidence.tsx';
@@ -18,7 +19,17 @@ export interface TaskReply {
   /** The task's Evidence list (D144, spec §7); lines the reader may not open carry no label. */
   evidence?: EvidenceLine[];
 }
-export interface TaskDetail { reply: TaskReply; records: Records; requests: RequestView[] }
+/**
+ * `schedule` is the project's schedule (11a.4) for the task's forecast and slack; null when it could not be read, or when
+ * the reply is not an ordinary project's.
+ */
+export interface TaskDetail { reply: TaskReply; records: Records; requests: RequestView[]; schedule: ScheduleReply | null }
+
+/** The schedule as an ordinary project's reply, or null. */
+const asSchedule = (r: unknown): ScheduleReply | null => {
+  const x = r as ScheduleReply | null;
+  return x && Array.isArray(x.rows) && typeof x.criticalShown === 'boolean' ? x : null;
+};
 
 const NOT_FOUND = 'Not Found';
 /** A refusal to read (no access, held, deleted or unknown) hides the task; anything else keeps what is on screen. */
@@ -46,8 +57,9 @@ export function useTaskDetail(projectId: string, taskId: string, onReloaded?: (r
       api.get<TaskReply>(`/records/tasks/${taskId}`),
       api.get<Records>(`/projects/${projectId}/records`),
       api.get<{ requests: RequestView[] }>(`/projects/${projectId}/changes?status=pending`).then((r) => r.requests, () => [] as RequestView[]),
+      api.get<unknown>(`/projects/${projectId}/schedule`).then(asSchedule, () => null),
     ]).then(
-      ([reply, records, requests]) => {
+      ([reply, records, requests, schedule]) => {
         if (mine !== latest.current) return;
         setLoadError(null);
         reloaded.current?.(records, requests);
@@ -58,7 +70,7 @@ export function useTaskDetail(projectId: string, taskId: string, onReloaded?: (r
           return;
         }
         setRefused(null);
-        setData({ reply, records, requests });
+        setData({ reply, records, requests, schedule });
       },
       (e: Error) => {
         if (mine !== latest.current) return;

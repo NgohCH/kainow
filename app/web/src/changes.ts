@@ -1,5 +1,6 @@
 import { money } from './finance.ts';
 import { NO_DESCRIPTION } from './taskPage.ts';
+import { nameStartIds } from './ui/startsAfterPicker.ts';
 /**
  * Change requests (sub-project 2b): types and the plain-words helpers the request panel uses. The server decides
  * who may approve, revise or withdraw (`mayApprove`, `mayRevise`, `mayWithdraw`, `why`); nothing here re-derives that.
@@ -19,7 +20,8 @@ export type ChangeKind =
   | 'finance_adjustment'
   | 'amend_shared_item'
   | 'remove_shared_item'
-  | 'set_own_dates';
+  | 'set_own_dates'
+  | 'reschedule_task';
 
 export interface RequestView {
   id: string;
@@ -44,6 +46,8 @@ export interface RequestView {
   mayWithdraw: boolean;
   why: string | null;
   batchId: string | null;
+  /** A reschedule's reason, worded by the server for this reader (11a.4); its cause in the terms is data only. */
+  rescheduleReason?: string;
 }
 
 const LABELS: Record<ChangeKind, string> = {
@@ -61,6 +65,7 @@ const LABELS: Record<ChangeKind, string> = {
   amend_shared_item: 'Change a shared item',
   remove_shared_item: 'Remove a shared item',
   set_own_dates: 'Give this sub-project its own due date',
+  reschedule_task: 'Reschedule a task',
 };
 
 export const kindLabel = (kind: ChangeKind): string => LABELS[kind] ?? kind;
@@ -96,21 +101,30 @@ export interface CurrentView {
   stageNames?: Record<string, string>;
   /** A shared item's stage now (null: none); left out when not known. */
   stageId?: string | null;
+  /** The planned start in force (null: none); left out when not known. */
+  plannedStart?: string | null;
+  /** The ids of the tasks it starts after now; left out when not known. */
+  startsAfter?: string[];
+  /** Task id → title, to name the tasks a change links to (an id not found is "a task you cannot see"). */
+  taskTitles?: Record<string, string>;
+  /** A reschedule's reason, as the server worded it. */
+  rescheduleReason?: string;
 }
 
 /** What the approver of a change to a shared item sees beside it (D144): its wording, description, due date and stage now. */
 export function sharedItemCurrent(
-  item: { title: string; description: string | null; dueOn: string; stage: { id: string; name: string } | null },
+  item: { title: string; description: string | null; dueOn: string; stage: { id: string; name: string } | null; plannedStart?: string | null },
   stages: ReadonlyArray<{ id: string; name: string }>,
 ): CurrentView {
   const stageNames: Record<string, string> = Object.fromEntries(stages.map((s) => [s.id, s.name]));
   if (item.stage) stageNames[item.stage.id] = item.stage.name;
-  return { title: item.title, description: item.description, dueOn: item.dueOn, stageId: item.stage?.id ?? null, stageNames };
+  return { title: item.title, description: item.description, dueOn: item.dueOn, stageId: item.stage?.id ?? null, stageNames, ...(item.plannedStart !== undefined ? { plannedStart: item.plannedStart } : {}) };
 }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const amountText = (amount: unknown, currency?: string) => (str(amount) === '' ? '' : money(str(amount), currency ?? '', { code: !!currency }));
+const NO_START = 'No start date';
 const count = (n: number) => (n === 0 ? 'None' : `${n} ${n === 1 ? 'item' : 'items'}`);
 
 /** Side-by-side rows for a request's terms. Rows with nothing to show are left out. */
@@ -125,6 +139,19 @@ export function termsRows(kind: ChangeKind, terms: Record<string, unknown>, curr
   const description = (from: string) => {
     if (terms.description !== undefined) add('Description', from, str(terms.description) || NO_DESCRIPTION);
   };
+  // A planned start given null or blank removes the one there is.
+  const startWord = (v: string | null | undefined) => (v === undefined ? '' : v === null || v === '' ? NO_START : v);
+  const plannedStart = (from: string) => {
+    if (terms.plannedStart !== undefined) add('Planned start', from, startWord(terms.plannedStart as string | null));
+  };
+  const titles = Object.entries(current.taskTitles ?? {}).map(([id, title]) => ({ id, title }));
+  const linkNames = (ids: unknown) => {
+    const names = nameStartIds(ids, titles);
+    return names.length === 0 ? 'None' : names.join(', ');
+  };
+  const startsAfter = (known: boolean) => {
+    if (terms.startsAfter !== undefined) add('Starts after', known && current.startsAfter ? linkNames(current.startsAfter) : '', linkNames(terms.startsAfter));
+  };
   switch (kind) {
     case 'amend_task': {
       const sub = obj(terms.addSubtask);
@@ -138,7 +165,9 @@ export function termsRows(kind: ChangeKind, terms: Record<string, unknown>, curr
       add('Wording', current.title ?? '', str(terms.title));
       description(current.description === undefined ? '' : current.description || NO_DESCRIPTION);
       add('Assignee', current.assigneeId ? nameOf(current.assigneeId) : '', person(terms));
+      plannedStart(startWord(current.plannedStart));
       add('Due date', current.dueOn ?? '', str(terms.dueOn));
+      startsAfter(true);
       break;
     }
     case 'cancel_task': {
@@ -185,6 +214,7 @@ export function termsRows(kind: ChangeKind, terms: Record<string, unknown>, curr
     case 'amend_shared_item':
       add('Wording', current.title ?? '', str(terms.title));
       description(current.description === undefined ? '' : current.description || NO_DESCRIPTION);
+      plannedStart(startWord(current.plannedStart));
       add('Due date', current.dueOn ?? '', str(terms.dueOn));
       if (terms.stageId !== undefined) {
         const stageName = (id: string | null | undefined) => (id ? (current.stageNames?.[id] ?? 'Another stage') : 'No stage');
@@ -196,13 +226,25 @@ export function termsRows(kind: ChangeKind, terms: Record<string, unknown>, curr
       add('Reason', '', str(terms.reason));
       break;
     case 'set_own_dates':
+      plannedStart(startWord(current.plannedStart));
       add('Due date', current.dueOn ?? '', str(terms.dueOn));
       add('Reason', '', str(terms.reason));
       break;
+    case 'reschedule_task': {
+      // The dates the reschedule was proposed from, and the forecast ones proposed; a task without a start keeps none.
+      const from = obj(terms.from);
+      const to = obj(terms.to);
+      if ((from.plannedStart ?? null) !== (to.plannedStart ?? null)) add('Planned start', startWord((from.plannedStart ?? null) as string | null), startWord((to.plannedStart ?? null) as string | null));
+      add('Due date', str(from.dueOn), str(to.dueOn));
+      add('Reason', '', current.rescheduleReason ?? '');
+      break;
+    }
     case 'authorise_proposal':
       description('');
       add('Assignee', '', person(terms));
+      plannedStart('');
       add('Due date', '', str(terms.dueOn));
+      startsAfter(false);
       add('Severity', '', str(terms.severity));
       add('Rationale', '', str(terms.rationale));
       break;

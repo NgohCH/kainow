@@ -19,6 +19,8 @@ import { TimelineBars } from '../ui/TimelineBars.tsx';
 import { barsLayout } from '../ui/timelineBars.ts';
 import { leaveGuard } from '../ui/leaveGuard.ts';
 import { Gantt } from './Gantt.tsx';
+import { ParentGantt } from './ParentGantt.tsx';
+import { Reschedule } from './Reschedule.tsx';
 import { ScheduleList } from './ScheduleList.tsx';
 import { PANEL_UNSAVED, TaskPanel } from './TaskPanel.tsx';
 import type { TaskDetailProps } from './TaskDetailParts.tsx';
@@ -69,13 +71,15 @@ const VIEW_LABELS: Record<TimelineView, string> = { gantt: 'Gantt', bars: 'Bars'
 
 /**
  * The Timeline tab: Gantt (the chart, 11a.4), Bars (the D132 bars and the month-by-month list) or List (the chart's full
- * table), the choice saved per person (C116). On a parent project only Bars is shown for now.
+ * table), the choice saved per person (C116). On a parent project, Gantt and List show one summary row per sub-project.
  */
 export function Timeline({
-  projectId, prefs, ready, failed = false, onChange, isParent = false, panel,
+  projectId, prefs, ready, failed = false, onChange, isParent = false, mayReschedule = false, panel,
 }: {
   projectId: string; prefs: Prefs; ready: boolean; failed?: boolean; onChange: (next: Prefs) => Promise<void>;
   isParent?: boolean;
+  /** On a parent, whether Reschedule may be offered (its PM, Deputy, Owner or Sponsor on an Active parent); the server decides. */
+  mayReschedule?: boolean;
   /** What the side panel needs; without it, a task's name opens its page. */
   panel?: Omit<TaskDetailProps, 'projectId'>;
 }) {
@@ -85,7 +89,7 @@ export function Timeline({
   const [selected, setSelected] = useState<string | null>(null);
   const [panelTyped, setPanelTyped] = useState(false);
   const views = shownViews(prefs, ready, localViews);
-  const view: TimelineView = isParent ? 'bars' : views.timeline;
+  const view: TimelineView = views.timeline;
   const mayDropPanel = () => !panelTyped || leaveGuard.mayDiscard(PANEL_UNSAVED);
   const choose = (next: TimelineView) => {
     if (selected && !mayDropPanel()) return;
@@ -101,19 +105,19 @@ export function Timeline({
   return (
     <section aria-labelledby="timeline-heading" className="timeline">
       <h2 id="timeline-heading">Timeline</h2>
-      {!isParent && (
-        <div className="table-filters work-view">
-          <label>
-            View
-            <select value={view} disabled={!ready && !failed} onChange={(e) => choose(TIMELINE_VIEWS.find((v) => v === e.target.value) ?? 'gantt')}>
-              {TIMELINE_VIEWS.map((v) => <option key={v} value={v}>{VIEW_LABELS[v]}</option>)}
-            </select>
-          </label>
-        </div>
-      )}
+      <div className="table-filters work-view">
+        <label>
+          View
+          <select value={view} disabled={!ready && !failed} onChange={(e) => choose(TIMELINE_VIEWS.find((v) => v === e.target.value) ?? 'gantt')}>
+            {TIMELINE_VIEWS.map((v) => <option key={v} value={v}>{VIEW_LABELS[v]}</option>)}
+          </select>
+        </label>
+      </div>
       {saveError && <p role="alert" className="error">{saveError}</p>}
       {view === 'bars' ? (
         <TimelineDates projectId={projectId} prefs={prefs} ready={ready} onChange={onChange} />
+      ) : isParent ? (
+        <ParentGantt projectId={projectId} view={view} mayReschedule={mayReschedule} />
       ) : (
         <Schedule
           projectId={projectId}
@@ -197,6 +201,14 @@ function Schedule({
   return (
     <div className={`work-board${selected ? ' has-panel' : ''}`}>
       <div className="work-board-main">
+        <Reschedule
+          projectId={projectId}
+          parent={false}
+          mayReschedule={reply.mayReschedule}
+          count={reply.rescheduleCount}
+          titles={new Map(reply.rows.map((r) => [r.id, r.title]))}
+          onChanged={changed}
+        />
         {view === 'gantt' ? <Gantt reply={reply} openId={selected} onOpen={open} /> : <ScheduleList reply={reply} openId={selected} onOpen={open} />}
       </div>
       {selected && panel && (

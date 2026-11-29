@@ -486,7 +486,7 @@ export interface Project {
 }
 
 /** A shared item's common part, as a sub-project's people read it on the parent (D144). */
-export interface CommonPart { id: string; title: string; description: string | null; dueOn: string; stage: { id: string; name: string } | null }
+export interface CommonPart { id: string; title: string; description: string | null; dueOn: string; stage: { id: string; name: string } | null; /** 11a.4; null: none. */ plannedStart?: string | null }
 
 /**
  * What `GET /projects/:id` gives someone who reaches a parent only through one of its sub-projects: its name and state,

@@ -47,7 +47,7 @@ import { type Act, type Propose, useRecordChanges } from './useRecordChanges.ts'
 import { useReturnFocus } from './useReturnFocus.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
-import { AddSubtaskForm, AmendForm, CancelForm, FollowUpForm, SupersedeForm, WithdrawForm, type WorkContext } from './ChangeForms.tsx';
+import { AddSubtaskForm, AmendForm, CancelForm, FollowUpForm, PlannedStartField, SupersedeForm, WithdrawForm, type WorkContext } from './ChangeForms.tsx';
 import { PANEL_UNSAVED, TaskPanel } from './TaskPanel.tsx';
 
 interface ReviewFlag {
@@ -67,6 +67,10 @@ export interface TaskView {
   assignee: { id: string | null; displayName: string };
   ownerAsWritten: string | null;
   dueOn: string;
+  /** Its planned start (11a.4); null: none ("No start date"). */
+  plannedStart?: string | null;
+  /** The tasks it starts after, as the reader may see them: a hidden one has id null and "a task you cannot see". */
+  startsAfter?: Array<{ id: string | null; title: string; state: 'open' | 'completed' | 'cancelled' | 'deleted' }>;
   status: TaskStatus;
   overdue: boolean;
   dueSoon: boolean;
@@ -352,6 +356,7 @@ export function Work({
         </span>
       ),
     },
+    { key: 'start', header: 'Start', sortValue: (t) => t.plannedStart ?? '', cell: (t) => (t.plannedStart ? <span>{t.plannedStart}</span> : <span className="meta">No start date</span>) },
     { key: 'due', header: 'Due', sortValue: (t) => t.dueOn, cell: (t) => <span>{t.dueOn}<ModeLabel /></span> },
     {
       key: 'details',
@@ -747,7 +752,7 @@ export function TaskActions({
           />
         )}
         {open === 'own-dates' && <OwnDatesForm task={t} onSubmit={send('set_own_dates')} onCancel={cancel} />}
-        {open === 'amend' && <AmendForm task={t} people={work.people} onSubmit={send('amend_task')} onCancel={cancel} />}
+        {open === 'amend' && <AmendForm task={t} people={work.people} tasks={work.tasks} onSubmit={send('amend_task')} onCancel={cancel} />}
         {open === 'subtask' && <AddSubtaskForm task={t} people={work.people} onSubmit={send('amend_task')} onCancel={cancel} />}
         {open === 'cancel' && <CancelForm task={t} tasks={work.tasks} onSubmit={send('cancel_task')} onCancel={cancel} />}
         {open === 'followup' && (
@@ -791,9 +796,16 @@ function AssignForm({ task, people, onSubmit, onCancel }: { task: TaskView; peop
  */
 function OwnDatesForm({ task, onSubmit, onCancel }: { task: TaskView; onSubmit: (terms: Record<string, unknown>) => Promise<boolean>; onCancel: () => void }) {
   const [dueOn, setDueOn] = useState(task.dueOn);
+  const startNow = task.plannedStart ?? '';
+  const [plannedStart, setPlannedStart] = useState(startNow);
   const [reason, setReason] = useState('');
   return (
-    <form className="inline-form stack change-form" aria-label={`Propose its own due date for ${task.title}`} onSubmit={(e) => { e.preventDefault(); void onSubmit({ dueOn, reason }); }}>
+    <form
+      className="inline-form stack change-form"
+      aria-label={`Propose its own due date for ${task.title}`}
+      onSubmit={(e) => { e.preventDefault(); void onSubmit({ dueOn, ...(plannedStart !== startNow ? { plannedStart: plannedStart || null } : {}), reason }); }}
+    >
+      {task.plannedStart !== undefined && <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={dueOn} changed={plannedStart !== startNow} />}
       <label>
         Due date for this sub-project <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
       </label>

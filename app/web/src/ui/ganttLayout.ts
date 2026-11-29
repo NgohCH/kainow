@@ -60,10 +60,10 @@ export interface GanttLayout {
 }
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const dayNumber = (day: string) => Date.parse(`${day}T00:00:00Z`) / 86_400_000;
-const daysBetween = (a: string, b: string) => Math.round(dayNumber(b) - dayNumber(a));
-const addDays = (day: string, n: number) => new Date((dayNumber(day) + n) * 86_400_000).toISOString().slice(0, 10);
-const workingDays = (n: number) => `${n} working ${n === 1 ? 'day' : 'days'}`;
+export const dayNumber = (day: string) => Date.parse(`${day}T00:00:00Z`) / 86_400_000;
+export const daysBetween = (a: string, b: string) => Math.round(dayNumber(b) - dayNumber(a));
+export const addDays = (day: string, n: number) => new Date((dayNumber(day) + n) * 86_400_000).toISOString().slice(0, 10);
+export const workingDays = (n: number) => `${n} working ${n === 1 ? 'day' : 'days'}`;
 const isOpen = (r: ScheduleRow) => r.status !== 'completed' && r.status !== 'cancelled';
 const startOf = (r: ScheduleRow) => r.plannedStart ?? r.dueOn;
 
@@ -83,6 +83,19 @@ function statusOf(r: ScheduleRow, today: string): GanttRow['status'] {
   if (isOpen(r) && r.dueOn < today) return { meaning: 'overdue', symbol: MEANINGS.overdue.symbol, word: MEANINGS.overdue.word };
   const meaning = TASK_STATUS_MEANING[r.status];
   return { meaning, symbol: MEANINGS[meaning].symbol, word: TASK_STATUS_LABEL[r.status] };
+}
+
+/** Month marks as in D132: the first of each month in the window, the first and each January with its year. */
+export function monthMarks(from: string, to: string, x: (day: string) => number): { label: string; x: number }[] {
+  const months: { label: string; x: number }[] = [];
+  let [y, m] = from.split('-').map(Number);
+  if (!from.endsWith('-01')) [y, m] = m === 12 ? [y + 1, 1] : [y, m + 1];
+  for (let day = `${y}-${String(m).padStart(2, '0')}-01`; day <= to; ) {
+    months.push({ label: months.length === 0 || m === 1 ? `${SHORT_MONTHS[m - 1]} ${y}` : SHORT_MONTHS[m - 1], x: x(day) });
+    [y, m] = m === 12 ? [y + 1, 1] : [y, m + 1];
+    day = `${y}-${String(m).padStart(2, '0')}-01`;
+  }
+  return months;
 }
 
 export function ganttLayout(reply: ScheduleReply, zoom: Zoom): GanttLayout {
@@ -184,15 +197,7 @@ export function ganttLayout(reply: ScheduleReply, zoom: Zoom): GanttLayout {
     }
   }
 
-  // Month marks as in D132: the first of each month, the first and each January with its year.
-  const months: GanttLayout['months'] = [];
-  let [y, m] = from.split('-').map(Number);
-  if (!from.endsWith('-01')) [y, m] = m === 12 ? [y + 1, 1] : [y, m + 1];
-  for (let day = `${y}-${String(m).padStart(2, '0')}-01`; day <= to; ) {
-    months.push({ label: months.length === 0 || m === 1 ? `${SHORT_MONTHS[m - 1]} ${y}` : SHORT_MONTHS[m - 1], x: x(day) });
-    [y, m] = m === 12 ? [y + 1, 1] : [y, m + 1];
-    day = `${y}-${String(m).padStart(2, '0')}-01`;
-  }
+  const months = monthMarks(from, to, x);
 
   return {
     from,

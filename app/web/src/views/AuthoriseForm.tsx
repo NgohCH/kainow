@@ -2,6 +2,8 @@ import { type FormEvent, useState } from 'react';
 import type { DueReading } from '../api.ts';
 import { INVITE, type ProposedSubtask } from '../authoriseMany.ts';
 import { NonWorkingDayNote } from './ProjectCalendar.tsx';
+import { PlannedStartField, StartsAfterField } from './ChangeForms.tsx';
+import type { PickerTask } from '../ui/startsAfterPicker.ts';
 import { SEVERITY_LABEL, type Severity, defaultDueOn, likelyAssignee, splitNames } from '../records.ts';
 
 export interface Person {
@@ -80,6 +82,9 @@ export function AuthoriseForm({
   meId,
   description: proposed = null,
   copiedSubtasks = [],
+  plannedStart: proposedStart = null,
+  startsAfter: proposedLinks = [],
+  tasks,
   onSubmit,
   onCancel,
 }: {
@@ -93,6 +98,11 @@ export function AuthoriseForm({
   description?: string | null;
   /** Subtasks carried over with a copied action (D140); each still needs its assignee and due date. */
   copiedSubtasks?: ProposedSubtask[];
+  /** The proposer's planned start and the tasks it starts after (ids), as proposed (11a.4). */
+  plannedStart?: string | null;
+  startsAfter?: string[];
+  /** The project's tasks, for "Starts after"; without them the proposed links are kept as they are. */
+  tasks?: readonly PickerTask[];
   onSubmit: (body: Record<string, unknown>) => Promise<boolean>;
   onCancel: () => void;
 }) {
@@ -110,6 +120,8 @@ export function AuthoriseForm({
   const [responsible, setResponsible] = useState('');
   const [description, setDescription] = useState(proposed ?? '');
   const [rationale, setRationale] = useState('');
+  const [plannedStart, setPlannedStart] = useState(proposedStart ?? '');
+  const [links, setLinks] = useState<string[]>(proposedLinks);
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
@@ -119,6 +131,8 @@ export function AuthoriseForm({
       body = {
         ...who(lead, leadEmail),
         dueOn,
+        plannedStart: plannedStart || null,
+        ...(tasks ? { startsAfter: links } : {}),
         // Left out when it is as proposed; sent blank, it removes the proposer's.
         ...(description.trim() !== (proposed ?? '') ? { description } : {}),
         subtasks: subs.filter((s) => (s.copied ? s.on : split)).map((s) => ({ title: s.title, ...(s.description === null ? {} : { description: s.description }), ...who(s.assignee, s.email), dueOn: s.dueOn })),
@@ -142,11 +156,13 @@ export function AuthoriseForm({
         <>
           {owner && <p className="meta">The notes name: {owner}</p>}
           <Assignee label="Accountable person" people={people} value={lead} onChange={setLead} email={leadEmail} onEmail={setLeadEmail} />
+          <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={dueOn} warnPast={false} />
           <label>
             Due date
             <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
           </label>
           <NonWorkingDayNote date={dueOn} />
+          {tasks && <StartsAfterField tasks={tasks} selfId={null} chosen={links} onChange={setLinks} />}
           <DescriptionField value={description} onChange={setDescription} hint={proposed ? "It is optional. Clear it to remove the proposer's description." : 'It is optional.'} />
           {names.length > 1 && (
             <label className="check">

@@ -1,5 +1,6 @@
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type FormEvent, type ReactNode, useId, useState } from 'react';
 import { isPastDay } from '../changes.ts';
+import { type PickerTask, AT_MOST, MAX_START_LINKS, chosenText, pickerChoices, startAfterDue, toggleChoice } from '../ui/startsAfterPicker.ts';
 import { DescriptionField, INVITE, type Person, who } from './AuthoriseForm.tsx';
 import { NonWorkingDayNote } from './ProjectCalendar.tsx';
 import { amendDescription } from '../taskPage.ts';
@@ -15,6 +16,12 @@ export interface WorkTask {
   assignee: { id: string | null; displayName: string };
   dueOn: string;
   status: string;
+  /** Its planned start (11a.4); null: none. Left out where it is not known. */
+  plannedStart?: string | null;
+  /** The tasks it starts after, as the reader may see them. */
+  startsAfter?: Array<{ id: string | null; title: string; state: string }>;
+  /** A copy of a parent's shared item: its dates are set on the parent. */
+  sharedItemId?: string | null;
 }
 export interface WorkDecision {
   id: string;
@@ -62,9 +69,80 @@ function Form({ label, children, onSubmit, onCancel, action, consequence = NEEDS
   );
 }
 
-function PastWarning({ day }: { day: string }) {
+export function PastWarning({ day }: { day: string }) {
   return isPastDay(day) ? <p className="warn" role="status">This date is already past, so the task will be overdue as soon as the change is authorised.</p> : null;
 }
+
+/**
+ * "Planned start (optional)", placed before the due date (11a.4). A start after the due date is pointed out in the
+ * server's words before sending; the server stays the authority. Blank means no start date.
+ */
+export function PlannedStartField({ value, onChange, dueOn, changed = true, warnPast = true }: {
+  value: string; onChange: (v: string) => void; dueOn: string; changed?: boolean; warnPast?: boolean;
+}) {
+  const id = useId();
+  const refusal = startAfterDue(value, dueOn);
+  return (
+    <>
+      <label>
+        Planned start (optional)
+        <input type="date" value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={refusal ? `${id}-after` : undefined} aria-invalid={refusal ? true : undefined} />
+        <span className="hint">Blank: no start date. The task then counts as one working day, ending on its due date.</span>
+      </label>
+      {refusal && <p id={`${id}-after`} className="error" role="alert">{refusal}</p>}
+      {changed && warnPast && value !== '' && <PastWarning day={value} />}
+      {changed && value !== '' && <NonWorkingDayNote date={value} />}
+    </>
+  );
+}
+
+/**
+ * "Starts after": a filter box and a checkbox list of the project's tasks (the task itself and Deleted ones left out,
+ * Cancelled ones marked), with the count chosen. At 20 the other boxes are disabled and "At most 20 tasks" is shown.
+ */
+export function StartsAfterField({ tasks, selfId, chosen, onChange }: { tasks: readonly PickerTask[]; selfId: string | null; chosen: string[]; onChange: (ids: string[]) => void }) {
+  const id = useId();
+  const [filter, setFilter] = useState('');
+  const [refused, setRefused] = useState<string | null>(null);
+  const choices = pickerChoices(tasks, selfId, filter);
+  const full = chosen.length >= MAX_START_LINKS;
+  const toggle = (taskId: string, on: boolean) => {
+    const next = toggleChoice(chosen, taskId, on);
+    setRefused(next.refused);
+    onChange(next.chosen);
+  };
+  return (
+    <fieldset className="starts-after">
+      <legend>Starts after (optional)</legend>
+      <p className="hint" id={`${id}-hint`}>It is planned to start once these tasks finish: up to {MAX_START_LINKS} tasks of this project.</p>
+      <label>
+        Find a task
+        <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} aria-describedby={`${id}-hint`} />
+      </label>
+      <p className="meta" id={`${id}-count`} aria-live="polite">{chosenText(chosen.length)}</p>
+      {refused && !full && <p className="warn">{refused}</p>}
+      {choices.length === 0 ? (
+        <p className="meta">{filter.trim() ? 'No task matches.' : 'No other tasks yet.'}</p>
+      ) : (
+        <ul className="plain starts-after-list" aria-label="Tasks it may start after">
+          {choices.map((c) => {
+            const on = chosen.includes(c.id);
+            return (
+              <li key={c.id}>
+                <label className="check">
+                  <input type="checkbox" checked={on} disabled={!on && full} onChange={(e) => toggle(c.id, e.target.checked)} /> {c.label}
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {full && <p className="hint">{AT_MOST}: take one out to choose another.</p>}
+    </fieldset>
+  );
+}
+
+const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 /** A person to choose, or an email to invite. `keepLabel` set means choosing nobody is allowed ("keep the current assignee"). */
 function PersonField({ label, people, value, email, onChange, onEmail, keepLabel }: {
@@ -96,7 +174,11 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
 /** Propose a change to a task's wording, assignee or due date. */
-export function AmendForm({ task, people, initial, onSubmit, onCancel }: { task: WorkTask; people: Person[]; initial?: Record<string, unknown>; onSubmit: Submit; onCancel: () => void }) {
+export function AmendForm({ task, people, tasks, initial, onSubmit, onCancel }: {
+  task: WorkTask; people: Person[]; initial?: Record<string, unknown>; onSubmit: Submit; onCancel: () => void;
+  /** The project's tasks, for "Starts after"; without them the links are left as they are. */
+  tasks?: readonly PickerTask[];
+}) {
   const [title, setTitle] = useState(str(initial?.title) || task.title);
   const { description: current, failed } = useTaskDescription(task.id, task.description);
   const [typed, setTyped] = useState<string | null>(null);
@@ -105,7 +187,15 @@ export function AmendForm({ task, people, initial, onSubmit, onCancel }: { task:
   const [assignee, setAssignee] = useState(str(initial?.inviteEmail) ? INVITE : str(initial?.assigneeId));
   const [email, setEmail] = useState(str(initial?.inviteEmail));
   const [dueOn, setDueOn] = useState(str(initial?.dueOn) || task.dueOn);
+  // The planned start and links in force (11a.4); a revision starts from what it proposed. Only a change is sent.
+  const startNow = task.plannedStart ?? '';
+  const [plannedStart, setPlannedStart] = useState(initial && 'plannedStart' in initial ? str(initial.plannedStart) : startNow);
+  const linksNow = (task.startsAfter ?? []).flatMap((l) => (l.id ? [l.id] : []));
+  const [links, setLinks] = useState<string[]>(Array.isArray(initial?.startsAfter) ? (initial.startsAfter as string[]) : linksNow);
   const [reason, setReason] = useState(str(initial?.reason));
+  // A shared copy's dates are the parent's (or its own dates): its planned start is not changed here.
+  const knowsStart = task.plannedStart !== undefined && !task.sharedItemId;
+  const picks = tasks !== undefined && task.startsAfter !== undefined;
   return (
     <Form
       label={`Propose a change to ${task.title}`}
@@ -117,6 +207,8 @@ export function AmendForm({ task, people, initial, onSubmit, onCancel }: { task:
           ...(description.send !== undefined ? { description: description.send } : {}),
           ...(assignee ? who(assignee, email) : {}),
           ...(dueOn !== task.dueOn ? { dueOn } : {}),
+          ...(knowsStart && plannedStart !== startNow ? { plannedStart: plannedStart || null } : {}),
+          ...(picks && !sameList(links, linksNow) ? { startsAfter: links } : {}),
           reason,
         })
       }
@@ -125,9 +217,11 @@ export function AmendForm({ task, people, initial, onSubmit, onCancel }: { task:
       {description.known && <DescriptionField value={description.value} onChange={setTyped} hint="Clear it to remove the task's description." />}
       {!description.known && <p className="meta" role="status">{failed ? 'The description could not be read, so it stays as it is.' : 'Reading the description'}</p>}
       <PersonField label="Assignee" people={people} value={assignee} email={email} onChange={setAssignee} onEmail={setEmail} keepLabel={`Keep ${task.assignee.displayName}`} />
+      {knowsStart && <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={dueOn} changed={plannedStart !== startNow} />}
       <label>Due date <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} /></label>
       {dueOn !== task.dueOn && <PastWarning day={dueOn} />}
       {dueOn !== task.dueOn && <NonWorkingDayNote date={dueOn} />}
+      {picks && <StartsAfterField tasks={tasks} selfId={task.id} chosen={links} onChange={setLinks} />}
       <label>Reason <input required value={reason} onChange={(e) => setReason(e.target.value)} /></label>
     </Form>
   );

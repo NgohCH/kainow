@@ -86,3 +86,26 @@ test('the description in force is said in words, also while it is read or when i
   assert.equal(descriptionNow(undefined, false), 'Reading the description');
   assert.equal(descriptionNow(undefined, true), 'Could not be read');
 });
+
+test('history shows planned start and starts-after changes', () => {
+  const detail = {
+    plannedStart: { from: null, to: '2026-12-01' },
+    startsAfter: { added: [{ id: 'a', title: 'Survey' }, { id: null, title: 'a task you cannot see' }], removed: [{ id: 'b', title: 'a deleted record' }] },
+  };
+  assert.deepEqual(historyChanges(detail, {}), [
+    { label: 'Planned start', from: 'No start date', to: '1 Dec 2026' },
+    { label: 'Starts after, added', from: '', to: 'Survey, a task you cannot see' },
+    { label: 'Starts after, removed', from: '', to: 'a deleted record' },
+  ]);
+  assert.deepEqual(historyChanges({ plannedStart: { from: '2026-12-01', to: null } }, {}), [{ label: 'Planned start', from: '1 Dec 2026', to: 'No start date' }]);
+  // A reschedule: the dates that moved, and why, worded by the server for this reader.
+  assert.deepEqual(
+    historyChanges({ dueOn: { from: '2026-12-10', to: '2026-12-16' }, rescheduleBatch: 'b', afterTaskId: null, lateDays: 4, rescheduleReason: 'starts after a task you cannot see, forecast 4 working days late' }, {}),
+    [
+      { label: 'Due date', from: '10 Dec 2026', to: '16 Dec 2026' },
+      { label: 'Why', from: '', to: 'starts after a task you cannot see, forecast 4 working days late' },
+    ],
+  );
+  // Nothing added or removed: no row.
+  assert.deepEqual(historyChanges({ startsAfter: { added: [], removed: [] } }, {}), []);
+});

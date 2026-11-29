@@ -782,6 +782,15 @@ fieldset { min-width: 0; }
 .gantt-overlay { position: absolute; top: 0; bottom: 0; left: var(--label-w); width: var(--plot-w); pointer-events: none; z-index: 1; }
 .gantt-grid, .gantt-today-line { position: absolute; top: 0; bottom: 0; left: calc(var(--x) * 1rem); border-left: 1px solid var(--rule); }
 .gantt-today-line { border-left: 2px solid var(--accent-deep); }
+/* A parent's planned end (11a.4, spec §9): a dashed line, named in the forecast line above the chart. */
+.gantt-end-line { position: absolute; top: 0; bottom: 0; left: calc(var(--x) * 1rem); border-left: 2px dashed var(--ink); }
+/* Reschedule (11a.4, spec §7) and the starts-after picker. */
+.gantt-expand { padding: 0; font-size: 0.8rem; line-height: 1.2; text-align: left; white-space: nowrap; }
+.reschedule { display: grid; gap: 0.6rem; margin-bottom: 0.8rem; }
+.reschedule-lines > li { padding: 0.5rem 0; border-bottom: 1px solid var(--muted-wash); }
+.starts-after { display: grid; gap: 0.4rem; min-width: 0; }
+.starts-after-list { max-height: 14rem; overflow-y: auto; border: 1px solid var(--rule); border-radius: 4px; padding: 0.3rem 0.5rem; }
+.starts-after-list .check { overflow-wrap: anywhere; }
 .gantt-arrows { position: absolute; top: 0; left: 0; overflow: visible; }
 .gantt-arrows path { fill: none; stroke: var(--muted); stroke-width: 0.08; }
 .gantt-arrows path.heavy { stroke: var(--ink); stroke-width: 0.19; }
