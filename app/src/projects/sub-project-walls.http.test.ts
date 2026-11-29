@@ -361,7 +361,7 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
     const r = await f.a.member.request('GET', `/projects/${f.parent.id}`);
     assert.equal(r.status, 200, JSON.stringify(r.body));
     // With the common part of the parent's shared items (D144), and nothing of any copy.
-    const sharedItems = [{ id: world.sharedItem, title: SHARED_TITLE, description: null, dueOn: '2026-12-01', stage: null }];
+    const sharedItems = [{ id: world.sharedItem, title: SHARED_TITLE, description: null, plannedStart: null, dueOn: '2026-12-01', stage: null }];
     assert.deepEqual(r.body, { project: { id: f.parent.id, name: f.parent.name, isParent: true, status: 'active', sharedItems } });
     assert.ok(!text(r.body).includes(B_WORD) && !text(r.body).includes('aster'));
 
@@ -446,7 +446,7 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
     for (const viewer of [f.a, f.b]) {
       const list = await viewer.member.request('GET', `/projects/${f.parent.id}/shared-items`);
       assert.equal(list.status, 200, JSON.stringify(list.body));
-      assert.deepEqual(Object.keys(list.body.sharedItems[0]).sort(), ['description', 'dueOn', 'id', 'stage', 'title']);
+      assert.deepEqual(Object.keys(list.body.sharedItems[0]).sort(), ['description', 'dueOn', 'id', 'plannedStart', 'stage', 'title']);
       const seen = text(list.body) + text((await viewer.member.request('GET', `/projects/${f.parent.id}`)).body);
       for (const word of [B_WORD, 'aster', MARK, 'progress', 'refused', world.copies[f.a.id], world.copies[f.b.id]]) {
         assert.ok(!seen.includes(word.toLowerCase()), `${viewer.name} met ${word} on the parent`);

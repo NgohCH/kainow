@@ -249,10 +249,10 @@ describe('combined views on a parent (D144 spec §8)', { skip: SKIP_NO_DB }, () 
     assert.match(grid.headers.get('content-type') ?? '', /text\/csv/);
     const lines = grid.text.split('\r\n');
     assert.ok(lines.includes('# Export: Grid'), grid.text);
-    assert.ok(lines.includes('shared item id,shared item,stage,due date,sub-project,status,labels,evidence (count)'), grid.text);
-    assert.ok(lines.includes(`${items.shared},${SHARED},,2026-12-01,${f.b.name},Blocked,Blocked,1`), grid.text);
-    assert.ok(lines.includes(`${items.shared},${SHARED},,2026-12-01,${f.a.name},Completed,,0`), grid.text);
-    assert.ok(lines.includes(`${items.soon},${SOON},,2026-11-12,${f.b.name},Not started,Overdue; Own due date,0`), grid.text);
+    assert.ok(lines.includes('shared item id,shared item,stage,planned start,due date,sub-project,status,labels,evidence (count)'), grid.text);
+    assert.ok(lines.includes(`${items.shared},${SHARED},,,2026-12-01,${f.b.name},Blocked,Blocked,1`), grid.text);
+    assert.ok(lines.includes(`${items.shared},${SHARED},,,2026-12-01,${f.a.name},Completed,,0`), grid.text);
+    assert.ok(lines.includes(`${items.soon},${SOON},,,2026-11-12,${f.b.name},Not started,Overdue; Own due date,0`), grid.text);
     const subs = await f.pm.raw('GET', `/projects/${f.parent.id}/export?kind=sub-projects`);
     assert.equal(subs.status, 200, subs.text);
     assert.ok(subs.text.includes(`${f.b.id},${f.b.name},Active,pm,no,0,2,1,0,`), subs.text);

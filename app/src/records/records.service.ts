@@ -83,6 +83,8 @@ export interface Content {
 export const NEEDS_NEW_DATE = 'This task needs a new authorised due date first.';
 /** Only an action becomes a task, so only an action is proposed with a planned start or the tasks it starts after. */
 export const SCHEDULE_FOR_ACTIONS = 'Only an action can have a planned start or tasks it starts after.';
+/** A parent has no tasks of its own, so its shared items start after nothing there (11a.4). */
+export const START_LINKS_ON_PARENT = "A parent project's shared items cannot start after other tasks; set links in each sub-project.";
 /** The state a "starts after" target is shown in (11a.4). */
 export type StartLinkState = 'open' | 'completed' | 'cancelled' | 'deleted';
 /** The task actions refused on a task marked for deadline review. */
@@ -379,11 +381,19 @@ export class RecordsService {
     if (Array.isArray(body.subtasks) && body.subtasks.length > 0) throw new BadRequestException(SHARED_ITEM_NO_SUBTASKS);
     if (typeof body.dueOn !== 'string' || !isCalendarDate(body.dueOn)) throw new BadRequestException(SHARED_ITEM_NEEDS_DUE);
     // An AI proposal (from the parent's announcements space, D144 spec §10) has no description of its own.
-    const proposed = 'proposalId' in origin ? (await c.query(`SELECT description FROM human_proposals WHERE id = $1`, [origin.proposalId])).rows[0] : undefined;
+    const proposed = 'proposalId' in origin
+      ? (await c.query(`SELECT description, to_char(planned_start, 'YYYY-MM-DD') AS "plannedStart", starts_after AS "startsAfter" FROM human_proposals WHERE id = $1`, [origin.proposalId])).rows[0]
+      : undefined;
     const description = body.description === undefined ? ((proposed?.description as string | null | undefined) ?? null) : readTaskDescription(body.description);
+    // As for a task: the authoriser's planned start stands, none included; when they give none, the proposer's is used.
+    const plannedStart = body.plannedStart === undefined ? ((proposed?.plannedStart as string | null | undefined) ?? null) : readPlannedStart(body.plannedStart);
+    checkStartBeforeDue(plannedStart, body.dueOn);
+    // A parent has no tasks to start after: each sub-project links its own copy (11a.4).
+    const links: unknown = body.startsAfter === undefined ? ((proposed?.startsAfter as string[] | undefined) ?? []) : body.startsAfter;
+    if (links !== null && !(Array.isArray(links) && links.length === 0)) throw new BadRequestException(START_LINKS_ON_PARENT);
     const stageId = await parentStageOf(c, ctx.project.id, body.stageId);
     const id = await insertSharedItem(
-      c, { parentId: ctx.project.id, origin, title: content.text, description, dueOn: body.dueOn, stageId }, user.id, at,
+      c, { parentId: ctx.project.id, origin, title: content.text, description, plannedStart, dueOn: body.dueOn, stageId }, user.id, at,
     );
     return { kind: 'shared_item' as const, id };
   }

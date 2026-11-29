@@ -52,7 +52,7 @@ export const EXPORT_COLUMNS: Readonly<Record<ExportKind, readonly string[]>> = {
   questions: ['id', 'question', 'requester', 'status', 'answers (count)', 'resolved on'],
   risks: ['id', 'description', 'severity', 'status', 'responsible person', 'review date', 'accepted reason'],
   outputs: ['id', 'title', 'report type', 'categories', 'issue date', 'author', 'latest version', 'latest status', 'filing state', 'last check'],
-  grid: ['shared item id', 'shared item', 'stage', 'due date', 'sub-project', 'status', 'labels', 'evidence (count)'],
+  grid: ['shared item id', 'shared item', 'stage', 'planned start', 'due date', 'sub-project', 'status', 'labels', 'evidence (count)'],
   'sub-projects': ['id', 'sub-project', 'state', 'lead', 'lead marked (yes/no)', 'progress (%)', 'overdue', 'blocked', 'due soon', 'last activity'],
   status: [
     'sub-project', 'state', 'progress (%)', 'shared items completed', 'shared items not cancelled', 'overdue', 'blocked', 'due soon',
@@ -342,7 +342,7 @@ async function gridTable(db: Pool | PoolClient, parentId: string, filters: Expor
   for (const r of rows) {
     r.cells.forEach((c, i) => {
       if (filters.status && (c.status === null || !filters.status.includes(c.status))) return;
-      out.push([r.sharedItemId, r.title, r.stage?.name ?? '', r.due, subs[i].name, c.status ? words(c.status) : NO_COPY, c.labels.join('; '), c.evidenceCount]);
+      out.push([r.sharedItemId, r.title, r.stage?.name ?? '', r.start ?? '', r.due, subs[i].name, c.status ? words(c.status) : NO_COPY, c.labels.join('; '), c.evidenceCount]);
     });
   }
   return out;

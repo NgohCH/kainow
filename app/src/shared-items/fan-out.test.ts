@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { type CommonPart, type CopyState, planCopy, refusalOf } from './fan-out';
+import { type CommonPart, type CopyState, changedByParent, planCopy, refusalOf, sharedChangedDetail } from './fan-out';
 
 const MARKER = '[credential removed]';
-const item: CommonPart = { title: 'Submit the report', description: 'Use the template.', dueOn: '2026-12-01', removed: false, textHeld: false };
+const item: CommonPart = { title: 'Submit the report', description: 'Use the template.', plannedStart: null, dueOn: '2026-12-01', removed: false, textHeld: false };
 const copy = (over: Partial<CopyState> = {}): CopyState => ({
-  status: 'not_started', title: 'Submit the report', description: 'Use the template.', dueOn: '2026-12-01', ownDates: false, unavailable: null,
+  status: 'not_started', title: 'Submit the report', description: 'Use the template.', plannedStart: null, dueOn: '2026-12-01', ownDates: false, unavailable: null,
   sent: { title: true, description: true }, ...over,
 });
 
@@ -33,6 +33,33 @@ describe('the plan of changes for one copy (D144, spec §6)', () => {
   test('a copy with own dates keeps its due date and still takes the wording', () => {
     assert.deepEqual(planCopy({ ...item, dueOn: '2026-12-08' }, copy({ ownDates: true, dueOn: '2026-12-20' })), { action: 'none' });
     assert.deepEqual(planCopy({ ...item, title: 'New', dueOn: '2026-12-08' }, copy({ ownDates: true, dueOn: '2026-12-20' })), {
+      action: 'update',
+      fields: { title: { from: 'Submit the report', to: 'New' } },
+    });
+  });
+
+  test('planCopy copies plannedStart with dueOn', () => {
+    // The planned start is part of the common part (11a.4): it goes out with the due date, each from and to.
+    assert.deepEqual(planCopy({ ...item, plannedStart: '2026-11-25', dueOn: '2026-12-08' }, copy()), {
+      action: 'update',
+      fields: { plannedStart: { from: null, to: '2026-11-25' }, dueOn: { from: '2026-12-01', to: '2026-12-08' } },
+    });
+    // A start alone, and a start removed.
+    assert.deepEqual(planCopy({ ...item, plannedStart: '2026-11-25' }, copy()), { action: 'update', fields: { plannedStart: { from: null, to: '2026-11-25' } } });
+    assert.deepEqual(planCopy(item, copy({ plannedStart: '2026-11-25' })), { action: 'update', fields: { plannedStart: { from: '2026-11-25', to: null } } });
+    // A finished copy keeps its dates.
+    assert.deepEqual(planCopy({ ...item, plannedStart: '2026-11-25' }, copy({ status: 'completed' })), { action: 'none' });
+    // The copy's history names it, with its from and to, as for the due date.
+    const fields = { plannedStart: { from: null, to: '2026-11-25' }, dueOn: { from: '2026-12-01', to: '2026-12-08' } };
+    assert.deepEqual(sharedChangedDetail(fields), { fields: ['plannedStart', 'dueOn'], plannedStart: fields.plannedStart, dueOn: fields.dueOn });
+    assert.equal(changedByParent(['title', 'plannedStart', 'dueOn']), 'Changed by the parent project: title, planned start, due date');
+  });
+
+  test('own dates keep both', () => {
+    // Plan call 3: own dates cover the planned start as well as the due date, a start of none included.
+    assert.deepEqual(planCopy({ ...item, plannedStart: '2026-11-25', dueOn: '2026-12-08' }, copy({ ownDates: true, plannedStart: '2026-12-10', dueOn: '2026-12-20' })), { action: 'none' });
+    assert.deepEqual(planCopy({ ...item, plannedStart: '2026-11-25', dueOn: '2026-12-08' }, copy({ ownDates: true, plannedStart: null, dueOn: '2026-12-20' })), { action: 'none' });
+    assert.deepEqual(planCopy({ ...item, title: 'New', plannedStart: '2026-11-25' }, copy({ ownDates: true, plannedStart: '2026-12-10', dueOn: '2026-12-20' })), {
       action: 'update',
       fields: { title: { from: 'Submit the report', to: 'New' } },
     });

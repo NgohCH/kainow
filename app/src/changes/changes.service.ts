@@ -63,7 +63,7 @@ export const TARGET_SQL: Record<TargetKind, string> = {
   project_budget: `SELECT p.id, p.id AS "projectId" FROM projects p WHERE p.id = $1 FOR UPDATE`,
   expenditure: `SELECT x.id, x.project_id AS "projectId", x.amount::text AS amount, x.currency FROM expenditures x WHERE x.id = $1 FOR UPDATE`,
   // A parent's shared item (D144): its project is the parent.
-  shared_item: `SELECT x.*, x.parent_id AS "projectId", to_char(x.due_on, 'YYYY-MM-DD') AS "dueOn" FROM shared_items x WHERE x.id = $1 FOR UPDATE`,
+  shared_item: `SELECT x.*, x.parent_id AS "projectId", to_char(x.due_on, 'YYYY-MM-DD') AS "dueOn", to_char(x.planned_start, 'YYYY-MM-DD') AS "plannedStart" FROM shared_items x WHERE x.id = $1 FOR UPDATE`,
 };
 
 const REQUEST_COLUMNS = `id, project_id AS "projectId", kind, target_kind AS "targetKind", target_id AS "targetId", batch_id AS "batchId", version,

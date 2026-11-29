@@ -89,7 +89,7 @@ const textMaskedSql = (alias: string): string =>
   `(${possibleCopySql('human_proposal', `${alias}.origin_proposal_id`)} OR ${possibleCopySql('proposal', `${alias}.origin_item_id`)})`;
 
 /** How a copy's history names the fields the parent changed. */
-const FIELD_WORDS: Readonly<Record<CopyField, string>> = { title: 'title', description: 'description', dueOn: 'due date' };
+const FIELD_WORDS: Readonly<Record<CopyField, string>> = { title: 'title', description: 'description', plannedStart: 'planned start', dueOn: 'due date' };
 
 /**
  * The line a copy's history shows for a change from the parent: which fields changed, never their wording. The wording
@@ -99,12 +99,16 @@ export const changedByParent = (fields: readonly CopyField[]): string =>
   `Changed by the parent project: ${fields.map((f) => FIELD_WORDS[f]).join(', ')}`;
 
 /**
- * The detail of a copy's `shared_changed` event: the fields changed, and the due date's from and to (a date, never typed
- * text). Never the title or description, nor the parent's reason.
+ * The detail of a copy's `shared_changed` event: the fields changed, and the planned start's and due date's from and to
+ * (dates, never typed text). Never the title or description, nor the parent's reason.
  */
-export function sharedChangedDetail(fields: CopyFields): { fields: CopyField[]; dueOn?: { from: string | null; to: string | null } } {
-  const names = (['title', 'description', 'dueOn'] as const).filter((k) => fields[k] !== undefined);
-  return { fields: names, ...(fields.dueOn ? { dueOn: fields.dueOn } : {}) };
+export function sharedChangedDetail(fields: CopyFields): {
+  fields: CopyField[];
+  plannedStart?: { from: string | null; to: string | null };
+  dueOn?: { from: string | null; to: string | null };
+} {
+  const names = (['title', 'description', 'plannedStart', 'dueOn'] as const).filter((k) => fields[k] !== undefined);
+  return { fields: names, ...(fields.plannedStart ? { plannedStart: fields.plannedStart } : {}), ...(fields.dueOn ? { dueOn: fields.dueOn } : {}) };
 }
 
 /** The note on a copy's first history entry. */
@@ -114,6 +118,8 @@ export const SHARED_FROM_PARENT = 'Shared from the parent project';
 export interface CommonPart {
   title: string;
   description: string | null;
+  /** Optional, never after the due date (11a.4). */
+  plannedStart: string | null;
   dueOn: string;
   removed: boolean;
   /** Its text is held for a suspected credential and not yet cleaned: only its dates may go out. */
@@ -130,7 +136,9 @@ export interface CopyState {
   status: TaskStatus;
   title: string;
   description: string | null;
+  plannedStart: string | null;
   dueOn: string;
+  /** The copy keeps its own planned start and due date (plan call 3): neither is copied. */
   ownDates: boolean;
   /** Out of view: Deleted, or held in a case not yet cleaned. Null when the copy is in view. */
   unavailable: 'deleted' | 'held' | null;
@@ -141,7 +149,7 @@ export interface CopyState {
   sent: { title: boolean; description: boolean };
 }
 
-export type CopyField = 'title' | 'description' | 'dueOn';
+export type CopyField = 'title' | 'description' | 'plannedStart' | 'dueOn';
 export type CopyFields = Partial<Record<CopyField, { from: string | null; to: string | null }>>;
 /**
  * `keptCleaning`: an open copy kept wording cleaned in its own sub-project instead of the item's new wording, so the
@@ -165,7 +173,7 @@ const markers = (v: string | null): number => (v === null ? 0 : v.split(MARKER).
  *   updated. A Completed or Cancelled copy keeps what it had, except that cleaning reaches it too: cleaning is not an
  *   amendment. Text counts as more cleaned when it holds more markers, so a further cleaning ("mark more") reaches a
  *   copy that took the first one.
- * - A copy with own dates keeps its due date.
+ * - A copy with own dates keeps its due date and its planned start, a start of none included (plan call 3).
  * - Flagged text never goes out: while the item's text is held only the due date does, and no copy is made. Text held
  *   only as a masked possible copy (`textMasked`) is cleaned already: a cleaning in it still reaches every copy.
  * - A copy that still holds the text the parent last sent (`sent`) takes the item's text whatever its markers. A copy
@@ -203,7 +211,10 @@ export function planCopy(item: CommonPart, copy: CopyState | null): CopyPlan {
     plan = { action: 'cancel', fields };
   } else {
     text(false);
-    if (!copy.ownDates && copy.dueOn !== item.dueOn) fields.dueOn = { from: copy.dueOn, to: item.dueOn };
+    if (!copy.ownDates) {
+      if ((copy.plannedStart ?? null) !== (item.plannedStart ?? null)) fields.plannedStart = { from: copy.plannedStart ?? null, to: item.plannedStart ?? null };
+      if (copy.dueOn !== item.dueOn) fields.dueOn = { from: copy.dueOn, to: item.dueOn };
+    }
     const keptCleaning = kept ? ({ keptCleaning: true } as const) : {};
     plan = Object.keys(fields).length === 0 ? { action: 'none', ...keptCleaning } : { action: 'update', fields, ...keptCleaning };
   }
@@ -425,7 +436,10 @@ export async function parentStageOf(db: Pool | PoolClient, parentId: string, val
  */
 export async function insertSharedItem(
   c: PoolClient,
-  input: { parentId: string; origin: { proposalId: string } | { itemId: string }; title: string; description: string | null; dueOn: string; stageId: string | null },
+  input: {
+    parentId: string; origin: { proposalId: string } | { itemId: string }; title: string; description: string | null; plannedStart: string | null; dueOn: string;
+    stageId: string | null;
+  },
   userId: string,
   at: Date,
 ): Promise<string> {
@@ -433,11 +447,11 @@ export async function insertSharedItem(
   if (live >= MAX_SHARED_ITEMS) throw new ConflictException(TOO_MANY_SHARED_ITEMS);
   const id = uuidv7(at.getTime());
   await c.query(
-    `INSERT INTO shared_items (id, parent_id, title, description, due_on, stage_id, origin_proposal_id, origin_item_id, authorised_by, authorised_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    `INSERT INTO shared_items (id, parent_id, title, description, due_on, stage_id, origin_proposal_id, origin_item_id, authorised_by, authorised_at, planned_start)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
     [
       id, input.parentId, input.title, input.description, input.dueOn, input.stageId,
-      'proposalId' in input.origin ? input.origin.proposalId : null, 'itemId' in input.origin ? input.origin.itemId : null, userId, at,
+      'proposalId' in input.origin ? input.origin.proposalId : null, 'itemId' in input.origin ? input.origin.itemId : null, userId, at, input.plannedStart,
     ],
   );
   await queueFanOut(c, { id, parentId: input.parentId }, 'create', at);
@@ -452,6 +466,7 @@ export interface CommonPartView {
   id: string;
   title: string;
   description: string | null;
+  plannedStart: string | null;
   dueOn: string;
   stage: { id: string; name: string } | null;
 }
@@ -463,7 +478,8 @@ export const SHARED_ITEM_ORDER = `st.position NULLS LAST, s.due_on, s.id`;
 export async function liveCommonParts(db: Pool | PoolClient, parentId: string): Promise<CommonPartView[]> {
   const { rows } = await db.query(
     `SELECT s.id, CASE WHEN ${textHeldSql('s')} THEN '${HELD_TEXT}' ELSE s.title END AS title,
-            CASE WHEN ${textHeldSql('s')} THEN NULL ELSE s.description END AS description, to_char(s.due_on, 'YYYY-MM-DD') AS "dueOn",
+            CASE WHEN ${textHeldSql('s')} THEN NULL ELSE s.description END AS description,
+            to_char(s.planned_start, 'YYYY-MM-DD') AS "plannedStart", to_char(s.due_on, 'YYYY-MM-DD') AS "dueOn",
             CASE WHEN st.id IS NULL THEN NULL ELSE json_build_object('id', st.id, 'name', st.name) END AS stage
        FROM shared_items s LEFT JOIN project_stages st ON st.id = s.stage_id
       WHERE s.parent_id = $1 AND s.removed_at IS NULL
@@ -552,15 +568,17 @@ export async function applyFanOut(deps: FanOutDeps, fanoutId: string): Promise<F
     // possible copy: its text is not to be copied anywhere until that ends.
     const item = (
       await c.query(
-        `SELECT s.id, s.title, s.description, to_char(s.due_on, 'YYYY-MM-DD') AS "dueOn", s.removed_at AS "removedAt", s.removed_reason AS "removedReason",
+        `SELECT s.id, s.title, s.description, to_char(s.planned_start, 'YYYY-MM-DD') AS "plannedStart", to_char(s.due_on, 'YYYY-MM-DD') AS "dueOn",
+                s.removed_at AS "removedAt", s.removed_reason AS "removedReason",
                 s.authorised_by AS "authorisedBy", ${textHeldSql('s')} AS "textHeld", NOT ${textUncleanedSql('s')} AS "textMasked"
            FROM shared_items s WHERE s.id = $1`,
         [row.itemId],
       )
-    ).rows[0] as { id: string; title: string; description: string | null; dueOn: string; removedAt: Date | null; removedReason: string | null; authorisedBy: string; textHeld: boolean; textMasked: boolean };
+    ).rows[0] as { id: string; title: string; description: string | null; plannedStart: string | null; dueOn: string; removedAt: Date | null; removedReason: string | null; authorisedBy: string; textHeld: boolean; textMasked: boolean };
     const found = (
       await c.query(
-        `SELECT t.id, t.status, t.title, t.description, to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", t.own_dates AS "ownDates",
+        `SELECT t.id, t.status, t.title, t.description, to_char(t.planned_start, 'YYYY-MM-DD') AS "plannedStart", to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn",
+                t.own_dates AS "ownDates",
                 CASE WHEN t.deleted_at IS NOT NULL THEN 'deleted' WHEN NOT ${liveRecordSql('t')} THEN 'held' END AS unavailable,
                 t.shared_title_digest AS "titleDigest", t.shared_description_digest AS "descriptionDigest"
            FROM tasks t WHERE t.project_id = $1 AND t.shared_item_id = $2 FOR UPDATE`,
@@ -577,7 +595,7 @@ export async function applyFanOut(deps: FanOutDeps, fanoutId: string): Promise<F
       },
     };
     const plan = planCopy(
-      { title: item.title, description: item.description, dueOn: item.dueOn, removed: item.removedAt !== null, textHeld: item.textHeld, textMasked: item.textHeld && item.textMasked },
+      { title: item.title, description: item.description, plannedStart: item.plannedStart, dueOn: item.dueOn, removed: item.removedAt !== null, textHeld: item.textHeld, textMasked: item.textHeld && item.textMasked },
       copy ?? null,
     );
     if (plan.action === 'wait') {
@@ -593,11 +611,12 @@ export async function applyFanOut(deps: FanOutDeps, fanoutId: string): Promise<F
     const write = async (target: CopyState & { id: string }, fields: CopyFields) => {
       if (Object.keys(fields).length === 0) return;
       const approval = await latestApproval(c, item.id);
-      const next = { title: target.title, description: target.description, dueOn: target.dueOn };
+      const next = { title: target.title, description: target.description, plannedStart: target.plannedStart, dueOn: target.dueOn };
       for (const [k, v] of Object.entries(fields)) (next as Record<string, unknown>)[k] = v?.to ?? null;
-      // The digests follow every text written here, so the copy is known to hold the parent's text.
+      // The digests follow every text written here, so the copy is known to hold the parent's text. The planned start
+      // and due date are set in the one statement, so the CHECK (start not after due) holds whichever moves first.
       await c.query(
-        `UPDATE tasks SET title = $2, description = $3, due_on = $4,
+        `UPDATE tasks SET title = $2, description = $3, due_on = $4, planned_start = $9,
                           shared_title_digest = CASE WHEN $5 THEN $6 ELSE shared_title_digest END,
                           shared_description_digest = CASE WHEN $7 THEN $8 ELSE shared_description_digest END
           WHERE id = $1`,
@@ -605,6 +624,7 @@ export async function applyFanOut(deps: FanOutDeps, fanoutId: string): Promise<F
           target.id, next.title, next.description, next.dueOn,
           fields.title !== undefined, digest(target.id, 'title', next.title),
           fields.description !== undefined, digest(target.id, 'description', next.description),
+          next.plannedStart,
         ],
       );
       // The copy's history names the fields, never their wording or the parent's reason (both stay on the parent).
@@ -621,12 +641,12 @@ export async function applyFanOut(deps: FanOutDeps, fanoutId: string): Promise<F
       // The index (project, shared item) is the last word: a copy made meanwhile wins and nothing is added.
       const made = await c.query(
         `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, due_on, authorised_by, authorised_at, description, shared_item_id,
-                            shared_title_digest, shared_description_digest)
-         VALUES ($1, $2, NULL, 0, $3, NULL, $4, $5, $6, $7, $8, $9, $10)
+                            shared_title_digest, shared_description_digest, planned_start)
+         VALUES ($1, $2, NULL, 0, $3, NULL, $4, $5, $6, $7, $8, $9, $10, $11)
          ON CONFLICT (project_id, shared_item_id) WHERE shared_item_id IS NOT NULL DO NOTHING`,
         [
           id, peek.subId, item.title, item.dueOn, item.authorisedBy, at, item.description, item.id,
-          digest(id, 'title', item.title), digest(id, 'description', item.description),
+          digest(id, 'title', item.title), digest(id, 'description', item.description), item.plannedStart,
         ],
       );
       if (made.rowCount) {

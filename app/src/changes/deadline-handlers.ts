@@ -46,13 +46,13 @@ export function deadlineHandlers(): ChangeHandler[] {
       const dueOn = terms.dueOn as string;
       // A shared copy's reviewed date is the sub-project's own (D144, spec §6): it gets own dates, as an approved
       // set_own_dates would, so a later change on the parent never puts the parent's date back over it. The parent's
-      // date at approval is kept, so a later change of it is listed on the parent for review.
-      const copy = target.shared_item_id
-        ? {
-            ownDates: { from: !!target.own_dates, to: true },
-            parentDueOn: (await c.query(`SELECT to_char(due_on, 'YYYY-MM-DD') AS d FROM shared_items WHERE id = $1`, [target.shared_item_id])).rows[0].d as string,
-          }
+      // dates at approval are kept, so a later change of either is listed on the parent for review.
+      const parent = target.shared_item_id
+        ? ((
+            await c.query(`SELECT to_char(due_on, 'YYYY-MM-DD') AS d, to_char(planned_start, 'YYYY-MM-DD') AS s FROM shared_items WHERE id = $1`, [target.shared_item_id])
+          ).rows[0] as { d: string; s: string | null })
         : null;
+      const copy = parent ? { ownDates: { from: !!target.own_dates, to: true }, parentDueOn: parent.d, parentPlannedStart: parent.s } : null;
       // A review changes only the due date: one earlier than the planned start clears the start, and the history says
       // so (11a.4, plan call 4).
       const start = (target.plannedStart ?? null) as string | null;
