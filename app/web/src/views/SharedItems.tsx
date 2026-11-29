@@ -7,6 +7,7 @@ import { taskHref } from '../taskPage.ts';
 import { Box } from '../ui/Box.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { DescriptionField } from './AuthoriseForm.tsx';
+import { PlannedStartField } from './ChangeForms.tsx';
 import { ChangeRequestPanel, pendingAuthorisation, useRequests } from './ChangeRequest.tsx';
 import { QuarantineNote } from './ReportSecret.tsx';
 
@@ -31,11 +32,15 @@ interface Proposal {
   text: string;
   description: string | null;
   due: string | null;
+  plannedStart?: string | null;
   proposedBy: string;
   proposedAt: string;
   reviewStatus: 'pending' | 'approved' | 'rejected';
   quarantineLabel?: string | null;
 }
+
+/** "Starts 1 Dec 2026 · Due 10 Dec 2026", or just the due date when there is no planned start. */
+const datesText = (i: { plannedStart?: string | null; dueOn: string }) => `${i.plannedStart ? `Starts ${dayLabel(i.plannedStart)} · ` : ''}Due ${dayLabel(i.dueOn)}`;
 
 /** "Applied to 198 of 200 sub-projects" and what is still on its way. */
 function progressLine(p: SharedItemView['progress']): string {
@@ -75,7 +80,7 @@ export function SharedItemsCommon({ projectId, initial }: { projectId: string; i
         <ul className="plain shared-items">
           {items.map((i) => (
             <li key={i.id}>
-              <strong>{i.title}</strong> <span className="meta">{i.stage ? `${i.stage.name} · ` : ''}Due {dayLabel(i.dueOn)}</span>
+              <strong>{i.title}</strong> <span className="meta">{i.stage ? `${i.stage.name} · ` : ''}{datesText(i)}</span>
               {i.description && <p className="task-description">{i.description}</p>}
             </li>
           ))}
@@ -215,15 +220,16 @@ type Run = (work: () => Promise<unknown>, done: string | ((r: unknown) => string
 type Stage = { id: string; name: string };
 
 /** A new shared item: what is to be done, how, and (as written) when. The Owner or a Sponsor sets its due date. */
-function ProposeItem({ onSubmit }: { onSubmit: (body: { text: string; description?: string; due?: string }) => Promise<boolean> }) {
+function ProposeItem({ onSubmit }: { onSubmit: (body: { text: string; description?: string; due?: string; plannedStart?: string }) => Promise<boolean> }) {
   const [text, setText] = useState('');
   const [description, setDescription] = useState('');
   const [due, setDue] = useState('');
+  const [plannedStart, setPlannedStart] = useState('');
   const [busy, setBusy] = useState(false);
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
-    await onSubmit({ text, ...(description.trim() ? { description } : {}), ...(due ? { due } : {}) });
+    await onSubmit({ text, ...(description.trim() ? { description } : {}), ...(due ? { due } : {}), ...(plannedStart ? { plannedStart } : {}) });
     setBusy(false);
   }
   return (
@@ -234,6 +240,7 @@ function ProposeItem({ onSubmit }: { onSubmit: (body: { text: string; descriptio
           <input required maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
         </label>
         <DescriptionField value={description} onChange={setDescription} />
+        <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={due} warnPast={false} />
         <label>
           Due (optional) <input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
           <span className="hint">The Owner or Sponsor sets the due date when authorising it.</span>
@@ -252,11 +259,12 @@ function WaitingProposal({ p, request, canReview, stages, run }: {
   const [dueOn, setDueOn] = useState(p.due && /^\d{4}-\d{2}-\d{2}$/.test(p.due) ? p.due : '');
   const [description, setDescription] = useState(p.description ?? '');
   const [stageId, setStageId] = useState('');
+  const [plannedStart, setPlannedStart] = useState(p.plannedStart ?? '');
   const [reason, setReason] = useState('');
   return (
     <li>
       <strong>{p.text}</strong>{' '}
-      <span className="meta">Proposed by {p.proposedBy}, {formatWhen(p.proposedAt)}{p.due ? ` · due as written: ${p.due}` : ''}</span>
+      <span className="meta">Proposed by {p.proposedBy}, {formatWhen(p.proposedAt)}{p.plannedStart ? ` · planned start: ${dayLabel(p.plannedStart)}` : ''}{p.due ? ` · due as written: ${p.due}` : ''}</span>
       <QuarantineNote text={p.quarantineLabel} />
       {request && <ChangeRequestPanel request={request} onChanged={(m) => void run(async () => undefined, m)} />}
       {!request && canReview && mode === null && (
@@ -272,7 +280,7 @@ function WaitingProposal({ p, request, canReview, stages, run }: {
           onSubmit={async (e) => {
             e.preventDefault();
             const ok = await run(
-              () => api.post<{ request?: RequestView }>(`/proposals/${p.id}/authorise`, { dueOn, description, ...(stageId ? { stageId } : {}) }),
+              () => api.post<{ request?: RequestView }>(`/proposals/${p.id}/authorise`, { dueOn, plannedStart: plannedStart || null, description, ...(stageId ? { stageId } : {}) }),
               (r) => ((r as { request?: RequestView }).request
                 ? `${waitingLine((r as { request: RequestView }).request)}. Another Owner or Sponsor can approve it here.`
                 : 'Authorised. It is being shared with every Planned and Active sub-project.'),
@@ -281,6 +289,7 @@ function WaitingProposal({ p, request, canReview, stages, run }: {
           }}
         >
           <DescriptionField value={description} onChange={setDescription} />
+          <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={dueOn} warnPast={false} />
           <label>
             Due date <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
           </label>
@@ -336,7 +345,7 @@ function SharedItemBox({ item, projectId, stages, changes, mayChange, run, onCha
   return (
     <Box title={item.title} headingLevel={3} meaning={item.removed ? 'off' : p.refused.length > 0 ? 'attention' : undefined}>
       <p className="meta">
-        {item.stage ? `${item.stage.name} · ` : ''}Due {dayLabel(item.dueOn)} · authorised {formatWhen(item.authorisedAt)}
+        {item.stage ? `${item.stage.name} · ` : ''}{datesText(item)} · authorised {formatWhen(item.authorisedAt)}
       </p>
       {item.description && <p className="task-description">{item.description}</p>}
       {item.removed ? (
@@ -384,6 +393,8 @@ function AmendItem({ item, stages, onSubmit, onCancel }: { item: SharedItemView;
   const [title, setTitle] = useState(item.title);
   const [description, setDescription] = useState(item.description ?? '');
   const [dueOn, setDueOn] = useState(item.dueOn);
+  const startNow = item.plannedStart ?? '';
+  const [plannedStart, setPlannedStart] = useState(startNow);
   const [stageId, setStageId] = useState(item.stage?.id ?? '');
   const [reason, setReason] = useState('');
   function submit(e: FormEvent) {
@@ -392,6 +403,7 @@ function AmendItem({ item, stages, onSubmit, onCancel }: { item: SharedItemView;
     if (title.trim() !== item.title) terms.title = title.trim();
     if (description !== (item.description ?? '')) terms.description = description;
     if (dueOn !== item.dueOn) terms.dueOn = dueOn;
+    if (plannedStart !== startNow) terms.plannedStart = plannedStart || null;
     if (stageId !== (item.stage?.id ?? '')) terms.stageId = stageId || null;
     void onSubmit(terms);
   }
@@ -401,6 +413,7 @@ function AmendItem({ item, stages, onSubmit, onCancel }: { item: SharedItemView;
         Wording <input required maxLength={2000} value={title} onChange={(e) => setTitle(e.target.value)} />
       </label>
       <DescriptionField value={description} onChange={setDescription} />
+      <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={dueOn} changed={plannedStart !== startNow} />
       <label>
         Due date <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
         <span className="hint">A sub-project with its own due date keeps it; the change is then listed here for review.</span>

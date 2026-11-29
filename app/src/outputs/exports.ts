@@ -47,12 +47,12 @@ export const MAX_CELL = 2_000;
 
 /** The columns of each export, exactly as spec 7.2 lists them. */
 export const EXPORT_COLUMNS: Readonly<Record<ExportKind, readonly string[]>> = {
-  tasks: ['id', 'parent id', 'title', 'assignee', 'assignee department', 'status', 'due date', 'next review', 'overdue (yes/no)', 'completed on', 'created on', 'authorised on'],
+  tasks: ['id', 'parent id', 'title', 'assignee', 'assignee department', 'status', 'planned start', 'due date', 'next review', 'overdue (yes/no)', 'completed on', 'created on', 'authorised on'],
   decisions: ['id', 'statement', 'rationale', 'status', 'authorised on', 'replaced by'],
   questions: ['id', 'question', 'requester', 'status', 'answers (count)', 'resolved on'],
   risks: ['id', 'description', 'severity', 'status', 'responsible person', 'review date', 'accepted reason'],
   outputs: ['id', 'title', 'report type', 'categories', 'issue date', 'author', 'latest version', 'latest status', 'filing state', 'last check'],
-  grid: ['shared item id', 'shared item', 'stage', 'due date', 'sub-project', 'status', 'labels', 'evidence (count)'],
+  grid: ['shared item id', 'shared item', 'stage', 'planned start', 'due date', 'sub-project', 'status', 'labels', 'evidence (count)'],
   'sub-projects': ['id', 'sub-project', 'state', 'lead', 'lead marked (yes/no)', 'progress (%)', 'overdue', 'blocked', 'due soon', 'last activity'],
   status: [
     'sub-project', 'state', 'progress (%)', 'shared items completed', 'shared items not cancelled', 'overdue', 'blocked', 'due soon',
@@ -194,7 +194,7 @@ async function taskRows(db: Pool | PoolClient, projectId: string, filters: Expor
     where += ` AND t.assignee_id = $${params.length}`;
   }
   const { rows } = await db.query(
-    `SELECT t.id, t.parent_id AS "parentId", t.title, COALESCE(u.display_name, '${NOT_ASSIGNED_NAME}') AS assignee, t.status, to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn",
+    `SELECT t.id, t.parent_id AS "parentId", t.title, COALESCE(u.display_name, '${NOT_ASSIGNED_NAME}') AS assignee, t.status, to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", to_char(t.planned_start, 'YYYY-MM-DD') AS "plannedStart",
             t.deadline_review_required AS "reviewRequired", ${UTC8_DAY('t.completed_at')} AS "completedOn", ${UTC8_DAY('t.authorised_at')} AS "authorisedOn",
             ${labelSql('t', 'task')} AS label
        FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id
@@ -210,7 +210,7 @@ async function taskRows(db: Pool | PoolClient, projectId: string, filters: Expor
     if (filters.overdue && !overdue) continue;
     // A task has no review date of its own and users have no department in Kainow: both columns stay empty.
     // Its creation is its authorisation: tasks are only ever made by authorising them.
-    out.push([r.id, r.parentId ?? '', r.label ?? r.title, r.assignee, '', words(r.status), r.dueOn, '', overdue ? 'yes' : 'no', day(r.completedOn), r.authorisedOn, r.authorisedOn]);
+    out.push([r.id, r.parentId ?? '', r.label ?? r.title, r.assignee, '', words(r.status), r.plannedStart ?? '', r.dueOn, '', overdue ? 'yes' : 'no', day(r.completedOn), r.authorisedOn, r.authorisedOn]);
   }
   return out;
 }
@@ -342,7 +342,7 @@ async function gridTable(db: Pool | PoolClient, parentId: string, filters: Expor
   for (const r of rows) {
     r.cells.forEach((c, i) => {
       if (filters.status && (c.status === null || !filters.status.includes(c.status))) return;
-      out.push([r.sharedItemId, r.title, r.stage?.name ?? '', r.due, subs[i].name, c.status ? words(c.status) : NO_COPY, c.labels.join('; '), c.evidenceCount]);
+      out.push([r.sharedItemId, r.title, r.stage?.name ?? '', r.start ?? '', r.due, subs[i].name, c.status ? words(c.status) : NO_COPY, c.labels.join('; '), c.evidenceCount]);
     });
   }
   return out;

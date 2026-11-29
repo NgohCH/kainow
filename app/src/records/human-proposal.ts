@@ -22,17 +22,22 @@ export interface NewHumanProposal {
   /** Set only on a proposal carried over by duplicating a project (D140). */
   copiedFromProjectId?: string;
   proposedSubtasks?: ProposedSubtask[];
+  /** A proposed planned start (11a.4); the authoriser may change it. */
+  plannedStart?: string | null;
+  /** The tasks it would start after: ids, checked when the proposal is authorised. */
+  startsAfter?: string[];
 }
 
 /** The one way a people's proposal is written, whoever proposes it. */
 export async function insertHumanProposal(c: PoolClient, p: NewHumanProposal, userId: string, at: Date): Promise<string> {
   const id = p.id ?? uuidv7(at.getTime());
   await c.query(
-    `INSERT INTO human_proposals (id, project_id, kind, text, owner, due, proposed_by, proposed_at, description, follows_task_id, copied_from_project_id, proposed_subtasks)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+    `INSERT INTO human_proposals (id, project_id, kind, text, owner, due, proposed_by, proposed_at, description, follows_task_id, copied_from_project_id, proposed_subtasks, planned_start, starts_after)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
     [
       id, p.projectId, p.kind, p.text, p.owner, p.due, userId, at, p.description, p.followsTaskId ?? null, p.copiedFromProjectId ?? null,
       p.proposedSubtasks && p.proposedSubtasks.length > 0 ? JSON.stringify(p.proposedSubtasks) : null,
+      p.plannedStart ?? null, p.startsAfter ?? [],
     ],
   );
   await writeAudit(c, {

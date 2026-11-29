@@ -37,6 +37,8 @@ import { NOT_ASSIGNED_NAME, TASK_ACTIONS, type TaskAction, type TaskStatus, ance
 import { effectiveLead } from '../projects/shared-leadership';
 import { insertSharedItem, parentStageOf } from '../shared-items/fan-out';
 import { evidenceCount, evidenceLines } from './evidence.service';
+import { MAX_START_LINKS, TOO_MANY_START_LINKS, checkStartBeforeDue, namedTasks, readPlannedStart, readStartLinks, setStartLinks, startLinksFor } from '../forecast/links';
+import { causeOrNull, shownCauses } from '../forecast/reschedule-cause';
 
 export const MISSING_ACCOUNTABILITY = 'The project is missing a required role, so proposals cannot be approved until it is repaired.';
 export const NEEDS_ASSIGNEE = 'A task needs one assignee and a due date before it can be authorised.';
@@ -80,6 +82,12 @@ export interface Content {
 }
 
 export const NEEDS_NEW_DATE = 'This task needs a new authorised due date first.';
+/** Only an action becomes a task, so only an action is proposed with a planned start or the tasks it starts after. */
+export const SCHEDULE_FOR_ACTIONS = 'Only an action can have a planned start or tasks it starts after.';
+/** A parent has no tasks of its own, so its shared items start after nothing there (11a.4). */
+export const START_LINKS_ON_PARENT = "A parent project's shared items cannot start after other tasks; set links in each sub-project.";
+/** The state a "starts after" target is shown in (11a.4). */
+export type StartLinkState = 'open' | 'completed' | 'cancelled' | 'deleted';
 /** The task actions refused on a task marked for deadline review. */
 const MARKED_REFUSES: readonly TaskAction[] = ['start', 'unblock', 'complete'];
 
@@ -93,6 +101,55 @@ const isProjectPerson = (ctx: ProjectContext, userId: unknown): userId is string
 /** Whether someone holds an Active membership of any role in the project today. */
 export const isActiveIn = (ctx: ProjectContext, userId: string): boolean =>
   ctx.rows.some((m) => m.userId === userId && membershipState(m, ctx.today) === 'active');
+
+/**
+ * Of a proposal's stored "starts after" ids, those that are live tasks of the project now (neither Deleted nor held and
+ * uncleaned), in their order. A proposal's links are checked only for their form when proposed, so a stored id may since
+ * have been held, or never have been this project's: it is never shown, counted or used.
+ */
+async function liveStartLinks(db: Pool | PoolClient, projectId: string, lists: Array<string[] | null | undefined>): Promise<string[][]> {
+  const ids = [...new Set(lists.flatMap((l) => l ?? []))];
+  const live = new Set(
+    ids.length === 0
+      ? []
+      : (await db.query<{ id: string }>(`SELECT t.id FROM tasks t WHERE t.id = ANY($1::uuid[]) AND t.project_id = $2 AND ${liveRecordSql('t')}`, [ids, projectId])).rows.map((r) => r.id),
+  );
+  return lists.map((l) => (l ?? []).filter((id) => live.has(id)));
+}
+
+/**
+ * A history's "starts after" changes are stored as task ids (11a.4); they are read back named as this reader may see
+ * them: by the shown title, as a deleted record, or as "a task you cannot see".
+ */
+async function nameStartLinkHistory(db: Pool, history: Array<{ detail: unknown }>): Promise<void> {
+  type Links = { added: string[]; removed: string[] };
+  const linked = history.map((h) => (h.detail as { startsAfter?: Links } | null)?.startsAfter).filter((x): x is Links => !!x);
+  if (linked.length === 0) return;
+  const names = await namedTasks(db, [...new Set(linked.flatMap((l) => [...l.added, ...l.removed]))]);
+  const named = (ids: string[]) => ids.map((id) => names.get(id) as { id: string | null; title: string });
+  for (const h of history) {
+    const d = h.detail as { startsAfter?: Links } | null;
+    if (d?.startsAfter) h.detail = { ...d, startsAfter: { added: named(d.startsAfter.added), removed: named(d.startsAfter.removed) } };
+  }
+}
+
+/**
+ * A reschedule's history entry keeps the task it started after by id only (11a.4); it is read back worded as this reader
+ * may see it, the id dropped once that task is not visible.
+ */
+async function nameRescheduleHistory(db: Pool, projectId: string, history: Array<{ kind: string; detail: unknown }>): Promise<void> {
+  const entries = history.filter((h) => h.kind === 'amended' && !!(h.detail as { rescheduleBatch?: unknown } | null)?.rescheduleBatch);
+  if (entries.length === 0) return;
+  const causeIn = (d: Record<string, unknown>) =>
+    causeOrNull('lateDays' in d ? { kind: 'pushed', afterTaskId: d.afterTaskId ?? null, lateDays: d.lateDays } : { kind: 'overdue' });
+  const shownList = await shownCauses(db, entries.map((h) => ({ cause: causeIn(h.detail as Record<string, unknown>), projectId })));
+  entries.forEach((h, i) => {
+    const c = shownList[i];
+    if (!c) return;
+    const d = h.detail as Record<string, unknown>;
+    h.detail = { ...d, ...(c.cause.kind === 'pushed' ? { afterTaskId: c.cause.afterTaskId } : {}), rescheduleReason: c.reason };
+  });
+}
 
 @Injectable()
 export class RecordsService {
@@ -228,19 +285,20 @@ export class RecordsService {
   async insertTask(
     c: PoolClient,
     ctx: ProjectContext,
-    t: { parentId: string | null; depth: number; title: string; description?: string | null; assigneeId: string; ownerAsWritten: string | null; dueOn: string; invitationId: string | null; origin: Origin | null; followsTaskId?: string | null },
+    t: { parentId: string | null; depth: number; title: string; description?: string | null; assigneeId: string; ownerAsWritten: string | null; dueOn: string; invitationId: string | null; origin: Origin | null; followsTaskId?: string | null; plannedStart?: string | null },
     user: AuthUser,
     at: Date,
     note: string | null,
   ): Promise<string> {
     // Every way a task is made comes here: none on a parent (authorising its action makes a shared item instead).
     if (ctx.project.isParent) throw new ConflictException(NO_TASKS_ON_PARENT);
+    checkStartBeforeDue(t.plannedStart ?? null, t.dueOn);
     const id = uuidv7(at.getTime());
     const o = t.origin ? originColumns(t.origin) : { item: null, proposal: null };
     await c.query(
-      `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, owner_as_written, due_on, invitation_id, origin_item_id, origin_proposal_id, authorised_by, authorised_at, follows_task_id, description)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
-      [id, ctx.project.id, t.parentId, t.depth, t.title, t.assigneeId, t.ownerAsWritten, t.dueOn, t.invitationId, o.item, o.proposal, user.id, at, t.followsTaskId ?? null, t.description ?? null],
+      `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, owner_as_written, due_on, invitation_id, origin_item_id, origin_proposal_id, authorised_by, authorised_at, follows_task_id, description, planned_start)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+      [id, ctx.project.id, t.parentId, t.depth, t.title, t.assigneeId, t.ownerAsWritten, t.dueOn, t.invitationId, o.item, o.proposal, user.id, at, t.followsTaskId ?? null, t.description ?? null, t.plannedStart ?? null],
     );
     await c.query(`INSERT INTO task_events (id, task_id, kind, to_status, note, actor_id, at) VALUES ($1, $2, 'authorised', 'not_started', $3, $4, $5)`, [
       uuidv7(at.getTime()), id, note, user.id, at,
@@ -272,16 +330,24 @@ export class RecordsService {
         const dueOn = this.dueOf(body.dueOn);
         deliver = who.deliver;
         const proposed = 'proposalId' in origin
-          ? (await c.query(`SELECT follows_task_id AS follows, description FROM human_proposals WHERE id = $1`, [origin.proposalId])).rows[0]
+          ? (await c.query(`SELECT follows_task_id AS follows, description, to_char(planned_start, 'YYYY-MM-DD') AS "plannedStart", starts_after AS "startsAfter" FROM human_proposals WHERE id = $1`, [origin.proposalId])).rows[0]
           : undefined;
         const follows = (proposed?.follows as string | null | undefined) ?? null;
         // The authoriser's description stands, blank included; when they give none, the proposer's is used.
         const description = body.description === undefined ? ((proposed?.description as string | null | undefined) ?? null) : readTaskDescription(body.description);
+        // The authoriser's planned start and links stand, none included; when they give none, the proposer's are used
+        // (and checked now: a proposal's links are checked when it is authorised).
+        const plannedStart = body.plannedStart === undefined ? ((proposed?.plannedStart as string | null | undefined) ?? null) : readPlannedStart(body.plannedStart);
+        // The authoriser's list is checked as given; of the proposer's, only the tasks still live in this project are used.
+        const startsAfter = readStartLinks(
+          body.startsAfter === undefined ? (await liveStartLinks(c, ctx.project.id, [proposed?.startsAfter as string[] | undefined]))[0] : body.startsAfter,
+        );
         const taskId = await this.insertTask(
           c, ctx,
-          { parentId: null, depth: 0, title: content.text, description, assigneeId: who.userId, ownerAsWritten: content.owner, dueOn, invitationId: who.invitationId, origin, followsTaskId: follows },
+          { parentId: null, depth: 0, title: content.text, description, assigneeId: who.userId, ownerAsWritten: content.owner, dueOn, invitationId: who.invitationId, origin, followsTaskId: follows, plannedStart },
           user, at, null,
         );
+        if (startsAfter.length > 0) await setStartLinks(c, ctx, taskId, startsAfter, user.id, at);
         const subtaskIds: string[] = [];
         const subs = Array.isArray(body.subtasks) ? (body.subtasks as Array<Record<string, unknown>>) : [];
         for (const s of subs) {
@@ -352,11 +418,19 @@ export class RecordsService {
     if (Array.isArray(body.subtasks) && body.subtasks.length > 0) throw new BadRequestException(SHARED_ITEM_NO_SUBTASKS);
     if (typeof body.dueOn !== 'string' || !isCalendarDate(body.dueOn)) throw new BadRequestException(SHARED_ITEM_NEEDS_DUE);
     // An AI proposal (from the parent's announcements space, D144 spec §10) has no description of its own.
-    const proposed = 'proposalId' in origin ? (await c.query(`SELECT description FROM human_proposals WHERE id = $1`, [origin.proposalId])).rows[0] : undefined;
+    const proposed = 'proposalId' in origin
+      ? (await c.query(`SELECT description, to_char(planned_start, 'YYYY-MM-DD') AS "plannedStart", starts_after AS "startsAfter" FROM human_proposals WHERE id = $1`, [origin.proposalId])).rows[0]
+      : undefined;
     const description = body.description === undefined ? ((proposed?.description as string | null | undefined) ?? null) : readTaskDescription(body.description);
+    // As for a task: the authoriser's planned start stands, none included; when they give none, the proposer's is used.
+    const plannedStart = body.plannedStart === undefined ? ((proposed?.plannedStart as string | null | undefined) ?? null) : readPlannedStart(body.plannedStart);
+    checkStartBeforeDue(plannedStart, body.dueOn);
+    // A parent has no tasks to start after: each sub-project links its own copy (11a.4).
+    const links: unknown = body.startsAfter === undefined ? (await liveStartLinks(c, ctx.project.id, [proposed?.startsAfter as string[] | undefined]))[0] : body.startsAfter;
+    if (links !== null && !(Array.isArray(links) && links.length === 0)) throw new BadRequestException(START_LINKS_ON_PARENT);
     const stageId = await parentStageOf(c, ctx.project.id, body.stageId);
     const id = await insertSharedItem(
-      c, { parentId: ctx.project.id, origin, title: content.text, description, dueOn: body.dueOn, stageId }, user.id, at,
+      c, { parentId: ctx.project.id, origin, title: content.text, description, plannedStart, dueOn: body.dueOn, stageId }, user.id, at,
     );
     return { kind: 'shared_item' as const, id };
   }
@@ -369,11 +443,17 @@ export class RecordsService {
     if (text === '' || text.length > 2000) throw new BadRequestException('Write the proposal (up to 2000 characters).');
     const description = readTaskDescription(input.description);
     if (description !== null && kind !== 'action') throw new BadRequestException(DESCRIPTION_FOR_ACTIONS);
+    // A planned start and the tasks it starts after (11a.4): only the form is checked here; the links are checked
+    // against the project when the proposal is authorised.
+    const plannedStart = input.plannedStart === undefined ? null : readPlannedStart(input.plannedStart);
+    const startsAfter = input.startsAfter === undefined ? [] : readStartLinks(input.startsAfter);
+    if ((plannedStart !== null || startsAfter.length > 0) && kind !== 'action') throw new BadRequestException(SCHEDULE_FOR_ACTIONS);
+    if (startsAfter.length > MAX_START_LINKS) throw new BadRequestException(TOO_MANY_START_LINKS);
     const opt = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim().slice(0, 200) : null);
     const at = this.now();
     return this.tx(async (c) => {
       await this.access.authorize(user, 'proposal.submit', projectId, c, true);
-      const id = await insertHumanProposal(c, { projectId, kind: kind as string, text, description, owner: opt(input.owner), due: opt(input.due) }, user.id, at);
+      const id = await insertHumanProposal(c, { projectId, kind: kind as string, text, description, owner: opt(input.owner), due: opt(input.due), plannedStart, startsAfter }, user.id, at);
       return { proposal: { id, kind, text } };
     });
   }
@@ -402,10 +482,16 @@ export class RecordsService {
       `SELECT h.id, h.kind, h.text, h.description, h.owner, h.due, u.display_name AS "proposedBy", h.proposed_at AS "proposedAt",
               h.review_status AS "reviewStatus", h.reject_reason AS "rejectReason", h.follows_task_id AS "followsTaskId",
               h.proposed_subtasks AS "proposedSubtasks", h.copied_from_project_id AS "copiedFromId",
+              to_char(h.planned_start, 'YYYY-MM-DD') AS "plannedStart", h.starts_after AS "startsAfter",
               ${possibleCopyLabelSql('human_proposal', 'h.id')}
          FROM human_proposals h JOIN users u ON u.id = h.proposed_by WHERE h.project_id = $1 AND ${notHeldSql('h')} ORDER BY h.proposed_at, h.id`,
       [projectId],
     );
+    // Only the proposed links to tasks live in this project now: a held or foreign one is never counted or pre-chosen.
+    const links = await liveStartLinks(this.pool, projectId, rows.map((r) => r.startsAfter as string[] | null));
+    rows.forEach((r, i) => {
+      r.startsAfter = links[i];
+    });
     const copiedFrom = await copiedFromViews(this.pool, this.access, user, rows.map((r) => r.copiedFromId as string | null));
     const records = await this.recordsOfProposals(rows.map((r) => r.id as string));
     const out = [];
@@ -692,6 +778,8 @@ export class RecordsService {
         [taskId],
       )
     ).rows;
+    await nameStartLinkHistory(this.pool, history);
+    await nameRescheduleHistory(this.pool, ctx.project.id, history);
     const parent = tasks.find((t) => t.id === view.parentId);
     // A parent this viewer's lists do not show (held or Deleted) is not shown through its subtask either.
     const ownOnly = parent ? {} : { parentId: null, dueAfterParent: false, parentCancelled: false };
@@ -738,6 +826,7 @@ export class RecordsService {
         `SELECT t.id, t.parent_id AS "parentId", t.depth, t.title, t.assignee_id AS "assigneeId", COALESCE(u.display_name, '${NOT_ASSIGNED_NAME}') AS "assigneeName",
                 t.shared_item_id AS "sharedItemId", t.own_dates AS "ownDates",
                 t.owner_as_written AS "ownerAsWritten", to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", t.status,
+                to_char(t.planned_start, 'YYYY-MM-DD') AS "plannedStart",
                 to_char(p.due_on, 'YYYY-MM-DD') AS "parentDueOn",
                 CASE WHEN i.id IS NULL THEN NULL WHEN i.status = 'invited' AND i.expires_at <= $4 THEN 'expired' ELSE i.status END AS "invitationStatus",
                 x.quote, x.id AS "itemId",
@@ -765,13 +854,14 @@ export class RecordsService {
       )
     ).rows;
     const itemIds = tasks.filter((t) => t.itemId).map((t) => t.itemId as string);
-    const [flags, evidence, quoteChanged, blockNotes, calendar, evidenceCounts] = await Promise.all([
+    const [flags, evidence, quoteChanged, blockNotes, calendar, evidenceCounts, startLinks] = await Promise.all([
       itemSourceFlags(this.pool, itemIds),
       itemDiscussionEvidence(this.pool, itemIds),
       quoteChangedItems(this.pool, itemIds),
       latestBlockNotes(this.pool, tasks.filter((t) => t.status === 'blocked' && !t.quarantineLabel).map((t) => t.id as string)),
       loadEffective(this.pool, ctx.project.id),
       evidenceCount(this.pool, tasks.map((t) => t.id as string)),
+      startLinksFor(this.pool, tasks.map((t) => t.id as string)),
     ]);
     const soonEnd = dueSoonEnd(ctx.today, calendar.cal);
     // Who may give a shared copy its first assignee here: the sub-project's lead or the Project Manager (spec §14).
@@ -790,6 +880,13 @@ export class RecordsService {
       mayAssign: t.assigneeId === null && t.sharedItemId !== null && t.status === 'not_started' && mayAssignNow,
       ownerAsWritten: t.ownerAsWritten,
       dueOn: t.dueOn,
+      plannedStart: (t.plannedStart ?? null) as string | null,
+      // What it starts after (11a.4): a task held for review and not yet cleaned is never listed.
+      startsAfter: (startLinks.get(t.id) ?? []).map((l) => ({
+        id: l.id,
+        title: l.title,
+        state: (l.status === 'completed' || l.status === 'cancelled' || l.status === 'deleted' ? l.status : 'open') as StartLinkState,
+      })),
       status: t.status as TaskStatus,
       dueSoon: isDueSoon(t, ctx.today, soonEnd),
       completedOn: t.status === 'completed' ? (t.completedOn as string | null) : null,

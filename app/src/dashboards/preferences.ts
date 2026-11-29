@@ -26,6 +26,8 @@ const WORK_VIEWS = ['board', 'list'] as const;
 const WORK_BY = ['status', 'assignee'] as const;
 const MY_TASKS_VIEWS = ['board', 'project', 'due'] as const;
 const NEEDS_YOU_VIEWS = ['board', 'project'] as const;
+/** The Timeline tab's view (11a.4, plan call 6): the Gantt chart, the D132 bars, or the schedule as a list. */
+const TIMELINE_VIEWS = ['gantt', 'bars', 'list'] as const;
 
 export const MAX_EXPANDED = 1000;
 
@@ -40,6 +42,7 @@ export type Prefs = {
     workBy: (typeof WORK_BY)[number];
     myTasks: (typeof MY_TASKS_VIEWS)[number];
     needsYou: (typeof NEEDS_YOU_VIEWS)[number];
+    timeline: (typeof TIMELINE_VIEWS)[number];
   };
   /** True once the person has picked a scheme themselves (so the organisation's colour is not applied over it). */
   accentChosen: boolean;
@@ -55,7 +58,7 @@ export const DEFAULT_PREFS: Prefs = {
   tabStyle: 'boxes',
   menu: 'light',
   density: 'comfortable',
-  views: { work: 'board', workBy: 'status', myTasks: 'board', needsYou: 'board' },
+  views: { work: 'board', workBy: 'status', myTasks: 'board', needsYou: 'board', timeline: 'gantt' },
   accentChosen: false,
   home: { order: [...HOME_SECTIONS], hidden: [], showCompleted: false, includeArchived: false },
   leadership: { fields: { order: [...LEADERSHIP_FIELD_KEYS], hidden: [] } },
@@ -114,6 +117,7 @@ export function normalisePrefs(input: unknown): Prefs {
       workBy: oneOf(views.workBy, WORK_BY, DEFAULT_PREFS.views.workBy),
       myTasks: oneOf(views.myTasks, MY_TASKS_VIEWS, DEFAULT_PREFS.views.myTasks),
       needsYou: oneOf(views.needsYou, NEEDS_YOU_VIEWS, DEFAULT_PREFS.views.needsYou),
+      timeline: oneOf(views.timeline, TIMELINE_VIEWS, DEFAULT_PREFS.views.timeline),
     },
     accentChosen: bool(src.accentChosen, DEFAULT_PREFS.accentChosen),
     home: {

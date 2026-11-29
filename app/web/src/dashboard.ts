@@ -8,6 +8,8 @@ import { plural } from './format.ts';
 import { STOPPED_LABEL, type Stopped } from './ui/graphics.ts';
 import { HOME_SECTIONS, type HomeSection } from './prefs.ts';
 import type { LineStatus } from './resources.ts';
+import type { TaskStatus } from './records.ts';
+import type { ProjectStatus } from './projects.ts';
 
 export type Completion =
   | { state: 'measurable'; done: number; total: number; cancelled: number; percent: number }
@@ -49,7 +51,8 @@ export interface ProjectMeasures {
 }
 
 export interface ProjectDashboard {
-  measures: ProjectMeasures;
+  /** `forecastFinish` (11a.4): the project's forecast finish; null when there is none (and on a parent). */
+  measures: ProjectMeasures & { forecastFinish?: string | null };
   invitations: { count: number; names?: string[] };
   decisions: { active: number; recent: { id: string; title: string; at: string }[] };
   questions: { oldestOpen: { id: string; text: string; at: string }[] };
@@ -137,6 +140,84 @@ export interface ProjectTimeline {
   /** Every stage period overlapping the window, for the bars (D132). */
   stagePeriods: { stage: string; substage: string | null; startedOn: string; endedOn: string | null; stopped: 'deferred' | 'closed' | null }[];
   computedAt: string;
+}
+
+/** What a task starts after, as the reader may see it (mirrors app/src/forecast/forecast.service.ts). */
+export type StartLinkState = 'open' | 'completed' | 'cancelled' | 'deleted';
+
+/** One task of `GET /projects/:id/schedule` on an ordinary project (11a.4, D145): its approved dates and its forecast. */
+export interface ScheduleRow {
+  id: string;
+  /** Null when the parent is not a row (Cancelled, or held for review and not yet cleaned). */
+  parentId: string | null;
+  depth: number;
+  title: string;
+  assignee: { id: string; name: string } | null;
+  status: TaskStatus;
+  plannedStart: string | null;
+  dueOn: string;
+  completedOn: string | null;
+  ownDates: boolean;
+  sharedItemId: string | null;
+  startsAfter: { id: string; state: StartLinkState }[];
+  noStartDate: boolean;
+  forecastStart: string;
+  forecastFinish: string;
+  lateDays: number;
+  /** Null while critical marks and slack are not shown. */
+  slack: number | null;
+  critical: boolean;
+  warnings: { kind: 'starts_before'; afterId: string }[];
+  pushedBy: string | null;
+}
+
+export interface ScheduleReply {
+  today: string;
+  plannedEnd: string | null;
+  forecastFinish: string | null;
+  /** False while the project holds a task under review and not yet cleaned: no slack, no critical marks. */
+  criticalShown: boolean;
+  stagePeriods: ProjectTimeline['stagePeriods'];
+  rows: ScheduleRow[];
+  summary: { lateCount: number; criticalCount: number; warningCount: number };
+  mayReschedule: boolean;
+  /** Open tasks whose forecast differs from their approved dates. */
+  rescheduleCount: number;
+}
+
+/** One sub-project's summary row on its parent's schedule (11a.4, spec §9; mirrors app/src/forecast/forecast.service.ts). */
+export interface ParentScheduleRow {
+  id: string;
+  name: string;
+  status: ProjectStatus;
+  /** The earliest planned start (or due date, for a task with none) of its live tasks not Cancelled. */
+  earliestStart: string | null;
+  latestDue: string | null;
+  /** Shared copies Completed among those not Cancelled; 0 when there are none. */
+  percentDone: number;
+  /** Null for a sub-project that is not Planned or Active, or has no open task. */
+  forecastFinish: string | null;
+  /** Working days the forecast finish is past the parent's planned end (0 if not, or no end). */
+  lateDays: number;
+  finishesLast: boolean;
+}
+
+/** `GET /projects/:id/schedule` on a parent: one row per sub-project, paged and sorted as the grid. */
+export interface ParentScheduleReply {
+  today: string;
+  plannedEnd: string | null;
+  forecastFinish: string | null;
+  page: number;
+  pages: number;
+  total: number;
+  rows: ParentScheduleRow[];
+}
+
+/** `GET /projects/:id/schedule/sub-projects/:subId`: a row expanded. */
+export interface SubProjectScheduleReply {
+  sharedItems: { sharedItemId: string; title: string; plannedStart: string | null; dueOn: string; forecastFinish: string | null; lateDays: number; ownDates: boolean }[];
+  localCount: number;
+  localLate: number;
 }
 
 export const TIMELINE_KIND_LABELS: Record<TimelineLineKind, string> = {

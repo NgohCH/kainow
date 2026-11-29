@@ -40,7 +40,7 @@ A newcomer can supply real notes, receive reviewable and well-supported proposal
 
 ## Outside V1.0
 
-Audio recording, transcription and OCR (typed-meeting minutes are included, D74); Gantt (left to sub-project 11a.4) and advanced portfolio planning beyond one parent project and its sub-projects (brought into V1.0 by D144, 26 November 2026); external-organisation participants or multi-organisation installation; public API or plugin loading; general-purpose chat/email/calendar/document editor; arbitrary executable workflow/custom-field builder; resource booking/allocation and full accounting. Future additions need their own scope decision.
+Audio recording, transcription and OCR (typed-meeting minutes are included, D74); advanced portfolio planning beyond one parent project and its sub-projects (brought into V1.0 by D144, 26 November 2026); resource levelling, saved baselines and dragging Gantt bars (the Gantt chart itself, with forecasts and the critical path, was brought into V1.0 by D145, 26 November 2026); external-organisation participants or multi-organisation installation; public API or plugin loading; general-purpose chat/email/calendar/document editor; arbitrary executable workflow/custom-field builder; resource booking/allocation and full accounting. Future additions need their own scope decision.
 
 ## How this card relates to the handover
 

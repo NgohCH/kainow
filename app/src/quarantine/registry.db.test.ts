@@ -129,7 +129,14 @@ describe('text registry (spec 7.4)', { skip: SKIP_NO_DB }, () => {
       [tables],
     );
     assert.ok(rows.length > 10, 'the guards were found');
-    const blind = rows.filter((r) => !r.src.includes('kainow_quarantine_writing()')).map((r) => `${r.table}: ${r.trigger} (${r.fn})`);
+    // Not guards: AFTER triggers that never refuse or change a write, only raise projects.schedule_version (11a.4). They
+    // must run during a quarantine write too, since releasing or cleaning a case changes who may see a task.
+    const versionOnly = ['tasks_schedule_updated', 'holidays_schedule_changed', 'quarantine_cases_schedule_changed'];
+    const after = (await pool.query<{ name: string }>(`SELECT tgname AS name FROM pg_trigger WHERE tgname = ANY($1) AND (tgtype & 2) = 0`, [versionOnly])).rows.map((r) => r.name);
+    assert.deepEqual(after.sort(), [...versionOnly].sort(), 'the schedule-version triggers run AFTER the write');
+    const blind = rows
+      .filter((r) => !r.src.includes('kainow_quarantine_writing()') && !versionOnly.includes(r.trigger))
+      .map((r) => `${r.table}: ${r.trigger} (${r.fn})`);
     assert.deepEqual(blind, [], 'UPDATE triggers on registered tables without the quarantine exception');
     const { rows: rules } = await pool.query(`SELECT tablename FROM pg_rules WHERE schemaname = 'public' AND tablename = ANY($1)`, [tables]);
     assert.deepEqual(rules, [], 'no rewrite rule on a registered table');

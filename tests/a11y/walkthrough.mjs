@@ -357,6 +357,9 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
     const times = (all, what) => all.split(what).length - 1;
     say(times(past, '(stopped when deferred)') === deferred && times(past, '(stopped when closed)') === closed, `${state}: the Overview's History is wrong: ${past}`);
     say(times(past, '(current)') === (stopped ? 0 : 1), `${state}: the Overview's History names the wrong current stage: ${past}`);
+    // The Bars view (D132): since D145 the Timeline opens on the Gantt, so the person's view is set to Bars first.
+    const prefs = await api('GET', '/me/preferences');
+    must('bars view', await api('PUT', '/me/preferences', { ...prefs, views: { ...(prefs.views ?? {}), timeline: 'bars' } }));
     await both(`timeline, ${state}`, `#/projects/${lifeId}/timeline`);
     const bars = await partText(wide, 'Bars');
     say(times(bars, 'Stopped when deferred') === deferred && times(bars, 'Stopped when closed') === closed, `${state}: the bars are wrong: ${bars}`);
@@ -752,4 +755,134 @@ export async function subProjectsWalk({ base, db, api, must, check, wide, narrow
     ['the announcement with a reply for one sub-project', threadHash],
   ]) await both(`Dark, ${label}`, hash);
   must('light', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false }));
+}
+
+/**
+ * The Gantt walk (11a.4, D145): a project with planned starts and "starts after" links (one task overdue, so the tasks
+ * after it are forecast late, one starting before what it waits for, one after a Cancelled task, and a subtask), and a
+ * small parent with two started sub-projects and one shared item. Audited at both widths, in Light and in Dark: the
+ * Gantt at week, month and quarter, a bar opened in the side panel, the List view, the Overview's forecast, a task page
+ * with its start, links, forecast and slack and its Propose a change form, the Reschedule form, a Reschedule sent and
+ * waiting (on the Timeline and in Needs you), and the parent's Gantt collapsed and with a row expanded. The batch is then
+ * approved on screen ("Approve all") and the screens audited again in Dark.
+ */
+export async function ganttWalk({ base, db, api, must, check, wide, narrow, user, memberId, department }) {
+  const { say, open, settle, sees, press, fill, both } = helpers({ base, db, check, wide, narrow });
+  const role = (projectId, who, r) =>
+    db.query(`insert into memberships (id, project_id, user_id, role, starts_on) values ($1, $2, $3, $4, ${TODAY} - 1)`, [randomUUID(), projectId, who, r]);
+  const prefs = (theme, timeline, needsYou = 'board') => api('PUT', '/me/preferences', { theme, accent: 'red', accentChosen: theme !== 'light', views: { timeline, needsYou } });
+
+  // --- The project and its tasks --------------------------------------------------------------------------------------------
+  const project = must('gantt project', await api('POST', '/projects', { name: 'Gantt access check', purpose: 'Check the Gantt chart with axe.', owningDepartmentId: department.id })).project;
+  await role(project.id, user, 'owner');
+  await role(project.id, memberId, 'member');
+  for (const to of ['planned', 'active']) must(`gantt project ${to}`, await api('POST', `/projects/${project.id}/transition`, { to }));
+  await db.query(`update projects set planned_end = ${TODAY} + 21 where id = $1`, [project.id]);
+  const task = async (title, start, due, status = 'not_started', { who = user, parent = null } = {}) => {
+    const id = randomUUID();
+    await db.query(
+      `insert into tasks (id, project_id, parent_id, depth, title, assignee_id, planned_start, due_on, status, authorised_by, authorised_at, completed_at)
+       values ($1, $2, $3, $4, $5, $6, ${TODAY} + $7::int, ${TODAY} + $8::int, $9, $10, now() - interval '30 days', case when $9 = 'completed' then now() - interval '9 days' end)`,
+      [id, project.id, parent, parent ? 1 : 0, title, who, start, due, status, user],
+    );
+    return id;
+  };
+  const outline = await task('Write the course outline', -20, -12, 'completed');
+  const map = await task('Draft the curriculum map', -10, -2, 'in_progress', { who: memberId });
+  const review = await task('Review the curriculum map', 0, 4);
+  const panel = await task('Book the review panel', null, 9);
+  const handbook = await task('Print the handbooks', 2, 8);
+  await task('Proof-read the handbook', 2, 5, 'not_started', { parent: handbook });
+  const venue = await task('Book the old venue', -5, 3, 'cancelled');
+  for (const [t, after] of [[review, map], [panel, review], [panel, venue], [handbook, outline]]) {
+    await db.query('insert into task_start_links (task_id, after_task_id, project_id, added_by, added_at) values ($1, $2, $3, $4, now())', [t, after, project.id, user]);
+  }
+  const schedule = must('schedule', await api('GET', `/projects/${project.id}/schedule`));
+  say(schedule.rows?.length === 6, `the schedule has ${schedule.rows?.length} rows, not 6 (the Cancelled task is no row)`);
+  say(schedule.rescheduleCount > 0, 'nothing to reschedule: the overdue task should push the tasks after it');
+
+  // --- A small parent: two started sub-projects and one shared item ----------------------------------------------------------
+  const parent = must('gantt parent', await api('POST', '/projects', { name: 'Example roll-out', purpose: 'Roll the course out to every branch of Example Organisation.', owningDepartmentId: department.id, isParent: true })).project;
+  await role(parent.id, user, 'owner');
+  for (const to of ['planned', 'active']) must(`gantt parent ${to}`, await api('POST', `/projects/${parent.id}/transition`, { to }));
+  const p = must('shared proposal', await api('POST', `/projects/${parent.id}/proposals`, { kind: 'action', text: 'Run the first course session' })).proposal;
+  const item = must('shared item', await api('POST', `/proposals/${p.id}/authorise`, { dueOn: addDays(-1) })).record.id;
+  const subs = [];
+  for (const name of ['Branch North', 'Branch South']) {
+    const sub = must('gantt sub-project', await api('POST', `/projects/${parent.id}/sub-projects`, { name })).id;
+    await role(sub, memberId, 'member');
+    for (const to of ['planned', 'active']) must(`gantt sub-project ${to}`, await api('POST', `/projects/${sub}/transition`, { to }));
+    subs.push(sub);
+  }
+  const copies = async () => (await db.query('select count(*)::int as n from tasks where shared_item_id = $1', [item])).rows[0].n;
+  for (let i = 0; i < 240 && (await copies()) < 2; i++) await wait(500);
+  say((await copies()) === 2, 'the shared item did not reach both sub-projects (is the worker running?)');
+  await db.query(
+    `insert into tasks (id, project_id, depth, title, assignee_id, planned_start, due_on, status, authorised_by, authorised_at) values ($1, $2, 0, 'Book the branch hall', $3, ${TODAY} - 3, ${TODAY} + 2, 'in_progress', $3, now())`,
+    [randomUUID(), subs[0], user],
+  );
+
+  // --- Every screen ---------------------------------------------------------------------------------------------------------
+  const timeline = `#/projects/${project.id}/timeline`;
+  const parentTimeline = `#/projects/${parent.id}/timeline`;
+  const zoom = (z) => async (page) => {
+    await fill(page, 'Zoom', z);
+    await settle(page);
+  };
+  const screens = async (scheme) => {
+    const theme = scheme === 'Dark' ? 'dark' : 'light';
+    must('gantt view', await prefs(theme, 'gantt'));
+    for (const z of ['week', 'month', 'quarter']) await both(`${scheme}, Gantt at ${z} zoom (forecasts, links, critical path, Today)`, timeline, zoom(z));
+    await both(`${scheme}, Gantt with a bar opened in the side panel`, timeline, async (page) => {
+      await page.click('main .gantt-name');
+      await page.waitForSelector('main .task-panel', { timeout: 8000 });
+      await settle(page);
+    });
+    await both(`${scheme}, Overview with the forecast finish`, `#/projects/${project.id}`, (page) => sees(page, 'Forecast finish'));
+    await both(`${scheme}, task page with planned start, starts after, forecast and slack`, `#/projects/${project.id}/tasks/${review}`, (page) => sees(page, 'Planned start'));
+    await both(`${scheme}, task page with no start date and a cancelled link`, `#/projects/${project.id}/tasks/${panel}`);
+    await both(`${scheme}, task page, Propose a change with planned start and the starts-after picker`, `#/projects/${project.id}/tasks/${review}`, (page) => press(page, 'Propose a change'));
+    await both(`${scheme}, parent Gantt (one row per sub-project)`, parentTimeline);
+    await both(`${scheme}, parent Gantt with a row expanded`, parentTimeline, async (page) => {
+      // The chart's disclosure triangle (its words are for screen readers).
+      await page.click('main button.gantt-expand[aria-expanded="false"]');
+      await sees(page, 'Run the first course session');
+    });
+    must('list view', await prefs(theme, 'list'));
+    await both(`${scheme}, Timeline List view (start, due, forecast, slack, status)`, timeline);
+    await both(`${scheme}, parent List view`, parentTimeline);
+    must('gantt view', await prefs(theme, 'gantt'));
+  };
+  const rescheduleForm = (scheme) =>
+    both(`${scheme}, Gantt with the Reschedule form open`, timeline, async (page) => {
+      await press(page, /^Reschedule \(\d+\)$/);
+      await page.waitForSelector('main form[aria-labelledby="reschedule-heading"] tbody tr', { timeout: 8000 });
+    });
+  await screens('Light');
+  await rescheduleForm('Light');
+  must('dark', await prefs('dark', 'gantt'));
+  await rescheduleForm('Dark');
+
+  // --- A Reschedule sent, waiting in Needs you and on the Timeline, then approved on screen -------------------------------
+  const preview = must('reschedule preview', await api('GET', `/projects/${project.id}/reschedule`));
+  const lines = (preview.lines ?? []).map((l) => l.taskId).filter(Boolean);
+  say(lines.length > 0, `the Reschedule preview has no lines: ${JSON.stringify(preview).slice(0, 300)}`);
+  must('reschedule sent', await api('POST', `/projects/${project.id}/reschedule`, { taskIds: lines }));
+  for (const scheme of ['Light', 'Dark']) {
+    // Needs you by project, so every waiting line shows at 375 px too (the board shows one column at a time there).
+    must(scheme, await prefs(scheme === 'Dark' ? 'dark' : 'light', 'gantt', 'project'));
+    await both(`${scheme}, Home with a Reschedule waiting in Needs you (by project)`, '#/', async (page) => {
+      await sees(page, 'Reschedule a task');
+      // Its link opens the Timeline, where the whole batch is approved (ruling 7 of D145).
+      say(await page.$(`main a[href="${timeline}"]`), 'Needs you does not link the Reschedule to the Timeline');
+    });
+    await both(`${scheme}, Timeline with the Reschedule waiting for approval`, timeline, (page) => sees(page, 'Reschedule waiting for approval'));
+  }
+  must('light', await prefs('light', 'gantt'));
+  await open(wide, timeline);
+  await press(wide, 'Approve all');
+  await sees(wide, 'applied');
+  await check('wide: Light, Timeline after Approve all', wide);
+  await screens('Dark');
+  must('light', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false, views: { timeline: 'gantt' } }));
 }

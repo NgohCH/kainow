@@ -11,6 +11,9 @@ import { CopiedFromLabel } from './CopiedFromLabel.tsx';
 import { useFocusItem } from './useFocusItem.ts';
 import { ChangeRequestPanel, pendingAuthorisation, useRequests } from './ChangeRequest.tsx';
 import { waitingLine, type RequestView } from '../changes.ts';
+import { dayLabel } from '../dashboard.ts';
+import { type PickerTask, nameStartIds } from '../ui/startsAfterPicker.ts';
+import { PlannedStartField, StartsAfterField } from './ChangeForms.tsx';
 
 type Kind = 'action' | 'decision' | 'question' | 'risk';
 interface Proposal {
@@ -34,6 +37,9 @@ interface Proposal {
   /** Carried over by duplicating a project (D140): where from, and the subtasks to create with it. */
   copiedFrom?: CopiedFrom;
   proposedSubtasks?: ProposedSubtask[] | null;
+  /** The proposer's planned start, and the tasks it is to start after as raw ids (named from the task list). */
+  plannedStart?: string | null;
+  startsAfter?: string[] | null;
 }
 
 const KIND_LABEL: Record<Kind, string> = { action: 'Action', decision: 'Decision', question: 'Question', risk: 'Risk' };
@@ -60,7 +66,9 @@ export function HumanProposals({
   const [open, setOpen] = useState(false);
   const [several, setSeveral] = useState(false);
   const severalButton = useRef<HTMLButtonElement>(null);
-  const [form, setForm] = useState({ kind: 'action' as Kind, text: '', description: '', owner: '', due: '' });
+  const [form, setForm] = useState({ kind: 'action' as Kind, text: '', description: '', owner: '', due: '', plannedStart: '', startsAfter: [] as string[] });
+  // The project's tasks, to choose what an action starts after and to name the links proposed (never a raw id).
+  const [tasks, setTasks] = useState<PickerTask[]>([]);
   const [authorising, setAuthorising] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [reason, setReason] = useState('');
@@ -68,6 +76,7 @@ export function HumanProposals({
 
   const load = useCallback(() => {
     api.get<{ proposals: Proposal[] }>(`/projects/${projectId}/proposals`).then((r) => setProposals(r.proposals), (e: Error) => setError(e.message));
+    api.get<{ tasks: PickerTask[] }>(`/projects/${projectId}/records`).then((r) => setTasks(r.tasks), () => setTasks([]));
     reloadRequests();
   }, [projectId, reloadRequests]);
   useEffect(load, [load]);
@@ -99,9 +108,16 @@ export function HumanProposals({
 
   async function propose(e: FormEvent) {
     e.preventDefault();
-    if (await run(() => api.post(`/projects/${projectId}/proposals`, { ...form, description: form.kind === 'action' ? form.description : undefined }), 'Proposed. The Owner or a Sponsor reviews it.')) {
+    const action = form.kind === 'action';
+    const body = {
+      kind: form.kind, text: form.text, owner: form.owner, due: form.due,
+      description: action ? form.description : undefined,
+      ...(action && form.plannedStart ? { plannedStart: form.plannedStart } : {}),
+      ...(action && form.startsAfter.length > 0 ? { startsAfter: form.startsAfter } : {}),
+    };
+    if (await run(() => api.post(`/projects/${projectId}/proposals`, body), 'Proposed. The Owner or a Sponsor reviews it.')) {
       setOpen(false);
-      setForm({ kind: 'action', text: '', description: '', owner: '', due: '' });
+      setForm({ kind: 'action', text: '', description: '', owner: '', due: '', plannedStart: '', startsAfter: [] });
     }
   }
 
@@ -161,6 +177,12 @@ export function HumanProposals({
               </label>
             </div>
           )}
+          {form.kind === 'action' && (
+            <>
+              <PlannedStartField value={form.plannedStart} onChange={(plannedStart) => setForm({ ...form, plannedStart })} dueOn="" warnPast={false} />
+              <StartsAfterField tasks={tasks} selfId={null} chosen={form.startsAfter} onChange={(startsAfter) => setForm({ ...form, startsAfter })} />
+            </>
+          )}
           <button className="primary">Propose</button>
           <p className="meta">It is labelled "Human proposal — no discussion source" with your name, and becomes a record only when the Owner or a Sponsor authorises it.</p>
         </form>
@@ -191,6 +213,8 @@ export function HumanProposals({
                 {p.copiedFrom && <> · <CopiedFromLabel from={p.copiedFrom} /></>}
                 {p.owner ? ` · who: ${p.owner}` : ''}
                 {p.due ? ` · by when: ${p.due}` : ''}
+                {p.plannedStart ? ` · planned start: ${dayLabel(p.plannedStart)}` : ''}
+                {p.startsAfter && p.startsAfter.length > 0 ? ` · starts after: ${nameStartIds(p.startsAfter, tasks).join(', ')}` : ''}
                 {p.reviewStatus === 'rejected' ? ` · rejected: ${p.rejectReason}` : ''}
                 {p.record && !p.recordOpens ? ' · authorised (see the Work tab)' : ''}
                 {p.record && p.recordOpens && (
@@ -206,7 +230,11 @@ export function HumanProposals({
                 </div>
               )}
               {p.reviewStatus === 'pending' && pendingAuthorisation(requests, p.id) && (
-                <ChangeRequestPanel request={pendingAuthorisation(requests, p.id) as RequestView} onChanged={(m) => void run(async () => undefined, m)} />
+                <ChangeRequestPanel
+                  request={pendingAuthorisation(requests, p.id) as RequestView}
+                  current={{ taskTitles: Object.fromEntries(tasks.map((t) => [t.id, t.title])) }}
+                  onChanged={(m) => void run(async () => undefined, m)}
+                />
               )}
               {authorising === p.id && !pendingAuthorisation(requests, p.id) && (
                 <AuthoriseForm
@@ -215,6 +243,9 @@ export function HumanProposals({
                   owner={p.owner}
                   description={p.description}
                   copiedSubtasks={p.proposedSubtasks ?? undefined}
+                  plannedStart={p.plannedStart ?? null}
+                  startsAfter={p.startsAfter ?? []}
+                  tasks={tasks}
                   due={p.dueReading}
                   people={people}
                   meId={meId}

@@ -31,12 +31,16 @@ export const pendingAuthorisation = (requests: RequestView[], proposalId: string
 function currentFor(request: RequestView, work?: WorkContext, description?: string): CurrentView {
   if (!work) return { description };
   const names = Object.fromEntries(work.people.map((p) => [p.userId, p.displayName]));
+  const taskTitles = Object.fromEntries(work.tasks.map((t) => [t.id, t.title]));
   const task = request.target.kind === 'task' ? work.tasks.find((t) => t.id === request.target.id) : undefined;
   const decision = request.target.kind === 'decision' ? work.decisions.find((d) => d.id === request.target.id) : undefined;
   return {
     names,
-    subtaskTitles: Object.fromEntries(work.tasks.map((t) => [t.id, t.title])),
+    subtaskTitles: taskTitles,
+    taskTitles,
     ...(task ? { title: task.title, assigneeId: task.assignee.id ?? undefined, dueOn: task.dueOn, description } : {}),
+    ...(task && task.plannedStart !== undefined ? { plannedStart: task.plannedStart } : {}),
+    ...(task && task.startsAfter !== undefined ? { startsAfter: task.startsAfter.flatMap((l) => (l.id ? [l.id] : [])) } : {}),
     ...(decision ? { statement: decision.statement } : {}),
   };
 }
@@ -69,7 +73,8 @@ export function ChangeRequestPanel({ request, work, current, onChanged, projectI
   const [busy, setBusy] = useState(false);
   const amended = request.kind === 'amend_task' && 'description' in request.terms ? request.target.id : null;
   const { description, failed } = useTaskDescription(amended, work?.tasks.find((t) => t.id === amended)?.description);
-  const rows = termsRows(request.kind, request.terms, request.currentTerms ?? current ?? currentFor(request, work, amended ? descriptionNow(description, failed) : undefined));
+  const known = request.currentTerms ?? current ?? currentFor(request, work, amended ? descriptionNow(description, failed) : undefined);
+  const rows = termsRows(request.kind, request.terms, request.rescheduleReason ? { ...known, rescheduleReason: request.rescheduleReason } : known);
   const pending = request.status === 'pending';
 
   /** Sends one action; shows the server's refusal if it fails. */
@@ -107,7 +112,7 @@ export function ChangeRequestPanel({ request, work, current, onChanged, projectI
       return initial.addSubtask !== undefined ? (
         <AddSubtaskForm task={task} people={work.people} initial={initial} onSubmit={onSubmit} onCancel={onCancel} />
       ) : (
-        <AmendForm task={task} people={work.people} initial={initial} onSubmit={onSubmit} onCancel={onCancel} />
+        <AmendForm task={task} people={work.people} tasks={work.tasks} initial={initial} onSubmit={onSubmit} onCancel={onCancel} />
       );
     }
     if (task && request.kind === 'cancel_task') return <CancelForm task={task} tasks={work.tasks} initial={initial} onSubmit={onSubmit} onCancel={onCancel} />;

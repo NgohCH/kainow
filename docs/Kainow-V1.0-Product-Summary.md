@@ -158,6 +158,7 @@ Exact source matching shows that quoted words occur in the discussion; it does n
 - Subtasks must complete before their parent closes, unless a Project Manager or Deputy overrides the requirement. The override is recorded.
 - Tasks support a next review date, reminders and escalation.
 - All deadlines and related notification calculations use UTC+8.
+- A task may have an optional planned start (on or before its due date) and may "start after" up to 20 other tasks of its project ("finish, then start"; no loops). Each project's Timeline shows them as a Gantt chart with Kainow's forecasts and the critical path. Forecasts are never commitments: a Reschedule turns them into one proposal for the Owner or Sponsor to approve, and approved dates, reminders and overdue labels change only through approval (D145).
 
 ### Task labels
 
@@ -277,7 +278,8 @@ AI output remains proposed; project-specific credentials and all applicable caps
 
 ## 15. Outside V1.0
 
-- Gantt charts (left to sub-project 11a.4) and advanced portfolio views beyond a parent project's combined views of its own sub-projects (sub-projects are in V1.0 by D144, 26 November 2026).
+- Advanced portfolio views beyond a parent project's combined views of its own sub-projects (sub-projects are in V1.0 by D144, 26 November 2026).
+- Resource levelling, saved baselines, lags and dragging Gantt bars. The Gantt chart itself, with planned starts, "starts after" links, forecasts, Reschedule and the critical path, is in V1.0 (D145, 26 November 2026).
 - Multiple organisations within one installation.
 - Participants outside same-organisation eligibility.
 - Public API and plugin loading.

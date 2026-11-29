@@ -73,6 +73,7 @@ import { ParentGrid } from './ParentGrid.tsx';
 import { ParentOverview } from './ParentOverview.tsx';
 import { SharedItems, SharedItemsCommon } from './SharedItems.tsx';
 import { SubProjects } from './SubProjects.tsx';
+import { forecastLine } from './Gantt.tsx';
 
 /** What the address shows: a tab's key (`resources/report` sits under Resources), `run`, one run's review under Proposals, or `task`, one task's page under Work. */
 export type ProjectView = 'overview' | 'grid' | 'sub-projects' | 'shared-items' | 'announcements' | 'resources' | 'resources/report' | 'people' | 'discussion' | 'notes' | 'proposals' | 'work' | 'drafts' | 'review' | 'settings' | 'ai' | 'feedback' | 'closing' | 'deadline-review' | 'deleted' | 'timeline' | 'outputs' | 'run' | 'task';
@@ -321,7 +322,25 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
       {view === 'announcements' && isParent && contentAllowed && (
         <Announcements projectId={project.id} canStart={roles.some((r) => r === 'pm' || r === 'deputy_pm' || r === 'owner' || r === 'sponsor') && open} />
       )}
-      {view === 'timeline' && contentAllowed && <Timeline projectId={project.id} prefs={prefs} ready={prefsReady} onChange={onPrefs} />}
+      {view === 'timeline' && contentAllowed && (
+        <Timeline
+          projectId={project.id}
+          prefs={prefs}
+          ready={prefsReady}
+          failed={prefsFailed}
+          onChange={onPrefs}
+          isParent={isParent}
+          mayReschedule={project.status === 'active' && roles.some((r) => r === 'pm' || r === 'deputy_pm' || r === 'owner' || r === 'sponsor')}
+          panel={{
+            people,
+            canPropose: roles.length > 0,
+            canClear: roles.some((r) => r === 'pm' || r === 'deputy_pm'),
+            roles,
+            status: project.status,
+            delegated: Boolean(project.recordDeletionDelegation),
+          }}
+        />
+      )}
       {view === 'drafts' && contentAllowed && <Drafts projectId={project.id} draftId={itemId} />}
       {view === 'review' && contentAllowed && <AssistReview projectId={project.id} roles={roles} />}
       {view === 'feedback' && contentAllowed && <Feedback projectId={project.id} />}
@@ -718,6 +737,8 @@ function OverviewGlance({ project, contentAllowed, dashboard }: { project: Proje
   const cancelled = (tasks ?? []).filter((t) => t.status === 'cancelled').length;
   const due = dueWithin(tasks ?? [], today, 14);
   const plannedEnd = dashboard.d ? plannedEndLabel(dashboard.d.measures.plannedEnd) : null;
+  // The forecast finish beside the planned end (11a.4): a forecast, never a commitment; left out when there is none.
+  const forecast = dashboard.d ? forecastLine({ forecastFinish: dashboard.d.measures.forecastFinish ?? null, plannedEnd: project.plannedEnd ?? null }) : null;
   const dueColumns: Column<OverviewTask>[] = [
     { key: 'task', header: 'Task', sortValue: (t) => t.title.toLowerCase(), cell: (t) => <a href={taskHref(project.id, t.id)}>{t.title}</a> },
     { key: 'due', header: 'Due', sortValue: (t) => t.dueOn, cell: (t) => (t.dueOn === today ? `Today, ${dayLabel(t.dueOn)}` : dayLabel(t.dueOn)) },
@@ -751,6 +772,12 @@ function OverviewGlance({ project, contentAllowed, dashboard }: { project: Proje
               {project.plannedEnd ? dayLabel(project.plannedEnd) : 'Not set'}
               {project.plannedEnd && plannedEnd && <span className="meta"> ({plannedEnd})</span>}
             </dd>
+            {forecast && (
+              <>
+                <dt>Forecast</dt>
+                <dd>{forecast} <a className="meta" href={`#/projects/${project.id}/timeline`}>See the Gantt chart</a></dd>
+              </>
+            )}
           </dl>
         </Box>
         {contentAllowed && (

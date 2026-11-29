@@ -58,8 +58,10 @@ export type Views = {
   workBy: 'status' | 'assignee';
   myTasks: 'board' | 'project' | 'due';
   needsYou: 'board' | 'project';
+  /** The Timeline tab (11a.4): the Gantt chart, the D132 bars, or the schedule as a list. */
+  timeline: 'gantt' | 'bars' | 'list';
 };
-export const DEFAULT_VIEWS: Views = { work: 'board', workBy: 'status', myTasks: 'board', needsYou: 'board' };
+export const DEFAULT_VIEWS: Views = { work: 'board', workBy: 'status', myTasks: 'board', needsYou: 'board', timeline: 'gantt' };
 
 export type Prefs = {
   theme: Theme;
@@ -137,6 +139,7 @@ export function viewsOf(prefs: { views?: Partial<Views> | null }): Views {
     workBy: pick('workBy', ['status', 'assignee']),
     myTasks: pick('myTasks', ['board', 'project', 'due']),
     needsYou: pick('needsYou', ['board', 'project']),
+    timeline: pick('timeline', ['gantt', 'bars', 'list']),
   };
 }
 

@@ -10,6 +10,8 @@ import { checkReplacementDate } from '../changes/rules';
 import { TASK_FINISHED } from '../changes/task-handlers';
 import { PG_POOL } from '../db/database.module';
 import { isCalendarDate } from '../extraction/due';
+import { checkStartBeforeDue, readPlannedStart } from '../forecast/links';
+import { readParentCause } from '../forecast/reschedule-cause';
 import { liveRecordSql } from '../history/deleted-sql';
 import { MARKER } from '../quarantine/clean-text';
 import { type ProjectContext, ProjectAccess, canReadContent, reachesOnlyAsChildMember } from '../projects/access.service';
@@ -31,7 +33,7 @@ export const UNDER_REVIEW = 'This shared item is under review for a suspected cr
  * cleaning, which reaches every copy, finished ones and those cleaned in their own sub-project included.
  */
 export const NO_TYPED_MARKER = `The wording and the description cannot contain the text ${MARKER}. Kainow writes it where it removed a credential. Write the new wording without it.`;
-export const NOTHING_CHANGED_SHARED = 'Change at least one of the wording, the description, the due date or the stage.';
+export const NOTHING_CHANGED_SHARED = 'Change at least one of the wording, the description, the planned start, the due date or the stage.';
 export const NOT_A_COPY = "Own due dates are for tasks shared from the parent project. Propose a change to this task's due date instead.";
 export const SAME_DUE_DATE = 'Choose a date different from the current due date.';
 export const OWN_DATES_PROPOSER = 'Only the assignee, the Project Manager, a Deputy, an Owner or a Sponsor can propose this task\'s own due date.';
@@ -95,6 +97,16 @@ export function sharedItemHandlers(): ChangeHandler[] {
         const dueOn = dueOf(terms.dueOn);
         if (dueOn !== target.dueOn) out.dueOn = dueOn;
       }
+      // A planned start given blank or null removes the one there is (11a.4).
+      if (terms.plannedStart !== undefined) {
+        const plannedStart = readPlannedStart(terms.plannedStart);
+        if (plannedStart !== (target.plannedStart ?? null)) out.plannedStart = plannedStart;
+      }
+      // The start stays on or before the due date: a due date moved before it is refused unless the start moves too.
+      checkStartBeforeDue(
+        'plannedStart' in out ? (out.plannedStart as string | null) : ((target.plannedStart ?? null) as string | null),
+        (out.dueOn ?? target.dueOn) as string,
+      );
       // A stage given blank files the item under no stage.
       if (terms.stageId !== undefined) {
         const stageId = await parentStageOf(c, ctx.project.id, terms.stageId);
@@ -105,19 +117,30 @@ export function sharedItemHandlers(): ChangeHandler[] {
         const v = out[k];
         if (typeof v === 'string' && v.includes(MARKER)) throw new BadRequestException(NO_TYPED_MARKER);
       }
+      // A reschedule on the parent (11a.4, plan call 10) keeps why, as data only: a sub-project of this parent, never a title.
+      if (terms.cause !== undefined) {
+        const cause = readParentCause(terms.cause);
+        if (cause.kind === 'pushed') {
+          const sub = await c.query(`SELECT 1 FROM projects WHERE id = $1 AND parent_id = $2`, [cause.subProjectId, ctx.project.id]);
+          if (!sub.rowCount) throw new BadRequestException('Choose why the shared item is rescheduled.');
+        }
+        return { ...out, reason, cause };
+      }
       return { ...out, reason };
     },
     async apply(c, ctx, target, terms, request, at) {
       const next = {
         title: (terms.title ?? target.title) as string,
         description: (terms.description !== undefined ? terms.description : (target.description ?? null)) as string | null,
+        plannedStart: (terms.plannedStart !== undefined ? terms.plannedStart : (target.plannedStart ?? null)) as string | null,
         dueOn: (terms.dueOn ?? target.dueOn) as string,
         stageId: (terms.stageId !== undefined ? terms.stageId : (target.stage_id ?? null)) as string | null,
       };
-      await c.query(`UPDATE shared_items SET title = $2, description = $3, due_on = $4, stage_id = $5 WHERE id = $1`, [
-        target.id, next.title, next.description, next.dueOn, next.stageId,
+      // The start and the due date in one statement, so the CHECK (start not after due) holds whichever moves first.
+      await c.query(`UPDATE shared_items SET title = $2, description = $3, due_on = $4, stage_id = $5, planned_start = $6 WHERE id = $1`, [
+        target.id, next.title, next.description, next.dueOn, next.stageId, next.plannedStart,
       ]);
-      const fields = ['title', 'description', 'dueOn', 'stageId'].filter((k) => terms[k] !== undefined);
+      const fields = ['title', 'description', 'plannedStart', 'dueOn', 'stageId'].filter((k) => terms[k] !== undefined);
       // The stage orders the parent's lists only; copies have none, so a stage alone reaches no sub-project.
       if (fields.some((k) => k !== 'stageId')) await queueFanOut(c, { id: target.id, parentId: target.parent_id }, 'amend', at);
       await writeAudit(c, {
@@ -161,26 +184,41 @@ export function sharedItemHandlers(): ChangeHandler[] {
       if (!target.shared_item_id) refuse(NOT_A_COPY);
       if (target.status === 'completed' || target.status === 'cancelled') refuse(TASK_FINISHED);
       const dueOn = dueOf(terms.dueOn);
-      if (dueOn === target.dueOn) refuse(SAME_DUE_DATE);
+      // Own dates cover the planned start too (plan call 3): it may be given with the due date, and then stands.
+      const plannedStart = terms.plannedStart === undefined ? undefined : readPlannedStart(terms.plannedStart);
+      if (dueOn === target.dueOn && (plannedStart === undefined || plannedStart === (target.plannedStart ?? null))) refuse(SAME_DUE_DATE);
+      if (plannedStart !== undefined) checkStartBeforeDue(plannedStart, dueOn);
       // As for any task waiting for a deadline review: its new date must satisfy the review's rules.
       if (target.deadline_review_required) {
         const refusal = checkReplacementDate({ previous: target.dueOn, proposed: dueOn, today: ctx.today });
         if (refusal) throw new ConflictException(refusal);
       }
-      return { dueOn, reason };
+      return { dueOn, ...(plannedStart !== undefined ? { plannedStart } : {}), reason };
     },
     async apply(c, ctx, target, terms, request, at) {
       const by = request.decidedBy as string;
-      const parentDueOn = (await c.query(`SELECT to_char(due_on, 'YYYY-MM-DD') AS d FROM shared_items WHERE id = $1`, [target.shared_item_id])).rows[0].d as string;
+      const parent = (
+        await c.query(`SELECT to_char(due_on, 'YYYY-MM-DD') AS d, to_char(planned_start, 'YYYY-MM-DD') AS s FROM shared_items WHERE id = $1`, [target.shared_item_id])
+      ).rows[0] as { d: string; s: string | null };
       const reviewed = !!target.deadline_review_required;
-      await c.query(`UPDATE tasks SET due_on = $2, own_dates = true, deadline_review_required = deadline_review_required AND NOT $3 WHERE id = $1`, [
-        target.id, terms.dueOn, reviewed,
-      ]);
-      // The parent's due date at approval: a later change of it is listed on the parent for review (spec §6).
+      const dueOn = terms.dueOn as string;
+      // The start given stands; with only a due date, the copy's start is kept unless the new date is before it, when
+      // it is cleared and the history says so (plan call 4).
+      const startBefore = (target.plannedStart ?? null) as string | null;
+      const plannedStart = terms.plannedStart !== undefined ? (terms.plannedStart as string | null) : startBefore !== null && dueOn < startBefore ? null : startBefore;
+      await c.query(
+        `UPDATE tasks SET due_on = $2, planned_start = $4, own_dates = true, deadline_review_required = deadline_review_required AND NOT $3 WHERE id = $1`,
+        [target.id, dueOn, reviewed, plannedStart],
+      );
+      // The parent's dates at approval: a later change of either is listed on the parent for review (spec §6).
       await c.query(
         `INSERT INTO task_events (id, task_id, kind, from_status, to_status, note, actor_id, at, detail) VALUES ($1, $2, 'amended', $3, $3, $4, $5, $6, $7)`,
         [uuidv7(at.getTime()), target.id, target.status, terms.reason, by, at, JSON.stringify({
-          dueOn: { from: target.dueOn, to: terms.dueOn }, ownDates: { from: !!target.own_dates, to: true }, parentDueOn,
+          dueOn: { from: target.dueOn, to: dueOn },
+          ...(plannedStart !== startBefore ? { plannedStart: { from: startBefore, to: plannedStart } } : {}),
+          ownDates: { from: !!target.own_dates, to: true },
+          parentDueOn: parent.d,
+          parentPlannedStart: parent.s,
         })],
       );
       await writeAudit(c, {
@@ -212,8 +250,13 @@ export interface SharedItemView extends CommonPartView {
     /** Copies that kept wording cleaned in their own sub-project instead of the change: not counted as applied. */
     notApplied: Array<{ subProjectId: string; name: string; reason: string }>;
   };
-  /** Copies with their own due date while the parent's date has changed since: "Own dates: review" (spec §6). */
-  ownDatesReview: Array<{ subProjectId: string; name: string; taskId: string; dueOn: string; parentDueOn: string }>;
+  /**
+   * Copies with their own dates while the parent's due date or planned start has changed since: "Own dates: review"
+   * (spec §6). The copy's start is shown next to the parent's.
+   */
+  ownDatesReview: Array<{
+    subProjectId: string; name: string; taskId: string; plannedStart: string | null; dueOn: string; parentPlannedStart: string | null; parentDueOn: string;
+  }>;
 }
 
 @Injectable()
@@ -249,7 +292,7 @@ export class SharedItemsService {
       await this.pool.query(
         `SELECT s.id, CASE WHEN ${textHeldSql('s')} THEN '${HELD_TEXT}' ELSE s.title END AS title,
                 CASE WHEN ${textHeldSql('s')} THEN NULL ELSE s.description END AS description,
-                to_char(s.due_on, 'YYYY-MM-DD') AS "dueOn", s.authorised_at AS "authorisedAt",
+                to_char(s.planned_start, 'YYYY-MM-DD') AS "plannedStart", to_char(s.due_on, 'YYYY-MM-DD') AS "dueOn", s.authorised_at AS "authorisedAt",
                 CASE WHEN st.id IS NULL THEN NULL ELSE json_build_object('id', st.id, 'name', st.name) END AS stage,
                 CASE WHEN s.removed_at IS NULL THEN NULL ELSE json_build_object('at', s.removed_at, 'reason', s.removed_reason) END AS removed
            FROM shared_items s LEFT JOIN project_stages st ON st.id = s.stage_id
@@ -279,13 +322,17 @@ export class SharedItemsService {
     ).rows;
     const review = (
       await this.pool.query(
-        `SELECT t.shared_item_id AS "itemId", t.project_id AS "subProjectId", p.name, t.id AS "taskId", to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn",
-                to_char(s.due_on, 'YYYY-MM-DD') AS "parentDueOn"
+        `SELECT t.shared_item_id AS "itemId", t.project_id AS "subProjectId", p.name, t.id AS "taskId",
+                to_char(t.planned_start, 'YYYY-MM-DD') AS "plannedStart", to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn",
+                to_char(s.planned_start, 'YYYY-MM-DD') AS "parentPlannedStart", to_char(s.due_on, 'YYYY-MM-DD') AS "parentDueOn"
            FROM tasks t JOIN shared_items s ON s.id = t.shared_item_id JOIN projects p ON p.id = t.project_id
+           LEFT JOIN LATERAL (
+                  SELECT e.detail FROM task_events e
+                   WHERE e.task_id = t.id AND e.kind IN ('amended', 'deadline_reviewed') AND e.detail ? 'ownDates' ORDER BY e.at DESC, e.id DESC LIMIT 1) own ON true
           WHERE s.parent_id = $1 AND t.own_dates AND t.status NOT IN ('completed', 'cancelled') AND ${liveRecordSql('t')}
-            AND to_char(s.due_on, 'YYYY-MM-DD') IS DISTINCT FROM (
-                  SELECT e.detail ->> 'parentDueOn' FROM task_events e
-                   WHERE e.task_id = t.id AND e.kind IN ('amended', 'deadline_reviewed') AND e.detail ? 'ownDates' ORDER BY e.at DESC, e.id DESC LIMIT 1)
+            -- The parent's dates when the own dates were approved (a start recorded before 11a.4 reads as none).
+            AND (to_char(s.due_on, 'YYYY-MM-DD') IS DISTINCT FROM own.detail ->> 'parentDueOn'
+                 OR to_char(s.planned_start, 'YYYY-MM-DD') IS DISTINCT FROM own.detail ->> 'parentPlannedStart')
           ORDER BY lower(p.name), p.id`,
         [parentId],
       )
@@ -294,6 +341,7 @@ export class SharedItemsService {
       id: i.id,
       title: i.title,
       description: i.description,
+      plannedStart: i.plannedStart,
       dueOn: i.dueOn,
       stage: i.stage,
       removed: i.removed,

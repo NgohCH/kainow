@@ -402,7 +402,7 @@ test('menu, spacing and view choices have the server defaults and read an older 
   const { menuOf, densityOf, viewsOf } = await import('./prefs.ts');
   assert.equal(DEFAULT_PREFS.menu, 'light');
   assert.equal(DEFAULT_PREFS.density, 'comfortable');
-  assert.deepEqual(DEFAULT_PREFS.views, { work: 'board', workBy: 'status', myTasks: 'board', needsYou: 'board' });
+  assert.deepEqual(DEFAULT_PREFS.views, { work: 'board', workBy: 'status', myTasks: 'board', needsYou: 'board', timeline: 'gantt' });
   assert.equal(menuOf({}), 'light');
   assert.equal(menuOf({ menu: 'dark' }), 'dark');
   assert.equal(densityOf({}), 'comfortable');
@@ -410,6 +410,14 @@ test('menu, spacing and view choices have the server defaults and read an older 
   assert.deepEqual(viewsOf({}), DEFAULT_PREFS.views);
   assert.deepEqual(viewsOf({ views: { work: 'list' } }), { ...DEFAULT_PREFS.views, work: 'list' });
   assert.deepEqual(viewsOf({ views: { myTasks: 'nonsense' as never, needsYou: 'project' } }), { ...DEFAULT_PREFS.views, needsYou: 'project' });
+});
+
+test('views.timeline defaults to gantt and drops unknown values', async () => {
+  const { viewsOf } = await import('./prefs.ts');
+  assert.equal(DEFAULT_PREFS.views.timeline, 'gantt');
+  assert.equal(viewsOf({}).timeline, 'gantt');
+  for (const v of ['gantt', 'bars', 'list'] as const) assert.equal(viewsOf({ views: { timeline: v } }).timeline, v);
+  for (const v of ['board', 'Gantt', 3, null]) assert.equal(viewsOf({ views: { timeline: v as never } }).timeline, 'gantt');
 });
 
 // ---- The light side menu, spacing and following the organisation (11a.2 spec 7, 8) ----
@@ -514,7 +522,7 @@ test('views stay reachable when preferences failed to load: this visit\'s choice
   assert.deepEqual(shownViews(DEFAULT_PREFS, false, { myTasks: 'due', work: 'list' }), { ...DEFAULT_PREFS.views, myTasks: 'due', work: 'list' });
   assert.deepEqual(shownViews(DEFAULT_PREFS, false, {}), DEFAULT_PREFS.views);
   const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
-  for (const f of ['./views/MyTasks.tsx', './views/Work.tsx', './views/Home.tsx']) {
+  for (const f of ['./views/MyTasks.tsx', './views/Work.tsx', './views/Home.tsx', './views/Timeline.tsx']) {
     assert.doesNotMatch(read(f), /<select value=\{[\w.]+\} disabled=\{!(ready|prefsReady)\} /, `${f}: the View select opens when preferences failed`);
   }
 });

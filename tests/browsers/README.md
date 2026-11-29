@@ -34,7 +34,11 @@
 | 28 | See it in both sub-projects | each sub-project's Work tab lists the item |
 | 29 | Assign it | the copy's task page in Programme A: "Not assigned", Assign, a person chosen: "Assigned. …" and the person's name |
 | 30 | Open the grid | the parent's Grid tab: the item's row and both sub-projects' columns (below 700 px, Programme B picked from the list) |
-| 31 | Sign out | Sign out in the person menu (the button with the person's name): the sign-in page again |
+| 31 | Timeline shows the Gantt | Load Project 06 (the Administrator is its Owner), its Timeline tab, View Gantt: the chart, its bars and the forecast finish |
+| 32 | Timeline List, then back to the Gantt | View List: the table "Tasks by stage …" with rows and no sideways page scroll; View Gantt again |
+| 33 | Open a bar in the side panel | a click on the first task's bar: the side panel with its heading; Close |
+| 34 | Send a Reschedule and approve it | Reschedule (n): every line but the first unticked, Send for approval: "Sent for approval"; the batch "Reschedule waiting for approval (1)": Approve all: "1 applied" (the seed's overdue tasks are forecast to finish today, so each journey has a line to send) |
+| 35 | Sign out | Sign out in the person menu (the button with the person's name): the sign-in page again |
 
 **Browsers** (`BROWSERS`, a comma list; the default is all of them):
 

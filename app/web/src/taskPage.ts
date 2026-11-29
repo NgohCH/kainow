@@ -46,19 +46,35 @@ export type ProposalRef = { kind: 'run'; runId: string; itemId: string } | { kin
 /** Where a record's proposal is shown: its item on the run's page, or the person's proposal on the Proposals tab. */
 export const proposalHref = (projectId: string, p: ProposalRef): string => (p.kind === 'run' ? `#/runs/${p.runId}/${p.itemId}` : `#/projects/${projectId}/proposals/${p.proposalId}`);
 
-const CHANGED: Record<string, string> = { title: 'Wording', description: 'Description', assigneeId: 'Assignee', dueOn: 'Due date' };
+const CHANGED: Record<string, string> = { title: 'Wording', description: 'Description', assigneeId: 'Assignee', plannedStart: 'Planned start', dueOn: 'Due date' };
 
-/** The previous and new values a history entry carries, in words. `names` is user id to display name. */
+type Named = { id: string | null; title: string };
+const titlesOf = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => String((x as Named | null)?.title ?? '')).filter((t) => t !== '') : []);
+
+/**
+ * The previous and new values a history entry carries, in words. `names` is user id to display name. A "starts after"
+ * change lists the tasks added and removed, as the server named them for this reader; a reschedule says why (`from` is
+ * then empty: there is no before).
+ */
 export function historyChanges(detail: TaskHistoryEntry['detail'], names: Record<string, string>): Array<{ label: string; from: string; to: string }> {
   const word = (key: string, v: unknown): string => {
-    if (typeof v !== 'string' || v === '') return key === 'description' ? NO_DESCRIPTION : 'None';
+    if (typeof v !== 'string' || v === '') return key === 'description' ? NO_DESCRIPTION : key === 'plannedStart' ? 'No start date' : 'None';
     if (key === 'assigneeId') return names[v] ?? 'Another person';
-    return key === 'dueOn' ? formatDay(v) : v;
+    return key === 'dueOn' || key === 'plannedStart' ? formatDay(v) : v;
   };
-  return Object.entries(CHANGED).flatMap(([key, label]) => {
+  const out = Object.entries(CHANGED).flatMap(([key, label]) => {
     const d = detail?.[key];
     if (!d || typeof d !== 'object') return [];
     const { from, to } = d as { from?: unknown; to?: unknown };
     return [{ label, from: word(key, from), to: word(key, to) }];
   });
+  const links = detail?.startsAfter as { added?: unknown; removed?: unknown } | undefined;
+  if (links && typeof links === 'object') {
+    const added = titlesOf(links.added);
+    const removed = titlesOf(links.removed);
+    if (added.length > 0) out.push({ label: 'Starts after, added', from: '', to: added.join(', ') });
+    if (removed.length > 0) out.push({ label: 'Starts after, removed', from: '', to: removed.join(', ') });
+  }
+  if (typeof detail?.rescheduleReason === 'string' && detail.rescheduleReason !== '') out.push({ label: 'Why', from: '', to: detail.rescheduleReason });
+  return out;
 }

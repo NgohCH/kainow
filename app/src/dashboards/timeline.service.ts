@@ -1,12 +1,12 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
 import { PG_POOL } from '../db/database.module';
 import { liveRecordSql } from '../history/deleted-sql';
 import { ProjectAccess } from '../projects/access.service';
 import type { ProjectStatus } from '../projects/matrix';
 import { clipPeriods } from '../projects/stage-periods';
-import { shown } from './project-dashboard.service';
+import { shown } from './shown';
 import { type TimelineLine, daysBetween, groupByMonth, timelineRange } from './timeline';
 
 export interface ProjectTimeline {
@@ -38,6 +38,19 @@ export function transitionLabel(from: string, to: string): string {
   if (from === 'closed') return 'Reopened';
   if (from === 'deferred' && to === 'active') return 'Resumed';
   return STATUS_LABEL[to] ?? to;
+}
+
+/** Every stage period of a project, clipped as the timeline shows them (D138), oldest first. Two queries. */
+export async function loadStagePeriods(db: Pool | PoolClient, projectId: string, status: ProjectStatus): Promise<StagePeriod[]> {
+  const stages = (
+    await db.query<{ stage: string; substage: string | null; startedAt: Date; endedAt: Date | null; startedOn: string }>(
+      `SELECT stage, substage, started_at AS "startedAt", ended_at AS "endedAt", ${dayOf('started_at')} AS "startedOn"
+         FROM project_stage_periods WHERE project_id = $1 ORDER BY started_at, id`,
+      [projectId],
+    )
+  ).rows;
+  const transitions = (await db.query<{ to: ProjectStatus; at: Date }>(`SELECT to_status AS "to", at FROM project_transitions WHERE project_id = $1 ORDER BY at, id`, [projectId])).rows;
+  return clipPeriods(stages, transitions, status).map((s) => ({ stage: s.stage, substage: s.substage ?? null, startedOn: s.startedOn, endedOn: s.endedOn, stopped: s.stopped }));
 }
 
 /** `GET /projects/:id/timeline` (spec 5.2): recorded dates only, for anyone with project.view. */

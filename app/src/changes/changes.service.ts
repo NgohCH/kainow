@@ -19,6 +19,7 @@ import { type ChangeHandler, HANDLERS, type RequestRow, type Row, type TargetKin
 import { PolicyService } from './policy.service';
 import { type ChangeKind, approvalOutcome, kindAllowedIn } from './rules';
 import { forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
+import { RESCHEDULE_NO_REVISE, causeOrNull, shownCauses, shownParentCauses } from '../forecast/reschedule-cause';
 
 export const MISSING_ACCOUNTABILITY = 'The project is missing a required role, so proposals cannot be approved until it is repaired.';
 export const NOT_ELIGIBLE = 'Only an Owner or Sponsor of this project can approve.';
@@ -31,6 +32,7 @@ export const notEnough = (need: number, have: number) => `Not enough approvers: 
 const KINDS: readonly ChangeKind[] = [
   'authorise_proposal', 'amend_task', 'cancel_task', 'supersede_decision', 'withdraw_decision', 'deadline_review', 'reconcile_completion', 'risk_handover', 'approve_output',
   'set_budget', 'finance_adjustment', 'amend_shared_item', 'remove_shared_item', 'set_own_dates',
+  'reschedule_task',
 ];
 const STATUSES: readonly RequestRow['status'][] = ['pending', 'authorised', 'rejected', 'withdrawn', 'superseded'];
 const TARGET_KINDS: readonly TargetKind[] = ['extraction_item', 'human_proposal', 'task', 'decision', 'risk', 'output_version', 'project_budget', 'expenditure', 'shared_item'];
@@ -51,7 +53,7 @@ export const TARGET_SQL: Record<TargetKind, string> = {
   human_proposal: `SELECT id, project_id AS "projectId", kind, text, owner, review_status AS "reviewStatus" FROM human_proposals h WHERE id = $1 AND ${notHeldSql('h')} FOR UPDATE`,
   // A Deleted or held record (or a held proposal, history spec 7.2) is not a target: changes to it answer as for a
   // missing record (history spec 4.3), as they always have for records.
-  task: `SELECT x.*, x.project_id AS "projectId", to_char(x.due_on, 'YYYY-MM-DD') AS "dueOn" FROM tasks x WHERE x.id = $1 AND ${liveRecordSql('x')} FOR UPDATE`,
+  task: `SELECT x.*, x.project_id AS "projectId", to_char(x.due_on, 'YYYY-MM-DD') AS "dueOn", to_char(x.planned_start, 'YYYY-MM-DD') AS "plannedStart" FROM tasks x WHERE x.id = $1 AND ${liveRecordSql('x')} FOR UPDATE`,
   decision: `SELECT x.*, x.project_id AS "projectId" FROM decisions x WHERE x.id = $1 AND ${liveRecordSql('x')} FOR UPDATE`,
   risk: `SELECT x.*, x.project_id AS "projectId", to_char(x.review_on, 'YYYY-MM-DD') AS "reviewOn" FROM risks x WHERE x.id = $1 AND ${liveRecordSql('x')} FOR UPDATE`,
   // An output version: its project is the output's. A held version (history spec 7.2) is not a target. The output is
@@ -63,7 +65,7 @@ export const TARGET_SQL: Record<TargetKind, string> = {
   project_budget: `SELECT p.id, p.id AS "projectId" FROM projects p WHERE p.id = $1 FOR UPDATE`,
   expenditure: `SELECT x.id, x.project_id AS "projectId", x.amount::text AS amount, x.currency FROM expenditures x WHERE x.id = $1 FOR UPDATE`,
   // A parent's shared item (D144): its project is the parent.
-  shared_item: `SELECT x.*, x.parent_id AS "projectId", to_char(x.due_on, 'YYYY-MM-DD') AS "dueOn" FROM shared_items x WHERE x.id = $1 FOR UPDATE`,
+  shared_item: `SELECT x.*, x.parent_id AS "projectId", to_char(x.due_on, 'YYYY-MM-DD') AS "dueOn", to_char(x.planned_start, 'YYYY-MM-DD') AS "plannedStart" FROM shared_items x WHERE x.id = $1 FOR UPDATE`,
 };
 
 const REQUEST_COLUMNS = `id, project_id AS "projectId", kind, target_kind AS "targetKind", target_id AS "targetId", batch_id AS "batchId", version,
@@ -103,6 +105,8 @@ export interface RequestView {
   mayWithdraw: boolean;
   why: string | null;
   batchId: string | null;
+  /** For a reschedule: why it differs, worded for this reader (the task it starts after named only while visible). */
+  rescheduleReason?: string;
 }
 
 export type Deliver = () => Promise<boolean>;
@@ -533,6 +537,13 @@ export class ChangesService {
       if (!kindAllowedIn(request.kind, ctx.project.status, 'submit', { closureBatch: isClosureBatch(request.batchId, request.projectId) })) {
         throw new ConflictException(`This change cannot be proposed while the project is ${STATUS_LABEL[ctx.project.status]}.`);
       }
+      // A reschedule's dates and cause are the server's (11a.4): it is withdrawn and sent again, never revised, and a
+      // plain amendment is not turned into one.
+      if (request.kind === 'reschedule_task') throw new ConflictException(RESCHEDULE_NO_REVISE);
+      if (request.kind === 'amend_shared_item') {
+        const now = (await c.query(`SELECT terms ? 'cause' AS caused FROM change_request_versions WHERE request_id = $1 AND version = $2`, [request.id, request.version])).rows[0];
+        if (now?.caused || terms.cause !== undefined) throw new ConflictException(RESCHEDULE_NO_REVISE);
+      }
       const handler = this.handler(request.kind);
       if (!handler) throw new ConflictException('This kind of change cannot be revised yet.');
       const target = await this.lockTarget(c, request.targetKind, request.targetId, request.projectId, handler.targetInOtherProject);
@@ -630,6 +641,16 @@ export class ChangesService {
         ? []
         : (await db.query(`SELECT i.id, ${KIND_IN_FORCE} AS kind FROM extraction_items i ${LATEST_EDIT} WHERE i.id = ANY($1::uuid[])`, [itemIds])).rows.map((x) => [x.id, x.kind]),
     );
+    // A reschedule's cause is stored as data and worded as this reader may see it now (11a.4).
+    const rescheduleRows = rows.filter((r) => r.kind === 'reschedule_task');
+    const causes = new Map(
+      (await shownCauses(db, rescheduleRows.map((r) => ({ cause: causeOrNull(versions.get(r.id)?.terms.cause), projectId: r.projectId })))).map((c, i) => [rescheduleRows[i].id, c]),
+    );
+    // On a parent, a shared item's reschedule names a sub-project by id; one that is not this parent's is passed on as null.
+    const parentRows = rows.filter((r) => r.kind === 'amend_shared_item' && versions.get(r.id)?.terms.cause !== undefined);
+    const parentCauses = new Map(
+      (await shownParentCauses(db, ctx.project.id, parentRows.map((r) => versions.get(r.id)?.terms.cause))).map((c, i) => [parentRows[i].id, c]),
+    );
     // What each pending kind's handler says about the project, asked once per kind.
     const handlerBlocks = new Map<ChangeKind, string | null>();
     for (const kind of new Set(rows.filter((r) => r.status === 'pending').map((r) => r.kind))) {
@@ -642,6 +663,7 @@ export class ChangesService {
       const handlerBlock = handlerBlocks.get(r.kind) ?? null;
       const why = ChangesService.blocked(ctx, r, handlerBlock);
       const offer = r.kind === 'risk_handover' ? offers.get(r.targetId) : undefined;
+      const cause = causes.get(r.id) ?? null;
       return {
         id: r.id,
         kind: r.kind,
@@ -650,7 +672,7 @@ export class ChangesService {
         status: r.status,
         requiredApprovals: r.requiredApprovals,
         approvals: given.map((a) => ({ name: a.name, at: a.at })),
-        terms: version.terms,
+        terms: cause ? { ...version.terms, cause: cause.cause } : parentCauses.has(r.id) ? { ...version.terms, cause: parentCauses.get(r.id) } : version.terms,
         reason: version.reason,
         outcomeReason: r.reason,
         submittedBy: names.get(r.submittedBy) as string,
@@ -659,11 +681,13 @@ export class ChangesService {
         ...(proposalKinds.has(r.targetId) && r.targetKind === 'extraction_item' ? { proposal: { kind: proposalKinds.get(r.targetId) as string } } : {}),
         ...(r.kind === 'approve_output' ? { ...(outputs.get(r.targetId) ? { output: outputs.get(r.targetId) } : {}), notice: DOES_NOT_APPROVE_COMMITMENTS } : {}),
         mayApprove: changeMayApprove(ctx, r, given.map((a) => a.userId), user.id, handlerBlock),
-        mayRevise: pending && r.submittedBy === user.id,
+        // A reschedule (and a parent's, an amend_shared_item with a cause) is withdrawn and sent again, never revised.
+        mayRevise: pending && r.submittedBy === user.id && r.kind !== 'reschedule_task' && !parentCauses.has(r.id),
         // The receiving project declines a hand-over (an Owner or Sponsor rejects it); only the offerer withdraws it.
         mayWithdraw: pending && (r.submittedBy === user.id || (r.kind !== 'risk_handover' && ctx.roles.includes('pm'))),
         why,
         batchId: r.batchId,
+        ...(cause ? { rescheduleReason: cause.reason } : {}),
       };
     });
   }

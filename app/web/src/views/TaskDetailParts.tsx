@@ -6,6 +6,7 @@ import { mayDeleteRecord } from '../history.ts';
 import type { ProjectRole, ProjectStatus } from '../projects.ts';
 import { TASK_STATUS_LABEL, TASK_STATUS_MEANING, historyLine } from '../records.ts';
 import { NO_DESCRIPTION, blockedLine, historyChanges, statusMeaning, taskHref } from '../taskPage.ts';
+import { startLinkWords } from '../ui/startsAfterPicker.ts';
 import { Box } from '../ui/Box.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Person } from './AuthoriseForm.tsx';
@@ -32,8 +33,12 @@ export function TaskDetailParts({
   detail: TaskDetail; act: Act; propose: Propose; changed: (message: string) => void;
   actionsHeading: RefObject<HTMLHeadingElement | null>; actionsHeadingId: string; level?: 3 | 4;
 }) {
-  const { reply, records, requests } = detail;
+  const { reply, records, requests, schedule } = detail;
   const t = reply.task;
+  // The forecast and slack, only when the schedule has this task (11a.4); slack only while critical marks are shown.
+  const planned = schedule?.rows.find((r) => r.id === t.id) ?? null;
+  const open = t.status !== 'completed' && t.status !== 'cancelled';
+  const days = (n: number) => `${n} working ${n === 1 ? 'day' : 'days'}`;
   const work: WorkContext = {
     people,
     tasks: records.tasks.map((x) => (x.id === t.id ? { ...x, description: t.description } : x)),
@@ -66,6 +71,35 @@ export function TaskDetailParts({
             {t.ownDates && <> <StatusLabel meaning="review" word="Own dates" /></>}
             <ModeLabel />
           </dd>
+          <dt>Planned start</dt>
+          <dd>{t.plannedStart ? dayLabel(t.plannedStart) : <span className="meta">No start date</span>}</dd>
+          <dt>Starts after</dt>
+          <dd>
+            {(t.startsAfter ?? []).length === 0 ? (
+              <span className="meta">No other task</span>
+            ) : (
+              <ul className="plain">
+                {(t.startsAfter ?? []).map((l, i) => (
+                  <li key={l.id ?? `unseen-${i}`}>{l.id && l.state !== 'deleted' ? <a href={taskHref(projectId, l.id)}>{startLinkWords(l)}</a> : startLinkWords(l)}</li>
+                ))}
+              </ul>
+            )}
+          </dd>
+          {planned && open && (
+            <>
+              <dt>Forecast finish</dt>
+              <dd>
+                {dayLabel(planned.forecastFinish)}
+                {planned.lateDays > 0 && <span className="meta"> ({days(planned.lateDays)} late)</span>}
+              </dd>
+            </>
+          )}
+          {planned && open && schedule?.criticalShown && planned.slack !== null && (
+            <>
+              <dt>Slack</dt>
+              <dd>{planned.critical ? '◆ Critical: it cannot slip without moving the project finish' : `Can slip ${days(planned.slack)}`}</dd>
+            </>
+          )}
           {t.sharedItemId && (
             <>
               <dt>Shared item</dt>
@@ -147,12 +181,16 @@ export function TaskDetailParts({
                 {historyLine(h)}
                 {changes.length > 0 && (
                   <dl className="facts">
-                    {changes.flatMap((c) => [
-                      <dt key={`${c.label}-from`}>{c.label} before</dt>,
-                      <dd key={`${c.label}-was`}>{c.from}</dd>,
-                      <dt key={`${c.label}-to`}>{c.label} after</dt>,
-                      <dd key={`${c.label}-is`}>{c.to}</dd>,
-                    ])}
+                    {changes.flatMap((c) =>
+                      c.from === ''
+                        ? [<dt key={`${c.label}-what`}>{c.label}</dt>, <dd key={`${c.label}-is`}>{c.to}</dd>]
+                        : [
+                            <dt key={`${c.label}-from`}>{c.label} before</dt>,
+                            <dd key={`${c.label}-was`}>{c.from}</dd>,
+                            <dt key={`${c.label}-to`}>{c.label} after</dt>,
+                            <dd key={`${c.label}-is`}>{c.to}</dd>,
+                          ],
+                    )}
                   </dl>
                 )}
               </li>

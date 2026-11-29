@@ -52,7 +52,7 @@ Provide consistent routes to the following project capabilities:
 | Proposals | Inspect proposed tasks, decisions, questions and risks before authorisation. |
 | Tasks | Find assignments, due dates, status, subtasks and blockers. |
 | Questions, decisions and risks | Distinguish unresolved questions, authorised decisions and current risk records. |
-| Timeline | View known stages, due dates and review events without implying a Gantt or resource-booking feature. |
+| Timeline | Gantt (planned starts, "starts after" links, forecasts, the critical path and Reschedule, D145), Bars (known stages, due dates and review events, D132) or List (the Gantt as a table); no resource booking, and no bar can be dragged. The drawing is hidden from screen readers, which read a summary; the List view is the full equivalent. |
 | Resources | View recorded resource usage and optional financial tracking. |
 | Outputs | Find registered external deliverables, their versions, status, attribution and links. |
 | Project settings | Manage delegated settings, only where the user has authority. |

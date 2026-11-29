@@ -46,6 +46,8 @@ export interface GridRow {
   sharedItemId: string;
   title: string;
   stage: { id: string; name: string } | null;
+  /** The shared item's planned start (11a.4), or null. */
+  start: string | null;
   due: string;
   cells: GridCell[];
 }
@@ -129,10 +131,10 @@ const figuresOf = ({ sharedCompleted: _d, sharedCounted: _c, ...f }: SubProjectF
 export async function loadGridRows(db: Db, parentId: string, subIds: string[], statuses: TaskStatus[] | null, now: Date): Promise<GridRow[]> {
   const today = todayUtc8(now);
   const items = (
-    await db.query<{ id: string; title: string; stage: { id: string; name: string } | null; due: string }>(
+    await db.query<{ id: string; title: string; stage: { id: string; name: string } | null; start: string | null; due: string }>(
       `SELECT s.id, CASE WHEN ${textHeldSql('s')} THEN '${HELD_TEXT}' ELSE s.title END AS title,
               CASE WHEN st.id IS NULL THEN NULL ELSE json_build_object('id', st.id, 'name', st.name) END AS stage,
-              to_char(s.due_on, 'YYYY-MM-DD') AS due
+              to_char(s.planned_start, 'YYYY-MM-DD') AS start, to_char(s.due_on, 'YYYY-MM-DD') AS due
          FROM shared_items s LEFT JOIN project_stages st ON st.id = s.stage_id
         WHERE s.parent_id = $1 AND s.removed_at IS NULL
         ORDER BY ${SHARED_ITEM_ORDER}`,
@@ -161,6 +163,7 @@ export async function loadGridRows(db: Db, parentId: string, subIds: string[], s
     sharedItemId: i.id,
     title: i.title,
     stage: i.stage,
+    start: i.start,
     due: i.due,
     cells: subIds.map((sub): GridCell => {
       const c = byCell.get(`${i.id}:${sub}`);
@@ -230,6 +233,13 @@ export interface Overview {
   resources?: Record<LineStatus, number>;
 }
 
+/** The rule of `ParentViewsService.reader` on a context already loaded (`ProjectAccess.context`, so 404 for anyone else). */
+export function parentReader(ctx: ProjectContext): ProjectContext {
+  if (ctx.project.isParent !== true) throw new NotFoundException(NOT_FOUND);
+  if (!canReadContent(ctx)) throw new ForbiddenException(ONLY_LEADERSHIP_VIEWS);
+  return ctx;
+}
+
 @Injectable()
 export class ParentViewsService {
   constructor(
@@ -244,10 +254,7 @@ export class ParentViewsService {
    * parent; 403 for the Administrator with no role, who sees project details but never content.
    */
   async reader(user: AuthUser, parentId: string): Promise<ProjectContext> {
-    const ctx = await this.access.context(user, parentId);
-    if (ctx.project.isParent !== true) throw new NotFoundException(NOT_FOUND);
-    if (!canReadContent(ctx)) throw new ForbiddenException(ONLY_LEADERSHIP_VIEWS);
-    return ctx;
+    return parentReader(await this.access.context(user, parentId));
   }
 
   /** `GET /projects/:id/grid`. */

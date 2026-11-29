@@ -101,6 +101,8 @@ This document does not automatically restore task access when an expired members
 - Cancellation requires a reason and explicit treatment of unfinished subtasks.
 - Existing source evidence, proposals, approvals and task history remain traceable.
 - Changes to substance, assignee or due date require an amendment proposal and Owner/Sponsor authorisation under the default policy.
+- The same holds for a task's planned start and its "starts after" links (D145): both are set when the task is proposed or authorised and changed through Propose a change, with history. A planned start is never after the due date: a change that would put it after is refused unless the start changes in the same request, except that a deadline review or a copy's own due date that moves the due date before the start clears the start, and the history says so. A task may start after at most 20 tasks of the same project (C120); a loop is refused, naming it; a link to a Cancelled or Deleted task is ignored by the forecast and shown as such. A subtask is scheduled like any task. The follow-up link to a Cancelled task (D133) is separate and unchanged.
+- Kainow's forecasts (D145) never change a task's dates. "Reschedule" proposes the forecast dates as one batch of amendments (`reschedule_task`), each authorised by the Owner or Sponsor under the approval policy; a line whose task changed meanwhile is refused and named. It is offered only on Active projects.
 - Routine progress updates and permitted completion/reopening actions follow task permissions; they do not automatically require proposal reauthorisation.
 - A pending amendment or cancellation proposal does not silently change the current task commitment.
 

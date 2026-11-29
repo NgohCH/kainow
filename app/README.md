@@ -304,6 +304,35 @@ Design: [`docs/superpowers/specs/2026-11-26-v1-sub-projects-11a3-design.md`](../
 
 **Checks.** The accessibility pass walks a parent, its sub-projects, a shared copy and the announcements at 1200 px and 375 px, Light and Dark (`subProjectsWalk` in `tests/a11y/walkthrough.mjs`; `KAINOW_SUB_PROJECTS_ONLY=1` runs it alone); the browser smoke run creates a parent with two sub-projects, authorises a shared item, assigns its copy and opens the grid.
 
+## Gantt chart, forecasts and the critical path (V1.0 sub-project 11a.4)
+
+Design: [`docs/superpowers/specs/2026-11-26-v1-gantt-11a4-design.md`](../docs/superpowers/specs/2026-11-26-v1-gantt-11a4-design.md); decision D145 (which supersedes the part of D132 that kept a Gantt chart outside V1.0); catalogue entries C120 (20 "starts after" links per task) and C121 (when forecasts are worked out again), and C116 now covers the Timeline's view.
+
+**What a person sees.**
+
+- **Planned start and "Starts after".** Propose something, Authorise and Propose a change have an optional **Planned start** and a **Starts after** picker (find a task, tick it; up to 20 tasks of the same project). A link that would make a loop is refused, naming it ("A → B → C → A"). The task page and the side panel show Planned start, Starts after (a Cancelled or Deleted task is shown as such and ignored), Forecast and Slack; the Work list and the CSV export show the planned start.
+- **Timeline tab: Gantt, Bars or List**, chosen in its View list and remembered for each person. The **Gantt** draws each task as a bar from its planned start to its due date ("No start date" when it has none: one working day), with its status in a symbol and a word, a dotted forecast bar when Kainow's forecast differs ("Forecast: 4 working days late"), arrows to the tasks that start after it, "⚠ Starts before <task> ends", "◆ Critical" on the critical path and "Can slip n working days" on every other open task, and a Today line; Zoom is week, month or quarter. Opening a bar opens the task in the side panel. **Bars** is the earlier view (stages and markers, D132), unchanged. **List** is the same rows as a table, with start, due, forecast, slack and status. At phone width the chart scrolls inside its own box.
+- **Forecast finish.** The Overview and the Timeline say "Forecast finish 14 March (planned end 28 February)". A forecast is never a commitment: due dates, reminders, overdue labels, Due soon, dashboards and deadline reviews keep the approved dates.
+- **Reschedule.** When an open task's forecast differs from its approved dates, the Project Manager, a Deputy, the Owner or a Sponsor of an Active project sees **Reschedule (n)**: every such task with its old and new dates and why. Untick any to leave out, then **Send for approval**. The batch waits on the Timeline ("Reschedule waiting for approval") and in the Owner's and Sponsors' Needs you, which opens it; **Approve all** applies it, or **Take out** removes one line with a reason. A task changed meanwhile is refused and named; the rest go ahead. Each task's history records the shared approval.
+- **On a parent project** the Gantt shows one row per sub-project (ten to a page, sorted as the grid): its bar from earliest start to latest due date, % done, its forecast finish and "◆ Finishes last"; the ▸ before a sub-project's name ("Show shared items", in the List view in words) opens its row. Reschedule there proposes new dates for the shared items' common part.
+
+**Migrations:**
+
+| Migration | Columns and rules |
+| --- | --- |
+| `0047_task_schedule.sql` | `tasks.planned_start` (never after `due_on`), `human_proposals.planned_start` and `starts_after`, and the `task_start_links` table ("finish, then start") |
+| `0048_shared_item_start.sql` | `shared_items.planned_start`, copied to every copy with its due date |
+| `0049_schedule_version.sql` | `projects.schedule_version`, raised by triggers on every change to tasks, links, holidays, working days and credential cases, so a forecast is never served from the cache after its inputs changed |
+| `0050_reschedule.sql` | the change kind `reschedule_task` |
+
+**New endpoints:** `GET /projects/:id/schedule` (on a parent, with `?page=&sort=&dir=&states=` as the grid) and `GET /projects/:id/schedule/sub-projects/:subId`; `GET` and `POST /projects/:id/reschedule` (`{ taskIds }`, on a parent `{ sharedItemIds }`), approved through `POST /changes/batch/:batchId/approve`. Proposals, authorisations and `amend_task` take `plannedStart` and `startsAfter`. No new page address: the Timeline tab is `#/projects/:id/timeline` as before.
+
+**Forecasts** are worked out in the API on request and kept in memory for up to 1,000 projects, keyed by the project's schedule version and the day in UTC+8; there is no worker job.
+
+**Load figures** (a project of 500 tasks with 1,000 links, and a parent with 300 sub-projects) are in D145; `npm run load-test -- --seed-gantt` adds the 500-task project to a load-test database, `npm run load-test -- --schedule --api-log <file> --base <url>` times `/schedule`, and `tests/browsers/gantt-draw.mjs` times the chart in the browser (`docs/operations/load-test.md`).
+
+**Checks.** The accessibility pass walks the Gantt at each zoom, a bar in the side panel, the List view, the Overview, a task page and its Propose a change form, the Reschedule form, a Reschedule waiting in Needs you and on the Timeline, and a parent's Gantt collapsed and expanded, at 1200 px and 375 px in Light and Dark (`ganttWalk` in `tests/a11y/walkthrough.mjs`; `KAINOW_GANTT_ONLY=1` runs it alone); the browser smoke run opens the Gantt, switches to List and back, opens a bar in the side panel, and sends and approves a Reschedule.
+
 ## Milestones
 
 | # | Milestone | Status |

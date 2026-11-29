@@ -5,7 +5,8 @@ import { uuidv7 } from '../common/uuid7';
 import { buildDigest } from '../digests/digest';
 import { Sweep } from '../notifications/sweep';
 import { ProjectAccess } from '../projects/access.service';
-import { NO_TASKS_ON_PARENT, NOT_ASSIGNED, RecordsService, SHARED_ITEM_NO_ASSIGNEE, SHARED_ITEM_NO_SUBTASKS } from '../records/records.service';
+import { NO_TASKS_ON_PARENT, NOT_ASSIGNED, RecordsService, SHARED_ITEM_NO_ASSIGNEE, SHARED_ITEM_NO_SUBTASKS, START_LINKS_ON_PARENT } from '../records/records.service';
+import { START_AFTER_DUE } from '../forecast/links';
 import { COMMON_PART_ON_PARENT } from '../changes/task-handlers';
 import { SKIP_NO_DB } from '../testing/db';
 import type { Client, Reply, TestApp } from '../testing/http';
@@ -16,7 +17,7 @@ import {
   HELD_TEXT, MAX_SHARED_ITEMS, NOT_APPLIED_WORDS, REFUSAL_WORDS, RESEND_AFTER_MINUTES, SHARED_FROM_PARENT, TOO_MANY_SHARED_ITEMS, WAITING_WORDS, applyFanOut, retryRefusedByDate, runFanOuts,
   sendFanOutOutbox,
 } from './fan-out';
-import { ALREADY_ASSIGNED, NOT_A_COPY, NO_TYPED_MARKER, ONLY_LEAD_ASSIGNS, UNDER_REVIEW as SHARED_ITEM_UNDER_REVIEW } from './shared-items.service';
+import { ALREADY_ASSIGNED, NOTHING_CHANGED_SHARED, NOT_A_COPY, NO_TYPED_MARKER, ONLY_LEAD_ASSIGNS, UNDER_REVIEW as SHARED_ITEM_UNDER_REVIEW } from './shared-items.service';
 import { QUEUES, startQueues } from '../worker/queues';
 import { PG_POOL } from '../db/database.module';
 import { testDatabaseUrl } from '../testing/db';
@@ -93,7 +94,8 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
   const copyIn = async (subId: string, itemId: string) =>
     (
       await t.pool.query(
-        `SELECT id, assignee_id AS "assigneeId", status, title, description, to_char(due_on, 'YYYY-MM-DD') AS "dueOn", own_dates AS "ownDates"
+        `SELECT id, assignee_id AS "assigneeId", status, title, description, to_char(planned_start, 'YYYY-MM-DD') AS "plannedStart",
+                to_char(due_on, 'YYYY-MM-DD') AS "dueOn", own_dates AS "ownDates"
            FROM tasks WHERE project_id = $1 AND shared_item_id = $2`,
         [subId, itemId],
       )
@@ -126,7 +128,7 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
       const [copy] = await copyIn(sub, item);
       assert.deepEqual(
         { ...copy, id: undefined },
-        { id: undefined, assigneeId: null, status: 'not_started', title: 'Submit the self-assessment report', description: 'Use the 2026 template.', dueOn: '2026-12-01', ownDates: false },
+        { id: undefined, assigneeId: null, status: 'not_started', title: 'Submit the self-assessment report', description: 'Use the 2026 template.', plannedStart: null, dueOn: '2026-12-01', ownDates: false },
       );
       const [first] = await historyOf(copy.id);
       assert.equal(first.kind, 'authorised');
@@ -710,7 +712,7 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
       waiting: [], notApplied: [],
     });
     const seenByA = await items(f.a.member);
-    assert.deepEqual(seenByA, [{ id: item, title: 'Submit the self-assessment report', description: null, dueOn: '2026-12-01', stage: null }]);
+    assert.deepEqual(seenByA, [{ id: item, title: 'Submit the self-assessment report', description: null, plannedStart: null, dueOn: '2026-12-01', stage: null }]);
     assert.ok(!JSON.stringify(seenByA).includes(f.b.name));
     // Running again changes nothing while the vacancy lasts.
     assert.deepEqual(await fanOut(), { applied: 0, refused: 0, waiting: 0, not_applied: 0, skipped: 0, failed: 0 });
@@ -861,7 +863,7 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
     assert.equal((await copyIn(f.a.id, item))[0].dueOn, '2026-12-15');
     assert.equal((await copyIn(f.b.id, item))[0].dueOn, '2026-12-08');
     assert.deepEqual((await items()).find((i) => i.id === item)?.ownDatesReview, [
-      { subProjectId: f.a.id, name: f.a.name, taskId: copyA.id, dueOn: '2026-12-15', parentDueOn: '2026-12-08' },
+      { subProjectId: f.a.id, name: f.a.name, taskId: copyA.id, plannedStart: null, dueOn: '2026-12-15', parentPlannedStart: null, parentDueOn: '2026-12-08' },
     ]);
     // A child member never reads that list or any sub-project's name.
     const seenByB = JSON.stringify(await items(f.b.member));
@@ -884,7 +886,7 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
     ok(await f.own.request('POST', `/changes/${requestId}/approve`, { version: 1 }));
     assert.deepEqual([(await copyIn(f.a.id, item))[0].dueOn, (await copyIn(f.a.id, item))[0].ownDates], ['2026-12-20', true]);
     const reviewed = (await historyOf(copyA.id)).find((h) => h.kind === 'deadline_reviewed');
-    assert.deepEqual(reviewed?.detail, { dueOn: { from: '2026-12-01', to: '2026-12-20' }, ownDates: { from: false, to: true }, parentDueOn: '2026-12-01' });
+    assert.deepEqual(reviewed?.detail, { dueOn: { from: '2026-12-01', to: '2026-12-20' }, ownDates: { from: false, to: true }, parentDueOn: '2026-12-01', parentPlannedStart: null });
     t.clock.advanceSeconds(60);
     ok(await f.pm.request('POST', `/projects/${f.a.id}/transition`, { to: 'active', reason: 'Resumed', stage: 'Execution' }));
 
@@ -904,7 +906,7 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
     assert.equal((await copyIn(f.a.id, item))[0].dueOn, '2026-12-20');
     assert.equal((await copyIn(f.b.id, item))[0].dueOn, '2026-12-08');
     assert.deepEqual((await items()).find((i) => i.id === item)?.ownDatesReview, [
-      { subProjectId: f.a.id, name: f.a.name, taskId: copyA.id, dueOn: '2026-12-20', parentDueOn: '2026-12-08' },
+      { subProjectId: f.a.id, name: f.a.name, taskId: copyA.id, plannedStart: null, dueOn: '2026-12-20', parentPlannedStart: null, parentDueOn: '2026-12-08' },
     ]);
   });
 
@@ -1010,5 +1012,133 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
       await c.query('ROLLBACK');
       c.release();
     }
+  });
+
+  // -------------------------------------------------------------------------------------------------------------
+  // The planned start is part of the common part (11a.4, spec §4; plan calls 3 and 4).
+  // -------------------------------------------------------------------------------------------------------------
+
+  test('a shared item authorised with a planned start reaches every copy', async () => {
+    // The authoriser's planned start stands.
+    const item = await share('Submit the self-assessment report', { dueOn: '2026-12-01', plannedStart: '2026-11-20' });
+    assert.equal((await t.pool.query(`SELECT to_char(planned_start, 'YYYY-MM-DD') AS s FROM shared_items WHERE id = $1`, [item])).rows[0].s, '2026-11-20');
+    await fanOut();
+    for (const sub of [f.a.id, f.b.id]) {
+      const [copy] = await copyIn(sub, item);
+      assert.deepEqual([copy.plannedStart, copy.dueOn], ['2026-11-20', '2026-12-01']);
+    }
+    assert.equal((await items()).find((i) => i.id === item)?.plannedStart, '2026-11-20');
+    // The grid's CSV shows it right before the due date.
+    await t.pool.query(`UPDATE access_settings SET project_exports_allowed = true`);
+    const csv = await f.pm.raw('GET', `/projects/${f.parent.id}/export?kind=grid`);
+    assert.equal(csv.status, 200, csv.text);
+    assert.ok(csv.text.split('\r\n').includes(`${item},Submit the self-assessment report,,2026-11-20,2026-12-01,${f.a.name},Not started,,0`), csv.text);
+
+    // When the authoriser gives none, the proposer's is used.
+    const p = ok(await f.pm.request('POST', `/projects/${f.parent.id}/proposals`, { kind: 'action', text: 'Book the panel room', plannedStart: '2026-11-18' }), 201);
+    // A start after the due date is refused.
+    refused(await f.own.request('POST', `/proposals/${p.proposal.id}/authorise`, { dueOn: '2026-11-17' }), 400, START_AFTER_DUE);
+    const made = ok(await f.own.request('POST', `/proposals/${p.proposal.id}/authorise`, { dueOn: '2026-11-30' }), 201);
+    await fanOut();
+    assert.equal((await copyIn(f.a.id, made.record.id))[0].plannedStart, '2026-11-18');
+
+    // A shared item has no "starts after" links on the parent: there are no tasks there to start after.
+    const q = ok(await f.pm.request('POST', `/projects/${f.parent.id}/proposals`, { kind: 'action', text: 'Collect the module outlines' }), 201);
+    refused(await f.own.request('POST', `/proposals/${q.proposal.id}/authorise`, { dueOn: '2026-12-01', startsAfter: [uuidv7()] }), 400, START_LINKS_ON_PARENT);
+    // None given is fine, and so is no start.
+    const plain = ok(await f.own.request('POST', `/proposals/${q.proposal.id}/authorise`, { dueOn: '2026-12-01', startsAfter: [] }), 201);
+    await fanOut();
+    assert.equal((await copyIn(f.a.id, plain.record.id))[0].plannedStart, null);
+  });
+
+  test("moving the parent's start and due date reaches copies without own dates and skips own-dates copies; no CHECK failure", async () => {
+    const item = await share('Submit the self-assessment report', { dueOn: '2026-12-01', plannedStart: '2026-11-20' });
+    await fanOut();
+    const [copyA] = await copyIn(f.a.id, item);
+    const [copyB] = await copyIn(f.b.id, item);
+    // A has its own due date; it keeps the start it had, which is not after it.
+    ok(await change(f.a.id, 'set_own_dates', 'task', copyA.id, { dueOn: '2026-11-25', reason: 'Our panel sits earlier' }), 201);
+    assert.deepEqual([(await copyIn(f.a.id, item))[0].plannedStart, (await copyIn(f.a.id, item))[0].dueOn], ['2026-11-20', '2026-11-25']);
+
+    // The parent's start may not go after its due date, nor its due date before its start, unless both move.
+    refused(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { plannedStart: '2026-12-05', reason: 'Later' }), 400, START_AFTER_DUE);
+    refused(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { dueOn: '2026-11-19', reason: 'Earlier' }), 400, START_AFTER_DUE);
+    // Giving the same start is no change.
+    refused(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { plannedStart: '2026-11-20', reason: 'Same' }), 409, NOTHING_CHANGED_SHARED);
+    assert.match(NOTHING_CHANGED_SHARED, /the planned start/);
+
+    // Both move past the old due date at once: the start is after the copy's old due date, so the copy takes both in
+    // one statement or the CHECK would fail.
+    t.clock.advanceSeconds(60);
+    ok(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { plannedStart: '2026-12-05', dueOn: '2026-12-10', reason: 'Panel moved' }), 201);
+    assert.deepEqual(await fanOut(), { applied: 2, refused: 0, waiting: 0, not_applied: 0, skipped: 0, failed: 0 });
+    assert.deepEqual([(await copyIn(f.b.id, item))[0].plannedStart, (await copyIn(f.b.id, item))[0].dueOn], ['2026-12-05', '2026-12-10']);
+    // Own dates keep both.
+    assert.deepEqual([(await copyIn(f.a.id, item))[0].plannedStart, (await copyIn(f.a.id, item))[0].dueOn], ['2026-11-20', '2026-11-25']);
+
+    // B's history names the planned start with its from and to, as the due date.
+    const changedB = (await historyOf(copyB.id)).filter((h) => h.kind === 'shared_changed');
+    assert.equal(changedB.at(-1)?.note, 'Changed by the parent project: planned start, due date');
+    assert.deepEqual(changedB.at(-1)?.detail?.fields, ['plannedStart', 'dueOn']);
+    assert.deepEqual(changedB.at(-1)?.detail?.plannedStart, { from: '2026-11-20', to: '2026-12-05' });
+    assert.deepEqual(changedB.at(-1)?.detail?.dueOn, { from: '2026-12-01', to: '2026-12-10' });
+    assert.equal((await historyOf(copyA.id)).filter((h) => h.kind === 'shared_changed').length, 0);
+
+    // The parent lists A for review, its start next to the parent's.
+    const listed = (await items()).find((i) => i.id === item);
+    assert.equal(listed?.plannedStart, '2026-12-05');
+    assert.deepEqual(listed?.ownDatesReview, [
+      { subProjectId: f.a.id, name: f.a.name, taskId: copyA.id, plannedStart: '2026-11-20', dueOn: '2026-11-25', parentPlannedStart: '2026-12-05', parentDueOn: '2026-12-10' },
+    ]);
+
+    // A change of the parent's start alone also reaches B.
+    t.clock.advanceSeconds(60);
+    ok(await change(f.parent.id, 'amend_shared_item', 'shared_item', item, { plannedStart: null, reason: 'No fixed start' }), 201);
+    await fanOut();
+    assert.equal((await copyIn(f.b.id, item))[0].plannedStart, null);
+    assert.equal((await historyOf(copyB.id)).filter((h) => h.kind === 'shared_changed').at(-1)?.note, 'Changed by the parent project: planned start');
+  });
+
+  test("set_own_dates with an earlier due than the copy's start clears the start and records it", async () => {
+    const item = await share('Submit the self-assessment report', { dueOn: '2026-12-01', plannedStart: '2026-11-20' });
+    await fanOut();
+    const [copyA] = await copyIn(f.a.id, item);
+    const [copyB] = await copyIn(f.b.id, item);
+
+    // Only the due date, earlier than the start: the start is cleared (plan call 4), and the history says so.
+    ok(await change(f.a.id, 'set_own_dates', 'task', copyA.id, { dueOn: '2026-11-15', reason: 'Our panel sits earlier' }), 201);
+    const a = (await copyIn(f.a.id, item))[0];
+    assert.deepEqual([a.plannedStart, a.dueOn, a.ownDates], [null, '2026-11-15', true]);
+    const set = (await historyOf(copyA.id)).filter((h) => h.kind === 'amended').at(-1);
+    assert.deepEqual(set?.detail, {
+      dueOn: { from: '2026-12-01', to: '2026-11-15' },
+      plannedStart: { from: '2026-11-20', to: null },
+      ownDates: { from: false, to: true },
+      parentDueOn: '2026-12-01',
+      parentPlannedStart: '2026-11-20',
+    });
+    // Not changed by the parent since: nothing to review.
+    assert.deepEqual((await items()).find((i) => i.id === item)?.ownDatesReview, []);
+
+    // A start and a due date together; a start after the due date is refused.
+    refused(await change(f.b.id, 'set_own_dates', 'task', copyB.id, { dueOn: '2026-12-15', plannedStart: '2026-12-16', reason: 'Later' }), 400, START_AFTER_DUE);
+    ok(await change(f.b.id, 'set_own_dates', 'task', copyB.id, { dueOn: '2026-12-15', plannedStart: '2026-12-08', reason: 'Our panel sits later' }), 201);
+    const b = (await copyIn(f.b.id, item))[0];
+    assert.deepEqual([b.plannedStart, b.dueOn, b.ownDates], ['2026-12-08', '2026-12-15', true]);
+    const setB = (await historyOf(copyB.id)).filter((h) => h.kind === 'amended').at(-1);
+    assert.deepEqual(setB?.detail?.plannedStart, { from: '2026-11-20', to: '2026-12-08' });
+    // Only the start changes: the same due date is fine then.
+    ok(await change(f.b.id, 'set_own_dates', 'task', copyB.id, { dueOn: '2026-12-15', plannedStart: '2026-12-01', reason: 'Start sooner' }), 201);
+    assert.equal((await copyIn(f.b.id, item))[0].plannedStart, '2026-12-01');
+    // Neither changes: refused as before.
+    assert.equal((await change(f.b.id, 'set_own_dates', 'task', copyB.id, { dueOn: '2026-12-15', reason: 'Same' })).status, 409);
+  });
+
+  test('a sub-project Member reads the planned start in the common part', async () => {
+    const item = await share('Submit the self-assessment report', { dueOn: '2026-12-01', plannedStart: '2026-11-20' });
+    const seen = (await items(f.b.member)).find((i) => i.id === item);
+    assert.deepEqual(seen, { id: item, title: 'Submit the self-assessment report', description: null, plannedStart: '2026-11-20', dueOn: '2026-12-01', stage: null });
+    const parent = ok(await f.b.member.request('GET', `/projects/${f.parent.id}`));
+    assert.equal((parent.project.sharedItems as Array<Record<string, unknown>>).find((i) => i.id === item)?.plannedStart, '2026-11-20');
   });
 });

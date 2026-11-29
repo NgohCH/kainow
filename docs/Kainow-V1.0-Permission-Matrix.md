@@ -67,7 +67,9 @@ Required-role vacancy on an Active project flags accountability and blocks new a
 | Start/block/resume/complete task | Task assignee, PM or DPM | Active project and valid assignee membership; note/reason as required, current authorised due date, child conditions. |
 | Reopen completed task | PM or DPM | Reason; reopen completed ancestors in same action. |
 | Override parent-completion dependency | PM or DPM | Reason; preserve unfinished children; cannot bypass Delivered requirements. |
-| Change task scope, assignee or due date; cancel task | O/S authorises amendment/cancellation | PM/DPM may prepare batch date amendments; Cancelled final. Q05 permits only resume-review date amendments while Deferred/Closed; new dates differ and are not past on authorisation. |
+| Send a Reschedule (the forecast dates as one batch of date changes, D145) | PM, DPM or O/S | Active project only; lines can be taken out before sending; the Owner or Sponsor approves the batch ("Approve all") or takes lines out, under the approval policy; on a parent, the leadership, for the shared items' common part. |
+| See the Gantt, forecasts, slack and critical path (D145) | Whoever may read the project's tasks | Only tasks the reader may see; while a task under credential review is not yet cleaned, the forecast finish only (no critical path, no slack). A sub-project's Member never sees the parent's Gantt. |
+| Change task scope, assignee, planned start, "starts after" links or due date; cancel task | O/S authorises amendment/cancellation | PM/DPM may prepare batch date amendments; Cancelled final. Q05 permits only resume-review date amendments while Deferred/Closed; new dates differ and are not past on authorisation. |
 | Supply/edit answer | Participant, editing own answer | Access; versions; competing answers separate. |
 | Moderate answer | PM or DPM | Separate moderation history; does not impersonate original author. |
 | Resolve/reopen question | Requester, PM or DPM | Reopen to Open, reason/history. |

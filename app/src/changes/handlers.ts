@@ -92,6 +92,8 @@ const AUTHORISE_TERMS = [
   'assigneeId', 'inviteEmail', 'dueOn', 'subtasks', 'responsibleId', 'severity', 'reviewOn', 'requesterId', 'rationale', 'sourceVersionId', 'occurrence', 'description',
   // A shared item's stage on a parent (D144).
   'stageId',
+  // A task's planned start and the tasks it starts after (11a.4): they override the proposal's.
+  'plannedStart', 'startsAfter',
 ] as const;
 
 /** Runs `work` and undoes whatever it wrote, keeping its refusal. */

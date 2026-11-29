@@ -112,6 +112,7 @@ const KIND_LABEL: Record<ChangeKind, string> = {
   amend_shared_item: 'Change a shared item',
   remove_shared_item: 'Remove a shared item',
   set_own_dates: "Set a sub-project's own due date",
+  reschedule_task: 'Reschedule a task',
 };
 
 const COMPLETED_DAYS = 30;
@@ -126,9 +127,11 @@ const recordLink = (projectId: string, id: string) => `#/projects/${projectId}/w
 
 
 /** Where an approval is acted on in the web app. */
-function approvalLink(r: RequestRow & { runId: string | null }): string {
+function approvalLink(r: RequestRow & { runId: string | null; hasCause?: boolean }): string {
   const base = `#/projects/${r.projectId}`;
   if (r.kind === 'deadline_review') return `${base}/deadline-review`;
+  // A reschedule (11a.4, spec §7): its batch is approved in one click on the Timeline tab, above the Gantt chart.
+  if (r.kind === 'reschedule_task' || (r.kind === 'amend_shared_item' && r.hasCause)) return `${base}/timeline`;
   if (r.kind === 'risk_handover') return `${base}/work`;
   if (r.targetKind === 'extraction_item') return r.runId ? `#/runs/${r.runId}` : `${base}/notes`;
   if (r.targetKind === 'human_proposal') return `${base}/notes/${r.targetId}`;
@@ -316,14 +319,15 @@ export class PersonalDashboardService {
         `SELECT id, project_id AS "projectId", kind, target_kind AS "targetKind", target_id AS "targetId", batch_id AS "batchId", version,
                 required_approvals AS "requiredApprovals", status, submitted_by AS "submittedBy", submitted_at AS "submittedAt",
                 decided_by AS "decidedBy", decided_at AS "decidedAt", reason,
-                (SELECT xi.run_id FROM extraction_items xi WHERE xi.id = change_requests.target_id) AS "runId"
+                (SELECT xi.run_id FROM extraction_items xi WHERE xi.id = change_requests.target_id) AS "runId",
+                (SELECT v.terms ? 'cause' FROM change_request_versions v WHERE v.request_id = change_requests.id AND v.version = change_requests.version) AS "hasCause"
            FROM change_requests
           WHERE project_id = ANY($1::uuid[]) AND status = 'pending'
             AND ${listedRequestSql(true, '$2', '$3')}
           ORDER BY submitted_at, id`,
         [[...byId.keys()], user.id, today],
       )
-    ).rows as Array<RequestRow & { runId: string | null }>;
+    ).rows as Array<RequestRow & { runId: string | null; hasCause: boolean | null }>;
     if (rows.length === 0) return [];
     const given = groupBy(
       (
@@ -352,7 +356,7 @@ export class PersonalDashboardService {
         projectName: nameOf(r.projectId),
         label: KIND_LABEL[r.kind] ?? r.kind,
         since: iso(r.submittedAt),
-        link: approvalLink(r),
+        link: approvalLink({ ...r, hasCause: r.hasCause === true }),
       }));
   }
 

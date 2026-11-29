@@ -7,10 +7,12 @@ import { isCalendarDate } from '../extraction/due';
 import type { ProjectContext } from '../projects/access.service';
 import { RecordsService } from '../records/records.service';
 import { readTaskDescription } from '../records/task-description';
+import { checkStartBeforeDue, readPlannedStart, readStartLinks, setStartLinks } from '../forecast/links';
 import { type ChangeHandler, type Row, dryRun } from './handlers';
 import { checkReplacementDate } from './rules';
 
-export const NOTHING_CHANGED = 'Change at least one of the wording, the description, the assignee or the due date.';
+export const NOTHING_CHANGED =
+  'Change at least one of the wording, the description, the assignee, the due date, the planned start or the tasks it starts after.';
 export const TASK_FINISHED = 'A completed or cancelled task cannot be changed; propose a follow-up task instead.';
 export const NOT_A_PROPOSER = 'Only the assignee, the Project Manager, a Deputy, an Owner or a Sponsor can propose changes to this task.';
 export const CHOOSE_FOR_SUBTASKS = 'Choose cancel or keep for each unfinished subtask.';
@@ -70,7 +72,7 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
       const add = objectOf(terms.addSubtask);
       if (terms.addSubtask !== undefined && !add) throw new BadRequestException('Describe the subtask to add.');
       if (add) {
-        if (['title', 'description', 'assigneeId', 'inviteEmail', 'dueOn'].some((k) => !isBlank(terms[k]))) {
+        if (['title', 'description', 'assigneeId', 'inviteEmail', 'dueOn', 'plannedStart'].some((k) => !isBlank(terms[k])) || terms.startsAfter !== undefined) {
           throw new BadRequestException('Propose either a change to this task or a new subtask, not both.');
         }
         if (target.depth >= 2) throw new ConflictException(TOO_DEEP);
@@ -81,8 +83,8 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
         await resolve(c, ctx, sub, user, at);
         return { addSubtask: sub, reason };
       }
-      // A shared copy takes its common part from the parent; its assignee and subtasks are this sub-project's own.
-      if (target.shared_item_id && (!isBlank(terms.title) || terms.description !== undefined || !isBlank(terms.dueOn))) {
+      // A shared copy takes its common part from the parent; its assignee, subtasks and links are this sub-project's own.
+      if (target.shared_item_id && (!isBlank(terms.title) || terms.description !== undefined || !isBlank(terms.dueOn) || terms.plannedStart !== undefined)) {
         RecordsService.refusal(COMMON_PART_ON_PARENT);
       }
       const out: Record<string, unknown> = {};
@@ -112,6 +114,22 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
           out.dueOn = dueOn;
         }
       }
+      // A planned start given blank or null removes the one there is (11a.4).
+      if (terms.plannedStart !== undefined) {
+        const plannedStart = readPlannedStart(terms.plannedStart);
+        if (plannedStart !== (target.plannedStart ?? null)) out.plannedStart = plannedStart;
+      }
+      // The start stays on or before the due date: a due date moved before it is refused unless the start moves too.
+      checkStartBeforeDue(
+        'plannedStart' in out ? (out.plannedStart as string | null) : ((target.plannedStart ?? null) as string | null),
+        (out.dueOn ?? target.dueOn) as string,
+      );
+      // The whole list of tasks it starts after; checked now as it would be written (limit, project, loop).
+      if (terms.startsAfter !== undefined) {
+        const startsAfter = readStartLinks(terms.startsAfter);
+        const diff = await dryRun(c, () => setStartLinks(c, ctx, target.id as string, startsAfter, user.id, at));
+        if (diff.added.length > 0 || diff.removed.length > 0) out.startsAfter = startsAfter;
+      }
       if (Object.keys(out).length === 0) RecordsService.refusal(NOTHING_CHANGED);
       return { ...out, reason };
     },
@@ -128,7 +146,7 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
         await writeAudit(c, { at, action: 'task.subtask_added', actorUserId: by.id, subjectType: 'project', subjectId: ctx.project.id, detail: { taskId: id, parentId: target.id, requestId: request.id } });
         return { record: { kind: 'task', id: target.id, subtaskIds: [id] }, ...(who.deliver ? { deliver: who.deliver } : {}) };
       }
-      const detail: Record<string, { from: unknown; to: unknown }> = {};
+      const detail: Record<string, unknown> = {};
       // A shared copy may have no assignee yet ("Not assigned").
       let assigneeId: string | null = target.assignee_id;
       let invitationId: string | null = target.invitation_id ?? null;
@@ -147,11 +165,22 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
       if (description !== before) detail.description = { from: before, to: description };
       const dueOn = typeof terms.dueOn === 'string' ? terms.dueOn : (target.dueOn as string);
       if (dueOn !== target.dueOn) detail.dueOn = { from: target.dueOn, to: dueOn };
+      const startBefore = (target.plannedStart ?? null) as string | null;
+      const plannedStart = terms.plannedStart === undefined ? startBefore : (terms.plannedStart as string | null);
+      if (plannedStart !== startBefore) detail.plannedStart = { from: startBefore, to: plannedStart };
       // An authorised new due date is what a task waiting for a deadline review needs.
       const reviewed = !!target.deadline_review_required && dueOn !== target.dueOn;
-      await c.query(`UPDATE tasks SET title = $2, assignee_id = $3, invitation_id = $4, due_on = $5, deadline_review_required = deadline_review_required AND NOT $6, description = $7 WHERE id = $1`, [
-        target.id, title, assigneeId, invitationId, dueOn, reviewed, description,
-      ]);
+      await c.query(
+        `UPDATE tasks SET title = $2, assignee_id = $3, invitation_id = $4, due_on = $5, deadline_review_required = deadline_review_required AND NOT $6, description = $7,
+                planned_start = $8 WHERE id = $1`,
+        [target.id, title, assigneeId, invitationId, dueOn, reviewed, description, plannedStart],
+      );
+      // The links are checked again as they are written: another task's links may have changed since (a loop).
+      if (Array.isArray(terms.startsAfter)) {
+        const { added, removed } = await setStartLinks(c, ctx, target.id as string, terms.startsAfter as string[], by.id, at);
+        // Only ids are kept; the task's history names them as each reader may see them.
+        if (added.length > 0 || removed.length > 0) detail.startsAfter = { added, removed };
+      }
       await c.query(
         `INSERT INTO task_events (id, task_id, kind, from_status, to_status, note, actor_id, at, detail) VALUES ($1, $2, 'amended', $3, $3, $4, $5, $6, $7)`,
         [uuidv7(at.getTime()), target.id, target.status, terms.reason, by.id, at, JSON.stringify(detail)],
