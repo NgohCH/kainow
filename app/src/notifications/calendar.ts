@@ -73,8 +73,8 @@ export function addWorkingDays(cal: Calendar, date: string, n: number): string {
 /** The first working day after `date`. Stepping is bounded by the calendar itself, not by a fixed count. */
 export function nextWorkingDay(cal: Calendar, date: string): string {
   if (cal.dayCounting === 'calendar') return shiftDays(date, 1);
-  // The longest run of non-working days is at most the holidays plus one week.
-  const limit = cal.holidays.size + 8;
+  // Each holiday can cost at most one week (a calendar with one working weekday), plus the first week.
+  const limit = 7 * (cal.holidays.size + 1) + 1;
   let d = date;
   for (let i = 0; i < limit; i += 1) {
     d = shiftDays(d, 1);

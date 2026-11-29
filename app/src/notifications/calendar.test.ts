@@ -105,3 +105,15 @@ test('a 2,500-working-day span returns without throwing', () => {
   assert.equal(workingDaysBetween(working, '2040-12-31', '2026-01-01'), -n);
   assert.ok(spanWorkingDays(working, '2026-01-01', '2040-12-31') >= n);
 });
+
+test('nextWorkingDay survives a long closure and a sparse calendar', () => {
+  const closure = new Set<string>();
+  for (let d = new Date(Date.UTC(2026, 11, 7)); closure.size < 25; d = new Date(d.getTime() + 86_400_000)) {
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) closure.add(d.toISOString().slice(0, 10));
+  }
+  const shut: Calendar = { dayCounting: 'working', weekdays: [1, 2, 3, 4, 5], holidays: closure };
+  assert.equal(nextWorkingDay(shut, '2026-12-06'), '2027-01-11');
+  assert.equal(onOrAfterWorking(shut, '2026-12-08'), '2027-01-11');
+  const mondays: Calendar = { dayCounting: 'working', weekdays: [1], holidays: new Set(['2026-11-23', '2026-11-30']) };
+  assert.equal(nextWorkingDay(mondays, '2026-11-17'), '2026-12-07');
+});
