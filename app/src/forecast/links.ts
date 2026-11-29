@@ -55,12 +55,13 @@ export async function setStartLinks(
   const unseen = current.filter((r) => !r.live).map((r) => r.id);
   const wanted = [...new Set([...given, ...unseen])];
   if (wanted.length > MAX_START_LINKS) throw new BadRequestException(TOO_MANY_START_LINKS);
-  // A link already there stays as it is (a Deleted target included); a new one must be a non-deleted task of this
-  // project, in any status. The same answer for another project's task and for no task at all.
+  // A link already there stays as it is (a Deleted or held target included); a new one must be a live task of this
+  // project (neither Deleted nor held uncleaned), in any status. The same answer for another project's task, a held
+  // one and no task at all: a held task is never linked anew.
   const fresh = given.filter((id) => !current.some((r) => r.id === id));
   if (fresh.length > 0) {
     const ok = (
-      await c.query<{ id: string }>(`SELECT id FROM tasks WHERE id = ANY($1::uuid[]) AND project_id = $2 AND deleted_at IS NULL`, [fresh, projectId])
+      await c.query<{ id: string }>(`SELECT t.id FROM tasks t WHERE t.id = ANY($1::uuid[]) AND t.project_id = $2 AND ${liveRecordSql('t')}`, [fresh, projectId])
     ).rows;
     if (ok.length !== fresh.length) throw new BadRequestException(START_LINK_OTHER_PROJECT);
   }

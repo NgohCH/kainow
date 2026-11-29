@@ -233,6 +233,25 @@ describe('planned start and "starts after" links (11a.4)', { skip: SKIP_NO_DB },
     assert.deepEqual(kept, [h, b].sort());
   });
 
+  test('a new link to a held, uncleaned task is refused like an unknown one', async () => {
+    const h = await task({ title: 'Secret pipe' });
+    const a = await task({ title: 'Alpha' });
+    const p = await propose({ startsAfter: [h] });
+    assert.equal(p.status, 201, JSON.stringify(p.body));
+    const caseId = uuidv7();
+    await t.pool.query(
+      `INSERT INTO quarantine_cases (id, project_id, item_kind, item_id, reason, marked_length, state, waiting_for_key, reported_at)
+       VALUES ($1, $2, 'task', $3, 'Reported', 8, 'held', true, now())`,
+      [caseId, projectId, h],
+    );
+    await t.pool.query(`UPDATE tasks SET held_case_id = $2 WHERE id = $1`, [h, caseId]);
+    const auth = await owner.request('POST', `/proposals/${p.body.proposal.id}/authorise`, { assigneeId: ids.ann, dueOn: '2026-11-27' });
+    refused(auth, 400, 'A task can only start after another task of the same project.');
+    assert.doesNotMatch(JSON.stringify(auth.body), /Secret/);
+    refused(await amend(ann, a, { startsAfter: [h] }), 400, 'A task can only start after another task of the same project.');
+    assert.equal(Number((await t.pool.query(`SELECT count(*) FROM task_start_links`)).rows[0].count), 0);
+  });
+
   test('a link to a Cancelled task shows state cancelled on the task page', async () => {
     const a = await task({ title: 'Alpha' });
     const c = await task({ title: 'Gamma', status: 'cancelled' });
