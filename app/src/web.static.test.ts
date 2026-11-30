@@ -25,6 +25,12 @@ test('the web app is served without sign-in, with strict headers, and the API st
     assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
     assert.equal((await fetch(`${base}/projects`)).status, 401);
     assert.equal((await fetch(`${base}/ai/spend`)).status, 401);
+    // The sign-in buttons and the providers' redirect addresses use /api/auth/oidc: the same routes answer there.
+    const direct = await fetch(`${base}/auth/oidc/microsoft/start?purpose=sign_in`, { redirect: 'manual' });
+    const prefixed = await fetch(`${base}/api/auth/oidc/microsoft/start?purpose=sign_in`, { redirect: 'manual' });
+    assert.notEqual(direct.status, 404);
+    assert.equal(prefixed.status, direct.status);
+    assert.equal((await fetch(`${base}/api/projects`)).status, 404, 'only the sign-in routes answer under /api');
   } finally {
     await app.close();
   }
