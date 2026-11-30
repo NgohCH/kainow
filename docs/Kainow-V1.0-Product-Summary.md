@@ -36,6 +36,8 @@ These are product targets. Fast processing alone does not establish extraction a
 
 - V1.0 supports one organisation per installation and multiple projects within it.
 - The enterprise Administrator establishes organisational eligibility and approved email domains.
+- Every person is either from the organisation or an outside member (D147). The mark is set when the account is made, from the address's domain at that moment. Adding or removing an approved domain later changes no one; only an Enterprise Administrator changes a person's mark, with a reason.
+- Outside members cannot create or duplicate projects and have no department.
 - The Administrator creates the first project.
 - Subsequently, eligible existing Kainow users can create projects and become their first Project Manager.
 - Exactly one PM is accountable; transfer waits for eligible replacement acceptance and explicitly records the outgoing person’s role.
@@ -79,8 +81,10 @@ These are product targets. Fast processing alone does not establish extraction a
 
 ### Eligibility and invitation flow
 
-- Invitations are limited to people eligible for the same organisation.
-- An approved organisational email domain is the normal eligibility basis; the Administrator decides eligibility questions and exceptions within the same-organisation restriction.
+- Invitations to the organisation's own people need an address on an approved organisational email domain; the Administrator decides eligibility questions and exceptions.
+- **Outside members (D147, D148).** An Enterprise Administrator may turn on "Allow outside members" (C123, Off by default). While it is on, a Project Manager, Owner or Sponsor may invite any valid address, including public mail services, as an outside Member. Before sending, the form says "This person is outside your organisation" and offers only the Member role. The invitation email names the organisation and the project and explains signing in with a Microsoft or Google account that uses that address.
+- An outside member may hold only the Member role, in an ordinary project or a sub-project. Every other role or grant is refused: "Outside members can only be Members."
+- Turning the switch off stops new outside invitations and stops open ones being accepted. Existing outside members keep their memberships until their project's leaders remove them. Holds, restoration and extensions do not depend on the switch.
 - Project Managers, Owners and Sponsors can invite eligible people who do not yet use Kainow.
 - Assignment can trigger an invitation when the assignee has no active project membership.
 - Pending invitation or membership status is visible to the team; invitation does not itself grant active access.
@@ -100,6 +104,15 @@ These are product targets. Fast processing alone does not establish extraction a
 - Appointment and extension authority for Manager, Owner, Sponsor, Audit and Oversight roles must be stated separately in the detailed permission matrix. Member-extension authority does not imply that authority.
 
 ## 6. Access and discussion privacy
+
+### Sign-in and outside members (D147–D151)
+
+- Staff sign in with the organisation's own Microsoft account (Entra ID). Outside members sign in with a Microsoft or Google account that uses the address they were invited on. Sign-in stays passwordless.
+- The emailed six-digit code remains for the first Administrator's setup and for Administrator recovery. Everyday sign-in with emailed codes (C124) stays On after the update until an Enterprise Administrator who signed in with Microsoft turns it Off. Outside members never sign in with an emailed code.
+- At first sign-in a person's account is linked to one provider account. Where the provider does not prove the address, Kainow sends a one-time code to the invited address before linking.
+- The phone check (MFA) is enforced for staff by the organisation's Microsoft tenant. For everyone it is recorded and shown as the provider reports it ("confirmed at last sign-in" or "not reported"), and Kainow never refuses a sign-in because of it.
+- An outside member sees only the projects they belong to, like any Member there. They never see Leadership, Analytics, My AI use, the resource catalogue, the people list, other projects or any setting. Wherever a project names them, their name carries "Outside" and their address's domain.
+- While a project has an outside member or an open outside invitation, sharing screens say: "This project includes outside members."
 
 ### Accepted O09 — Source audience and derived information
 
@@ -281,7 +294,9 @@ AI output remains proposed; project-specific credentials and all applicable caps
 - Advanced portfolio views beyond a parent project's combined views of its own sub-projects (sub-projects are in V1.0 by D144, 26 November 2026).
 - Resource levelling, saved baselines, lags and dragging Gantt bars. The Gantt chart itself, with planned starts, "starts after" links, forecasts, Reschedule and the critical path, is in V1.0 (D145, 26 November 2026).
 - Multiple organisations within one installation.
-- Participants outside same-organisation eligibility.
+- Outside members as a second organisation, or with their own administrators. Outside members from other organisations are in V1.0 as project Members only (D147, 30 November 2026).
+- Sign-in providers other than Microsoft and Google, and Kainow's own passwords, authenticator codes or passkeys.
+- SharePoint or OneDrive sharing with outside members, and guest accounts in the organisation's Microsoft tenant.
 - Public API and plugin loading.
 - General chat, calendar or email-client replacement. Shared project discussion and consolidated action-item email are included.
 - General document repository.
