@@ -86,7 +86,7 @@ export class AppModule {
         ClockModule.forRoot(options.clock),
         DatabaseModule,
         ProtectedKeyModule,
-        AuthModule.register({ codeSender: options.codeSender }),
+        AuthModule.register({ codeSender: options.codeSender, oidcIssuers: options.oidcIssuers }),
         SpendModule,
         AiModule,
         OutputsModule,

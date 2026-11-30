@@ -196,3 +196,15 @@ test('TRUST_PROXY is a small count of proxies and defaults to none', () => {
   assert.equal(loadConfig({ ...base, TRUST_PROXY: '1' }).trustProxyHops, 1);
   for (const bad of ['-1', 'true', '1.5', '11']) assert.throws(() => loadConfig({ ...base, TRUST_PROXY: bad }), /TRUST_PROXY/, bad);
 });
+
+test('KAINOW_DEV_OIDC_ISSUER is read only when it and APP_URL are this computer, and never in production', () => {
+  const base = testEnv('postgres://x');
+  assert.equal(loadConfig(base).devOidcIssuer, null);
+  assert.equal(loadConfig({ ...base, KAINOW_DEV_OIDC_ISSUER: 'http://127.0.0.1:4455/' }).devOidcIssuer, 'http://127.0.0.1:4455');
+  assert.throws(() => loadConfig({ ...base, KAINOW_DEV_OIDC_ISSUER: 'https://fake.example' }), /KAINOW_DEV_OIDC_ISSUER/);
+  assert.throws(
+    () => loadConfig({ ...base, KAINOW_DEV_OIDC_ISSUER: 'http://127.0.0.1:4455', APP_URL: 'https://kainow.example.org', LOG_SIGN_IN_CODES: 'false', SMTP_URL: 'smtp://x', SMTP_FROM: 'a@example.org' }),
+    /KAINOW_DEV_OIDC_ISSUER/,
+  );
+  assert.throws(() => loadConfig({ ...base, KAINOW_DEV_OIDC_ISSUER: 'http://127.0.0.1:4455', NODE_ENV: 'production', LOG_SIGN_IN_CODES: 'false', SMTP_URL: 'smtp://x', SMTP_FROM: 'a@example.org' }), /KAINOW_DEV_OIDC_ISSUER/);
+});

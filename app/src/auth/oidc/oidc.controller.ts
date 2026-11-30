@@ -1,0 +1,110 @@
+import { BadRequestException, Body, Controller, Get, HttpCode, HttpException, HttpStatus, Inject, Logger, Param, Post, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
+import { APP_CONFIG, type AppConfig } from '../../config';
+import { AllowedWhenProtective, BeforeSetup, Public } from '../access';
+import type { HttpRequest } from '../auth.guard';
+import { AuthService } from '../auth.service';
+import { clearedCookie, readCookie, sessionCookie } from '../cookies';
+import { TOO_MANY_REQUESTS, WindowLimiter, clientAddress } from '../request-limit';
+import { CLOCK, SESSION_COOKIE, type Clock } from '../tokens';
+import { LINK_COOKIE, OidcService, REQUEST_MINUTES, parseProvider, parsePurpose } from './oidc.service';
+
+interface HttpResponse {
+  setHeader(name: string, value: string | string[]): void;
+  redirect(status: number, url: string): void;
+}
+
+/** The cookie that names a link waiting for its emailed proof: like the session cookie, for ten minutes. */
+function linkCookie(value: string, secure: boolean): string {
+  return sessionCookie(LINK_COOKIE, value, REQUEST_MINUTES * 60, secure);
+}
+
+/**
+ * Sign-in with Microsoft or Google (spec 6.3). Public, open before setup and in protective read-only mode like the
+ * emailed-code routes, and limited per client address and overall in the same way (review G03).
+ */
+@BeforeSetup()
+@Controller('auth/oidc')
+export class OidcController {
+  private readonly redirectLimit: WindowLimiter;
+  private readonly codeLimit: WindowLimiter;
+  private readonly log = new Logger('SignInLimits');
+  private lastOverallWarning = -1;
+
+  constructor(
+    private readonly oidc: OidcService,
+    private readonly auth: AuthService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {
+    const l = config.signInLimits;
+    this.redirectLimit = new WindowLimiter({ perAddress: l.requestCodePerAddress, overall: l.requestCodeOverall }, clock);
+    this.codeLimit = new WindowLimiter({ perAddress: l.verifyPerAddress, overall: l.verifyOverall }, clock);
+  }
+
+  /** As AuthController: 429 once the address, or everyone together, is over the minute's limit. */
+  private limit(limiter: WindowLimiter, step: string, req: HttpRequest): void {
+    const refused = limiter.take(clientAddress(req.socket?.remoteAddress, req.headers['x-forwarded-for'], this.config.trustProxyHops));
+    if (!refused) return;
+    if (refused === 'overall') {
+      const minute = Math.floor(this.clock().getTime() / 60_000);
+      if (minute !== this.lastOverallWarning) {
+        this.lastOverallWarning = minute;
+        this.log.warn(`overall request limit reached on ${step}; further requests this minute are refused`);
+      }
+    }
+    throw new HttpException(TOO_MANY_REQUESTS, HttpStatus.TOO_MANY_REQUESTS);
+  }
+
+  @Get(':provider/start')
+  @AllowedWhenProtective()
+  @Public()
+  async start(
+    @Param('provider') rawProvider: string,
+    @Query('purpose') rawPurpose: unknown,
+    @Query('returnTo') returnTo: unknown,
+    @Req() req: HttpRequest,
+    @Res() res: HttpResponse,
+  ): Promise<void> {
+    this.limit(this.redirectLimit, 'oidc-start', req);
+    const provider = parseProvider(rawProvider);
+    const purpose = parsePurpose(rawPurpose);
+    // A test is for the signed-in Administrator; this route is public, so the session is read here.
+    const token = purpose === 'test' ? readCookie(req.headers.cookie, SESSION_COOKIE) : undefined;
+    const auth = token ? await this.auth.resolveSession(token) : null;
+    res.redirect(302, await this.oidc.start(provider, purpose, returnTo, auth));
+  }
+
+  @Get(':provider/callback')
+  @AllowedWhenProtective()
+  @Public()
+  async callback(@Param('provider') rawProvider: string, @Req() req: HttpRequest & { url?: string }, @Res() res: HttpResponse): Promise<void> {
+    this.limit(this.redirectLimit, 'oidc-callback', req);
+    const provider = parseProvider(rawProvider);
+    const search = new URL(req.url ?? '/', 'http://kainow.invalid').search;
+    const out = await this.oidc.callback(provider, search, readCookie(req.headers.cookie, SESSION_COOKIE));
+    const cookies: string[] = [];
+    if (out.session) cookies.push(sessionCookie(SESSION_COOKIE, out.session.token, this.config.auth.sessionHours * 3600, this.config.cookieSecure));
+    if (out.link) cookies.push(linkCookie(out.link, this.config.cookieSecure));
+    if (cookies.length) res.setHeader('Set-Cookie', cookies);
+    res.redirect(302, out.location);
+  }
+
+  /** The one-time address proof at first link (spec 7). Answers like /auth/verify. */
+  @Post('link-code')
+  @AllowedWhenProtective()
+  @Public()
+  @HttpCode(200)
+  async linkCode(@Body() body: unknown, @Req() req: HttpRequest, @Res({ passthrough: true }) res: HttpResponse) {
+    this.limit(this.codeLimit, 'oidc-link-code', req);
+    const code = body && typeof body === 'object' ? (body as Record<string, unknown>).code : undefined;
+    if (typeof code !== 'string') throw new BadRequestException('code is required');
+    const result = await this.oidc.linkCode(readCookie(req.headers.cookie, LINK_COOKIE), code);
+    if (!result) throw new UnauthorizedException('Invalid or expired code');
+    res.setHeader('Set-Cookie', [
+      sessionCookie(SESSION_COOKIE, result.token, this.config.auth.sessionHours * 3600, this.config.cookieSecure),
+      clearedCookie(LINK_COOKIE, this.config.cookieSecure),
+    ]);
+    const session = await this.auth.resolveSession(result.token);
+    return { user: result.user, csrfToken: session ? this.auth.csrfToken(session.sessionId) : null };
+  }
+}

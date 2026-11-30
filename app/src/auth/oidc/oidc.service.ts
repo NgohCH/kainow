@@ -1,0 +1,470 @@
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import type { Configuration, IDToken } from 'openid-client';
+import type { Pool, PoolClient } from 'pg';
+import { writeAudit } from '../../audit/audit';
+import { uuidv7 } from '../../common/uuid7';
+import { APP_CONFIG, type AppConfig } from '../../config';
+import { PG_POOL } from '../../db/database.module';
+import { setupLapsed } from '../../organisation/setup-accept';
+import {
+  AuthService, SIGN_IN_STATUSES, accountForInvitation, findUserByEmail, findUserById, normaliseEmail, toAuthUser,
+  type SignInResult, type UserRow,
+} from '../auth.service';
+import { can } from '../permissions';
+import { startSession, tokenHash } from '../session-start';
+import type { SignInProvider } from '../sign-in-secret';
+import { SignInSettingsService, googleReady, microsoftReady, type SignInSettings } from '../sign-in-settings.service';
+import { CLOCK, CODE_SENDER, type AuthContext, type Clock, type CodeSender } from '../tokens';
+import { decideLink, type LinkToken } from './link-rules';
+import { OidcProviders, openIdClient } from './providers';
+import { secondCheckReported } from './second-check';
+
+/** Why a provider sign-in did not start a session, as the sign-in page is told (`#/sign-in?failed=<reason>`). */
+export type FailureReason = 'account' | 'staff_use_microsoft' | 'link_code' | 'expired';
+
+export type SignInPurpose = 'sign_in' | 'test';
+
+/** The short-lived cookie that names the pending link while the person types the emailed proof. */
+export const LINK_COOKIE = 'kainow_link';
+/** A sign-in request lives this long and is used once (spec 6.3). */
+export const REQUEST_MINUTES = 10;
+export const SCOPE = 'openid email profile';
+/** Asks Google for the authentication methods used (its "security bundle"; spec 6.5). */
+export const GOOGLE_CLAIMS = JSON.stringify({ id_token: { amr: { essential: true } } });
+
+const NOT_SET_UP = 'This way of signing in is not set up.';
+const UNREACHABLE = 'Signing in with this provider is not working right now. Try again later, or ask an Administrator.';
+
+export function parseProvider(raw: unknown): SignInProvider {
+  if (raw === 'microsoft' || raw === 'google') return raw;
+  throw new NotFoundException();
+}
+
+export function parsePurpose(raw: unknown): SignInPurpose {
+  if (raw === undefined || raw === 'sign_in') return 'sign_in';
+  if (raw === 'test') return 'test';
+  throw new BadRequestException('purpose must be sign_in or test.');
+}
+
+/** Only a route inside Kainow's own page: starts with `#/`, and holds no `//`, backslash or control character. */
+export function safeReturnTo(raw: unknown): string {
+  return typeof raw === 'string' && raw.length <= 500 && raw.startsWith('#/') && !raw.includes('//') && !raw.includes('\\') && !/[\u0000-\u001f\u007f]/.test(raw)
+    ? raw
+    : '#/';
+}
+
+/** What the callback does to the browser: where it goes next, and the cookie it gets, if any. */
+export interface CallbackOutcome {
+  location: string;
+  session?: { token: string; expiresAt: Date };
+  /** The value of the link cookie, when the emailed proof was sent. */
+  link?: string;
+}
+
+/** The provider account, as read from a verified ID token. */
+interface Identity {
+  provider: SignInProvider;
+  issuer: string;
+  subject: string;
+  tenantId: string | null;
+  /** Lower-cased; null when the token gives no usable address. */
+  email: string | null;
+  emailVerified: boolean;
+  secondCheck: boolean | null;
+}
+
+interface RequestRow {
+  id: string;
+  nonce: string;
+  code_verifier: string;
+  purpose: 'sign_in' | 'link' | 'test';
+  return_to: string;
+  user_id: string | null;
+  created_at: Date;
+}
+
+interface LinkRow {
+  id: string;
+  user_id: string;
+  provider: SignInProvider;
+  issuer: string;
+  subject: string;
+  tenant_id: string | null;
+  code_hash: string;
+  attempts: number;
+  expires_at: Date;
+  consumed_at: Date | null;
+}
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+const sameTenant = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+
+function safeEqual(a: string, b: string): boolean {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+/** A refusal decided inside the sign-in transaction: committed (with its audit row), then answered. */
+class Refused {
+  constructor(
+    readonly reason: FailureReason,
+    readonly audit: string,
+    readonly userId: string | null,
+  ) {}
+}
+
+/**
+ * Sign-in with Microsoft or Google (spec 6.1, 6.3, 6.5, 6.6, 7): OpenID Connect authorisation code with PKCE, the
+ * request kept server-side (state hashed, nonce, verifier; ten minutes, used once), the ID token verified by
+ * openid-client, then the person found by their link or their invited address, the link rules applied, and a session
+ * started exactly as an emailed code does. No provider token is kept. Every refusal is audited without the address.
+ */
+@Injectable()
+export class OidcService {
+  constructor(
+    @Inject(PG_POOL) private readonly pool: Pool,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(CODE_SENDER) private readonly sender: CodeSender,
+    @Inject(CLOCK) private readonly clock: Clock,
+    private readonly settings: SignInSettingsService,
+    private readonly providers: OidcProviders,
+    private readonly auth: AuthService,
+  ) {}
+
+  private get base(): string {
+    return this.config.appUrl.replace(/\/+$/, '');
+  }
+
+  /** The redirect address registered with the provider (shown on the Sign-in settings page). */
+  redirectUri(provider: SignInProvider): string {
+    return `${this.base}/api/auth/oidc/${provider}/callback`;
+  }
+
+  /** Stores the request and returns where to send the browser. A test needs a signed-in Enterprise Administrator. */
+  async start(provider: SignInProvider, purpose: SignInPurpose, rawReturnTo: unknown, auth: AuthContext | null): Promise<string> {
+    if (purpose === 'test' && !(auth && can(auth.user.role, 'organisation.manage'))) throw new ForbiddenException();
+    const now = this.clock();
+    const settings = await this.settings.current();
+    const config = await this.configuration(provider, settings).catch(() => {
+      throw new ServiceUnavailableException(UNREACHABLE);
+    });
+    if (!config) throw new NotFoundException(NOT_SET_UP);
+    const client = await openIdClient();
+    const state = client.randomState();
+    const nonce = client.randomNonce();
+    const verifier = client.randomPKCECodeVerifier();
+    const challenge = await client.calculatePKCECodeChallenge(verifier);
+    // Used and lapsed requests are removed as new ones come (spec 9.1).
+    await this.pool.query(`DELETE FROM oidc_requests WHERE used_at IS NOT NULL OR created_at < $1`, [new Date(now.getTime() - REQUEST_MINUTES * 60_000)]);
+    await this.pool.query(
+      `INSERT INTO oidc_requests (id, state_hash, nonce, code_verifier, provider, purpose, return_to, user_id, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [uuidv7(now.getTime()), tokenHash(state), nonce, verifier, provider, purpose, safeReturnTo(rawReturnTo), purpose === 'test' ? auth?.user.id : null, now],
+    );
+    const parameters: Record<string, string> = {
+      redirect_uri: this.redirectUri(provider),
+      scope: SCOPE,
+      state,
+      nonce,
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+    };
+    if (provider === 'google') parameters.claims = GOOGLE_CLAIMS;
+    return client.buildAuthorizationUrl(config, parameters).href;
+  }
+
+  /**
+   * The provider's answer. `search` is the callback's query string; `sessionToken` is the browser's current session
+   * cookie, ended when Microsoft's Test renews the Administrator's session.
+   */
+  async callback(provider: SignInProvider, search: string, sessionToken?: string): Promise<CallbackOutcome> {
+    const now = this.clock();
+    const query = new URLSearchParams(search);
+    const state = query.get('state');
+    const request = state
+      ? (
+          await this.pool.query<RequestRow>(
+            `UPDATE oidc_requests SET used_at = $3 WHERE state_hash = $1 AND provider = $2 AND used_at IS NULL
+             RETURNING id, nonce, code_verifier, purpose, return_to, user_id, created_at`,
+            [tokenHash(state), provider, now],
+          )
+        ).rows[0]
+      : undefined;
+    if (!state || !request || now.getTime() - request.created_at.getTime() > REQUEST_MINUTES * 60_000) {
+      return this.refuse(this.pool, provider, new Refused('expired', 'expired', request?.user_id ?? null));
+    }
+
+    const settings = await this.settings.current();
+    const identity = await this.verify(provider, settings, query, state, request).catch(() => null);
+    if (!identity) return this.refuse(this.pool, provider, new Refused('account', 'token_invalid', request.user_id));
+
+    if (request.purpose === 'test' && provider === 'google') {
+      // Google's Test checks the connection only: it links nothing and starts nothing (spec 6.6).
+      await writeAudit(this.pool, { at: now, action: 'auth.provider_tested', actorUserId: request.user_id, detail: { method: provider } });
+      return { location: `${this.base}/#/settings/sign-in?googleTest=ok&address=${encodeURIComponent(identity.email ?? '')}` };
+    }
+
+    let sendCode: { email: string; code: string } | null = null;
+    const outcome = await this.tx(async (c): Promise<CallbackOutcome> => {
+      try {
+        const { user, linked } = await this.findAccount(c, identity, now);
+        await this.refuseUnusable(c, user, now);
+        if (request.purpose === 'test' && user.id !== request.user_id) throw new Refused('account', 'not_same_user', user.id);
+        const decision = decideLink({ outside: user.outside, linked }, this.linkToken(identity), { tenantId: settings.microsoft.tenantId });
+        if (decision === 'staff_use_microsoft') throw new Refused('staff_use_microsoft', 'staff_use_microsoft', user.id);
+        if (decision === 'account') throw new Refused('account', provider === 'google' ? 'email_unverified' : 'organisation_tenant', user.id);
+        if (decision === 'needs_proof') {
+          const pending = await this.pendingLink(c, user, identity, now);
+          sendCode = pending.send ? { email: user.email, code: pending.send } : null;
+          await this.audit(c, now, provider, 'link_code', user.id);
+          return { location: this.failed('link_code'), link: this.linkCookieValue(pending.id) };
+        }
+        if (linked) {
+          await c.query(
+            `UPDATE user_identities SET last_used_at = $4 WHERE provider = $1 AND issuer = $2 AND subject = $3 AND unlinked_at IS NULL`,
+            [identity.provider, identity.issuer, identity.subject, now],
+          );
+        } else {
+          await this.link(c, user, identity, now);
+        }
+        if (request.purpose === 'test' && sessionToken) await this.endSessionOf(c, sessionToken, user.id, now);
+        const session = await startSession(c, user, provider, identity.secondCheck, now, this.config.auth.sessionHours);
+        const to = request.return_to === '#/' ? `${this.base}/#/signed-in` : `${this.base}/#/signed-in?returnTo=${encodeURIComponent(request.return_to)}`;
+        return { location: to, session: { token: session.token, expiresAt: session.expiresAt } };
+      } catch (e) {
+        if (e instanceof Refused) return this.refuse(c, provider, e);
+        throw e;
+      }
+    }).catch(async (e) => {
+      // Two sign-ins racing to link the same provider account: the loser is refused, not failed.
+      if ((e as { code?: string }).code === '23505') return this.refuse(this.pool, provider, new Refused('account', 'already_linked', null));
+      throw e;
+    });
+
+    const pending = sendCode as { email: string; code: string } | null;
+    if (pending) {
+      try {
+        await this.sender.send(pending.email, pending.code, this.config.auth.codeTtlMinutes);
+      } catch {
+        console.error('An address-proof code could not be delivered');
+        await writeAudit(this.pool, { at: now, action: 'auth.code_send_failed', detail: { method: provider } });
+      }
+    }
+    return outcome;
+  }
+
+  /**
+   * The one-time address proof (spec 7): the code emailed to the Kainow address links the waiting provider account and
+   * signs the person in. Ten minutes and five tries (D66); used once. Returns null on any failure.
+   */
+  async linkCode(cookieValue: string | undefined, rawCode: unknown): Promise<SignInResult | null> {
+    const now = this.clock();
+    const code = typeof rawCode === 'string' ? rawCode.trim() : '';
+    const id = this.linkIdFrom(cookieValue);
+    if (!id || !/^\d{6}$/.test(code)) return null;
+    const settings = await this.settings.current();
+    return this.tx(async (c) => {
+      const row = (await c.query<LinkRow>(`SELECT * FROM link_codes WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+      if (!row) return null;
+      const fail = async (reason: string) => {
+        await this.audit(c, now, row.provider, reason, row.user_id);
+        return null;
+      };
+      if (row.consumed_at || row.expires_at <= now) return fail('no_valid_code');
+      if (!safeEqual(row.code_hash, this.hashLinkCode(row.id, code))) {
+        const attempts = row.attempts + 1;
+        await c.query(`UPDATE link_codes SET attempts = $2, consumed_at = $3 WHERE id = $1`, [row.id, attempts, attempts >= this.config.auth.maxCodeAttempts ? now : null]);
+        return fail('wrong_code');
+      }
+      await c.query(`UPDATE link_codes SET consumed_at = $2 WHERE id = $1`, [row.id, now]);
+      const user = await findUserById(c, row.user_id, true);
+      try {
+        if (!user) throw new Refused('account', 'unknown', null);
+        await this.refuseUnusable(c, user, now);
+        const identity: Identity = {
+          provider: row.provider, issuer: row.issuer, subject: row.subject, tenantId: row.tenant_id, email: user.email, emailVerified: false, secondCheck: null,
+        };
+        // The rules are asked again: the person's mark, or the settings, may have changed while the code was waiting.
+        if (decideLink({ outside: user.outside, linked: false }, this.linkToken(identity), { tenantId: settings.microsoft.tenantId }) !== 'needs_proof') {
+          throw new Refused('account', 'link_refused', user.id);
+        }
+        await this.link(c, user, identity, now);
+        // The provider's report of a second check was not kept while the code waited, so it reads "not reported".
+        const session = await startSession(c, user, row.provider, null, now, this.config.auth.sessionHours);
+        return { token: session.token, expiresAt: session.expiresAt, user: toAuthUser(user) };
+      } catch (e) {
+        if (e instanceof Refused) return fail(e.audit);
+        throw e;
+      }
+    }).catch((e) => {
+      if ((e as { code?: string }).code === '23505') return null;
+      throw e;
+    });
+  }
+
+  /** The configuration for a provider that is set up, or null when it is not. Throws when it cannot be reached. */
+  private async configuration(provider: SignInProvider, s: SignInSettings): Promise<Configuration | null> {
+    if (provider === 'microsoft' ? !microsoftReady(s) : !googleReady(s)) return null;
+    const clientId = (provider === 'microsoft' ? s.microsoft.clientId : s.google.clientId) as string;
+    // With "Accepts other organisations" Kainow uses Microsoft's `common` endpoint; otherwise the tenant's own.
+    const tenant = s.microsoft.acceptsOtherOrganisations ? 'common' : (s.microsoft.tenantId as string);
+    const secret = await this.settings.providerSecret(provider);
+    return this.providers.configuration(this.providers.issuerFor(provider, tenant), clientId, secret);
+  }
+
+  /**
+   * Exchanges the code and has openid-client verify the ID token (signature, issuer, audience, expiry, nonce; state and
+   * PKCE). For Microsoft's `common` endpoint openid-client builds the expected issuer from the token's own `tid`; the
+   * issuer is then checked again here against the same rule, and the tenant against the setting.
+   */
+  private async verify(provider: SignInProvider, s: SignInSettings, query: URLSearchParams, state: string, request: RequestRow): Promise<Identity | null> {
+    const config = await this.configuration(provider, s);
+    if (!config) return null;
+    const client = await openIdClient();
+    const current = new URL(this.redirectUri(provider));
+    current.search = query.toString();
+    const tokens = await client.authorizationCodeGrant(config, current, {
+      expectedState: state,
+      expectedNonce: request.nonce,
+      pkceCodeVerifier: request.code_verifier,
+      idTokenExpected: true,
+    });
+    const claims = tokens.claims() as (IDToken & Record<string, unknown>) | undefined;
+    if (!claims) return null;
+    const secondCheck = secondCheckReported(claims);
+    if (provider === 'microsoft') {
+      const tid = str(claims.tid);
+      const oid = str(claims.oid);
+      if (!tid || !oid || claims.iss !== this.providers.issuers.microsoft(tid)) return null;
+      if (!s.microsoft.acceptsOtherOrganisations && !sameTenant(tid, s.microsoft.tenantId)) return null;
+      // The organisation's own tenant vouches for preferred_username; any other tenant only for `email`.
+      const email = normaliseEmail(claims.email) ?? (sameTenant(tid, s.microsoft.tenantId) ? normaliseEmail(claims.preferred_username) : null);
+      return { provider, issuer: claims.iss, subject: oid, tenantId: tid, email, emailVerified: false, secondCheck };
+    }
+    if (claims.iss !== this.providers.issuers.google || !str(claims.sub)) return null;
+    return { provider, issuer: claims.iss, subject: claims.sub, tenantId: null, email: normaliseEmail(claims.email), emailVerified: claims.email_verified === true, secondCheck };
+  }
+
+  /** Spec 7: the live link for this provider account; else the invited address (an account, or an open invitation). */
+  private async findAccount(c: PoolClient, identity: Identity, now: Date): Promise<{ user: UserRow; linked: boolean }> {
+    const link = (
+      await c.query<{ user_id: string }>(
+        `SELECT user_id FROM user_identities WHERE provider = $1 AND issuer = $2 AND subject = $3 AND unlinked_at IS NULL`,
+        [identity.provider, identity.issuer, identity.subject],
+      )
+    ).rows[0];
+    if (link) {
+      const user = await findUserById(c, link.user_id, true);
+      if (!user) throw new Refused('account', 'unknown', null);
+      return { user, linked: true };
+    }
+    if (!identity.email) throw new Refused('account', 'no_address', null);
+    const user =
+      (await findUserByEmail(c, identity.email, true)) ??
+      ((await accountForInvitation(c, identity.email, now, { organisationDomainsOnly: false })) && (await findUserByEmail(c, identity.email, true)));
+    if (!user) throw new Refused('account', 'unknown', null);
+    // Only the linked provider account signs in to an account (spec 7): another one claiming the address is refused.
+    const other = await c.query(`SELECT 1 FROM user_identities WHERE user_id = $1 AND provider = $2 AND unlinked_at IS NULL`, [user.id, identity.provider]);
+    if (other.rowCount) throw new Refused('account', 'other_account_linked', user.id);
+    return { user, linked: false };
+  }
+
+  /** Disabled, locked and setup-lapsed accounts cannot sign in by any method. */
+  private async refuseUnusable(c: PoolClient, user: UserRow, now: Date): Promise<void> {
+    if (!SIGN_IN_STATUSES.includes(user.status)) throw new Refused('account', 'disabled', user.id);
+    if (user.locked_until && user.locked_until > now) throw new Refused('account', 'locked', user.id);
+    if (await setupLapsed(c, user.id, user.status, now)) throw new Refused('account', 'setup_lapsed', user.id);
+  }
+
+  private linkToken(identity: Identity): LinkToken {
+    return { provider: identity.provider, tid: identity.tenantId, emailVerified: identity.emailVerified };
+  }
+
+  private async link(c: PoolClient, user: UserRow, identity: Identity, now: Date): Promise<void> {
+    await c.query(
+      `INSERT INTO user_identities (id, user_id, provider, issuer, subject, tenant_id, email_at_link, linked_at, last_used_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)`,
+      [uuidv7(now.getTime()), user.id, identity.provider, identity.issuer, identity.subject, identity.tenantId, user.email, now],
+    );
+    await writeAudit(c, { at: now, action: 'auth.identity_linked', actorUserId: user.id, subjectType: 'user', subjectId: user.id, detail: { method: identity.provider } });
+  }
+
+  /**
+   * The link waiting for the emailed proof. A new code replaces earlier unused ones, except that within the resend gap
+   * the open one for the same provider account is kept and nothing is sent again (the D66 rules).
+   */
+  private async pendingLink(c: PoolClient, user: UserRow, identity: Identity, now: Date): Promise<{ id: string; send: string | null }> {
+    const since = new Date(now.getTime() - this.config.auth.codeResendSeconds * 1000);
+    const recent = (
+      await c.query<{ id: string }>(
+        `SELECT id FROM link_codes WHERE user_id = $1 AND provider = $2 AND issuer = $3 AND subject = $4
+            AND consumed_at IS NULL AND expires_at > $5 AND created_at > $6
+          ORDER BY created_at DESC LIMIT 1`,
+        [user.id, identity.provider, identity.issuer, identity.subject, now, since],
+      )
+    ).rows[0];
+    if (recent) return { id: recent.id, send: null };
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const id = uuidv7(now.getTime());
+    await c.query(`UPDATE link_codes SET consumed_at = $2 WHERE user_id = $1 AND consumed_at IS NULL`, [user.id, now]);
+    await c.query(
+      `INSERT INTO link_codes (id, user_id, provider, issuer, subject, tenant_id, code_hash, expires_at, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [id, user.id, identity.provider, identity.issuer, identity.subject, identity.tenantId, this.hashLinkCode(id, code),
+        new Date(now.getTime() + this.config.auth.codeTtlMinutes * 60_000), now],
+    );
+    return { id, send: code };
+  }
+
+  /** Ends the browser's current session when it belongs to this person (Microsoft's Test renews it). */
+  private async endSessionOf(c: PoolClient, token: string, userId: string, now: Date): Promise<void> {
+    const current = await this.auth.resolveSession(token);
+    if (current?.user.id === userId) await c.query(`UPDATE sessions SET revoked_at = $2 WHERE id = $1 AND revoked_at IS NULL`, [current.sessionId, now]);
+  }
+
+  private hashLinkCode(id: string, code: string): string {
+    return createHmac('sha256', this.config.authSecret).update(`link:${id}:${code}`).digest('hex');
+  }
+
+  /** `<link_codes id>.<keyed digest>`: names the waiting link, and cannot be made up without the server secret. */
+  private linkCookieValue(id: string): string {
+    return `${id}.${createHmac('sha256', this.config.authSecret).update(`link-cookie:${id}`).digest('base64url')}`;
+  }
+
+  private linkIdFrom(value: string | undefined): string | null {
+    const dot = value?.indexOf('.') ?? -1;
+    if (!value || dot < 1) return null;
+    const id = value.slice(0, dot);
+    return /^[0-9a-f-]{36}$/.test(id) && safeEqual(value, this.linkCookieValue(id)) ? id : null;
+  }
+
+  private failed(reason: FailureReason): string {
+    return `${this.base}/#/sign-in?failed=${reason}`;
+  }
+
+  private async audit(db: Pool | PoolClient, at: Date, method: SignInProvider, reason: string, userId: string | null): Promise<void> {
+    await writeAudit(db, { at, action: 'auth.sign_in_failed', actorUserId: userId, detail: { method, reason } });
+  }
+
+  private async refuse(db: Pool | PoolClient, provider: SignInProvider, r: Refused): Promise<CallbackOutcome> {
+    await this.audit(db, this.clock(), provider, r.audit, r.userId);
+    return { location: this.failed(r.reason) };
+  }
+
+  private async tx<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await work(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+}

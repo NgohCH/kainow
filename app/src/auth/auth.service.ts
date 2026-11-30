@@ -11,7 +11,7 @@ import { AuditSampler } from './request-limit';
 import { startSession, tokenHash } from './session-start';
 import { CODE_SENDER, CLOCK, type AuthContext, type AuthUser, type Clock, type CodeSender } from './tokens';
 
-interface UserRow {
+export interface UserRow {
   id: string;
   email: string;
   display_name: string;
@@ -23,7 +23,7 @@ interface UserRow {
 }
 
 /** Account states that may sign in: Active, and Invited (an invitee who has not signed in yet). */
-const SIGN_IN_STATUSES = ['active', 'invited'];
+export const SIGN_IN_STATUSES = ['active', 'invited'];
 
 export interface SignInResult {
   token: string;
@@ -228,33 +228,12 @@ export class AuthService {
    * invitation (not answered, not replaced or revoked, not expired) on a currently eligible domain gets an
    * ordinary member account when it first asks for a code. Any other unknown address gets nothing.
    */
-  private async accountForInvitee(email: string, now: Date): Promise<UserRow | null> {
-    const { rows } = await this.pool.query<{ display_name: string | null }>(
-      `SELECT i.display_name FROM invitations i
-         JOIN eligible_domains d ON d.domain = split_part(i.email, '@', 2) AND d.removed_at IS NULL
-        WHERE i.email = $1 AND i.status = 'invited' AND i.expires_at > $2
-        ORDER BY i.issued_at DESC LIMIT 1`,
-      [email, now],
-    );
-    if (!rows[0]) return null;
-    const id = uuidv7(now.getTime());
-    const displayName = rows[0].display_name?.trim() || email.split('@')[0];
-    await this.pool.query(
-      `INSERT INTO users (id, email, display_name, role, status, outside, created_at, updated_at) VALUES ($1, $2, $3, 'member', 'invited', $5, $4, $4)
-       ON CONFLICT DO NOTHING`,
-      [id, email, displayName, now, await outsideForNewAccount(this.pool, email)],
-    );
-    await writeAudit(this.pool, { at: now, action: 'user.created_for_invitation', subjectType: 'user', subjectId: id });
-    return this.findUser(this.pool, email);
+  private accountForInvitee(email: string, now: Date): Promise<UserRow | null> {
+    return accountForInvitation(this.pool, email, now, { organisationDomainsOnly: true });
   }
 
-  private async findUser(db: Pool | PoolClient, email: string, forUpdate = false): Promise<UserRow | null> {
-    const { rows } = await db.query<UserRow>(
-      `SELECT id, email, display_name, role, status, outside, locked_until, failed_code_attempts
-         FROM users WHERE email = $1${forUpdate ? ' FOR UPDATE' : ''}`,
-      [email],
-    );
-    return rows[0] ?? null;
+  private findUser(db: Pool | PoolClient, email: string, forUpdate = false): Promise<UserRow | null> {
+    return findUserByEmail(db, email, forUpdate);
   }
 
   /**
@@ -291,6 +270,49 @@ export class AuthService {
   }
 }
 
-function toAuthUser(row: UserRow): AuthUser {
+export function toAuthUser(row: UserRow): AuthUser {
   return { id: row.id, email: row.email, displayName: row.display_name, role: row.role, outside: row.outside };
+}
+
+const USER_COLUMNS = 'id, email, display_name, role, status, outside, locked_until, failed_code_attempts';
+
+export async function findUserByEmail(db: Pool | PoolClient, email: string, forUpdate = false): Promise<UserRow | null> {
+  const { rows } = await db.query<UserRow>(`SELECT ${USER_COLUMNS} FROM users WHERE email = $1${forUpdate ? ' FOR UPDATE' : ''}`, [email]);
+  return rows[0] ?? null;
+}
+
+export async function findUserById(db: Pool | PoolClient, id: string, forUpdate = false): Promise<UserRow | null> {
+  const { rows } = await db.query<UserRow>(`SELECT ${USER_COLUMNS} FROM users WHERE id = $1${forUpdate ? ' FOR UPDATE' : ''}`, [id]);
+  return rows[0] ?? null;
+}
+
+/**
+ * Makes the Invited member account for an address with an open project invitation (not answered, not replaced or
+ * revoked, not expired), as the first sign-in of an invitee does. With `organisationDomainsOnly` (emailed codes) the
+ * address must be on a current approved domain; a provider sign-in also serves outside invitees (spec 7). The mark is
+ * fixed here (spec 4.1). Returns the account, or null when there is no such invitation.
+ */
+export async function accountForInvitation(
+  db: Pool | PoolClient,
+  email: string,
+  now: Date,
+  opts: { organisationDomainsOnly: boolean },
+): Promise<UserRow | null> {
+  const { rows } = await db.query<{ display_name: string | null }>(
+    `SELECT i.display_name FROM invitations i
+      WHERE i.email = $1 AND i.status = 'invited' AND i.expires_at > $2
+        AND ($3::boolean IS FALSE OR EXISTS (SELECT 1 FROM eligible_domains d WHERE d.domain = split_part(i.email, '@', 2) AND d.removed_at IS NULL))
+      ORDER BY i.issued_at DESC LIMIT 1`,
+    [email, now, opts.organisationDomainsOnly],
+  );
+  if (!rows[0]) return null;
+  const id = uuidv7(now.getTime());
+  const displayName = rows[0].display_name?.trim() || email.split('@')[0];
+  const made = await db.query(
+    `INSERT INTO users (id, email, display_name, role, status, outside, created_at, updated_at) VALUES ($1, $2, $3, 'member', 'invited', $5, $4, $4)
+     ON CONFLICT DO NOTHING`,
+    [id, email, displayName, now, await outsideForNewAccount(db, email)],
+  );
+  if (made.rowCount) await writeAudit(db, { at: now, action: 'user.created_for_invitation', subjectType: 'user', subjectId: id });
+  return findUserByEmail(db, email);
 }
