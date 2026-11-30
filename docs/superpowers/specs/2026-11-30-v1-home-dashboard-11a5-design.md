@@ -1,6 +1,6 @@
 # Sub-project 11a.5: Home as a personal dashboard
 
-Status: Draft for the Product Owner, 30 November 2026 (builder check done). Built after 11a.4 (Gantt, PR 32) and before v0.1.
+Status: Approved by the Product Owner, 30 November 2026; built 30 November 2026 (decision D146, catalogue C122). Built after 11a.4 (Gantt, PR 32) and before v0.1. Build rulings are in section 14.
 
 ## 1. Why
 
@@ -250,3 +250,20 @@ C116's `needsYou` view moves to `#/needs-you`.
 - The exact tile notes' wording, in plain language.
 - How the server shares code with `PersonalService` (extract or call).
 - Whether to add an optional `?items=` filter to `/dashboard/home` for speed. Not required.
+
+## 14. Build rulings (30 November 2026)
+
+- The catalogue has 30 items: 12 My work, 10 My projects and 8 Organisation.
+- A team member starts with "Waiting for my review", since the Reviews page now includes questions.
+- Parents hold no tasks, so a parent's project row is the parent with its readable sub-projects folded in ("all items"), each record counted once; a sub-project read only directly stands alone.
+- Every project figure uses the same record rule as the project Figures, counted at every task level, so tiles, charts and Task 4 lists agree.
+- Projects read only through an Audit or Oversight grant are in My projects.
+- Every organisation link names the statuses it counts (all five) and the department or ownership where it filters; Leadership and Analytics read them from the address. "On time" sorts the lowest first.
+- Chart mark links are positioned links over the drawing; the "Show as a table" toggle keeps its fixed name with `aria-pressed`.
+- The person menu's "Customise" became "Arrange my Home page" (opens Home arranging); the leadership card fields stay on the Leadership page's own Customise.
+- Needs you can be moved but never removed; the header button keeps the name "Arrange my page" (a toggle); Done returns focus to it; Tab-away or Escape cancels a keyboard move; after Move earlier or later, focus stays on the pressed button while it is enabled, else moves to the handle.
+- Put back the default also clears the old hidden-list choice.
+- Below 900 px, the open person menu has a clear layer behind it, so a tap outside only closes the menu.
+- Home's My projects list keeps the "n in History" link (D138).
+- The full server suite runs once after the final fix wave; focused tests run per task.
+- Results: `GET /dashboard/home` p95 113.6 ms (Administrator in 10 projects; aim 500 ms); accessibility audit 0 violations across 575 screen states; browser smoke 12 journeys, 37 of 37 checks.
