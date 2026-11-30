@@ -4,7 +4,7 @@
 
 The Project Manager runs the project day to day. You set it up, bring people in, add notes, have the AI find proposals, keep the work moving and prepare reviews. You do **not** authorise proposals yourself unless you are also the Owner or a Sponsor (possible in a small team).
 
-A **Deputy Project Manager** helps with most of this. Where a step below is for the Project Manager only, it says so.
+A **Deputy Project Manager** helps with the day-to-day work: adding notes and having the AI read them, moving and reopening tasks, moderating discussion and preparing deadline reviews. A Deputy **cannot** invite or appoint people, move the project from one status to another, correct an AI proposal or give a meeting date. Steps that are for the Project Manager only say so.
 
 If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) first.
 
@@ -25,6 +25,8 @@ You become its Project Manager. The project starts as a **Draft**.
 
 ## 2. Bring the people in
 
+*Project Manager (a Deputy cannot invite).*
+
 Open the **People** tab. In **Invite someone**, give the person's work email, their role and their dates, then choose **Send invitation**. They sign in with a code and accept.
 
 Before the project can leave Draft it needs:
@@ -33,7 +35,7 @@ Before the project can leave Draft it needs:
 - at least one **Member** who is not you;
 - an **Owner** or at least one **Sponsor**.
 
-You may invite Members and Deputies. The Owner is appointed by an Enterprise Administrator; a Sponsor by an Administrator or the Owner. Ask them early.
+You may invite Members and Deputies; so may the Owner and the Sponsors. The Owner is appointed by an Enterprise Administrator; a Sponsor by an Administrator or the Owner. Ask them early.
 
 > **Kainow says:** "That address is not in an eligible organisation domain."\
 > **Why:** only people at your organisation's email domains can be invited.\
@@ -43,9 +45,11 @@ You may invite Members and Deputies. The Owner is appointed by an Enterprise Adm
 > **Why:** combined roles are allowed only in a small team (fewer than seven people).\
 > **What to do:** arrange for different people to hold these roles before the seventh person joins.
 
-Invitations last 7 days by default. On the People tab you can send one again, or revoke one nobody has answered.
+Invitations last 7 days by default. On the People tab you can choose **Send again**, or **Withdraw** one nobody has answered.
 
 ## 3. Start the project
+
+*Project Manager (the Owner and Sponsors can too).*
 
 On the **Overview** tab, under **Change the project**:
 
@@ -61,14 +65,14 @@ On the **Overview** tab, under **Change the project**:
 
 1. Choose **Add notes** at the top of the project page. **Paste text** or **Upload a file** (TXT, Markdown, Word or a PDF with selectable text).
 2. Open the note. Under **Proposals from this version**, choose **Find decisions and actions**. Kainow sends this version to the AI, which takes about a minute.
-3. Open the review. Check that each proposal says what the quoted passage says. If the notes give dates like "by 12 December" without a year, give the meeting date so Kainow can work out the due dates.
-4. Where a proposal is wrong, choose **Correct…** to fix its type, wording, owner or due date. The AI's original is kept, and the correction is shown as **Changed by a person**.
+3. Open the review. Check that each proposal says what the quoted passage says. If the notes give dates like "by 12 December" without a year, the Project Manager gives the meeting date so Kainow can work out the due dates.
+4. Where a proposal is wrong, the Project Manager (not a Deputy), the Owner or a Sponsor chooses **Correct…** to fix its type, wording, owner or due date. The AI's original is kept, and the correction is shown as **Changed by a person**.
 
 Members' submitted notes wait for you to review and publish them. They appear in **Reviews**.
 
 > **Kainow says:** "Blocked — there is no AI allowance" (or another "Blocked — …" reason)\
 > **Why:** AI requests run only within the spending limits set for your organisation and your project. A blank limit means no allowance, never unlimited.\
-> **Who can help:** an Enterprise Administrator, or your project's Owner or Sponsor if the Administrator lets projects set their own limits.
+> **Who can help:** an Enterprise Administrator; or, if the Administrator lets projects set their own limits, you (as Project Manager), the Owner or a Sponsor.
 
 ## 5. Get proposals authorised
 
@@ -82,13 +86,13 @@ The **Work** tab shows the tasks as a board: **Not started**, **In progress**, *
 
 - You and your Deputies can **Start**, **Block**, **Unblock** and **Complete** any task, not only your own, and **Reopen** a completed one.
 - To change an authorised task's wording, assignee or dates, use **Propose a change**. The Owner or a Sponsor approves it.
-- Your Home's **Needs you** shows every blocked task in your projects, with its reason.
+- Your Home's **Needs you** shows every blocked task in your projects; the reason is on the task's page and on its box on the board.
 - Kainow reminds assignees 7 days and 1 day before a due date, and tells you when a Member's task is 3 days overdue (these are the defaults).
 
 ## 7. When the project pauses or ends
 
-- **Defer** (on the Overview, with a reason) pauses the project. It becomes read-only.
-- Before it restarts, every unfinished task needs a new due date. Open the **Deadline review** tab, propose the new dates, and the Owner or a Sponsor approves them. Then **Resume** it.
+- **Defer** (Project Manager, Owner or Sponsor; on the Overview, with a reason) pauses the project. It becomes read-only.
+- **Resume** brings it back (with a reason and the stage to continue in). Every unfinished task is marked **Deadline review required** and cannot start, unblock or complete until it has a new approved due date. You or a Deputy propose the dates on the **Deadline review** tab, before or after resuming, and the Owner or a Sponsor approves them.
 - Closing is the Owner's or a Sponsor's decision. They may let you prepare and close it on their behalf.
 
 ## What you cannot do, and who can
@@ -97,7 +101,7 @@ The **Work** tab shows the tasks as a board: **Not started**, **In progress**, *
 | --- | --- |
 | Authorise proposals, approve changes, accept a risk | The Owner or a Sponsor (you too, if you also hold one of those roles) |
 | Appoint the Owner | An Enterprise Administrator |
-| Close the project | The Owner or a Sponsor, or you if they have allowed it |
+| Close the project | The Owner or a Sponsor, or the Project Manager (not a Deputy) if they have allowed it |
 | Change the owning department | An Enterprise Administrator |
 | See the project's AI usage | You, the Owner and Sponsors (not Deputies) |
 

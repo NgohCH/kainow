@@ -41,7 +41,7 @@ For a **question**, choose who needs the answer; for a **risk**, its **Severity*
 
 Choose **Authorise**. The record appears on the project's **Work** tab, linked to its proposal and its source.
 
-> **Kainow says:** "Waiting for 1 more approval(s). Another Owner or Sponsor can approve it here."\
+> **Kainow says:** "Waiting for 1 more approval. Another Owner or Sponsor can approve it from this proposal."\
 > **Why:** your project needs more than one approval (one is the default; an Administrator can require two or three). Each approval must come from a different person.\
 > **Who can help:** another Owner or Sponsor of the project.
 
@@ -66,7 +66,7 @@ When someone uses **Propose a change**, **Add subtask** or **Propose cancellatio
 ## 6. Pausing, resuming and closing
 
 - You, like the Project Manager, can **Defer** an Active project (with a reason) and **Resume** it.
-- Before a paused project restarts, its unfinished tasks need new due dates: the Project Manager proposes them and you approve them.
+- When a paused project restarts, each unfinished task stays frozen (**Deadline review required**) until it has a new due date: the Project Manager or a Deputy proposes the dates, and you approve them.
 - Closing is yours: choose **Close** on the Overview. Every unfinished task, open question and open risk needs a decision first (cancel or keep; resolve or leave; hand over or accept). Choose the outcome: **Delivered** (nothing left outstanding), **Partially Delivered** or **Abandoned**. You may allow the Project Manager to prepare and close the project for you.
 
 ## What only you can do

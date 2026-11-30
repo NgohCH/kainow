@@ -43,7 +43,7 @@ Open a task by its title. Its page shows what it is, who authorised it, its due 
 | **Unblock** | The obstacle has gone | **How was it resolved?** |
 | **Complete** | The work is done | A **Completion note** |
 
-Blocking a task does not move its due date. The Project Manager sees your blocked tasks on their Home, with your reason.
+Blocking a task does not move its due date. The Project Manager sees your blocked tasks on their Home; your reason is on the task's page.
 
 > **Kainow says:** "Tasks change only while the project is Active."\
 > **Why:** a project that is still being set up, or is Deferred or Closed, does not accept task changes.\
@@ -93,6 +93,6 @@ Your colour scheme, light or dark, and other display choices are on **My profile
 | Authorise a proposal or approve a change | The Owner or a Sponsor |
 | Add notes directly (not as a submission), or have the AI read them | The Project Manager, a Deputy, the Owner or a Sponsor |
 | Reopen a completed task | The Project Manager or a Deputy |
-| Invite someone to the project | The Project Manager, the Owner or a Sponsor |
+| Invite someone to the project | The Project Manager, the Owner or a Sponsor (and an Enterprise Administrator for the leading roles) |
 
 More of these are in [Rules you will meet](rules-you-will-meet.md).

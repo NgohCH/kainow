@@ -21,8 +21,8 @@ If you open a page you are not allowed to see, Kainow shows your Home instead of
 > **What to do:** use the code in the most recent email. If it keeps failing, wait 30 minutes and ask for a new one.
 
 > **Kainow says:** "Too many sign-in requests. Wait a minute and try again."\
-> **Why:** too many codes were asked for in a short time.\
-> **What to do:** wait a minute. Kainow sends at most one code a minute to each person.
+> **Why:** too many sign-in requests came from your network in a short time.\
+> **What to do:** wait a minute. Note that Kainow sends at most one code a minute to each person, and none while an account is locked, without saying so: asking again too soon brings no new email.
 
 > **Kainow says:** "Unauthorized"\
 > **Why:** your session has ended. A session lasts 12 hours from sign-in.\
@@ -116,7 +116,7 @@ If you open a page you are not allowed to see, Kainow shows your Home instead of
 > **Why:** while an Active project lacks its Project Manager, a Member who is not the Project Manager, or an Owner or Sponsor, existing work continues but nothing new can be authorised or approved. The project page shows which role is missing.\
 > **What to do:** fill the role on the **People** tab.
 
-> **Kainow says:** "Waiting for … more approval(s). Another Owner or Sponsor can approve it here."\
+> **Kainow says:** "Waiting for … more approval. Another Owner or Sponsor can approve it …" (the ending depends on the screen)\
 > **Why:** your project needs more than one approval. One is the default; your Administrator can require two or three. Each approval must come from a different person.
 
 > **Kainow says:** "Not enough approvers: needs …, the project has …"\
@@ -224,14 +224,14 @@ While a project is **Deferred** or **Closed**, it is read-only. Most messages en
 
 ## Settings
 
-> **Kainow says:** "The Administrator has not allowed projects to change this setting."\
-> **Why:** some project settings follow the organisation unless an Administrator lets projects set their own. Examples are reminders, the calendar, AI limits, AI connections, the approval count and automatic analysis.
+> **Kainow says:** "The Administrator has not allowed projects to …" (for example "…to change this setting.", "…to set their own AI limits." or "…to change automatic analysis.")\
+> **Why:** some project settings follow the organisation unless an Administrator lets projects set their own. Examples are reminders, the calendar, AI limits, AI connections and automatic analysis.
 
 > **Kainow says:** "Approval counts are set by the Administrator."
 
 > **Kainow says:** "The reporting currency is fixed once figures exist."
 
-> **Kainow says:** "Only an Enterprise Administrator can change a project's owning department."
+> **Kainow says:** "Only an Enterprise Administrator can move a project to another owning department."
 
 ## Who may do what
 

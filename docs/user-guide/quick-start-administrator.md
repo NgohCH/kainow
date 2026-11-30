@@ -59,7 +59,7 @@ Look at each **Work rules** box once, before people start:
 
 - **Approvals:** how many Owners or Sponsors must approve (1 by default, up to 3), and whether projects may set their own count.
 - **Reminders and email:** working days or calendar days, the working weekdays (Monday to Friday by default), holidays, reminders (7 and 1 days before by default) and escalation (3 days after the due date by default).
-- **Access and records:** automatic archiving (12 months after closing by default), Audit and Oversight grant lengths (30 days by default, 90 at most), invitation validity (7 days by default) and whether project exports are allowed (off by default).
+- **Access and records:** automatic archiving (12 months after closing by default), Audit and Oversight grant lengths (30 days by default, and at most 90 days by default; you can change both), invitation validity (7 days by default) and whether project exports are allowed (off by default).
 - **Stage templates:** the types of project people choose from. Seven come ready-made.
 
 ## 6. People and departments

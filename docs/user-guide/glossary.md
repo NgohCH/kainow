@@ -16,7 +16,7 @@
 
 **Authorise.** To turn a proposal into an authorised record. Only the Owner or a Sponsor can authorise. Where a project needs more than one approval, each must come from a different person.
 
-**Awaiting Membership.** A label on a task whose assignee has been invited but has not yet accepted. The task cannot be started or completed until they do, but its due date still counts.
+**Awaiting Membership.** A label on a task whose assignee has been invited but has not yet accepted. The task cannot be started until they accept, and meanwhile only the Project Manager or a Deputy can complete it. Its due date still counts.
 
 **Blocked.** A task status: the work cannot continue. Blocking asks for a reason and does not move the due date.
 
@@ -72,7 +72,7 @@
 
 **Planned.** A project whose required people have all accepted. Proposals can be authorised from here on.
 
-**Project Manager.** Runs the project day to day. There is exactly one per project. The person who creates a project becomes its first Project Manager.
+**Project Manager.** Runs the project day to day. There is exactly one per project. The person who creates a project becomes its first Project Manager, except for the organisation's very first project, whose roles the Administrator appoints.
 
 **Proposal.** Something suggested for the project, by the AI from notes or discussion, or by a person (**Propose something**). It becomes a record only when authorised.
 

@@ -31,7 +31,7 @@ Everyone in a project holds one of these roles. In a small team (fewer than seve
 | Role | What they do | Who appoints them |
 | --- | --- | --- |
 | **Member** | Does the work assigned to them: starts, blocks and completes their own tasks, proposes things, takes part in discussion. | The Project Manager, the Owner or a Sponsor |
-| **Project Manager** | Runs the project day to day: adds notes and runs the AI, invites people, keeps tasks moving, prepares reviews. Exactly one per project. | An Enterprise Administrator, the Owner or a Sponsor (the person who creates a project becomes its first Project Manager) |
+| **Project Manager** | Runs the project day to day: adds notes and runs the AI, invites people, keeps tasks moving, prepares reviews. Exactly one per project. | An Enterprise Administrator, the Owner or a Sponsor (the person who creates a project becomes its first Project Manager, except for the organisation's very first project) |
 | **Deputy Project Manager** | Helps the Project Manager with most day-to-day work, such as moving tasks, reopening them and moderating discussion. Optional, and there can be several. | The Project Manager, the Owner or a Sponsor |
 | **Owner** | Is accountable for the project. **Authorises proposals** and approves changes. At most one per project. | An Enterprise Administrator |
 | **Sponsor** | Sponsors the project. **Authorises proposals** and approves changes, like the Owner. There can be several. | An Enterprise Administrator or the Owner |
