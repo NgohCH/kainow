@@ -31,19 +31,21 @@ The buttons appear in **Change the project** on the Overview, for the people who
 | Planned | **Make Active** | Active | Project Manager, Owner, Sponsor | **Reason (optional)** |
 | Planned | **Close as Abandoned** | Closed | Owner, Sponsor | Opens the Closing tab |
 | Active | **Defer** | Deferred | Project Manager, Owner, Sponsor | A **Reason** |
-| Active | **Close** | Closed | Owner, Sponsor (or the Project Manager when allowed) | Opens the Closing tab |
+| Active | **Close** | Closed | Owner, Sponsor | Opens the Closing tab |
 | Deferred | **Resume** | Active | Enterprise Administrator, Project Manager, Owner, Sponsor | A **Reason** and the **Stage to continue in** |
-| Deferred | **Close** | Closed | Owner, Sponsor (or the Project Manager when allowed) | Opens the Closing tab |
+| Deferred | **Close** | Closed | Owner, Sponsor | Opens the Closing tab |
 | Closed | **Reopen** | Active | Owner, Sponsor | A **Reason** and the **Stage to continue in** |
 
 After a move: "…: done." No other move exists. A project never goes back to Draft or Planned.
+
+A Project Manager whom an Owner or Sponsor has allowed to close the project has no **Close** button here: they close it through **Prepare closure** on the Overview, which opens the Closing tab. This works from Planned (as Abandoned), Active or Deferred (see Closing a project, below).
 
 A Deputy cannot move the project between statuses. An Enterprise Administrator may **Resume** a Deferred project, but makes no other move.
 
 What each move needs:
 
 - **Move to Planned**: the required roles accepted (a Project Manager, a Member who is not the Project Manager, and an Owner or a Sponsor; their roles may start later). See [People and roles](15-people-and-roles.md).
-- **Make Active**, **Fast-track to Active**, **Resume** and **Reopen**: the required roles Active today, and, with seven or more people, a different person in each of Project Manager, Owner and Sponsor.
+- **Make Active**, **Fast-track to Active**, **Resume** and **Reopen**: the required roles Active today, and, with seven or more people, nobody holding two of Project Manager, Owner and Sponsor (a Sponsor is not required). The count includes people whose roles start later.
 - Closing: see Closing a project, below.
 
 ## Stages
@@ -94,7 +96,7 @@ The project can be closed from **Planned**, **Active** or **Deferred**.
 
 The Owner or a Sponsor prepares the closure and closes the project.
 
-They can also let the Project Manager do it. In **Closing and reviews** on the Overview, or on the Closing tab, an Owner or Sponsor gives a **Reason for letting the Project Manager close this project** and chooses **Let the PM close this project**. "The Project Manager can now prepare and close this project." The Overview then shows "… may close this project. Allowed by …: …".
+They can also let the Project Manager do it. In **Closing and reviews** on the Overview, or on the Closing tab, an Owner or Sponsor gives a **Reason for letting the Project Manager close this project** and chooses **Let the PM close this project**. "The Project Manager can now prepare and close this project." The Overview then shows "… may close this project. Allowed by …: …". The Project Manager then uses **Prepare closure** on the Overview (the **Close** buttons under **Change the project** show only for the Owner or a Sponsor), and may close a Planned project too, as Abandoned.
 
 Any Owner or Sponsor can end this with **Take back the Project Manager's permission to close**. It also ends when the project closes or the Project Manager changes. When the Project Manager closes the project this way, each Owner and Sponsor is told by email.
 

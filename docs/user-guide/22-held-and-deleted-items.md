@@ -53,7 +53,7 @@ The project's **Overview** shows **Held for review** when there is anything to r
 
 Open a case to see the reporter, the **Reason given** and the **Cleaned text**. "Each removed credential shows as [credential removed], boxed and underlined. The original is not shown here." Under **What you can do**:
 
-- **Mark more**: if more secret text remains, select it in the cleaned text (or paste it, at least 4 characters) and choose **Remove it**. Kainow cleans it, and masks any other places that held it, for the Project Manager to check.
+- **Mark more**: if more secret text remains, select it in the cleaned text (or paste it, at least 4 characters) and choose **Remove it**. Kainow cleans it, and masks any other places that held it, as possible copies for the Project Manager or a Deputy to check. They are told.
 - **Release**: give a reason and choose **Release**. "The cleaned item and its confirmed copies go back to the people who could read them. The reporter and the Project Manager are told." The cleaned text stays cleaned. "Withdrawn AI outputs do not come back, and a hidden summary stays hidden until it is confirmed."
 
 A case cannot be released while its item waits for the protected key.
@@ -70,6 +70,8 @@ Open the case's **Possible copies**. The text itself is never shown. For each pl
 - **Dismiss — not the secret**, if it did not: "N dismissed. Their original text is back in place."
 
 Tick at least one place first.
+
+If the case is released while places are still unchecked, the release counts them as confirmed copies, so they stay masked.
 
 ## The security reviewer route
 
@@ -90,9 +92,16 @@ A deleted item leaves lists and search, and the AI no longer uses it. What came 
 
 A Deputy cannot delete or restore records, notes, minutes or summaries.
 
+A task, decision, question or risk can be deleted only once it is finished:
+
+- a task that is **Completed** or **Cancelled**;
+- a decision that is **Superseded** or **Withdrawn**;
+- a question that is **Resolved** or **Withdrawn**;
+- a risk that is **Resolved**, or **Accepted** with "No further review required".
+
 Some special cases:
 
-- A task with unfinished subtasks cannot be deleted: "Cancel or complete every subtask before deleting this task."
+- Deleting a task also deletes its subtasks, so they must be finished too. A task with unfinished subtasks cannot be deleted: "Cancel or complete every subtask before deleting this task."
 - A subtask of a deleted task comes back only after its parent: "Restore the parent task first."
 - A discussion transcript is not deleted as a whole: delete its messages instead.
 - A deleted message shows to readers as "Deleted by …: …". See [Discussion and meetings](12-discussion-and-meetings.md).
@@ -150,6 +159,15 @@ The list shows each **Item**, its **Kind** and when it was **Deleted**. Opening 
 > **Kainow says:** "Only the Project Manager, the Owner or a Sponsor can delete a source, and not while the project is Deferred or Closed."
 
 > **Kainow says:** "Only the Project Manager or a Deputy can restore a message."
+
+> **Kainow says:** "Cancel this task before deleting it."\
+> **Why:** a task can be deleted only once it is Completed or Cancelled.
+
+> **Kainow says:** "Withdraw or supersede this decision before deleting it."
+
+> **Kainow says:** "Resolve or withdraw this question before deleting it."
+
+> **Kainow says:** "Resolve this risk, or accept it with no further review, before deleting it."
 
 > **Kainow says:** "Cancel or complete every subtask before deleting this task."
 

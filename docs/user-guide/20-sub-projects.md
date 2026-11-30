@@ -6,7 +6,7 @@
 
 Some work repeats the same checklist across many teams: a programme run in each branch, or a rollout in each region. A **parent project** holds that checklist once, and each team works in its own **sub-project**.
 
-- The parent's leadership is shared with every sub-project. The parent's Project Manager, Owner and Sponsors are also each sub-project's Project Manager, Owner and Sponsors.
+- The parent's leadership is shared with every sub-project. The parent's Project Manager, Deputies, Owner and Sponsors are also each sub-project's Project Manager, Deputies, Owner and Sponsors.
 - A **shared item**, once authorised on the parent, becomes a task in every sub-project. Each sub-project assigns its copy and works on it.
 - Each sub-project can also have its own tasks, notes and discussions, which stay inside it.
 - The parent shows how every sub-project is doing, side by side.
@@ -82,7 +82,7 @@ Only the parent's Project Manager, while the parent is **Planned** or **Active**
 
 "It starts as a Draft with this project's Owner, Sponsor, Project Manager and Deputies, its stages, holidays and settings, and every shared item once it is Planned."
 
-Then open the sub-project and invite its own people on its **People** tab. A sub-project invites only **Deputy Project Manager** and **Member**. Its Project Manager, Owner and Sponsors are the parent's: they show there as **Shared from the parent project**, with "Managed on the parent project". Change them on the parent, and every sub-project follows.
+Then open the sub-project and invite its own people on its **People** tab. A sub-project invites only **Deputy Project Manager** and **Member**. The parent's Project Manager, Deputies, Owner and Sponsors are shared into it: they show there as **Shared from the parent project**, with "Managed on the parent project". Change them on the parent, and every sub-project follows.
 
 A sub-project needs a Member of its own before it can move to Planned. A sub-project cannot have sub-projects of its own.
 

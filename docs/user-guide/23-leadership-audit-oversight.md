@@ -12,7 +12,7 @@ Two kinds of access let someone see project information without taking part in t
 | **Scope** | The whole organisation, some departments, or named projects | One project |
 | **Given by** | An Enterprise Administrator | An Enterprise Administrator, the project's Owner or a Sponsor |
 | **How long** | From a first day to an optional last day | 30 days by default, at most 90 days by default (an Administrator can change both) |
-| **To yourself?** | Never | Never |
+| **To yourself?** | Never | Never approved by yourself, or by whoever recorded the request |
 
 ## Leadership access
 
@@ -78,7 +78,7 @@ On the project's **People** tab, the access section records a request:
 - the start date and optional end date;
 - whether it includes **Inspect Deleted Content** (this cannot be changed later).
 
-Someone other than the person who recorded it, and other than the person it is for, then approves or declines it. A grant can be **extended** by at most the maximum length at a time, **suspended**, **restored** and **revoked**, each with a reason. Nobody may approve, extend or restore their own access.
+Someone other than the person who recorded it, and other than the person it is for, then approves or declines it. A grant can be **extended** (a new end date, at most the maximum length beyond the current one), and **suspended**, **restored** or **revoked**, each of these three with a reason. Nobody may approve, extend or restore their own access.
 
 A grant does not renew itself. It ends on its end date. If the holder's role in the project is On Hold, the grant gives no access either.
 

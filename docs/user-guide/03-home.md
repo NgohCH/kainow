@@ -30,9 +30,9 @@ On the **Board**, there is one column for each kind of urgency that has somethin
 | Column | What lands in it |
 | --- | --- |
 | **Overdue** | Your own unfinished tasks whose due date has passed. |
-| **Review and decisions** | Changes and proposals you may approve and have not yet, such as "Authorise a proposal", "Change a task" or "Review a deadline". Also minutes waiting for you to publish, questions you asked that now have an answer to confirm, and, for a Project Manager or Deputy, deadline reviews to prepare. |
+| **Review and decisions** | Change requests you may approve and have not yet, such as "Change a task" or "Review a deadline". A new proposal is not listed here: it waits on its project's **Proposals** tab. "Authorise a proposal" appears only when a project needs more than one approval and someone else has already approved. Also minutes waiting for you to publish, questions you asked that now have an answer to confirm, and, for a Project Manager or Deputy, deadline reviews to prepare. |
 | **Blocked** | Your own blocked tasks. A Project Manager or Deputy also sees every blocked task in their projects. |
-| **Due soon** | Your tasks due within seven working days, and risk reviews coming up for you. A Project Manager or Deputy also sees resources past their needed-by date and possible copies of a reported secret to check. |
+| **Due soon** | Your tasks due within seven days, counted the way the project's calendar counts days (working days by default), and risk reviews coming up for you. A Project Manager or Deputy also sees resources past their needed-by date and possible copies of a reported secret to check. |
 
 Each item sits under its project's name and links to the task, proposal or page it is about. A column shows ten items, then **Show more**. On a narrow screen, one column shows at a time; pick it from **Column**.
 
@@ -76,7 +76,7 @@ When you have no project yet: "You are not in any project yet. A Project Manager
 
 ## Things to know
 
-- **Due soon** means due from today to seven working days ahead, by each project's own calendar.
+- **Due soon** means due from today to seven days ahead, counted the way the project's calendar counts days (working days by default).
 - **Progress** counts tasks without subtasks, plus subtasks, and leaves out cancelled ones. It measures tasks finished, not whether the project delivered what it set out to do.
 - A project where your role is **On Hold** shows "Your membership is on hold" and no figures.
 

@@ -6,7 +6,7 @@
 
 Two pages gather your work from every project in one place:
 
-- **My tasks**: every task assigned to you, overdue first.
+- **My tasks**: every task assigned to you (except in archived projects), overdue first.
 - **Reviews**: everything waiting for your review or decision.
 
 Both are in the side menu under **Work**.
@@ -45,7 +45,7 @@ Open the task, then use its buttons (**Start**, **Block**, **Unblock**, **Comple
 
 The table **Waiting for your review or decision** has the columns **Project**, **What**, **Since** and **Open**. It holds exactly the items in the **Review and decisions** column of Home's Needs you. These include:
 
-- proposals to authorise, if you are an Owner or Sponsor;
+- proposals that already have one approval and need yours, when a project needs more than one (new proposals wait on each project's **Proposals** tab instead);
 - changes to approve:
   - changing or cancelling a task;
   - replacing or withdrawing a decision;

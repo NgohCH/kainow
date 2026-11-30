@@ -10,7 +10,7 @@ Besides tasks, a project records three other kinds of authorised record. They al
 - **Decisions**: something the project has agreed.
 - **Risks**: something that could go wrong, and what is being done about it.
 
-Each table has **Export CSV** and **Save as output** for the people allowed to export. Each record has **Open its proposal**, **Report a suspected secret** and, for the Owner or a Sponsor, **Delete**.
+Each table has **Export CSV** and **Save as output** for the people allowed to export. Each record has **Open its proposal**, **Report a suspected secret** and, for the Owner or a Sponsor (or the Project Manager, if they have delegated it), **Delete**.
 
 ## Questions
 

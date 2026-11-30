@@ -132,7 +132,7 @@ Some project-level settings are not on this tab:
 ## Rules you will meet
 
 > **Kainow says:** "The Administrator has not allowed projects to change this setting."\
-> **Who can help:** an Enterprise Administrator.
+> **Who can help:** an Enterprise Administrator, who can always put the project's calendar, reminder and analysis settings back to the organisation's values.
 
 > **Kainow says:** "Only a Project Manager, Owner or Sponsor can change the project’s notification settings."
 

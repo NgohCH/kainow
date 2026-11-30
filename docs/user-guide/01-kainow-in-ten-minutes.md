@@ -86,7 +86,7 @@ Inside a project, the AI spending meter may also appear in the top bar, showing 
   > **Home is changing.** A customisable Home, with number tiles, charts and lists you arrange yourself, is coming in a later update. This guide will describe it once it arrives.
 
 - **My tasks** lists your tasks in every project, overdue first, as a board or by project or by due date.
-- **Reviews** lists everything waiting for your review or decision: proposals to authorise, changes to approve, minutes to publish, answered questions to confirm.
+- **Reviews** lists everything waiting for your review or decision: changes to approve, minutes to publish, answered questions to confirm. New proposals wait on each project's **Proposals** tab.
 - **Projects** lists your current projects and, under **History**, Deferred and Closed ones. **New project** is here too.
 
 ### Inside a project
@@ -117,7 +117,7 @@ Tasks have one of five statuses: **Not started**, **In progress**, **Blocked**, 
 ## Dates and times
 
 - Every date and time in Kainow is in **UTC+8**. The footer of every page says so.
-- **Due soon** means due between today and seven **working days** ahead, using the project's own calendar (Monday to Friday and the holidays your organisation has set, unless the project counts calendar days).
+- **Due soon** means due between today and seven days ahead, counted the way the project's calendar counts days: **working days** by default (Monday to Friday, without the holidays your organisation has set), or calendar days if the project counts those.
 - **Overdue** means the due date has passed and the task is not finished.
 
 ## Where to go next

@@ -22,7 +22,7 @@ The **bell** in the top bar shows how many notices you have not read. Choose it 
 - **Daily only**;
 - **Off**.
 
-**Away dates**: no notice emails or digests are sent to you on these dates. They are sent after you return. While you are away, urgent notices that were meant for you go to someone else who can act on them.
+**Away dates**: no notice emails are sent to you on these dates; they are sent after you return. A scheduled action-item email is simply skipped for you on those days. While you are away, or if your email preference is Off, overdue, subtask-past-its-parent and needs-a-new-assignee notices meant for you also go to someone else who can act on them, as well as to you.
 
 ## What Kainow sends, and when
 
@@ -34,7 +34,7 @@ These run only for **Active** projects. Times are 09:00 UTC+8 on working days, u
 | **Overdue** (escalation) | Once the task is 3 days overdue (by default), on the next working day. Sent once per overdue spell. | See below |
 | **Subtask past its parent's deadline** | When an unfinished subtask passes its parent's due date | The Project Manager (or the Owner and Sponsors, if the assignee is the Project Manager) |
 | **Due date set in the past** | When a due date is approved that has already passed | The assignee and the Project Manager |
-| **Risk review due**, **missed** | On the review date, and the morning after if missed | The risk's responsible person and the Project Manager |
+| **Risk review due**, **missed** | On the review date (the working day before, if it falls on a day off), and the morning after if missed | The risk's responsible person and the Project Manager |
 | **Task needs a new assignee** | When the assignee's role goes On Hold, expires or is revoked, or their invitation is declined or expires | The Project Manager; else the Owner and Sponsors; else the Administrators, with no task details |
 
 Who receives an overdue escalation:
@@ -49,7 +49,7 @@ The assignee is never the only recipient of their own escalation. If combined ro
 
 Completed and cancelled tasks, tasks waiting for a deadline review, and shared copies nobody has been assigned get no reminders.
 
-**While a project is Deferred or Closed**, reminders and escalations stop. When it becomes Active again, the Project Manager gets one summary of the work to check, not a backlog of missed notices. Reminders restart from the new approved due dates.
+**While a project is Deferred or Closed**, reminders and escalations stop. When it becomes Active again, the Project Manager and each person with open tasks get one summary of the work to check, not a backlog of missed notices. Reminders restart from the new approved due dates.
 
 ## The action-item email
 

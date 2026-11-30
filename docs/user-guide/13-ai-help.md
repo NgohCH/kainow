@@ -68,7 +68,7 @@ Facts from records, such as names, dates and statuses, are written by Kainow its
 - **Regenerate**: make a fresh AI version. Only the person who requested the draft can do this, and a new AI version does not include people's edits.
 - **Compare versions**: shows the lines added and removed between two versions.
 - **Download Markdown**.
-- **Share** or **Unshare**: a draft is private to the person who requested it until shared. Shared, it is visible to everyone who may read the project's content.
+- **Share** or **Unshare**: a draft is private to the person who requested it until shared. Shared, it is visible to everyone who may read the project's content and every source the draft used.
 - **Submit as output**: start an output from it. See [Outputs and exports](17-outputs-and-exports.md).
 
 Who can change a draft: the person who requested it; and the Project Manager or a Deputy once it is shared.
@@ -107,7 +107,7 @@ The **AI** tab shows how the project uses AI. Three boxes:
 - **Limits**: the project's **Monthly limit in MYR**, an optional **Daily limit**, an optional **Limit for each person in this project, per month**, and the attempts and wait per request. A project may only lower the last two below the organisation's values. "Blank or zero means no allowance, never unlimited." A project with no limits saved has no AI allowance.
 - **Usage**: this month's and today's confirmed, uncertain and reserved amounts, by person, by kind of work and by connection. Counts and amounts only, never a prompt or answer. Usage is visible to the Project Manager, the Owner and Sponsors, but not to Deputies.
 
-**Who can change connections and limits:** an Enterprise Administrator always. The Project Manager, the Owner or a Sponsor can too, but only if the Administrator allows projects to (two separate switches), and only while the project is Draft, Planned or Active. **Disable** works in any state.
+**Who can change connections and limits:** an Enterprise Administrator; and the Project Manager, the Owner or a Sponsor, if the Administrator allows projects to (two separate switches). For everyone, Administrators included, changes are possible only while the project is Draft, Planned or Active. **Disable** works in any state.
 
 ## Spending: why AI may say "Blocked"
 

@@ -19,7 +19,7 @@ The **Projects** page lists every project you take part in, by state. It is wher
 - **History**: two tables.
   - **Deferred**, with the day each project was deferred and the reason.
   - **Closed**, with the day each closed and its outcome (**Delivered**, **Partially Delivered** or **Abandoned**).
-- **Include archived**, shown when you have archived projects. A Closed project is archived automatically after 12 months by default, and can be archived earlier by its Project Manager, Owner or a Sponsor. Tick it to see archived projects too.
+- **Include archived (…)**, with a count, shown when you have archived projects. A Closed project is archived automatically after 12 months by default, and can be archived earlier by its Project Manager, Owner or a Sponsor. Tick it to see archived projects too.
 
 A parent project's row has **Show its sub-projects**, which opens the list of its sub-projects under it.
 

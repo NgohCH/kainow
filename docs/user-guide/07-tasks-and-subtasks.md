@@ -1,6 +1,6 @@
 # Tasks and subtasks: the Work tab and the task page
 
-*Anyone in the project can read tasks. The assignee, the Project Manager and Deputies move them. Anyone with a role can propose changes; the Owner or a Sponsor approves them.*
+*Anyone in the project can read tasks. The assignee, the Project Manager and Deputies move them. The assignee, the Project Manager, a Deputy, the Owner or a Sponsor can propose changes; the Owner or a Sponsor approves them.*
 
 ## What this is for
 
@@ -86,7 +86,7 @@ Open a task by its title, or choose **Open full page** in the side panel. The pa
 | **Completed** | The work is finished. |
 | **Cancelled** | The work will not be done. Final: renewed work needs a new task. |
 
-**Overdue** (past due and not finished) and **Due soon** (within seven working days) are labels Kainow works out. You never set them.
+**Overdue** (past due and not finished) and **Due soon** (due within seven days, counted the way the project's calendar counts days (working days by default)) are labels Kainow works out. You never set them.
 
 ### Moving a task
 

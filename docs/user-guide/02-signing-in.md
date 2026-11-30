@@ -97,7 +97,7 @@ Nobody is ever deleted, so the history stays complete. If the account is enabled
 
 ## The first Administrator's setup link
 
-Whoever installs Kainow sends the first Enterprise Administrator a one-time **setup link**, valid for 7 days. It opens the sign-in page with the line "You are setting up Kainow as its first Enterprise Administrator." After signing in, the Administrator registers the organisation. See [Your first week as an Enterprise Administrator](quick-start-administrator.md).
+Whoever installs Kainow sends the first Enterprise Administrator a one-time **setup link**, valid for 7 days. It opens the sign-in page with the line "You are setting up Kainow as its first Enterprise Administrator. …" After signing in, the Administrator registers the organisation. See [Your first week as an Enterprise Administrator](quick-start-administrator.md).
 
 > **Kainow says:** "This setup link has been used. Sign in instead."
 

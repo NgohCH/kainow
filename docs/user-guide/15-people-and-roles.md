@@ -62,13 +62,12 @@ From top to bottom:
 | **Active** | The person holds the role today. |
 | **On Hold** | Held, with its reason (for example "Account disabled"). It gives no access. |
 | **Expired** | The expiry date has passed. |
-| **Revoked** | Ended by a manager or by a handover. |
 
-- **Actions**: the buttons below, or "None" if you may not change this role.
+- **Actions**: the buttons below, or "None" if you may not change this role. In a sub-project, rows shared from the parent read "Managed on the parent project".
 
 A role starts at the beginning of its start day. Its expiry date is the last day it counts: it ends at midnight that night (Kainow counts days in UTC+8).
 
-Roles that have been removed are listed under **Earlier appointments**.
+Roles that have been removed, by a manager or by a handover, are not in the table: they are listed under **Earlier appointments**.
 
 ## Inviting someone
 
@@ -92,11 +91,11 @@ A person who has no Kainow account yet gets one the first time they ask for a si
 
 The emailed link opens the **Invitation** page: "You are invited to … as …, from … to …." The person signs in with the invited address, then chooses **Accept** or **Decline**.
 
-- If the role starts today and the project is Active, Kainow opens the project.
+- If the role starts today, Kainow opens the project.
 - Otherwise: "Accepted. Your role starts on …; the project will appear then."
 - On **Decline**: "Declined. The person who invited you can reassign the role."
 
-An invitation cannot be accepted while the project is Deferred or Closed. It can be declined at any time.
+An invitation cannot be accepted while the project is Deferred or Closed. It can be declined in any project status, but only while it is still waiting: an expired invitation is refused ("This invitation has expired. Ask for a new one."), and so is one that was withdrawn or already answered.
 
 ### The Invitations table
 
@@ -124,7 +123,7 @@ There is no button to appoint an existing person directly, or to change a role's
 
 ### One Project Manager, one Owner
 
-A project has one Project Manager and one Owner at a time. When someone new accepts either role, the current holder is replaced: at once if the newcomer starts today, or on the day before the newcomer starts if they start later.
+A project has one Project Manager and one Owner at a time. When someone new accepts either role, the current holder is replaced: at once if the newcomer starts today. If the newcomer starts later, the current holder's role ends on the day before, and the newcomer takes over on their start day.
 
 ## Holds and findings
 

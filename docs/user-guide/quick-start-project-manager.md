@@ -76,7 +76,7 @@ Members' submitted notes wait for you to review and publish them. They appear in
 
 ## 5. Get proposals authorised
 
-Proposals are authorised by the **Owner or a Sponsor**. Tell them when there is a batch to review: it shows in their **Reviews** and **Needs you**. Once authorised, each task appears on the **Work** tab with its assignee and due date.
+Proposals are authorised by the **Owner or a Sponsor**. Tell them when there is a batch to review: new proposals wait on the project's **Proposals** tab (its number shows how many), not in their Reviews. Once authorised, each task appears on the **Work** tab with its assignee and due date.
 
 If someone named in the notes is not yet in the project, the person authorising can invite them by email from the Authorise form. The task waits, marked as awaiting membership, until they accept.
 

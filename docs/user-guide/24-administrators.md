@@ -8,7 +8,7 @@ This chapter is the reference for everything an Enterprise Administrator does. F
 
 An Administrator sets up and runs Kainow. An Administrator does **not** see inside projects:
 
-- You see a project's header, its **People**, **Resources**, **Settings** and **AI** tabs, and its role holders.
+- You see a project's header, its **Overview**, **People**, **Resources**, **Settings** and **AI** tabs, and its role holders.
 - You see its notes, discussion and records only if you also hold a role there.
 - You do not authorise proposals.
 
@@ -22,7 +22,7 @@ An Administrator sets up and runs Kainow. An Administrator does **not** see insi
 2. **Email domains**: at least one. People can be invited only at these domains. A domain alone admits nobody: each person still needs an invitation.
 3. **Departments**: at least one.
 4. **Logos** (optional):
-   - a wide logo, PNG or JPEG, 2 to 6 times as wide as high, used on the sign-in page, emails and reports;
+   - a wide logo, PNG or JPEG, 2 to 6 times as wide as high and at least 40 pixels high, used on the sign-in page, emails and reports;
    - a square logo, at least 64 × 64 pixels, used in the page header and the browser tab;
    - each up to 512 KB.
 5. **Finish setup**. Your organisation's name and logos then replace Kainow's, and everything opens.

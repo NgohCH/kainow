@@ -14,14 +14,14 @@ While the project is **Deferred** or **Closed**, everything on this tab is read-
 
 ## The resource lines
 
-The **Resources** box starts with tiles counting the lines by status: **Needed**, **Arranged**, **In use**, **Finished** and **Cancelled**. A tile **Past needed-by date** appears when any line has passed its needed-by date.
+The **Resources** box starts with tiles counting the lines by status: **Needed**, **Arranged**, **In use**, **Finished** and **Cancelled**. A tile **Past needed-by date** appears when any line still marked **Needed** has passed its needed-by date.
 
 Finished and cancelled lines are hidden at first. Tick **Show finished and cancelled (N)** to see them.
 
 The table has these columns:
 
-- **Resource**: a catalogue item by name, marked "(retired)" if the item has since been retired; or a one-off resource, for example "Projector (one-off, Equipment)";
-- **Status**, with **Past needed-by date** when that date has passed;
+- **Resource**: a catalogue item as its reference and name, for example "EQ-01 · Projector", marked "(retired)" if the item has since been retired; or a one-off resource, for example "Projector (one-off, Equipment)";
+- **Status**, with **Past needed-by date** when the line is still **Needed** and that date has passed;
 - **Quantity**: for example "3 Days", or "Not provided";
 - **Period**: "… to …", "from …", or "Period not provided";
 - **Needed by**: a date, or "Not set";
@@ -221,7 +221,7 @@ The box says who may change it, for example "The Project Manager, Owner or a Spo
 
 > **Kainow says:** "Your organisation's Administrator manages finance settings for projects."\
 > **Why:** the Administrator has not allowed projects to manage their own finance settings.\
-> **Who can help:** an Enterprise Administrator.
+> **Who can help:** an Enterprise Administrator, who can always change a project's finance settings while the project is open.
 
 ## Related
 

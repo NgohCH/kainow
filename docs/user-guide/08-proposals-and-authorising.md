@@ -124,7 +124,7 @@ Choose **Authorise**. The record appears on the **Work** tab, linked both ways t
 
 When more than one person's action proposal is waiting, the Owner or a Sponsor sees **Authorise several**. It is for people's actions only, never AI proposals.
 
-1. Tick the actions (**Select all** ticks up to 100).
+1. Tick the actions (**Select all**, or **Select the first 100** when more than 100 wait).
 2. Give each one an **Assignee** and a **Due date**, and the same for any copied subtasks.
 3. Choose **Authorise … actions**.
 
@@ -135,7 +135,7 @@ Each is authorised on its own: one that fails does not undo the others. The resu
 - By default, **one** approval: your click on **Authorise** is that approval, and the record is made at once.
 - An Enterprise Administrator can require **2** or **3** for the organisation. They can also let each project's Owner and Sponsors set their own count, shown on the project's Overview under **Approvals**.
 - With more than one, the proposal waits, for example "Waiting for 1 more approval. Another Owner or Sponsor can approve it …". Each approval must come from a different person who is an Active Owner or Sponsor. One person holding both roles counts once.
-- The count is fixed when the request is made. If the Administrator changes it later, they choose whether waiting requests keep their count or restart.
+- The count is fixed when the request is made. Whoever changes it later (the Administrator, or the project's Owner or a Sponsor where allowed) chooses whether waiting requests keep their count or restart.
 - Approving your own proposal is allowed if you are an Owner or Sponsor.
 
 ## Rules you will meet

@@ -40,7 +40,7 @@ On a parent project, **Across the sub-projects** brings together its sub-project
 1. Under **What are you submitting?**, choose **A file from this computer** or **A link to a document in SharePoint or OneDrive**.
 2. Give a **Title**, and if you like a **Suggested report type** (or **Let the Project Manager choose**).
 3. Attach the **File**, or give the **Link**:
-   - A file may be Markdown, Word (DOCX), PDF or CSV, up to 10 MiB, in a format the project accepts. "Do not upload files holding passwords or keys."
+   - A file may be Markdown, Word (DOCX), PDF or CSV, up to 10 MiB, in a format the project makes (its **Formats it makes** setting; see below). "Do not upload files holding passwords or keys."
    - A link must point to an approved storage location. "Kainow keeps the document where it is and does not manage its sharing."
 4. Choose **Submit**.
 
@@ -162,7 +162,7 @@ Exports are **off until the Administrator turns on project exports**. Then a per
 
 Otherwise the buttons are not shown. Exports work in any project state, and each one is recorded.
 
-The file starts with a few lines saying what it is, the filters, when it was made and what it covers: "All authorised records in the project except deleted ones and any under credential review". The register export also leaves out Restricted and unregistered outputs. Withdrawn outputs are not exported.
+The file starts with a few lines saying what it is, the filters, when it was made and what it covers: "All authorised records in the project except deleted ones and any under credential review". A downloaded register export holds every output you may read, which for the Project Manager or a Deputy can include Restricted and submitted ones. A register export saved as an output holds only the outputs everyone in the project may read. Withdrawn outputs are not exported.
 
 **Save as output** (for people who may also submit outputs) saves the export as an output instead. "The CSV is saved as it is now, with the filters on this screen. It is readable by everyone in the project." Choose **A new output**, or (Project Manager and Deputies only) a new version of an existing one. Its **Report type** is **Exports** by default.
 

@@ -49,3 +49,5 @@ This list is for the Product Owner, not part of the guide. The guide follows the
 28. **Leadership shows "With attention flags 0"** next to an overdue and a blocked task. This may be intended (flags are missing roles, escalation and deadline review), but it reads oddly.
 29. **"Give feedback on this draft" is offered on versions a person edited.** Kainow then refuses: "Only AI output can be flagged; this version was written by a person."
 30. **The "Reported." message after reporting a secret says the project's reviewers were told.** In fact only the Administrators, the author and any named holder are told at that moment.
+31. **"Review a deadline" in an Owner's or Sponsor's Reviews links to the Deadline review tab, which refuses them** ("Only the Project Manager or a Deputy can prepare a deadline review."). They can approve each date from the Work tab, but never reach **Approve all**.
+32. **New proposals never appear in Reviews or Needs you.** They appear only on the Proposals tab, although Reviews' heading says "Proposals, minutes, questions and deadline reviews waiting for you."

@@ -23,7 +23,7 @@ Durations count **working days** in the project's calendar.
 
 ![The Gantt chart: one bar per task, forecast bars dotted, arrows between tasks, and a Today line](images/timeline-gantt.png)
 
-Above the chart: "Forecast finish … (planned end …)". **Zoom**: **Week**, **Month** (the default) or **Quarter**. Zoom is remembered for this visit only.
+Above the chart: "Forecast finish … (planned end …)". **Zoom**: **Week**, **Month** (the default) or **Quarter**. Zoom is not remembered: it goes back to Month each time the Gantt opens.
 
 - One row per task you may see, grouped by stage, with subtasks (↳) under their parent.
 - A solid bar for the approved dates, from the planned start to the due date.
