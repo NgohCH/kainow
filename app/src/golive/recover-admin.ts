@@ -122,6 +122,7 @@ export async function recoverAdmin(
   let sendFailed = false;
   const guarded: CodeSender = {
     send: (to, code, minutes) => sender.send(to, code, minutes),
+    sendLinkCode: (to, code, minutes, provider) => sender.sendLinkCode(to, code, minutes, provider),
     sendSetupInvitation: async (to, link, expiresAt, kind) => {
       try {
         await sender.sendSetupInvitation(to, link, expiresAt, kind);

@@ -18,6 +18,8 @@ export interface FakeOidc {
   issuers(): OidcIssuers;
   /** Changes the claims of the next ID token issued (for wrong-nonce and wrong-issuer tests). */
   tamperNext(claims: Record<string, unknown>): void;
+  /** The next token request fails: the provider refuses the client, or the connection drops (unreachable). */
+  failNextToken(kind: 'invalid_client' | 'drop'): void;
   /** Every ID token's claims, in order. */
   issued: Array<Record<string, unknown>>;
   /** Every authorization request's parameters, in order. */
@@ -61,6 +63,7 @@ export async function start(opts: { port?: number } = {}): Promise<FakeOidc> {
   const issued: Array<Record<string, unknown>> = [];
   const authorizations: URLSearchParams[] = [];
   let tamper: Record<string, unknown> | null = null;
+  let tokenFault: 'invalid_client' | 'drop' | null = null;
   let base = '';
 
   // `kind` is 'ms/<tenant>' or 'google'.
@@ -142,7 +145,14 @@ export async function start(opts: { port?: number } = {}): Promise<FakeOidc> {
       const step = ms ? ms[2] : gg?.[1];
       if (!step) return json(res, 200, metadata(kind));
       if (step === 'authorize' && req.method === 'GET') return authorize(kind, url.searchParams, res);
-      if (step === 'token' && req.method === 'POST') return token(new URLSearchParams(await readBody(req)), res);
+      if (step === 'token' && req.method === 'POST') {
+        const body = await readBody(req);
+        const fault = tokenFault;
+        tokenFault = null;
+        if (fault === 'drop') return void req.socket.destroy();
+        if (fault === 'invalid_client') return json(res, 401, { error: 'invalid_client', error_description: 'client authentication failed' });
+        return token(new URLSearchParams(body), res);
+      }
       json(res, 405, { error: 'method_not_allowed' });
     })().catch(() => json(res, 500, { error: 'server_error' }));
   });
@@ -155,6 +165,9 @@ export async function start(opts: { port?: number } = {}): Promise<FakeOidc> {
     issuers: () => loopbackIssuers(base),
     tamperNext: (claims) => {
       tamper = claims;
+    },
+    failNextToken: (kind) => {
+      tokenFault = kind;
     },
     issued,
     authorizations,

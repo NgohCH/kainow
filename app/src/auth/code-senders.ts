@@ -4,7 +4,7 @@ import { DEFAULT_NAME, chooseLogo, defaultLogo } from '../organisation/branding'
 import { composeEmail } from '../organisation/email';
 import { createTransport, storeAttachments, type MailTransport } from '../email/transport';
 import type { Letterhead } from '../organisation/organisation.service';
-import type { CodeSender, SetupKind } from './tokens';
+import type { CodeSender, LinkProviderName, SetupKind } from './tokens';
 
 const utc = (d: Date): string => d.toISOString().slice(0, 16).replace('T', ' ');
 
@@ -28,10 +28,25 @@ export function setupInvitationEmail(link: string, expiresAt: Date, kind: SetupK
   };
 }
 
+/** The address-proof email at first link (spec 7): says what is being linked, and that ignoring it changes nothing. */
+export function linkCodeEmail(code: string, validForMinutes: number, provider: LinkProviderName): { subject: string; body: string } {
+  return {
+    subject: 'Confirm linking a sign-in account to Kainow',
+    body:
+      `Someone is linking a ${provider} account to your Kainow account. ` +
+      `If this was you, enter this code: ${code} (valid ${validForMinutes} minutes). ` +
+      'If it was not you, ignore this email — nothing changes.',
+  };
+}
+
 /** Local development only: writes the code to the server log. Refused unless LOG_SIGN_IN_CODES=true. */
 export class LogCodeSender implements CodeSender {
   async send(email: string, code: string, validForMinutes: number): Promise<void> {
     console.log(`[sign-in code, development only] ${email}: ${code} (valid ${validForMinutes} minutes)`);
+  }
+
+  async sendLinkCode(email: string, code: string, validForMinutes: number, provider: LinkProviderName): Promise<void> {
+    console.log(`[link code, development only] ${email}: ${code} (${provider}, valid ${validForMinutes} minutes)`);
   }
 
   async sendSetupInvitation(email: string, link: string, expiresAt: Date, kind: SetupKind = 'setup'): Promise<void> {
@@ -73,6 +88,11 @@ export class EmailCodeSender implements CodeSender {
         `It works once and is valid for ${validForMinutes} minutes. ` +
         'If you did not ask to sign in, you can ignore this email.',
     );
+  }
+
+  async sendLinkCode(email: string, code: string, validForMinutes: number, provider: LinkProviderName): Promise<void> {
+    const m = linkCodeEmail(code, validForMinutes, provider);
+    await this.deliver(email, m.subject, m.body);
   }
 
   async sendSetupInvitation(email: string, link: string, expiresAt: Date, kind: SetupKind = 'setup'): Promise<void> {

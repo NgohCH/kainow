@@ -6,16 +6,19 @@ import { AuthService } from '../auth.service';
 import { clearedCookie, readCookie, sessionCookie } from '../cookies';
 import { TOO_MANY_REQUESTS, WindowLimiter, clientAddress } from '../request-limit';
 import { CLOCK, SESSION_COOKIE, type Clock } from '../tokens';
-import { LINK_COOKIE, OidcService, REQUEST_MINUTES, parseProvider, parsePurpose } from './oidc.service';
+import { BROWSER_COOKIE, LINK_COOKIE, OidcService, REQUEST_MINUTES, parseProvider, parsePurpose } from './oidc.service';
 
 interface HttpResponse {
   setHeader(name: string, value: string | string[]): void;
   redirect(status: number, url: string): void;
 }
 
-/** The cookie that names a link waiting for its emailed proof: like the session cookie, for ten minutes. */
-function linkCookie(value: string, secure: boolean): string {
-  return sessionCookie(LINK_COOKIE, value, REQUEST_MINUTES * 60, secure);
+/**
+ * The short-lived cookies of a provider sign-in, shaped like the session cookie (HttpOnly, SameSite=Lax), for ten
+ * minutes: the browser binding set at start, and the link waiting for its emailed proof.
+ */
+function shortCookie(name: string, value: string, secure: boolean): string {
+  return sessionCookie(name, value, REQUEST_MINUTES * 60, secure);
 }
 
 /**
@@ -71,7 +74,9 @@ export class OidcController {
     // A test is for the signed-in Administrator; this route is public, so the session is read here.
     const token = purpose === 'test' ? readCookie(req.headers.cookie, SESSION_COOKIE) : undefined;
     const auth = token ? await this.auth.resolveSession(token) : null;
-    res.redirect(302, await this.oidc.start(provider, purpose, returnTo, auth));
+    const { url, browser } = await this.oidc.start(provider, purpose, returnTo, auth);
+    res.setHeader('Set-Cookie', shortCookie(BROWSER_COOKIE, browser, this.config.cookieSecure));
+    res.redirect(302, url);
   }
 
   @Get(':provider/callback')
@@ -81,11 +86,15 @@ export class OidcController {
     this.limit(this.redirectLimit, 'oidc-callback', req);
     const provider = parseProvider(rawProvider);
     const search = new URL(req.url ?? '/', 'http://kainow.invalid').search;
-    const out = await this.oidc.callback(provider, search, readCookie(req.headers.cookie, SESSION_COOKIE));
-    const cookies: string[] = [];
+    const out = await this.oidc.callback(provider, search, {
+      session: readCookie(req.headers.cookie, SESSION_COOKIE),
+      browser: readCookie(req.headers.cookie, BROWSER_COOKIE),
+    });
+    // The browser binding is used once, whatever the outcome.
+    const cookies: string[] = [clearedCookie(BROWSER_COOKIE, this.config.cookieSecure)];
     if (out.session) cookies.push(sessionCookie(SESSION_COOKIE, out.session.token, this.config.auth.sessionHours * 3600, this.config.cookieSecure));
-    if (out.link) cookies.push(linkCookie(out.link, this.config.cookieSecure));
-    if (cookies.length) res.setHeader('Set-Cookie', cookies);
+    if (out.link) cookies.push(shortCookie(LINK_COOKIE, out.link, this.config.cookieSecure));
+    res.setHeader('Set-Cookie', cookies);
     res.redirect(302, out.location);
   }
 

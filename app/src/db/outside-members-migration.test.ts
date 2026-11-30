@@ -58,7 +58,7 @@ describe('migration 0051 (outside members and provider sign-in)', { skip: SKIP_N
   test('every new table has its columns', async () => {
     const expected: Record<string, string[]> = {
       user_identities: ['id', 'user_id', 'provider', 'issuer', 'subject', 'tenant_id', 'email_at_link', 'linked_at', 'last_used_at', 'unlinked_at', 'unlinked_by', 'unlink_reason'],
-      oidc_requests: ['id', 'state_hash', 'nonce', 'code_verifier', 'provider', 'purpose', 'return_to', 'user_id', 'created_at', 'used_at'],
+      oidc_requests: ['id', 'state_hash', 'browser_hash', 'nonce', 'code_verifier', 'provider', 'purpose', 'return_to', 'user_id', 'created_at', 'used_at'],
       sign_in_settings: [
         'id', 'microsoft_tenant_id', 'microsoft_client_id', 'microsoft_accepts_other_orgs',
         'microsoft_secret_ciphertext', 'microsoft_secret_nonce', 'microsoft_secret_tag', 'microsoft_secret_key_id',
@@ -66,7 +66,7 @@ describe('migration 0051 (outside members and provider sign-in)', { skip: SKIP_N
         'email_codes_everyday', 'outside_members_allowed', 'updated_by', 'updated_at',
       ],
       sign_ins: ['id', 'user_id', 'method', 'second_check_reported', 'at'],
-      link_codes: ['id', 'user_id', 'provider', 'issuer', 'subject', 'tenant_id', 'code_hash', 'attempts', 'expires_at', 'consumed_at', 'created_at'],
+      link_codes: ['id', 'user_id', 'provider', 'issuer', 'subject', 'tenant_id', 'code_hash', 'second_check_reported', 'attempts', 'expires_at', 'consumed_at', 'created_at'],
     };
     for (const [table, cols] of Object.entries(expected)) {
       const have = await columns(pool, table);
@@ -108,7 +108,7 @@ describe('migration 0051 (outside members and provider sign-in)', { skip: SKIP_N
     const ins = (state: string, purpose: string) =>
       sqlState(
         pool,
-        `INSERT INTO oidc_requests (id, state_hash, nonce, code_verifier, provider, purpose, return_to) VALUES ($1, $2, 'n', 'v', 'google', $3, '/')`,
+        `INSERT INTO oidc_requests (id, state_hash, browser_hash, nonce, code_verifier, provider, purpose, return_to) VALUES ($1, $2, 'b', 'n', 'v', 'google', $3, '/')`,
         [uuidv7(), state, purpose],
       );
     assert.equal(await ins('s1', 'sign_in'), 'ok');
@@ -120,7 +120,7 @@ describe('migration 0051 (outside members and provider sign-in)', { skip: SKIP_N
     assert.equal(
       await sqlState(
         pool,
-        `INSERT INTO oidc_requests (id, state_hash, nonce, code_verifier, provider, purpose, return_to) VALUES ($1, 's', 'n', 'v', 'github', 'sign_in', '/')`,
+        `INSERT INTO oidc_requests (id, state_hash, browser_hash, nonce, code_verifier, provider, purpose, return_to) VALUES ($1, 's', 'b', 'n', 'v', 'github', 'sign_in', '/')`,
         [uuidv7()],
       ),
       '23514',

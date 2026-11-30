@@ -22,10 +22,11 @@ CREATE TABLE user_identities (
 CREATE UNIQUE INDEX user_identities_live_subject ON user_identities (provider, issuer, subject) WHERE unlinked_at IS NULL;
 CREATE UNIQUE INDEX user_identities_live_user    ON user_identities (user_id, provider)          WHERE unlinked_at IS NULL;
 
--- One row per provider redirect in flight. Only a hash of the state is stored.
+-- One row per provider redirect in flight. Only hashes of the state and of the browser-binding cookie are stored.
 CREATE TABLE oidc_requests (
   id             uuid PRIMARY KEY,
   state_hash     text        NOT NULL UNIQUE,
+  browser_hash   text        NOT NULL,
   nonce          text        NOT NULL,
   code_verifier  text        NOT NULL,
   provider       text        NOT NULL CHECK (provider IN ('microsoft', 'google')),
@@ -76,6 +77,7 @@ CREATE TABLE link_codes (
   subject      text        NOT NULL,
   tenant_id    text,
   code_hash    text        NOT NULL,
+  second_check_reported boolean,
   attempts     integer     NOT NULL DEFAULT 0 CHECK (attempts >= 0),
   expires_at   timestamptz NOT NULL,
   consumed_at  timestamptz,
