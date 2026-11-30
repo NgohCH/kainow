@@ -15,6 +15,8 @@ interface Shown {
   expiresAt: string;
   status: string;
   kind?: 'role' | 'handover';
+  /** The address is outside the organisation: no emailed code is offered. */
+  outside?: boolean;
 }
 
 /** The page an invitation link opens. Works before sign-in: it shows the invitation, then asks the person to sign in. */
@@ -91,7 +93,7 @@ export function Invitation({ token, user, onSignedIn }: { token: string; user: U
           <h1>Invitation</h1>
           {summary}
           {open ? <p>Sign in with {inv.email} to answer it.</p> : closed}
-          {open && <SignIn onSignedIn={onSignedIn} embedded />}
+          {open && <SignIn onSignedIn={onSignedIn} embedded outsideInvitation={inv.outside === true} />}
         </main>
       </AuthFrame>
     );

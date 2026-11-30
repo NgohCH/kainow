@@ -44,7 +44,16 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
     assert.match(queued.text_body, /invited to the project "Project" in Kainow as Member\.[\s\S]*The invitation expires on 2026-11-16 \d\d:\d\d UTC\./);
     const shown = await t.anonymous('GET', `/invitations/by-token/${await tokenFor('lee@example.com')}`);
     assert.equal(shown.status, 200);
-    assert.deepEqual(Object.keys(shown.body.invitation).sort(), ['email', 'expiresAt', 'expiresOn', 'kind', 'projectName', 'role', 'startsOn', 'status']);
+    assert.deepEqual(Object.keys(shown.body.invitation).sort(), ['email', 'expiresAt', 'expiresOn', 'kind', 'outside', 'projectName', 'role', 'startsOn', 'status']);
+    assert.equal(shown.body.invitation.outside, false);
+  });
+
+  test('the invitation page learns that an address is outside, so it offers no emailed code (review M5)', async () => {
+    await t.pool.query(`UPDATE sign_in_settings SET outside_members_allowed = true`);
+    assert.equal((await invite({ email: 'jane@partnerco.example' })).status, 201);
+    const shown = await t.anonymous('GET', `/invitations/by-token/${await tokenFor('jane@partnerco.example')}`);
+    assert.equal(shown.status, 200);
+    assert.equal(shown.body.invitation.outside, true);
   });
 
   test('the invite form asks whether an address is outside, and whether that is allowed now', async () => {

@@ -289,8 +289,10 @@ export class InvitationsService {
     if (!r) throw new NotFoundException(NO_LONGER_VALID);
     const projectName = (await this.pool.query(`SELECT name FROM projects WHERE id = $1`, [r.project_id])).rows[0].name;
     const v = this.view(r, this.now());
+    // Whether the address is outside, so the page offers no emailed code (outside members never use one; review M5).
+    const outside = await isOutsideAddress(this.pool, r.email);
     return {
-      invitation: { projectName, email: v.email, role: v.role, kind: v.kind, startsOn: v.startsOn, expiresOn: v.expiresOn, expiresAt: v.expiresAt, status: v.status },
+      invitation: { projectName, email: v.email, role: v.role, kind: v.kind, startsOn: v.startsOn, expiresOn: v.expiresOn, expiresAt: v.expiresAt, status: v.status, outside },
     };
   }
 
