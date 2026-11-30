@@ -19,6 +19,7 @@ import {
   type HomeReply,
   type HomeValue,
   type StateKey,
+  type TaskGroup,
   STATE_KEYS,
   barLabel,
   countTile,
@@ -295,6 +296,10 @@ export class HomeService {
 /** The open tasks of `/dashboard/me`, every list. */
 const openTasks = (me: PersonalDashboard): MyTask[] => [...me.myTasks.overdue, ...me.myTasks.dueSoon, ...me.myTasks.later, ...me.myTasks.awaitingReview];
 
+/** The same open tasks, each with the list it came from, so the compact list can say "Due soon" as My tasks does (D139). */
+const groupedTasks = (me: PersonalDashboard): (MyTask & { group: TaskGroup })[] =>
+  (['overdue', 'dueSoon', 'later', 'awaitingReview'] as const).flatMap((group) => me.myTasks[group].map((t) => ({ ...t, group })));
+
 function myItems(me: PersonalDashboard, today: string): Partial<Record<HomeItemKey, HomeValue>> {
   const kinds = (pick: (k: string) => boolean) => me.needsYou.filter((n) => pick(n.kind)).length;
   const open = openTasks(me);
@@ -374,7 +379,7 @@ function listItems(me: PersonalDashboard, rows: ProjectFigure[]): Partial<Record
     .map(({ expanded: _e, ...p }) => p);
   return {
     'list.needsYou': listOf(me.needsYou),
-    'list.myTasks': listOf(openTasks(me)),
+    'list.myTasks': listOf(groupedTasks(me)),
     'list.myProjects': listOf(projects),
   };
 }

@@ -5,7 +5,7 @@ import type { ProjectStatus } from '../projects.ts';
 import { taskHref } from '../taskPage.ts';
 import { groupAttention } from './attention.ts';
 import { Box } from './Box.tsx';
-import { type ListValue, type Unavailable, taskUrgency } from './homeValues.ts';
+import { type ListValue, type TaskGroup, type Unavailable, taskUrgency } from './homeValues.ts';
 import { projectMeaning } from './meanings.ts';
 import { ProgressBar } from './ProgressBar.tsx';
 import { meaningVar, StatusLabel } from './StatusLabel.tsx';
@@ -38,8 +38,8 @@ function NeedsYouRows({ items }: { items: NeedsYouItem[] }) {
   );
 }
 
-/** My tasks, compact: the task, its project, and how urgent it is in a word as on My tasks. */
-function TaskRows({ tasks, today }: { tasks: MyTask[]; today: string }) {
+/** My tasks, compact: the task, its project, and how urgent it is in a word as on My tasks ("Due soon" included). */
+function TaskRows({ tasks, today }: { tasks: (MyTask & { group?: TaskGroup })[]; today: string }) {
   return (
     <ul className="home-list-rows">
       {tasks.map((t) => {
@@ -49,7 +49,7 @@ function TaskRows({ tasks, today }: { tasks: MyTask[]; today: string }) {
             <a href={taskHref(t.projectId, t.id)} className="home-list-head">{t.title}</a>
             <span className="home-list-meta">
               {'meaning' in u ? <StatusLabel meaning={u.meaning} word={u.word} /> : <span className="row-note">{u.text}</span>}
-              {'meaning' in u && u.meaning !== 'blocked' && t.status === 'blocked' && <StatusLabel meaning="blocked" />}
+              {!('meaning' in u && u.meaning === 'blocked') && t.status === 'blocked' && <StatusLabel meaning="blocked" />}
               <span className="row-note">{t.projectName}</span>
             </span>
           </li>
@@ -94,7 +94,7 @@ export function HomeList({ itemKey, value, today = todayUtc8() }: { itemKey: Hom
   const body =
     value.rows.length === 0 ? <p className="attention-empty">{all?.empty ?? 'Nothing to show.'}</p>
     : itemKey === 'list.needsYou' ? <NeedsYouRows items={value.rows as NeedsYouItem[]} />
-    : itemKey === 'list.myTasks' ? <TaskRows tasks={value.rows as MyTask[]} today={today} />
+    : itemKey === 'list.myTasks' ? <TaskRows tasks={value.rows as (MyTask & { group?: TaskGroup })[]} today={today} />
     : <ProjectRows projects={value.rows as PersonalProject[]} />;
   return (
     <Box title={label} headingLevel={3}>

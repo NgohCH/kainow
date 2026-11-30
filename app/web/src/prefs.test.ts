@@ -483,6 +483,17 @@ test('resetting appearance resets the side menu and spacing too, and its wording
   const label = resetLabel(['appearance']);
   for (const word of ['colour scheme', 'light or dark', 'tab style', 'side menu', 'spacing']) assert.match(label.toLowerCase(), new RegExp(word), word);
   assert.equal(resetLabel(['home', 'leadership']), 'Reset to defaults');
+  assert.match(resetLabel(['appearance', 'home']), /arrangement of your Home page/, 'My profile puts back the Home page too, and says so');
+});
+
+test('the My profile reset puts back appearance and the Home page arrangement, keeping the Home toggles', () => {
+  const mine: Prefs = {
+    ...DEFAULT_PREFS, theme: 'dark', menu: 'dark',
+    home: { ...DEFAULT_PREFS.home, layout: { tiles: ['my.overdue'], charts: [], lists: ['list.needsYou'] }, hiddenLists: ['list.myTasks'], includeArchived: true },
+  };
+  const back = resetPrefs(mine, ['appearance', 'home']);
+  assert.deepEqual([back.theme, back.menu], ['light', 'light']);
+  assert.deepEqual(back.home, { ...DEFAULT_PREFS.home, includeArchived: true });
 });
 
 test('applyAppearance puts the menu and spacing on the root, and the organisation light menu', async () => {

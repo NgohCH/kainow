@@ -21,8 +21,12 @@ export type ChartValue = {
   unit: 'count' | 'percent';
   empty?: string;
 };
-/** Rows are `NeedsYouItem`, `MyTask` or `PersonalProject` (header only): the first 5. */
+/**
+ * Rows are `NeedsYouItem`, `MyTask` with its `TaskGroup` (`list.myTasks`) or `PersonalProject` (header only): the first 5.
+ */
 export type ListValue = { kind: 'list'; total: number; rows: unknown[] };
+/** Which of the personal dashboard's My tasks lists a compact My tasks row came from, so it can say "Due soon" (D139). */
+export type TaskGroup = 'overdue' | 'dueSoon' | 'later' | 'awaitingReview';
 export type HomeValue = TileValue | ChartValue | ListValue | { kind: 'unavailable'; reason: string };
 export type HomeReply = { computedAt: string; groups: HomeGroups; items: Partial<Record<HomeItemKey, HomeValue>> };
 

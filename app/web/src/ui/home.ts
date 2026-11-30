@@ -1,7 +1,9 @@
 /** Wording and ordering for Home, My tasks, Reviews and Projects (spec 7.1 to 7.4). Pure; the screens only draw it. */
 import type { Completion, MyTask, NeedsYouItem, PersonalDashboard, PersonalProject } from '../dashboard.ts';
 import type { ProjectStatus } from '../projects.ts';
+import type { HomeItemKey, HomeLayout } from '../homeItems.ts';
 import { groupAttention } from './attention.ts';
+import type { ChartValue, HomeReply, HomeValue, ListValue, TileValue, Unavailable } from './homeValues.ts';
 
 /** What to say when a part of Home has nothing in it; null when it has something. */
 export function homeEmptyCopy(d: PersonalDashboard): { needsYou: string | null; projects: string | null } {
@@ -112,4 +114,27 @@ export function taskRows(t: PersonalDashboard['myTasks']): TaskRow[] {
 export function statusWord(s: string): string {
   const t = s.replace(/_/g, ' ');
   return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+export type HomeBands = {
+  tiles: [HomeItemKey, TileValue | Unavailable][];
+  charts: [HomeItemKey, ChartValue | Unavailable][];
+  lists: [HomeItemKey, ListValue | Unavailable][];
+};
+
+/**
+ * What each of Home's three bands draws (11a.5 spec section 4), in the layout's order. A key the reply has no value for
+ * (or a value of another band) is skipped; a figure that could not be worked out is kept, to say so. "Needs you" always
+ * leads the lists.
+ */
+export function homeBands(reply: HomeReply, layout: HomeLayout): HomeBands {
+  const pick = <V extends HomeValue>(keys: readonly HomeItemKey[], kind: V['kind']) =>
+    keys.flatMap((k): [HomeItemKey, V | Unavailable][] => {
+      const v = reply.items[k];
+      return v && (v.kind === kind || v.kind === 'unavailable') ? [[k, v as V | Unavailable]] : [];
+    });
+  const lists = pick<ListValue>(layout.lists, 'list');
+  const needs = lists.findIndex(([k]) => k === 'list.needsYou');
+  if (needs > 0) lists.unshift(...lists.splice(needs, 1));
+  return { tiles: pick<TileValue>(layout.tiles, 'tile'), charts: pick<ChartValue>(layout.charts, 'chart'), lists };
 }

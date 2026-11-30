@@ -1413,4 +1413,16 @@ button.chart-toggle[aria-pressed="true"] { font-weight: 700; }
 .home-list-needs .attention-what { overflow-wrap: anywhere; }
 .home-list-all { margin: 0.6rem 0 0; text-align: right; font-weight: 600; }
 .home-list-unavailable { margin: 0; color: var(--muted); }
+/* Home's three bands (11a.5 spec section 4): tiles 4, charts 3 and lists 3 across from 1200 px; 2 of each from 700 px;
+   one column below. Items never set the width of their column, so nothing pushes the page sideways. */
+.home-band-section { margin: 0 0 1.2rem; }
+.home-band { display: grid; gap: 0.8rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.home-band > * { min-width: 0; margin: 0; }
+.home-tiles { align-items: stretch; }
+@media (min-width: 700px) { .home-band { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1200px) {
+  .home-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .home-charts, .home-lists { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+[data-density="compact"] .home-band { gap: 0.5rem; }
 [data-density="compact"] .chart { padding: 0.55rem 0.8rem; }

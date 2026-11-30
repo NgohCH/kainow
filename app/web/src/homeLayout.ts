@@ -60,8 +60,8 @@ export function addKey(saved: HomeLayout | null, key: HomeItemKey, groups: HomeG
 }
 
 /** Takes an item off the saved page; keys not available now stay where they were. "Needs you" can never be removed. */
-export function removeKey(saved: HomeLayout | null, key: HomeItemKey, groups?: HomeGroups, hiddenLists: readonly HomeItemKey[] = []): HomeLayout {
-  const layout = saved ?? defaultLayout(groups!, hiddenLists);
+export function removeKey(saved: HomeLayout | null, key: HomeItemKey, groups: HomeGroups, hiddenLists: readonly HomeItemKey[] = []): HomeLayout {
+  const layout = editable(saved, groups, hiddenLists);
   if (key === NEEDS_YOU) return layout;
   return { tiles: layout.tiles.filter((k) => k !== key), charts: layout.charts.filter((k) => k !== key), lists: layout.lists.filter((k) => k !== key) };
 }

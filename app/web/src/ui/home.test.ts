@@ -93,3 +93,33 @@ test('a history with archived projects opens with them included, so the count is
 test('with only Deferred or Closed projects, Home says there is none current', () => {
   assert.equal(homeEmptyCopy({ ...empty, projects: [homeProject('c', 'closed')] }).projects, 'None of your projects is current.');
 });
+
+test('homeBands follows the layout order in each band', async () => {
+  const { homeBands } = await import('./home.ts');
+  const t = (value: number) => ({ kind: 'tile' as const, value, note: '', link: '#/x', tone: 'none' as const });
+  const l = { kind: 'list' as const, total: 0, rows: [] };
+  const reply = {
+    computedAt: '2026-11-30T00:00:00Z',
+    groups: { my: true as const, projects: true, lead: false, org: null },
+    items: { 'my.overdue': t(1), 'my.dueSoon': t(2), 'proj.count': t(3), 'list.needsYou': l, 'list.myTasks': l, 'list.myProjects': l },
+  };
+  const b = homeBands(reply, { tiles: ['proj.count', 'my.overdue', 'my.dueSoon'], charts: [], lists: ['list.myProjects', 'list.myTasks', 'list.needsYou'] });
+  assert.deepEqual(b.tiles.map(([k]) => k), ['proj.count', 'my.overdue', 'my.dueSoon']);
+  assert.deepEqual(b.tiles.map(([, v]) => (v.kind === 'tile' ? v.value : null)), [3, 1, 2]);
+  assert.deepEqual(b.lists.map(([k]) => k), ['list.needsYou', 'list.myProjects', 'list.myTasks'], 'Needs you is always first');
+  assert.deepEqual(b.charts, []);
+});
+
+test('homeBands skips keys the reply has no value for, and values of another band', async () => {
+  const { homeBands } = await import('./home.ts');
+  const chart = { kind: 'chart' as const, shape: 'stack' as const, title: 'T', period: 'P', series: [], rows: [], more: 0, unit: 'count' as const };
+  const reply = {
+    computedAt: '2026-11-30T00:00:00Z',
+    groups: { my: true as const, projects: false, lead: false, org: null },
+    items: { 'my.overdue': { kind: 'unavailable' as const, reason: 'Could not be worked out.' }, 'my.byState': chart, 'list.myTasks': { kind: 'list' as const, total: 0, rows: [] } },
+  };
+  const b = homeBands(reply, { tiles: ['org.active', 'my.overdue', 'my.byState'], charts: ['my.dueWeeks', 'my.byState'], lists: ['list.needsYou', 'list.myTasks'] });
+  assert.deepEqual(b.tiles.map(([k]) => k), ['my.overdue'], 'an unavailable value is still shown; a missing one and a chart are not');
+  assert.deepEqual(b.charts.map(([k]) => k), ['my.byState']);
+  assert.deepEqual(b.lists.map(([k]) => k), ['list.myTasks'], 'no Needs you value: it is skipped too');
+});

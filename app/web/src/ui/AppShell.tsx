@@ -148,7 +148,7 @@ export function AppShell({
               failed={prefsFailed}
               onChange={onPrefs}
               orgColour={orgColour}
-              show={['home', 'leadership']}
+              show={['leadership']}
               headingRef={customiseHeading}
               onClose={() => {
                 setCustomising(false);

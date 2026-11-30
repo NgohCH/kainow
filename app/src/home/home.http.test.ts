@@ -164,6 +164,18 @@ describe('home dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     assert.equal(tile(r, 'proj.count').value, 2);
   });
 
+  test('compact My tasks rows say which list each task is in', async () => {
+    for (const p of ['mem', 'lead'] as const) {
+      type T = { id: string };
+      const me = (await people[p].request('GET', '/dashboard/me')).body as { myTasks: Record<'overdue' | 'dueSoon' | 'later' | 'awaitingReview', T[]> };
+      const expected = (['overdue', 'dueSoon', 'later', 'awaitingReview'] as const).flatMap((g) => me.myTasks[g].map((t) => [t.id, g]));
+      const rows = list(await home(people[p]), 'list.myTasks').rows as { id: string; group: string }[];
+      assert.deepEqual(rows.map((t) => [t.id, t.group]), expected.slice(0, 5), p);
+    }
+    const groups = (list(await home(people.mem), 'list.myTasks').rows as { group: string }[]).map((t) => t.group);
+    assert.ok(groups.includes('overdue') && groups.includes('dueSoon'), `the member has overdue and due-soon tasks: ${groups}`);
+  });
+
   test('my.overdue equals dashboard/me overdue length', async () => {
     for (const p of ['mem', 'lead'] as const) {
       const me = (await people[p].request('GET', '/dashboard/me')).body as { myTasks: { overdue: unknown[]; dueSoon: unknown[] } };

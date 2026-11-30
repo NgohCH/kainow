@@ -62,9 +62,11 @@ test('unavailable saved keys do not count towards the limit', () => {
 
 test('removeKey takes a key out but leaves Needs you and unavailable keys', () => {
   const l: HomeLayout = { tiles: ['org.active', 'my.overdue', 'my.dueSoon'], charts: ['my.byState'], lists: ['list.needsYou', 'list.myTasks'] };
-  assert.deepEqual(removeKey(l, 'my.overdue'), { ...l, tiles: ['org.active', 'my.dueSoon'] });
-  assert.deepEqual(removeKey(l, 'list.needsYou'), l);
-  assert.deepEqual(removeKey(l, 'list.myTasks').lists, ['list.needsYou']);
+  assert.deepEqual(removeKey(l, 'my.overdue', member), { ...l, tiles: ['org.active', 'my.dueSoon'] });
+  assert.deepEqual(removeKey(l, 'list.needsYou', member), l);
+  assert.deepEqual(removeKey(l, 'list.myTasks', member).lists, ['list.needsYou']);
+  const start = defaultLayout(member);
+  assert.deepEqual(removeKey(null, 'my.overdue', member), { ...start, tiles: start.tiles.filter((k) => k !== 'my.overdue') }, 'nothing saved: taken from the starting page');
 });
 
 test('moveShown puts the key at the shown position and keeps unavailable keys', () => {

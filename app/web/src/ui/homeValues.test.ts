@@ -53,3 +53,11 @@ test('taskUrgency says overdue, deadline review, blocked or the due day, never g
   assert.deepEqual(taskUrgency(task({ status: 'blocked' }), today), { meaning: 'blocked', word: 'Blocked' });
   assert.deepEqual(taskUrgency(task({}), today), { text: 'Due 3 Dec 2026' });
 });
+
+test('taskUrgency words the list the server says a task is in, as My tasks does', () => {
+  const today = '2026-11-30';
+  assert.deepEqual(taskUrgency({ ...task({ overdueDays: 2, dueOn: '2026-11-28' }), group: 'overdue' }, today), { meaning: 'overdue', word: 'Overdue 2 days' });
+  assert.deepEqual(taskUrgency({ ...task({}), group: 'dueSoon' }, today), { meaning: 'dueSoon', word: 'Due soon' });
+  assert.deepEqual(taskUrgency({ ...task({ status: 'blocked', dueOn: '2027-01-15' }), group: 'later' }, today), { text: 'Due 15 Jan 2027' });
+  assert.deepEqual(taskUrgency({ ...task({ dueOn: '2026-11-26' }), group: 'awaitingReview' }, today), { meaning: 'review', word: 'Deadline review' });
+});

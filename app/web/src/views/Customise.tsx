@@ -169,8 +169,8 @@ function OrderList({
 }
 
 /**
- * The Customise panel (spec section 8): appearance, Home section order and visibility, and leadership field order and
- * visibility. Every change is saved at once through onChange, which the app sends to PUT /me/preferences.
+ * The Customise panel (spec section 8): appearance, and leadership field order and visibility. The Home page is arranged
+ * on Home itself (11a.5 spec section 8). Every change is saved at once through onChange, which the app sends to PUT /me/preferences.
  */
 export function Customise({
   prefs,
@@ -178,7 +178,7 @@ export function Customise({
   onClose,
   ready = true,
   failed = false,
-  show = ['appearance', 'home', 'leadership'],
+  show = ['appearance', 'leadership'],
   orgColour = null,
   headingRef,
 }: {
@@ -189,7 +189,8 @@ export function Customise({
   ready?: boolean;
   /** True when loading the saved preferences failed: only then is the reload alert shown. */
   failed?: boolean;
-  show?: PrefsPart[];
+  /** The parts shown. Not Home: it is arranged on the page itself. */
+  show?: Exclude<PrefsPart, 'home'>[];
   /** The organisation colour, when set: offers the Organisation scheme. */
   orgColour?: string | null;
   /** The heading, so whoever opened the panel can move focus to it. */

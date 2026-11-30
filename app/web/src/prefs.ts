@@ -108,7 +108,10 @@ export function resetPrefs(prefs: Prefs, parts: readonly PrefsPart[]): Prefs {
 
 /** The reset button's words: for appearance they name everything it puts back. */
 export function resetLabel(parts: readonly PrefsPart[]): string {
-  return parts.includes('appearance') ? 'Reset colour scheme, light or dark, tab style, side menu and spacing' : 'Reset to defaults';
+  if (!parts.includes('appearance')) return 'Reset to defaults';
+  return parts.includes('home')
+    ? 'Reset colour scheme, light or dark, tab style, side menu, spacing and the arrangement of your Home page'
+    : 'Reset colour scheme, light or dark, tab style, side menu and spacing';
 }
 
 /** Back to the installation default: the organisation colour when it has a usable one, else Red. Nothing else changes. */

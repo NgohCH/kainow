@@ -22,9 +22,13 @@ export type ChartValue = {
   unit: 'count' | 'percent';
   empty?: string;
 };
-/** Rows are `NeedsYouItem`, `MyTask` or `PersonalProject` (header only): the first 5. */
+/**
+ * Rows are `NeedsYouItem`, `MyTask` with its `TaskGroup` (`list.myTasks`) or `PersonalProject` (header only): the first 5.
+ */
 export type ListValue = { kind: 'list'; total: number; rows: unknown[] };
 export type Unavailable = { kind: 'unavailable'; reason: string };
+/** Which of the personal dashboard's My tasks lists a compact My tasks row came from, so it can say "Due soon" (D139). */
+export type TaskGroup = 'overdue' | 'dueSoon' | 'later' | 'awaitingReview';
 export type HomeValue = TileValue | ChartValue | ListValue | Unavailable;
 export type HomeReply = { computedAt: string; groups: HomeGroups; items: Partial<Record<HomeItemKey, HomeValue>> };
 
@@ -49,12 +53,23 @@ export function tileShown(v: TileValue | Unavailable): { value: string; note: st
 }
 
 /**
- * How urgent a task in the compact My tasks list is. The list rows carry no "due soon" flag (that needs the project's
- * calendar), so a task that is neither overdue, waiting for a deadline review nor blocked shows its due day instead.
+ * How urgent a task in the compact My tasks list is, in the words of My tasks: "Overdue 4 days", "Deadline review",
+ * "Due soon" or its due day. The server tags each row with the list it came from (due soon needs the project's
+ * calendar). A row without the tag (an older reply) never guesses due soon: it says overdue, deadline review, blocked
+ * or the due day.
  */
-export function taskUrgency(t: MyTask, today: string): { meaning: Meaning; word: string } | { text: string } {
-  if (t.overdueDays !== undefined) return { meaning: 'overdue', word: statusWord(overdueDaysLabel(t.overdueDays)) };
-  if (t.dueOn < today) return { meaning: 'review', word: 'Deadline review' };
+export function taskUrgency(t: MyTask & { group?: TaskGroup }, today: string): { meaning: Meaning; word: string } | { text: string } {
+  const overdue = () => ({ meaning: 'overdue' as const, word: statusWord(overdueDaysLabel(t.overdueDays ?? 0)) });
+  const review = { meaning: 'review' as const, word: 'Deadline review' };
+  const due = { text: `Due ${dayLabel(t.dueOn)}` };
+  switch (t.group) {
+    case 'overdue': return t.overdueDays === undefined ? { meaning: 'overdue', word: 'Overdue' } : overdue();
+    case 'awaitingReview': return review;
+    case 'dueSoon': return { meaning: 'dueSoon', word: 'Due soon' };
+    case 'later': return due;
+  }
+  if (t.overdueDays !== undefined) return overdue();
+  if (t.dueOn < today) return review;
   if (t.status === 'blocked') return { meaning: 'blocked', word: 'Blocked' };
-  return { text: `Due ${dayLabel(t.dueOn)}` };
+  return due;
 }
