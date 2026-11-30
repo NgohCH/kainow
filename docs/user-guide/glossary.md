@@ -1,0 +1,99 @@
+# Glossary
+
+*The words you meet on Kainow's screens, in alphabetical order.*
+
+**Accountable person.** The one person a task is assigned to. Every task has exactly one; work for several people is split into subtasks.
+
+**Active.** The status of a project where work is under way. Tasks move, questions are answered and risks are managed only while a project is Active. A role is also **Active** once it has started and has not ended or been put on hold.
+
+**AI proposed.** The label, with a dashed outline, on everything Kainow's AI suggests. It counts for nothing until a person authorises it.
+
+**Announcements.** The single discussion space of a parent project, which every sub-project reads.
+
+**Archived.** A Closed project moved out of the ordinary lists, automatically after 12 months by default, or earlier by its Project Manager, Owner or a Sponsor. It can be unarchived. It stays Closed either way.
+
+**Audit, Oversight.** Time-limited, read-only access to one project, given to someone for a stated purpose. It is approved by an Enterprise Administrator, the Owner or a Sponsor, and never by the person themself.
+
+**Authorise.** To turn a proposal into an authorised record. Only the Owner or a Sponsor can authorise. Where a project needs more than one approval, each must come from a different person.
+
+**Awaiting Membership.** A label on a task whose assignee has been invited but has not yet accepted. The task cannot be started until they accept, and meanwhile only the Project Manager or a Deputy can complete it. Its due date still counts.
+
+**Blocked.** A task status: the work cannot continue. Blocking asks for a reason and does not move the due date.
+
+**Change history.** The list of corrections made to an AI proposal, ending with what the AI first wrote.
+
+**Closed.** A project that has finished, with an outcome of **Delivered**, **Partially Delivered** or **Abandoned**. It is read-only. Only the Owner or a Sponsor can reopen it.
+
+**Correct…** The button for fixing an AI proposal's type, wording, owner or due date before it is authorised. The AI's original is kept, and the proposal shows **Changed by a person**.
+
+**Critical path.** On the Gantt chart, the chain of tasks that sets the project's forecast finish. If one of them slips, the finish slips.
+
+**Deadline review.** After a project is deferred or closed, each unfinished task needs a new due date before work restarts. The Project Manager or a Deputy proposes them, and the Owner or a Sponsor approves them. Until then the task shows **Deadline review required**.
+
+**Deferred.** A paused project. It is read-only apart from repairs and preparing the restart. Resuming needs a reason and the stage to continue in.
+
+**Department.** Each project has one **owning department** and may have **contributing departments**. Your own department, chosen on My profile, is for information only and gives no access.
+
+**Deputy Project Manager.** Helps the Project Manager. A Deputy can move any task, reopen tasks, moderate discussion and prepare deadline reviews. A project may have several.
+
+**Draft.** A project being set up. People can be appointed and notes added, but nothing can be authorised.
+
+**Due soon.** Due between today and seven days ahead, counted the way the project's calendar counts days (working days by default).
+
+**Enterprise Administrator.** Sets up and runs Kainow for the organisation. An Administrator cannot read inside a project unless they also hold a role there.
+
+**Escalation.** A notice sent when a task is overdue: 3 days after the due date by default. It goes to the Project Manager for a Member's or a Deputy's task, and to the Owner and Sponsors for the Project Manager's task.
+
+**Evidence.** Files, notes or approved outputs attached to a task to show the work was done.
+
+**Forecast.** Kainow's estimate of when a task, or the whole project, will really finish, based on what is late and what waits for what. A forecast is never a commitment. Due dates change only when a person approves new ones, for example through **Reschedule**.
+
+**Gantt chart.** The Timeline view that draws each task as a bar from its planned start to its due date, with arrows between tasks that wait for one another.
+
+**Held.** Hidden while a suspected password, key or other secret in it is checked. It is shown as "Credential removed — under review" once cleaned.
+
+**Leadership access.** A time-limited grant that shows a person summary figures for a set of projects, without their content. Only an Enterprise Administrator gives it.
+
+**Member.** Does the project's work: starts, blocks and completes their own tasks, proposes things and takes part in discussion.
+
+**Needs you.** The first part of Home. It shows what is overdue, waiting for your review or decision, blocked, or due soon.
+
+**On Hold.** A role that gives no access for now, because the person's account was disabled. Enabling the account does not lift the hold by itself: the role is restored on the People tab.
+
+**Overdue.** Past its due date and not finished. Kainow works this out; nobody sets it by hand.
+
+**Owner.** Accountable for the project. The Owner authorises proposals, approves changes, accepts risks and closes the project. A project has at most one Owner, appointed by an Enterprise Administrator.
+
+**Parent project, sub-project.** A parent holds many sub-projects that repeat the same checklist, for example one per branch. Work proposed on the parent as a **shared item** appears as a task in every sub-project.
+
+**People from other organisations.**
+
+> **Coming in a later update:** people from other organisations taking part in projects, and signing in with a Microsoft or Google account. This guide will describe them once they arrive.
+
+**Planned.** A project whose required people have all accepted. Proposals can be authorised from here on.
+
+**Project Manager.** Runs the project day to day. There is exactly one per project. The person who creates a project becomes its first Project Manager, except for the organisation's very first project, whose roles the Administrator appoints.
+
+**Proposal.** Something suggested for the project, by the AI from notes or discussion, or by a person (**Propose something**). It becomes a record only when authorised.
+
+**Protective read-only mode.** Kainow stops all changes to protect your data, usually because its disk is nearly full. Everyone can still read. An Administrator resumes normal use.
+
+**Reschedule.** When forecasts differ from approved dates, the Project Manager, a Deputy, the Owner or a Sponsor can send the new dates as one batch for the Owner or a Sponsor to approve.
+
+**Reviews.** The page listing everything waiting for your review or decision. The number beside it in the side menu counts them.
+
+**Small team.** A project with fewer than seven people. Only in a small team may one person hold more than one of the Project Manager, Owner and Sponsor roles.
+
+**Sponsor.** Sponsors the project and, like the Owner, authorises proposals and approves changes. A project may have several, appointed by an Enterprise Administrator or the Owner.
+
+**Stage.** Where a project is in its own life, such as Initiation, Planning or Execution. The stages come from the **type of project** chosen at creation, and the project can adjust its own list.
+
+**Status (project).** **Draft**, **Planned**, **Active**, **Deferred** or **Closed**.
+
+**Status (task).** **Not started**, **In progress**, **Blocked**, **Completed** or **Cancelled**.
+
+**Subtask.** A part of a task with its own assignee and due date. Subtasks go at most two levels deep.
+
+**UTC+8.** The time zone of every date and time in Kainow.
+
+**Working days.** Monday to Friday by default, without your organisation's holidays. Reminders and "due soon" count working days unless a project counts calendar days.
