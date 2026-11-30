@@ -245,7 +245,7 @@ A backup you have never restored is a guess. The drill restores a backup into a 
 - every file decrypts and matches its recorded checksum;
 - every table's row count matches the count recorded when the backup was taken;
 - every protected source file's checksum matches (once the source area is in use);
-- the protected key still opens one sealed value of each kind present (AI connection keys, quarantined originals and the storage connection's secret; a kind with none is "Not tested"; a kind present with no protected key mounted fails);
+- the protected key still opens one sealed value of each kind present (AI connection keys, quarantined originals, the storage connection's secret and the Microsoft or Google sign-in secret; a kind with none is "Not tested"; a kind present with no protected key mounted fails);
 - the restore took under 4 hours.
 
 It then removes the temporary database and records the result in Kainow. A full drill that passed completes go-live step 9, **Configure daily encrypted backups and complete a test restore**, which Kainow ticks for you. It asks for a new drill ("Drill again") when the backup key changes, when the backup folder changes, and when the source area comes into use after the last drill; the step is unticked until a new drill passes. A sampled drill (`--sample <n>`) is a quick check and does not count. Run one by hand before go-live:
@@ -362,7 +362,7 @@ For a real disaster: the server or the database is lost and you need Kainow back
 
 **What the restore does not repeat.** Emails that were queued show "Not sent — restored from backup" in the delivery history. An email that was being sent when the backup was taken shows as uncertain, marked as a possible duplicate: the old installation very probably sent it, so resend it only if you know it was not. Notices still waiting for their email (a daily email, someone away) stay in Kainow but are not emailed, and the day's scheduled digest is not sent on the day of the restore: the old installation may have sent them after the backup. Queued AI, analysis, extraction and storage work ends with "Not run — restored from backup", and AI spend reserved for it stays counted as uncertain. An output that was being filed shows "Filing failed — Not run — restored from backup" (use Try again); source files that were waiting to be stored are stored by Kainow's daily storage task after you resume. Quarantine cleaning waits until you resume, then runs. Nothing else is sent or filed again on its own: decide what to repeat once you have resumed.
 
-**Protected key.** Without the protected key's recovery copy, sealed AI keys and the storage secret cannot be opened: the restore prints a reminder, and Kainow shows the same warning. Mount it and restart `api` and `worker`.
+**Protected key.** Without the protected key's recovery copy, sealed AI keys, the storage secret and the Microsoft or Google sign-in secrets cannot be opened: the restore prints a reminder, and Kainow shows the same warning. Mount it and restart `api` and `worker`.
 
 **Source files.** Files in the managed source area stay where they are; the restore does not touch them. If that area was lost as well (the library deleted, or files removed from it), approve the source area to use on **Settings › Storage** (the same one once it is back, or a new one), then, with Kainow started and the protected key mounted in `ops`, run:
 
@@ -772,7 +772,7 @@ You need a Microsoft Entra administrator.
 3. **Set the redirect address.** Under **Redirect URI** choose the **Web** platform and enter `<APP_URL>/api/auth/oidc/microsoft/callback`, for example `https://kainow.example.org/api/auth/oidc/microsoft/callback`. Kainow's Sign-in settings page shows the exact address to copy.
 4. **Note the IDs and make a secret.** On the overview page note the **Directory (tenant) ID** and the **Application (client) ID**. Under **Certificates & secrets** make a **New client secret** and copy its **Value** at once (it is shown only once). Note when it expires, and replace it in Kainow before then.
 5. **Permissions.** Kainow needs only the default delegated permissions `openid`, `email` and `profile` (Microsoft Graph). Add nothing else.
-6. **Require the phone check for Kainow.** Under **Protection**, **Conditional Access**, make a policy that applies to all users (or the staff who use Kainow), with **Target resources** set to this Kainow application, and under **Grant** choose **Require multifactor authentication**. Turn it on. Microsoft then asks for the phone check on every staff sign-in, before Kainow sees anything. If your tenant has no Conditional Access licence, Microsoft's **security defaults** also require it, for every application. Kainow records whether Microsoft reported the check, but never enforces it itself.
+6. **Require the phone check for Kainow.** Under **Protection**, **Conditional Access**, make a policy that applies to all users (or the staff who use Kainow), with **Target resources** set to this Kainow application, and under **Grant** choose **Require multifactor authentication**. Turn it on. Microsoft then asks for the phone check on every sign-in the policy covers, before Kainow sees anything. If your tenant has no Conditional Access licence, Microsoft's **security defaults** also require it, for every application. Kainow records whether Microsoft reported the check, but never enforces it itself.
 
 ### 2. Make a Google OAuth client (for outside members)
 
@@ -795,6 +795,8 @@ You need the protected key installed (see "Protected key"): without it the secre
 4. Choose **Test Microsoft sign-in**. This is a real sign-in: Microsoft asks you to sign in (with its phone check), and on success your Kainow account is linked to your Microsoft account and this session counts as a Microsoft sign-in. **Test Google sign-in** only checks the connection: it reports "Google sign-in works" with the Google account's address and signs no one in.
 
 The secrets are stored encrypted with the protected key and never shown again; typing a new one replaces the saved one. Each connection reads "Set up", "Not set up" or "Failing" with the reason. Every change is recorded with your reason and without the secret.
+
+Start a sign-in (or a Test) in one tab at a time: starting one in two tabs at once makes the first tab's sign-in expire.
 
 ### 4. Turn off everyday emailed codes
 

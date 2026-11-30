@@ -42,7 +42,7 @@ Disabling passwordless sign-in for an individual suspends their ability to acces
 - A failed sign-in never says whether an account exists. Every refusal is recorded in the audit trail without the address.
 - A provider sign-in starts the same session as the emailed-code path: the same idle and maximum limits (D67), and the first sign-in makes an Invited account Active.
 - Kainow asks Microsoft and Google only for the person's identity (name and email address). It stores no provider access or refresh tokens.
-- A sign-in is bound to the browser that started it. Finishing it in another browser fails.
+- A sign-in is bound to the browser that started it. Finishing it in another browser fails. Starting a sign-in in two tabs at once makes the first tab's sign-in expire: use one tab.
 - Provider sign-in does not accept setup or recovery links; those stay on emailed codes.
 - **Everyday emailed codes (C124)** are On by default, so an installation keeps working until Microsoft sign-in is set up. An Enterprise Administrator turns them Off on the Sign-in settings page, with a reason. Turning them Off is refused unless Microsoft sign-in is set up and the Administrator signed in to this session with Microsoft. While Off, a code is sent only to a person with an open setup invitation or recovery link; everyone else gets the same answer and no code. A code sent just before the switch stays usable until it expires (at most ten minutes).
 - **Outside members never sign in with an emailed code**, whether everyday codes are On or Off. For this reason "Allow outside members" can be turned On only once Google, or Microsoft accepting other organisations, is set up.
