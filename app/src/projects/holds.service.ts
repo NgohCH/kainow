@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { assertNotOutside } from '../people/outside';
 import type { Pool, PoolClient } from 'pg';
 import { writeAudit } from '../audit/audit';
 import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
@@ -115,6 +116,7 @@ export class HoldsService {
       if (state !== 'on_hold') throw new ConflictException('This membership is not On Hold.');
       const account = (await c.query(`SELECT status, outside FROM users WHERE id = $1`, [row.userId])).rows[0];
       if (account.status === 'disabled') throw new ConflictException('The account is disabled; an Administrator must enable it first.');
+      if (row.role !== 'member') await assertNotOutside(c, row.userId);
       // An outside member's hold is restored whatever the switch says; the approved domains apply to the organisation's own people (spec 5.1).
       if (!account.outside && !(await this.org.isEligible(row.email))) throw new ConflictException('That address is not in an eligible organisation domain.');
       const after = ctx.rows.map((r) => (r.id === row.id ? { ...r, restoredAt: at } : r));

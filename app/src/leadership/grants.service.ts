@@ -155,6 +155,7 @@ export class LeadershipGrantsService {
     const at = this.now();
     return this.tx(async (c) => {
       const g = await this.lock(c, id);
+      await assertNotOutside(c, g.userId);
       if (expiresOn !== null && (expiresOn as string) < g.startsOn) throw new BadRequestException('The end date cannot be before the start date.');
       await c.query(`UPDATE leadership_grants SET expires_on = $2 WHERE id = $1`, [id, expiresOn]);
       const detail = { previousExpiresOn: g.expiresOn, expiresOn };

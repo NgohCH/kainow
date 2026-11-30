@@ -1,5 +1,6 @@
 import { liveRecordRefSql, liveRecordSql } from '../history/deleted-sql';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { assertNotOutside } from '../people/outside';
 import { readReason, refuseSecretsIn } from '../common/reason';
 import type { Pool, PoolClient } from 'pg';
 import { writeAudit } from '../audit/audit';
@@ -305,6 +306,7 @@ export class ProjectsService {
 
   /** The creator becomes the new project's Project Manager from today, with the appointment in its history. */
   async appointCreator(c: PoolClient, projectId: string, user: AuthUser, reason: string, at: Date): Promise<void> {
+    await assertNotOutside(c, user.id);
     const m = uuidv7(at.getTime());
     const today = this.access.today();
     await c.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'pm', $4)`, [m, projectId, user.id, today]);

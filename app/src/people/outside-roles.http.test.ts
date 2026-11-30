@@ -69,6 +69,7 @@ describe('outside members hold only the Member role', { skip: SKIP_NO_DB }, () =
 
   test('a leadership grant for an outside member is refused', async () => {
     refused(await admin.request('POST', '/admin/leadership-grants', { userId: ids.out, scope: { kind: 'organisation' }, startsOn: '2026-11-09', reason: 'Oversight' }));
+    assert.equal((await t.pool.query(`SELECT 1 FROM leadership_grants`)).rowCount, 0);
   });
 
   test('designating an outside member as a security reviewer is refused', async () => {
@@ -78,10 +79,12 @@ describe('outside members hold only the Member role', { skip: SKIP_NO_DB }, () =
 
   test('making an outside member a storage Administrator is refused', async () => {
     refused(await admin.request('POST', '/admin/storage/admins', { userId: ids.out, reason: 'Storage' }));
+    assert.equal((await t.pool.query(`SELECT 1 FROM storage_admins`)).rowCount, 0);
   });
 
   test('making an outside member a resource catalogue maintainer is refused', async () => {
     refused(await admin.request('POST', '/admin/resources/maintainers', { userId: ids.out, reason: 'Catalogue' }));
+    assert.equal((await t.pool.query(`SELECT 1 FROM resource_catalogue_maintainers`)).rowCount, 0);
   });
 
   test('marking an outside member as a sub-project lead is refused', async () => {
@@ -96,6 +99,46 @@ describe('outside members hold only the Member role', { skip: SKIP_NO_DB }, () =
     const pm = await t.signIn('pm@example.org');
     refused(await pm.request('POST', `/projects/${parent}/sub-projects/${sub}/lead`, { membershipId }));
     assert.equal((await t.pool.query(`SELECT 1 FROM memberships WHERE id = $1 AND is_lead`, [membershipId])).rowCount, 0);
+  });
+
+  test('an ended role or grant of an outside account cannot be revived by a later date, a restore or an extension', async () => {
+    const owner = await t.signIn('owner@example.org');
+    const old = uuidv7();
+    await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on, expires_on) VALUES ($1, $2, $3, 'deputy_pm', '2026-11-01', '2026-11-05')`, [old, projectId, ids.out]);
+    refused(await owner.request('POST', `/memberships/${old}/extend`, { expiresOn: '2026-12-31' }));
+    refused(await owner.request('POST', `/memberships/${old}/dates`, { startsOn: '2026-11-01', expiresOn: '2026-12-31' }));
+    assert.equal((await t.pool.query(`SELECT expires_on::text AS e FROM memberships WHERE id = $1`, [old])).rows[0].e, '2026-11-05');
+    // A Member role of the same account can still be extended.
+    const mem = uuidv7();
+    await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on, expires_on) VALUES ($1, $2, $3, 'member', '2026-11-01', '2026-11-05')`, [mem, projectId, ids.out]);
+    assert.equal((await owner.request('POST', `/memberships/${mem}/extend`, { expiresOn: '2026-12-31' })).status, 200);
+    // On Hold, a non-Member role is not restored.
+    const held = uuidv7();
+    await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on, held_at, hold_reason) VALUES ($1, $2, $3, 'sponsor', '2026-11-01', now(), 'Account disabled')`, [held, projectId, ids.out]);
+    refused(await owner.request('POST', `/memberships/${held}/restore`, { reason: 'Cleared' }));
+    // An expired Audit grant and an expired leadership grant stay expired.
+    const grant = uuidv7();
+    await t.pool.query(
+      `INSERT INTO access_grants (id, project_id, user_id, kind, purpose, scope, starts_on, expires_on, requested_by, requested_at, decision, decided_by, decided_at)
+       VALUES ($1, $2, $3, 'audit', 'p', 's', '2026-10-01', '2026-10-15', $4, now(), 'approved', $5, now())`,
+      [grant, projectId, ids.out, ids.owner, ids.sponsor],
+    );
+    const sponsor = await t.signIn('sponsor@example.org');
+    refused(await sponsor.request('POST', `/grants/${grant}/extend`, { expiresOn: '2026-11-20' }));
+    const lead = uuidv7();
+    await t.pool.query(`INSERT INTO leadership_grants (id, user_id, scope_kind, starts_on, expires_on, reason, granted_by, granted_at) VALUES ($1, $2, 'organisation', '2026-10-01', '2026-10-15', 'x', $3, now())`, [lead, ids.out, adminId]);
+    refused(await admin.request('POST', `/admin/leadership-grants/${lead}/end`, { expiresOn: '2026-12-31', reason: 'Longer' }));
+    refused(await admin.request('POST', `/admin/leadership-grants/${lead}/end`, { expiresOn: null, reason: 'No end' }));
+  });
+
+  test('an outside account cannot create a project, so it cannot become its Project Manager', async () => {
+    const dept = await seedDepartment(t.pool, 'Registry');
+    const o = await seedUser(t.pool, 'insider@example.org');
+    const c = await t.signIn('insider@example.org');
+    // Marked outside after signing in, so the session is still live; the guard must hold whatever got them this far.
+    await t.pool.query(`UPDATE users SET outside = true WHERE id = $1`, [o]);
+    refused(await c.request('POST', '/projects', { name: 'New', purpose: 'p', owningDepartmentId: dept }));
+    assert.equal((await t.pool.query(`SELECT 1 FROM memberships WHERE user_id = $1`, [o])).rowCount, 0);
   });
 });
 
@@ -143,9 +186,15 @@ describe('changing the mark and unlinking', { skip: SKIP_NO_DB }, () => {
     assert.equal(r.status, 409);
     assert.equal(
       r.body.message,
-      'This person holds roles that outside members cannot hold: security reviewer, storage Administrator, resource catalogue maintainer, Sponsor in Apollo, Leadership grant.',
+      'This person holds roles that outside members cannot hold: security reviewer, storage Administrator, resource catalogue maintainer, Sponsor in Apollo, leadership grant.',
     );
     assert.match((await mark(adminId, true)).body.message, /Enterprise Administrator/);
+  });
+
+  test('an expired but not revoked role still blocks a change to outside', async () => {
+    const p = await seedUser(t.pool, 'lapsed@example.org');
+    await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on, expires_on) VALUES ($1, $2, $3, 'owner', '2026-10-01', '2026-10-05')`, [uuidv7(), projectId, p]);
+    assert.match((await mark(p, true)).body.message, /Owner in Apollo\./);
   });
 
   test('changing to outside works with only Member roles, and is audited, with a reason required', async () => {

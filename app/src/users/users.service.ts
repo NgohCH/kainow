@@ -11,7 +11,6 @@ import { disableAccount, lockProjectsOf } from './disable';
 import { queueUserSharing } from '../outputs/sharing-queue';
 import { readReason } from '../common/reason';
 import { isOrganisationAddress, outsideBlockers } from '../people/outside';
-import { todayUtc8 } from '../projects/membership';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -194,7 +193,7 @@ export class UsersService {
       if (!target) throw new NotFoundException();
       if (target.outside !== outside) {
         if (outside) {
-          const held = await outsideBlockers(client, id, todayUtc8(now));
+          const held = await outsideBlockers(client, id);
           if (held.length) throw new ConflictException(`This person holds roles that outside members cannot hold: ${held.join(', ')}.`);
         } else if (!(await isOrganisationAddress(client, target.email))) {
           throw new ConflictException("This person's email address is not on one of the organisation's approved domains.");

@@ -159,6 +159,7 @@ export class GrantsService {
     return this.tx(async (c) => {
       const { g, ctx } = await this.load(c, user, grantId);
       if (g.userId === user.id) throw new ForbiddenException('Nobody can extend their own access.');
+      await assertNotOutside(c, g.userId);
       if (g.revokedAt) throw new ConflictException('This access was revoked; record a new request instead.');
       if (g.decision !== 'approved') throw new ConflictException('Only approved access can be extended.');
       if (!isCalendarDate(input.expiresOn)) throw new BadRequestException('Dates must be in the form YYYY-MM-DD.');

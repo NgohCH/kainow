@@ -250,6 +250,8 @@ export class MembershipsService {
     const at = this.now();
     return this.tx(async (c) => {
       const { ctx, row } = await this.loadForChange(c, user, membershipId);
+      // An ended role can be revived by a later date, so the mark is checked here too (spec 4.2).
+      if (row.role !== 'member') await assertNotOutside(c, row.userId);
       const next = cleanDates(ctx.project.createdOn, row.startsOn, input.expiresOn);
       if (next.expiresOn === null) throw new BadRequestException('Give the new expiry date.');
       const after = ctx.rows.map((r) => (r.id === row.id ? { ...r, ...next } : r));
@@ -268,6 +270,7 @@ export class MembershipsService {
     const at = this.now();
     return this.tx(async (c) => {
       const { ctx, row } = await this.loadForChange(c, user, membershipId);
+      if (row.role !== 'member') await assertNotOutside(c, row.userId);
       const next = cleanDates(ctx.project.createdOn, input.startsOn, input.expiresOn);
       const after = ctx.rows.map((r) => (r.id === row.id ? { ...r, ...next } : r));
       checkMembershipsAfter(ctx, after);
