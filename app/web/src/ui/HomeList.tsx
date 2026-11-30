@@ -101,6 +101,12 @@ export function HomeList({ itemKey, value, today = todayUtc8() }: { itemKey: Hom
       {body}
       {all && (
         <p className="home-list-all">
+          {itemKey === 'list.myProjects' && value.history ? (
+            <>
+              <a href="#/projects/history">{value.history} in History</a>
+              <span aria-hidden="true"> · </span>
+            </>
+          ) : null}
           <a href={all.href}>All {value.total}<span className="visually-hidden"> {all.what}</span> <span aria-hidden="true">›</span></a>
         </p>
       )}

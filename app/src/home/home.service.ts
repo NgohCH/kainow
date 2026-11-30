@@ -377,9 +377,11 @@ function listItems(me: PersonalDashboard, rows: ProjectFigure[]): Partial<Record
   const projects = me.projects
     .filter((p) => (p.header ? CURRENT.includes(p.header.status) : current.has(p.id)))
     .map(({ expanded: _e, ...p }) => p);
+  // Deferred and Closed projects are under History on the Projects page; Home links there with their number (D138).
+  const history = me.projects.filter((p) => p.header && !CURRENT.includes(p.header.status)).length;
   return {
     'list.needsYou': listOf(me.needsYou),
     'list.myTasks': listOf(groupedTasks(me)),
-    'list.myProjects': listOf(projects),
+    'list.myProjects': history > 0 ? { ...listOf(projects), history } : listOf(projects),
   };
 }

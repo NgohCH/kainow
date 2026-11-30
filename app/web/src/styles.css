@@ -282,6 +282,11 @@ a.spend { color: var(--accent-deep); text-decoration: underline; }
 .person-panel { position: absolute; right: 0; top: calc(100% + 0.4rem); z-index: 30; width: min(20rem, calc(100vw - 2rem)); max-height: calc(100vh - 5rem); overflow-y: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 0.75rem 1rem; box-shadow: 0 6px 18px var(--shadow); }
 .person-panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
 .person-panel li + li { border-top: 1px solid var(--rule); padding-top: 0.6rem; }
+.person-scrim { display: none; }
+@media (max-width: 899px) {
+  /* The open person menu is a sheet: everything else is behind a clear layer, and a tap on it closes the menu. */
+  .person-scrim { display: block; position: fixed; inset: 0; z-index: 29; }
+}
 .person-action { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 0.4rem 0.25rem; color: var(--accent-deep); font-weight: 600; text-decoration: none; }
 .person-action:hover { background: var(--accent-wash); }
 .person-signout { display: grid; gap: 0.15rem; }

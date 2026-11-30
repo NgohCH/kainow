@@ -15,7 +15,7 @@ type Cell = { value: number | null; text?: string; link: string | null };
 type Value =
   | { kind: 'tile'; value: number; unit?: 'percent'; note: string; link: string; tone: string }
   | { kind: 'chart'; shape: string; title: string; period: string; series: { key: string; label: string; tone: string }[]; rows: { label: string; cells: Cell[] }[]; more: number; unit: string; empty?: string }
-  | { kind: 'list'; total: number; rows: Array<Record<string, unknown>> };
+  | { kind: 'list'; total: number; rows: Array<Record<string, unknown>>; history?: number };
 type Reply = { computedAt: string; groups: { my: true; projects: boolean; lead: boolean; org: string | null }; items: Record<string, Value> };
 
 const tile = (r: Reply, key: string) => {
@@ -275,6 +275,14 @@ describe('home dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     assert.equal(chart(r, 'proj.dueWeeks').rows[0].cells[0].value, 2);
     assert.deepEqual(chart(r, 'proj.progress').rows.map((x) => x.label), ['Harbour works']);
     assert.equal(tile(r, 'my.overdue').value, 1, 'own task in the held project is not read');
+  });
+
+  test('My projects counts the Deferred and Closed projects under History (D138)', async () => {
+    assert.equal(list(await home(people.mem), 'list.myProjects').history, undefined, 'none yet');
+    await t.pool.query(`UPDATE projects SET status = 'deferred' WHERE id = $1`, [quay]);
+    const r = await home(people.mem);
+    assert.equal(list(r, 'list.myProjects').total, 1, 'Harbour works is current');
+    assert.equal(list(r, 'list.myProjects').history, 1, 'Quay lights is in History');
   });
 
   test('no projects', async () => {

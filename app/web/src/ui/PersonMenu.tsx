@@ -6,7 +6,8 @@ export const PERSON_BUTTON_ID = 'person-menu-button';
 /**
  * The person menu (spec 6.2): a disclosure button with the person's name, opening My profile, Arrange my Home page,
  * Sign out and Sign out everywhere. Escape closes it and returns focus to the button; so does a click outside it, without
- * moving focus. It closes when the page changes.
+ * moving focus. It closes when the page changes. Below 900 px the open menu is a sheet over the page: a tap outside it
+ * only closes it, so a control half under the panel (Home's "Arrange my page") is never tapped by mistake (WCAG 2.5.8).
  */
 export function PersonMenu({
   name,
@@ -51,6 +52,8 @@ export function PersonMenu({
         <span className="person-initial" aria-hidden="true">{initial}</span>
         <span className="person-name">{name}</span>
       </button>
+      {/* Drawn below 900 px only (styles.css); inside the menu, so the document's outside-click check leaves it to close. */}
+      {open && <div className="person-scrim" aria-hidden="true" onMouseDown={() => setOpen(false)} />}
       {open && (
         <div id="person-menu-panel" className="person-panel">
           {extra}

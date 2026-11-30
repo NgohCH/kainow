@@ -19,26 +19,28 @@
 | 13 | Review screen with a proposal | the run inserts a finished AI run (`review-run.mjs`) on Meeting notes 6.1 in Load Project 06 (the Administrator is its Owner); the Notes tab, the note, its Review button, then Review proposals (inside the project) with the decision waiting and the source text (below 900 px, through "Show in the notes" and back) |
 | 14 | Approve a proposal | Authorise on that decision: its link "Authorised: open the decision" opens the decision's row in Work |
 | 15 | Authorise a person's proposal | Load Project 06 (or the next project the Administrator owns once 06 has none waiting): the Proposals tab, Proposals from people, Authorise a decision: "Authorised: it is now on the Work tab.", and the proposal links to the decision |
-| 16 | Personal dashboard | Home from the side menu: Needs you and My tasks |
-| 17 | Needs you as a board and by project | Home's Needs you, View Board (boxes in columns) and By project (one box per project), then Board again |
-| 18 | My tasks: board, by project and by due date | My tasks from the side menu in each of its three views, then Board again |
-| 19 | My profile | My profile in the person menu: Projects and roles with Load Project 01, and Past roles |
-| 20 | Each tab style | Grey dividers, Tinted dividers and Boxes, each chosen on My profile and looked at on the project: the open tab is marked and nothing scrolls sideways |
-| 21 | Dark, dark side menu and compact spacing | chosen on My profile, then Home and the Work board looked at; then Light, the light menu and Comfortable chosen again |
-| 22 | Project dashboard | the project's Figures |
-| 23 | Analytics as Administrator | Analytics from the side menu, and Saved views |
-| 24 | Operations page | Operations from the side menu, and its Backups box |
-| 25 | Create a parent project | Projects, New project with "Parent of sub-projects" ticked: the parent's page; the Administrator is also made its Owner in the database, then Move to Planned and Make Active on its Overview |
-| 26 | Add two sub-projects | the parent's Sub-projects tab, New sub-project twice ("Programme A", "Programme B"): each "was created as a Draft"; a Member is added to each in the database; each is moved to Planned and Active on its own Overview, which names the parent |
-| 27 | Authorise a shared item | the parent's Shared items tab: Propose a shared item, then Authorise with a due date: "Authorised. It is being shared …", and within 90 s "Applied to 2 of 2 sub-projects" (the worker makes the copies) |
-| 28 | See it in both sub-projects | each sub-project's Work tab lists the item |
-| 29 | Assign it | the copy's task page in Programme A: "Not assigned", Assign, a person chosen: "Assigned. …" and the person's name |
-| 30 | Open the grid | the parent's Grid tab: the item's row and both sub-projects' columns (below 700 px, Programme B picked from the list) |
-| 31 | Timeline shows the Gantt | Load Project 06 (the Administrator is its Owner), its Timeline tab, View Gantt: the chart, its bars and the forecast finish |
-| 32 | Timeline List, then back to the Gantt | View List: the table "Tasks by stage …" with rows and no sideways page scroll; View Gantt again |
-| 33 | Open a bar in the side panel | a click on the first task's bar: the side panel with its heading; Close |
-| 34 | Send a Reschedule and approve it | Reschedule (n): every line but the first unticked, Send for approval: "Sent for approval"; the batch "Reschedule waiting for approval (1)": Approve all: "1 applied" (the seed's overdue tasks are forecast to finish today, so each journey has a line to send) |
-| 35 | Sign out | Sign out in the person menu (the button with the person's name): the sign-in page again |
+| 16 | Home dashboard: tiles, charts and lists | Home from the side menu (11a.5): a tile in "Your figures", a chart in "Charts" shown as a table and back, and the Needs you list in "Lists" with its "All n ›" link |
+| 17 | Needs you page as a board and by project | Needs you's "All n ›" opens `#/needs-you`: View Board (boxes in columns) and By project (one box per project), then Board again |
+| 18 | Open a tile's list | Home's "My overdue tasks" tile opens `#/my-tasks?show=overdue`: My tasks with the chip "Showing: overdue" |
+| 19 | Arrange Home | Arrange my page: Remove "My overdue tasks" (it leaves the band), Add it back from "Add to your page" (at the end of its band), the first tile moved one place by keyboard (Space, ArrowRight, Space), each change saved; Done, a reload keeps the order; then Put back the default (its question accepted) and, after a reload, the starting page again |
+| 20 | My tasks: board, by project and by due date | My tasks from the side menu in each of its three views, then Board again |
+| 21 | My profile | My profile in the person menu: Projects and roles with Load Project 01, and Past roles |
+| 22 | Each tab style | Grey dividers, Tinted dividers and Boxes, each chosen on My profile and looked at on the project: the open tab is marked and nothing scrolls sideways |
+| 23 | Dark, dark side menu and compact spacing | chosen on My profile, then Home and the Work board looked at; then Light, the light menu and Comfortable chosen again |
+| 24 | Project dashboard | the project's Figures |
+| 25 | Analytics as Administrator | Analytics from the side menu, and Saved views |
+| 26 | Operations page | Operations from the side menu, and its Backups box |
+| 27 | Create a parent project | Projects, New project with "Parent of sub-projects" ticked: the parent's page; the Administrator is also made its Owner in the database, then Move to Planned and Make Active on its Overview |
+| 28 | Add two sub-projects | the parent's Sub-projects tab, New sub-project twice ("Programme A", "Programme B"): each "was created as a Draft"; a Member is added to each in the database; each is moved to Planned and Active on its own Overview, which names the parent |
+| 29 | Authorise a shared item | the parent's Shared items tab: Propose a shared item, then Authorise with a due date: "Authorised. It is being shared …", and within 90 s "Applied to 2 of 2 sub-projects" (the worker makes the copies) |
+| 30 | See it in both sub-projects | each sub-project's Work tab lists the item |
+| 31 | Assign it | the copy's task page in Programme A: "Not assigned", Assign, a person chosen: "Assigned. …" and the person's name |
+| 32 | Open the grid | the parent's Grid tab: the item's row and both sub-projects' columns (below 700 px, Programme B picked from the list) |
+| 33 | Timeline shows the Gantt | Load Project 06 (the Administrator is its Owner), its Timeline tab, View Gantt: the chart, its bars and the forecast finish |
+| 34 | Timeline List, then back to the Gantt | View List: the table "Tasks by stage …" with rows and no sideways page scroll; View Gantt again |
+| 35 | Open a bar in the side panel | a click on the first task's bar: the side panel with its heading; Close |
+| 36 | Send a Reschedule and approve it | Reschedule (n): every line but the first unticked, Send for approval: "Sent for approval"; the batch "Reschedule waiting for approval (1)": Approve all: "1 applied" (the seed's overdue tasks are forecast to finish today, so each journey has a line to send) |
+| 37 | Sign out | Sign out in the person menu (the button with the person's name): the sign-in page again |
 
 **Browsers** (`BROWSERS`, a comma list; the default is all of them):
 
@@ -55,7 +57,7 @@ Sizes: desktop 1280×800, phone 390×844, tablet 820×1180 (the viewport only: n
 
 ## Running it
 
-It needs no Docker and no AI key. Since 11a.3 it needs the worker (steps 25 to 30: the copies of a shared item are made by its queue) and `DATABASE_URL` (the parent's Owner and the sub-projects' Members are added in the database; without it those steps are recorded "not checked"). It needs a scratch database, seeded with the load-test seed (`docs/operations/load-test.md`: "Example Organisation", example.org, `load-001@example.org` is the Enterprise Administrator, the Project Manager of Load Project 01 and the Owner of Load Project 06), and the API running against it with its output in a file:
+It needs no Docker and no AI key. Since 11a.3 it needs the worker (steps 27 to 32: the copies of a shared item are made by its queue) and `DATABASE_URL` (the parent's Owner and the sub-projects' Members are added in the database; without it those steps are recorded "not checked"). It needs a scratch database, seeded with the load-test seed (`docs/operations/load-test.md`: "Example Organisation", example.org, `load-001@example.org` is the Enterprise Administrator, the Project Manager of Load Project 01 and the Owner of Load Project 06), and the API running against it with its output in a file:
 
 ```
 createdb kainow_browsers                                  # a throwaway database; never a real one
@@ -72,7 +74,7 @@ DATABASE_URL=postgres://.../kainow_browsers KAINOW_API_LOG=/tmp/browsers/api.log
 
 Settings: `DATABASE_URL` (the same scratch database: steps 13 and 14 need a finished AI run there to review; without it they are recorded "not checked"), `KAINOW_URL` (default `http://localhost:3312`), `KAINOW_EMAIL` (default `load-001@example.org`), `KAINOW_API_LOG`, `BROWSERS`, `KAINOW_PROJECT` (default Load Project 01), `KAINOW_REVIEW_PROJECTS` (default Load Project 06, 16, 26, 36: the first with a decision waiting; each journey authorises one, and each project has 20), `CHROME_PREVIOUS`, `MSEDGE_PREVIOUS`.
 
-Afterwards stop the API and drop the database. A run changes the data (it blocks one task, posts a comment and authorises one proposal per browser and size); the seed has enough for many runs.
+Afterwards stop the API and drop the database. A run changes the data (it blocks one task, posts a comment and authorises one proposal per browser and size, and arranges the Administrator's Home, then puts back the default); the seed has enough for many runs.
 
 Notes:
 
@@ -82,6 +84,9 @@ Notes:
 - If Firefox fails with `spawn UNKNOWN` and Windows logs "side-by-side configuration is incorrect … mozglue", the browsers were installed from an app whose `%LOCALAPPDATA%` is redirected (a packaged app). Install and run with `PLAYWRIGHT_BROWSERS_PATH` set to an ordinary folder (the same value for `npx playwright install`, the `playwright-previous` install and `node smoke.mjs`). Copying the installed `ms-playwright` folders (Firefox, WebKit, winldd, ffmpeg) into an ordinary folder and pointing `PLAYWRIGHT_BROWSERS_PATH` at it also works (24 November 2026).
 - Each step's console errors are collected before its screenshot: in WebKit, Playwright's screenshot inserts a style of its own, which Kainow's Content Security Policy (`style-src 'self'`) refuses and WebKit logs ("Refused to apply a stylesheet …"). It happens only while Playwright takes the screenshot, so it is not counted.
 - `review-run.mjs` writes the AI run straight to the database (as `tests/a11y/audit.mjs` does), because the review screen needs a finished run and the test installation has no AI. It refuses a database that is not the seeded "Example Organisation". Run by hand (`DATABASE_URL=… node review-run.mjs 3`) it makes one run with three decisions, for the Safari check.
+- In Firefox 159 (Playwright 1.65.1) reading several elements under a role locator (`getByRole(...).locator(...).evaluateAll` or `allTextContents`) crashes the page ("Page crashed"; the Firefox 157 of Playwright 1.64.1 does not). Clicks and waits under a role locator are fine, so step 19 reads the tiles' order through a CSS scope (`main section[aria-labelledby="home-figures"]`) (30 November 2026).
+- Step 27 reloads the parent's page once its Owner is added; it first waits until nothing on the page says Loading, since WebKit reports reads cut short by a reload as page errors ("… due to access control checks"). Lifecycle presses (Move to Planned, Make Active) are repeated, up to three times, when their form does not open within 4 s: in Firefox a press made while the Overview is still drawing can be lost (30 November 2026).
+- Step 36 needs an overdue task in the review project for each journey; each Reschedule approved moves some of them, so one seeded database lasts about 23 journeys (not quite two full runs). Seed a fresh database for each full run.
 - After a failed step the rest of that journey is skipped (and Sign out still runs when the sign-in worked).
 
 ## Output
