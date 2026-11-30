@@ -115,4 +115,17 @@ describe('migration 0051 (outside members and provider sign-in)', { skip: SKIP_N
     assert.equal(await ins('s1', 'link'), '23505');
     assert.equal(await ins('s2', 'other'), '23514');
   });
+
+  test('a bad oidc_requests.provider and a bad sign_ins.method are rejected', async () => {
+    assert.equal(
+      await sqlState(
+        pool,
+        `INSERT INTO oidc_requests (id, state_hash, nonce, code_verifier, provider, purpose, return_to) VALUES ($1, 's', 'n', 'v', 'github', 'sign_in', '/')`,
+        [uuidv7()],
+      ),
+      '23514',
+    );
+    const userId = await seedUser(pool, 'ada@example.org');
+    assert.equal(await sqlState(pool, `INSERT INTO sign_ins (id, user_id, method) VALUES ($1, $2, 'password')`, [uuidv7(), userId]), '23514');
+  });
 });

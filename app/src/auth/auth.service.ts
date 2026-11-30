@@ -8,6 +8,7 @@ import { PG_POOL } from '../db/database.module';
 import { RECOVERY_NO_LONGER_USABLE, acceptSetupOnSignIn, setupLapsed } from '../organisation/setup-accept';
 import { outsideForNewAccount } from '../people/outside';
 import { AuditSampler } from './request-limit';
+import { startSession } from './session-start';
 import { CODE_SENDER, CLOCK, type AuthContext, type AuthUser, type Clock, type CodeSender } from './tokens';
 
 interface UserRow {
@@ -177,19 +178,7 @@ export class AuthService {
       }
       if (accepted === 'accepted') user.role = 'enterprise_administrator';
       await c.query('UPDATE login_codes SET consumed_at = $2 WHERE id = $1', [current.id, now]);
-      // The first successful sign-in of an invitee's account makes it Active.
-      await c.query(`UPDATE users SET failed_code_attempts = 0, status = 'active', updated_at = $2 WHERE id = $1`, [user.id, now]);
-      const token = randomBytes(32).toString('base64url');
-      const expiresAt = new Date(now.getTime() + sessionHours * 3_600_000);
-      const sessionId = uuidv7(now.getTime());
-      await c.query('INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at) VALUES ($1, $2, $3, $4, $5)', [
-        sessionId,
-        user.id,
-        sha256(token),
-        now,
-        expiresAt,
-      ]);
-      await writeAudit(c, { at: now, action: 'auth.signed_in', actorUserId: user.id, subjectType: 'session', subjectId: sessionId });
+      const { token, expiresAt } = await startSession(c, user, 'email_code', null, now, sessionHours);
       return { token, expiresAt, user: toAuthUser(user) };
     });
     if (recoveryRefused) throw new ConflictException(RECOVERY_NO_LONGER_USABLE);
@@ -206,6 +195,12 @@ export class AuthService {
     );
     const row = rows[0];
     return row ? { user: toAuthUser(row), sessionId: row.session_id } : null;
+  }
+
+  /** How a session was started: email_code, microsoft or google. */
+  async sessionMethod(sessionId: string): Promise<string> {
+    const { rows } = await this.pool.query<{ method: string }>('SELECT method FROM sessions WHERE id = $1', [sessionId]);
+    return rows[0]?.method ?? 'email_code';
   }
 
   /** The anti-forgery token for one session. Derived, so nothing more is stored; useless without the secret. */
