@@ -14,7 +14,7 @@ export const OUTSIDE_NOT_ALLOWED = 'That address is not in an eligible organisat
 /** True when the address's domain is a live (not removed) approved domain of the organisation. */
 export async function isOrganisationAddress(db: Pool | PoolClient, email: string): Promise<boolean> {
   const domain = email.slice(email.lastIndexOf('@') + 1).toLowerCase();
-  const { rowCount } = await db.query(`SELECT 1 FROM eligible_domains WHERE domain = $1 AND removed_at IS NULL`, [domain]);
+  const { rowCount } = await db.query(`SELECT 1 FROM eligible_domains WHERE lower(domain) = $1 AND removed_at IS NULL`, [domain]);
   return (rowCount ?? 0) > 0;
 }
 
@@ -81,7 +81,7 @@ export async function outsideBlockers(db: Pool | PoolClient, userId: string): Pr
   // A request not yet answered counts too: approving it would give an outside member the access.
   const grants = await db.query<{ kind: string; name: string }>(
     `SELECT g.kind, p.name FROM access_grants g JOIN projects p ON p.id = g.project_id
-      WHERE g.user_id = $1 AND g.revoked_at IS NULL AND g.decision IS DISTINCT FROM 'declined' 
+      WHERE g.user_id = $1 AND g.revoked_at IS NULL AND g.decision IS DISTINCT FROM 'declined'
       ORDER BY lower(p.name), p.id, g.kind`,
     [userId],
   );

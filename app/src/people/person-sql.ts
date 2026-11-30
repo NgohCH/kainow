@@ -26,6 +26,13 @@ export const rowMark = (r: Record<string, any>, prefix = ''): PersonMark => ({
   outsideDomain: (r[prefix ? `${prefix}OutsideDomain` : 'outsideDomain'] ?? null) as string | null,
 });
 
+/**
+ * A name inside a sentence the server writes ("Approved by <name> on <date>"), carrying the mark as the page shows it:
+ * "Jane Tan · Outside · partnerco.example"; a person from the organisation is the name alone.
+ */
+export const markedName = (name: string, m: PersonMark): string =>
+  m.outside ? (m.outsideDomain ? `${name} · Outside · ${m.outsideDomain}` : `${name} · Outside`) : name;
+
 /** The latest provider sign-in's phone check, for a users row aliased `alias` (null when the person never signed in through a provider). */
 export const secondCheckSql = (alias: string): string =>
   `(SELECT CASE WHEN s.second_check_reported THEN 'confirmed' ELSE 'not_reported' END
@@ -58,7 +65,7 @@ export async function addressMarks(db: Db, emails: string[]): Promise<Map<string
   const list = [...new Set(emails.map((e) => e.trim().toLowerCase()))];
   if (list.length === 0) return new Map();
   const { rows } = await db.query<{ email: string; outside: boolean }>(
-    `SELECT e.email, COALESCE(u.outside, NOT EXISTS (SELECT 1 FROM eligible_domains d WHERE d.domain = split_part(e.email,'@',2) AND d.removed_at IS NULL)) AS outside
+    `SELECT e.email, COALESCE(u.outside, NOT EXISTS (SELECT 1 FROM eligible_domains d WHERE lower(d.domain) = lower(split_part(e.email,'@',2)) AND d.removed_at IS NULL)) AS outside
        FROM unnest($1::text[]) AS e(email) LEFT JOIN users u ON u.email = e.email`,
     [list],
   );
