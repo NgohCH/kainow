@@ -12,6 +12,7 @@ import { NOT_A_REVIEWER } from './deadline-handlers';
 import { NOT_ASSIGNED_NAME } from '../records/tasks';
 import { shown } from '../dashboards/shown';
 import { causeOrNull, shownCauses } from '../forecast/reschedule-cause';
+import { personSql } from '../people/person-sql';
 
 export interface BatchResult {
   requestId: string;
@@ -47,7 +48,7 @@ export class DeadlineService {
   async view(user: AuthUser, projectId: string) {
     const ctx = await this.manager(user, projectId);
     const { rows } = await this.pool.query(
-      `SELECT t.id, t.title, t.depth, t.parent_id AS "parentId", t.status, t.assignee_id AS "assigneeId", COALESCE(u.display_name, '${NOT_ASSIGNED_NAME}') AS "assigneeName",
+      `SELECT t.id, t.title, t.depth, t.parent_id AS "parentId", t.status, t.assignee_id AS "assigneeId", COALESCE(u.display_name, '${NOT_ASSIGNED_NAME}') AS "assigneeName", ${personSql('u', 'assignee')},
               to_char(t.due_on, 'YYYY-MM-DD') AS "previousDueOn", to_char(p.due_on, 'YYYY-MM-DD') AS "parentDueOn",
               (SELECT json_build_object('id', r.id, 'kind', r.kind, 'version', r.version, 'dueOn', v.terms ->> 'dueOn')
                  FROM change_requests r JOIN change_request_versions v ON v.request_id = r.id AND v.version = r.version
@@ -70,7 +71,7 @@ export class DeadlineService {
         depth: r.depth as number,
         parentId: r.parentId as string | null,
         status: r.status as string,
-        assignee: { id: r.assigneeId as string | null, displayName: r.assigneeName as string },
+        assignee: { id: r.assigneeId as string | null, displayName: r.assigneeName as string, outside: (r.assigneeOutside ?? false) as boolean, outsideDomain: (r.assigneeOutsideDomain ?? null) as string | null },
         membershipState: stateOf(r.assigneeId),
         previousDueOn: r.previousDueOn as string,
         parentDueOn: r.parentDueOn as string | null,

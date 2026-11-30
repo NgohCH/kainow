@@ -11,6 +11,7 @@ import { NoteTextError, normaliseText, sha256Hex } from '../notes/text';
 import { type Person, inAudience } from './audience';
 import { refuseSecrets } from './messages';
 import { MEETING_ENDED, STALE_EDIT, type ThreadRow, type ThreadView, ThreadsService } from './threads.service';
+import { personSql } from '../people/person-sql';
 
 type Db = Pool | PoolClient;
 
@@ -59,7 +60,7 @@ export interface MinutesView {
 const meta = (text: string) => ({ length: text.length, sha256: sha256Hex(text) });
 
 const DRAFT_SELECT = `SELECT d.id, d.version_no AS "versionNo", d.origin, d.body, d.covers_through_no AS "coversThroughNo", d.created_at AS "createdAt",
-       d.created_by AS "authorId", u.display_name AS "authorName", f.version_no AS "editedFromVersion", r.trigger AS "trigger",
+       d.created_by AS "authorId", u.display_name AS "authorName", ${personSql('u', 'author')}, f.version_no AS "editedFromVersion", r.trigger AS "trigger",
        ru.display_name AS "requesterName", ${possibleCopyLabelSql('minutes_draft', 'd.id')}
   FROM minutes_drafts d
   LEFT JOIN users u ON u.id = d.created_by
@@ -68,7 +69,7 @@ const DRAFT_SELECT = `SELECT d.id, d.version_no AS "versionNo", d.origin, d.body
   LEFT JOIN users ru ON ru.id = r.requested_by`;
 
 function draftView(r: Record<string, any>): DraftView {
-  const author = r.authorId ? { id: r.authorId as string, displayName: r.authorName as string } : null;
+  const author = r.authorId ? { id: r.authorId as string, displayName: r.authorName as string, outside: (r.authorOutside ?? false) as boolean, outsideDomain: (r.authorOutsideDomain ?? null) as string | null } : null;
   return {
     id: r.id,
     versionNo: r.versionNo,

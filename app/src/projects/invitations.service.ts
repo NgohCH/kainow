@@ -18,6 +18,7 @@ import { MembershipsService, checkMembershipsAfter, checkNewAppointment, cleanDa
 import { queueProjectSharing } from '../outputs/sharing-queue';
 import { NO_MEMBERS_ON_PARENT, checkSubProjectsAfter, lockParentFirst, refuseManagedFromParent, refuseRoleHere, syncLeadership } from './shared-leadership';
 import { requeueRefused } from '../shared-items/fan-out';
+import { NOT_OUTSIDE, addressMarks } from '../people/person-sql';
 import { forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -416,6 +417,7 @@ export class InvitationsService {
   async listForProject(c: Pool | PoolClient, projectId: string) {
     const now = this.now();
     const { rows } = await c.query(`SELECT ${COLUMNS} FROM invitations WHERE project_id = $1 ORDER BY issued_at DESC, id`, [projectId]);
-    return (rows as InvitationRow[]).map((r) => this.view(r, now));
+    const marks = await addressMarks(c, (rows as InvitationRow[]).map((r) => r.email));
+    return (rows as InvitationRow[]).map((r) => ({ ...this.view(r, now), ...(marks.get(r.email.toLowerCase()) ?? NOT_OUTSIDE) }));
   }
 }

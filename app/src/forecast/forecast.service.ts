@@ -17,6 +17,7 @@ import { loadSubProjectFacts, parentReader } from '../projects/parent-views.serv
 import type { TaskStatus } from '../records/tasks';
 import { HELD_TEXT, SHARED_ITEM_ORDER, textHeldSql } from '../shared-items/fan-out';
 import { type ProjectForecast, type ScheduleLink, type ScheduleTask, forecastProject } from './forecast';
+import { type PersonMark, personSql } from '../people/person-sql';
 
 /** At most this many calculations are kept, in one process-wide Map; the oldest goes first. */
 export const SCHEDULE_CACHE_SIZE = 1000;
@@ -48,7 +49,7 @@ export interface ScheduleRowFacts {
   parentId: string | null;
   depth: number;
   title: string;
-  assignee: { id: string; name: string } | null;
+  assignee: ({ id: string; name: string } & PersonMark) | null;
   status: TaskStatus;
   plannedStart: string | null;
   dueOn: string;
@@ -146,6 +147,8 @@ export interface TaskRow {
   title: string;
   assigneeId: string | null;
   assigneeName: string | null;
+  assigneeOutside: boolean | null;
+  assigneeOutsideDomain: string | null;
   status: TaskStatus;
   plannedStart: string | null;
   dueOn: string;
@@ -179,7 +182,7 @@ const VERSION_SQL = `SELECT schedule_version::text AS version, to_char(planned_e
 
 /** Every non-deleted task of the project (Cancelled and held ones included, each marked); titles through `shown()`. */
 const tasksSql = (where: string): string => `SELECT t.project_id AS "projectId", t.id, t.parent_id AS "parentId", t.depth, ${shown('t', 'task', 'title')} AS title,
-        t.assignee_id AS "assigneeId", u.display_name AS "assigneeName", t.status,
+        t.assignee_id AS "assigneeId", u.display_name AS "assigneeName", ${personSql('u', 'assignee')}, t.status,
         to_char(t.planned_start, 'YYYY-MM-DD') AS "plannedStart", to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn",
         to_char((t.completed_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date, 'YYYY-MM-DD') AS "completedOn",
         t.own_dates AS "ownDates", t.shared_item_id AS "sharedItemId", ${liveRecordSql('t')} AS live
@@ -368,7 +371,7 @@ export class ForecastService {
         parentId: t.parentId !== null && isRow.has(t.parentId) ? t.parentId : null,
         depth: t.depth,
         title: t.title,
-        assignee: t.assigneeId === null ? null : { id: t.assigneeId, name: t.assigneeName ?? '' },
+        assignee: t.assigneeId === null ? null : { id: t.assigneeId, name: t.assigneeName ?? '', outside: t.assigneeOutside ?? false, outsideDomain: t.assigneeOutsideDomain ?? null },
         status: t.status,
         plannedStart: t.plannedStart,
         dueOn: t.dueOn,

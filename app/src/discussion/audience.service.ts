@@ -11,6 +11,7 @@ import { grantGivesAccess } from '../projects/grants';
 import { effectiveRoles } from '../projects/membership';
 import { type AudienceChange, type AudienceRow, type Person, RESTRICTED_ROLES, inAudience } from './audience';
 import { queueProjectSharing } from '../outputs/sharing-queue';
+import { personSql } from '../people/person-sql';
 
 type Db = Pool | PoolClient;
 
@@ -205,7 +206,7 @@ export class AudienceService {
     for (const r of ctx.rows) ids.add(r.userId);
     for (const g of ctx.grants) ids.add(g.userId);
     const { rows: people } = await this.pool.query(
-      `SELECT id, display_name AS "displayName" FROM users WHERE id = ANY($1::uuid[]) ORDER BY display_name, id`,
+      `SELECT u.id, u.display_name AS "displayName", ${personSql('u')} FROM users u WHERE u.id = ANY($1::uuid[]) ORDER BY u.display_name, u.id`,
       [[...ids]],
     );
     const next: AudienceRow = { ...a, mode: change.mode, namedUserIds: change.namedUserIds };
@@ -223,7 +224,7 @@ export class AudienceService {
 
   async people(ids: string[], db: Db = this.pool): Promise<Person[]> {
     if (ids.length === 0) return [];
-    const { rows } = await db.query(`SELECT id, display_name AS "displayName" FROM users WHERE id = ANY($1::uuid[]) ORDER BY display_name, id`, [ids]);
+    const { rows } = await db.query(`SELECT u.id, u.display_name AS "displayName", ${personSql('u')} FROM users u WHERE u.id = ANY($1::uuid[]) ORDER BY u.display_name, u.id`, [ids]);
     return rows as Person[];
   }
 

@@ -30,6 +30,7 @@ import { AudienceService } from './audience.service';
 import { type MessageState, cleanBody, displayBody, refuseSecrets, replyQuote } from './messages';
 import { HELD_TEXT, POSSIBLE_COPY_TEXT, possibleCopies, possibleCopyLabelSql } from '../quarantine/labels';
 import { HELD } from '../history/deleted-sql';
+import { personSql } from '../people/person-sql';
 
 type Db = Pool | PoolClient;
 
@@ -269,7 +270,7 @@ export class ThreadsService {
 
   async people(db: Db, ids: string[]): Promise<Person[]> {
     if (ids.length === 0) return [];
-    const { rows } = await db.query(`SELECT id, display_name AS "displayName" FROM users WHERE id = ANY($1::uuid[]) ORDER BY display_name, id`, [ids]);
+    const { rows } = await db.query(`SELECT u.id, u.display_name AS "displayName", ${personSql('u')} FROM users u WHERE u.id = ANY($1::uuid[]) ORDER BY u.display_name, u.id`, [ids]);
     return rows as Person[];
   }
 
@@ -282,7 +283,7 @@ export class ThreadsService {
     const u = `$${params.length + 1}`;
     const d = `$${params.length + 2}`;
     const { rows } = await db.query(
-      `SELECT m.id, ${viewerMessageNoSql('m', 'mt.project_id', 'ma.mode', u, d)} AS no, m.author_id AS "authorId", au.display_name AS "authorName", m.created_at AS "createdAt",
+      `SELECT m.id, ${viewerMessageNoSql('m', 'mt.project_id', 'ma.mode', u, d)} AS no, m.author_id AS "authorId", au.display_name AS "authorName", ${personSql('au', 'author')}, m.created_at AS "createdAt",
               m.state, m.state_reason AS "stateReason", sb.display_name AS "stateByName", m.state_at AS "stateAt",
               m.held_case_id IS NOT NULL AS held, v.version_no AS version, v.body,
               r.id AS "replyId", ${viewerMessageNoSql('r', 'mt.project_id', 'ma.mode', u, d)} AS "replyNo", r.state AS "replyState", r.held_case_id IS NOT NULL AS "replyHeld", rv.body AS "replyBody",
@@ -310,7 +311,7 @@ export class ThreadsService {
       return {
         id: r.id,
         no: r.no,
-        author: { id: r.authorId, displayName: r.authorName },
+        author: { id: r.authorId, displayName: r.authorName, outside: r.authorOutside, outsideDomain: r.authorOutsideDomain },
         createdAt: r.createdAt,
         edited: r.version > 1,
         version: r.version,

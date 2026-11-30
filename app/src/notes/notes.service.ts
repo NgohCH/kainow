@@ -21,6 +21,7 @@ import { type VersionStorage, addSourceVersionFiles, versionStorage } from '../s
 import { assertInputFormatAllowed } from '../outputs/input-check';
 import { UploadRejected, readUpload } from './readers';
 import { NoteTextError, normaliseText, sha256Hex } from './text';
+import { type PersonMark, personSql } from '../people/person-sql';
 
 /**
  * Reading and parsing a file can take a while after the controller's permission check, and access can change meanwhile
@@ -413,7 +414,7 @@ export class NotesService {
       intendedMode: string | null;
       returnedReason: string | null;
       provenance: string | null;
-      audience: { id: string; mode: string; namedUsers: Array<{ id: string; displayName: string }>; changedAt: string | null };
+      audience: { id: string; mode: string; namedUsers: Array<{ id: string; displayName: string } & PersonMark>; changedAt: string | null };
       /** An approved shareable summary's labels (AI assist spec 7.2); null for any other source. Never names the original. */
       summary: SummaryLabels | null;
       /** False for a shareable summary: it is never evidence, so no extraction is offered on it. */
@@ -436,8 +437,8 @@ export class NotesService {
     const aud = (
       await this.pool.query(`SELECT a.mode, (SELECT max(e.at) FROM audience_events e WHERE e.audience_id = a.id) AS "changedAt" FROM audiences a WHERE a.id = $1`, [audienceId])
     ).rows[0];
-    const named = await this.pool.query<{ id: string; displayName: string }>(
-      `SELECT u.id, u.display_name AS "displayName" FROM audience_members am JOIN users u ON u.id = am.user_id WHERE am.audience_id = $1 ORDER BY u.display_name, u.id`,
+    const named = await this.pool.query<{ id: string; displayName: string } & PersonMark>(
+      `SELECT u.id, u.display_name AS "displayName", ${personSql('u')} FROM audience_members am JOIN users u ON u.id = am.user_id WHERE am.audience_id = $1 ORDER BY u.display_name, u.id`,
       [audienceId],
     );
     return {
