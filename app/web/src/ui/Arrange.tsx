@@ -70,7 +70,6 @@ export function ArrangeBand({ id, heading, className, items, onMove, onRemove, e
   }, [keys.join(), picked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function cancelDrag() {
-    dragLive.current = false;
     if (!drag) return;
     if (drag.started) setMessage(putBack(labelOf(drag.key), drag.from, keys.length));
     setDrag(null);
@@ -109,8 +108,6 @@ export function ArrangeBand({ id, heading, className, items, onMove, onRemove, e
   }
   const cancelRef = useRef(cancelPick);
   cancelRef.current = cancelPick;
-  // True from a drag's first move until it is let go or cancelled; a lost capture after that is the normal end.
-  const dragLive = useRef(false);
 
   function onHandleClick(key: HomeItemKey) {
     if (suppressClick.current) {
@@ -170,6 +167,11 @@ export function ArrangeBand({ id, heading, className, items, onMove, onRemove, e
   }
 
   // ---- Pointer dragging ----
+  //
+  // The dragged box's node moves in the page each time the band is redrawn in a new order, and a node that moves loses
+  // (or never gets) pointer capture. So nothing relies on the moving box: once a press becomes a drag, the band's grid
+  // (which never moves) takes the capture, so the pointer is followed even outside the window, and the moves, release
+  // and cancel are heard on `window` for as long as the drag lasts.
 
   function onPointerDown(e: PointerEvent<HTMLDivElement>, key: HomeItemKey) {
     if (e.button !== 0 || picked || drag) return;
@@ -182,15 +184,18 @@ export function ArrangeBand({ id, heading, className, items, onMove, onRemove, e
     setDrag({ key, from: keys.indexOf(key), pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, offsetX: e.clientX - r.left, offsetY: e.clientY - r.top, width: r.width, height: r.height, x: e.clientX, y: e.clientY, started: false });
   }
 
-  function onPointerMove(e: PointerEvent<HTMLDivElement>) {
+  function onPointerMove(e: globalThis.PointerEvent) {
     if (!drag || e.pointerId !== drag.pointerId) return;
     const started = drag.started || Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > DRAG_START;
     if (!started) return;
     e.preventDefault();
-    // Captured only once it is a drag, so a plain click still reaches the handle it was made on.
     if (!drag.started) {
-      e.currentTarget.setPointerCapture(e.pointerId);
-      dragLive.current = true;
+      // Captured only once it is a drag, so a plain click still reaches the handle it was made on.
+      try {
+        gridRef.current?.setPointerCapture(e.pointerId);
+      } catch {
+        // The window listeners still follow the pointer while it is over the page.
+      }
       setPreview(keys);
     }
     setDrag({ ...drag, x: e.clientX, y: e.clientY, started: true });
@@ -201,9 +206,8 @@ export function ArrangeBand({ id, heading, className, items, onMove, onRemove, e
     if (current.indexOf(drag.key) !== to) setPreview(moveKey(current, drag.key, to));
   }
 
-  function onPointerUp(e: PointerEvent<HTMLDivElement>) {
+  function onPointerUp(e: globalThis.PointerEvent) {
     if (!drag || e.pointerId !== drag.pointerId) return;
-    dragLive.current = false;
     if (drag.started) {
       suppressClick.current = true;
       // The click that follows a drag lands where the pointer was let go; it is not a press of the handle.
@@ -217,6 +221,29 @@ export function ArrangeBand({ id, heading, className, items, onMove, onRemove, e
     setDrag(null);
     setPreview(null);
   }
+
+  function onPointerCancel(e: globalThis.PointerEvent) {
+    if (drag && e.pointerId === drag.pointerId) cancelDrag();
+  }
+
+  // While a press or drag lasts, its pointer is followed on the window (the latest handlers, through a ref).
+  const pointer = useRef({ move: onPointerMove, up: onPointerUp, cancel: onPointerCancel });
+  pointer.current = { move: onPointerMove, up: onPointerUp, cancel: onPointerCancel };
+  const pressed = drag !== null;
+  useEffect(() => {
+    if (!pressed) return;
+    const move = (e: globalThis.PointerEvent) => pointer.current.move(e);
+    const up = (e: globalThis.PointerEvent) => pointer.current.up(e);
+    const cancel = (e: globalThis.PointerEvent) => pointer.current.cancel(e);
+    window.addEventListener('pointermove', move, { passive: false });
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+    };
+  }, [pressed]);
 
   return (
     <section className="home-band-section arranging" aria-labelledby={id}>
@@ -243,10 +270,7 @@ export function ArrangeBand({ id, heading, className, items, onMove, onRemove, e
                   className={`arrange-item${dragging ? ' dragging' : ''}${isPicked ? ' picked' : ''}`}
                   style={dragging ? { left: drag.x - drag.offsetX, top: drag.y - drag.offsetY, width: drag.width } : undefined}
                   onPointerDown={(e) => onPointerDown(e, key)}
-                  onPointerMove={onPointerMove}
-                  onPointerUp={onPointerUp}
-                  onPointerCancel={cancelDrag}
-                  onLostPointerCapture={() => dragLive.current && cancelDrag()}
+                  onDragStart={(e) => e.preventDefault()}
                 >
                   <div className="arrange-bar">
                     <button type="button" id={handleId(key)} className="arrange-handle" aria-describedby={helpId} onClick={() => onHandleClick(key)} onKeyDown={(e) => onHandleKey(e, key)} onBlur={() => onHandleBlur(key)}>
