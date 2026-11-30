@@ -31,6 +31,10 @@ export const LINK_COOKIE = 'kainow_link';
 export const BROWSER_COOKIE = 'kainow_oidc';
 /** At most this many address-proof codes per provider account per hour (review I1). */
 export const LINK_CODES_PER_HOUR = 3;
+/** Across all provider accounts claiming one person's address, so rotating subjects gains nothing (review R2-I1). */
+export const LINK_CODES_PER_USER_HOUR = 6;
+/** This many codes of one person dying of wrong tries within an hour stops new codes for the lockout period. */
+export const DEAD_LINK_CODES_PER_USER = 2;
 /** A sign-in request lives this long and is used once (spec 6.3). */
 export const REQUEST_MINUTES = 10;
 export const SCOPE = 'openid email profile';
@@ -61,7 +65,11 @@ export function safeReturnTo(raw: unknown): string {
 /** What the callback does to the browser: where it goes next, and the cookie it gets, if any. */
 export interface CallbackOutcome {
   location: string;
-  /** The browser-binding cookie is always cleared by the callback. */
+  /**
+   * True once the request was found and the browser-binding cookie matched it: only then is that cookie cleared, so a
+   * stray or cross-site callback cannot wipe a sign-in in flight in this browser (review R2-M2).
+   */
+  clearBrowser?: boolean;
   session?: { token: string; expiresAt: Date };
   /** The value of the link cookie, when the emailed proof was sent. */
   link?: string;
@@ -238,11 +246,24 @@ export class OidcService {
           )
         ).rows[0]
       : undefined;
-    if (!state || !request || now.getTime() - request.created_at.getTime() > REQUEST_MINUTES * 60_000) {
-      return this.refuse(this.pool, provider, new Refused('expired', 'expired', request?.user_id ?? null));
-    }
+    if (!state || !request) return this.refuse(this.pool, provider, new Refused('expired', 'expired', null));
     if (!cookies.browser || !safeEqual(tokenHash(cookies.browser), request.browser_hash)) {
       return this.refuse(this.pool, provider, new Refused('expired', 'browser_mismatch', request.user_id));
+    }
+    return { ...(await this.boundCallback(provider, query, state, request, sessionToken, now)), clearBrowser: true };
+  }
+
+  /** The rest of the callback, for a request this browser started. */
+  private async boundCallback(
+    provider: SignInProvider,
+    query: URLSearchParams,
+    state: string,
+    request: RequestRow,
+    sessionToken: string | undefined,
+    now: Date,
+  ): Promise<CallbackOutcome> {
+    if (now.getTime() - request.created_at.getTime() > REQUEST_MINUTES * 60_000) {
+      return this.refuse(this.pool, provider, new Refused('expired', 'expired', request.user_id));
     }
 
     const settings = await this.settings.current();
@@ -460,13 +481,15 @@ export class OidcService {
   }
 
   /**
-   * The link waiting for the emailed proof, for this one provider account (user, provider, issuer, subject); other
-   * provider accounts, including the person's own, are not affected (review I1). D66 rules, plus limits on guessing
-   * across codes:
+   * The link waiting for the emailed proof, for one provider account (user, provider, issuer, subject). D66 rules, plus
+   * limits on guessing across codes (reviews I1 and R2-I1), per provider account and per person:
    * - within the resend gap the open code is kept and nothing is sent again;
-   * - at most LINK_CODES_PER_HOUR codes an hour (after that the open code is kept, or the sign-in is refused);
-   * - once a code has died of wrong tries, no new code for the lockout period.
-   * A new code replaces this provider account's earlier unused one.
+   * - at most LINK_CODES_PER_HOUR codes an hour per provider account, and LINK_CODES_PER_USER_HOUR per person (after
+   *   that the open code is kept, or the sign-in is refused);
+   * - once a provider account's code has died of wrong tries, no new code for it for the lockout period; once
+   *   DEAD_LINK_CODES_PER_USER of a person's codes have, none for that person;
+   * - one live code per person: a new one ends the others.
+   * Signing in with an already linked account never comes here, so it is not affected.
    */
   private async pendingLink(c: PoolClient, user: UserRow, identity: Identity, now: Date): Promise<{ id: string; send: string | null }> {
     const { codeResendSeconds, lockoutMinutes, maxCodeAttempts, codeTtlMinutes } = this.config.auth;
@@ -478,6 +501,20 @@ export class OidcService {
       new Date(now.getTime() - lockoutMinutes * 60_000),
     ]);
     if (blocked.rowCount) throw new Refused('account', 'link_blocked', user.id);
+    // Per person, across subjects: two codes dead of wrong tries within an hour block new codes for the lockout period.
+    const dead = (
+      await c.query<{ consumed_at: Date }>(
+        `SELECT consumed_at FROM link_codes WHERE user_id = $1 AND attempts >= $2 AND consumed_at > $3 ORDER BY consumed_at DESC LIMIT $4`,
+        [user.id, maxCodeAttempts, new Date(now.getTime() - (60 + lockoutMinutes) * 60_000), DEAD_LINK_CODES_PER_USER],
+      )
+    ).rows;
+    if (
+      dead.length >= DEAD_LINK_CODES_PER_USER &&
+      dead[0].consumed_at.getTime() > now.getTime() - lockoutMinutes * 60_000 &&
+      dead[0].consumed_at.getTime() - dead[dead.length - 1].consumed_at.getTime() <= 3_600_000
+    ) {
+      throw new Refused('account', 'link_code_limit', user.id);
+    }
     const open = (
       await c.query<{ id: string; created_at: Date }>(
         `SELECT id, created_at FROM link_codes WHERE ${SAME} AND consumed_at IS NULL AND expires_at > $5 ORDER BY created_at DESC LIMIT 1`,
@@ -488,13 +525,17 @@ export class OidcService {
     const issued = (
       await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM link_codes WHERE ${SAME} AND created_at > $5`, [...same, new Date(now.getTime() - 3_600_000)])
     ).rows[0].n;
-    if (issued >= LINK_CODES_PER_HOUR) {
+    const issuedToUser = (
+      await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM link_codes WHERE user_id = $1 AND created_at > $2`, [user.id, new Date(now.getTime() - 3_600_000)])
+    ).rows[0].n;
+    if (issued >= LINK_CODES_PER_HOUR || issuedToUser >= LINK_CODES_PER_USER_HOUR) {
       if (open) return { id: open.id, send: null };
       throw new Refused('account', 'link_code_limit', user.id);
     }
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const id = uuidv7(now.getTime());
-    await c.query(`UPDATE link_codes SET consumed_at = $5 WHERE ${SAME} AND consumed_at IS NULL`, [...same, now]);
+    // One live link code per person: a new one ends every other open one, whichever provider account it was for.
+    await c.query(`UPDATE link_codes SET consumed_at = $2 WHERE user_id = $1 AND consumed_at IS NULL`, [user.id, now]);
     await c.query(
       `INSERT INTO link_codes (id, user_id, provider, issuer, subject, tenant_id, code_hash, second_check_reported, expires_at, created_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,

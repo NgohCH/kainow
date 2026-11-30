@@ -288,7 +288,7 @@ describe('sign in with Microsoft or Google', { skip: SKIP_NO_DB }, () => {
     const other = await callback('microsoft', { search: theirs.search, cookie: mine.browser });
     assert.equal(other.location, failed('expired'));
     assert.equal(cookieNamed(other, 'kainow_session'), undefined);
-    assert.ok(other.cookies.some((c) => /^kainow_oidc=;.*Max-Age=0/.test(c)), 'the binding cookie is cleared');
+    assert.ok(!other.cookies.some((c) => c.startsWith('kainow_oidc=')), "another browser's request does not clear this browser's binding");
     assert.equal((await rows(`SELECT count(*)::int AS n FROM sessions WHERE user_id = $1`, [id]))[0].n, 0);
     assert.equal((await rows(`SELECT count(*)::int AS n FROM user_identities`))[0].n, 0);
     const reasons = (await rows(`SELECT detail->>'reason' AS r FROM audit_events WHERE action = 'auth.sign_in_failed'`)).map((r) => r.r);
@@ -297,6 +297,76 @@ describe('sign in with Microsoft or Google', { skip: SKIP_NO_DB }, () => {
     const ok = await signIn('microsoft', hint('sam-oid', 'sam@example.org', ORG));
     assert.equal(ok.location, signedIn);
     assert.ok(ok.cookies.some((c) => /^kainow_oidc=;.*Max-Age=0/.test(c)));
+  });
+
+  test('a stray callback does not clear the binding of a sign-in in flight', async () => {
+    await seedUser(t.pool, 'sam@example.org');
+    const flow = await approve('microsoft', hint('sam-oid', 'sam@example.org', ORG));
+    const stray = await callback('microsoft', { search: '?state=not-a-request&code=x', cookie: flow.cookie });
+    assert.equal(stray.location, failed('expired'));
+    assert.deepEqual(stray.cookies, [], 'nothing cleared');
+    const done = await callback('microsoft', flow);
+    assert.equal(done.location, signedIn);
+    assert.ok(done.cookies.some((c) => /^kainow_oidc=;.*Max-Age=0/.test(c)), 'cleared once its own request is answered');
+  });
+
+  describe('per-person limits across provider accounts', () => {
+    let id: string;
+    const post = (code: string, cookie: string) =>
+      fetch(`${t.base}/auth/oidc/link-code`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify({ code }) });
+    // A minute apart, to stay under the per-address request limit of the sign-in routes.
+    const as = (sub: string) => {
+      t.clock.advanceSeconds(61);
+      return signIn('microsoft', hint(sub, 'pat@partnerco.example', OTHER));
+    };
+    beforeEach(async () => {
+      await microsoft(true);
+      id = await seedUser(t.pool, 'pat@partnerco.example');
+      await t.pool.query(`UPDATE users SET outside = true WHERE id = $1`, [id]);
+    });
+
+    test('rotating subjects hits the per-person cap of six codes an hour', async () => {
+      for (let i = 1; i <= 6; i++) assert.equal((await as(`rot-${i}`)).location, failed('link_code'), `subject ${i}`);
+      assert.equal(t.sender.linkCodes.length, 6);
+      const seventh = await as('rot-7');
+      assert.equal(seventh.location, failed('account'));
+      assert.equal(t.sender.linkCodes.length, 6);
+      const reasons = (await rows(`SELECT detail->>'reason' AS r FROM audit_events WHERE action = 'auth.sign_in_failed'`)).map((r) => r.r);
+      assert.ok(reasons.includes('link_code_limit'));
+      t.clock.advanceMinutes(61);
+      assert.equal((await as('rot-7')).location, failed('link_code'));
+    });
+
+    test("a new code from a second subject ends the first subject's open code", async () => {
+      const first = cookieNamed(await as('sub-a'), 'kainow_link')!;
+      const firstCode = t.sender.lastLinkCode('pat@partnerco.example');
+      const second = cookieNamed(await as('sub-b'), 'kainow_link')!;
+      const secondCode = t.sender.lastLinkCode('pat@partnerco.example');
+      assert.equal((await post(firstCode, first)).status, 401);
+      assert.equal((await post(secondCode, second)).status, 200);
+      assert.deepEqual(await rows(`SELECT subject FROM user_identities WHERE user_id = $1`, [id]), [{ subject: 'sub-b' }]);
+    });
+
+    test('two codes dead of wrong tries block a third subject for the lockout period', async () => {
+      for (const sub of ['dead-1', 'dead-2']) {
+        const link = cookieNamed(await as(sub), 'kainow_link')!;
+        const code = t.sender.lastLinkCode('pat@partnerco.example');
+        for (let i = 0; i < 5; i++) assert.equal((await post(differentCode(code), link)).status, 401);
+      }
+      const third = await as('fresh-3');
+      assert.equal(third.location, failed('account'));
+      assert.equal(cookieNamed(third, 'kainow_link'), undefined);
+      t.clock.advanceMinutes(31);
+      assert.equal((await as('fresh-3')).location, failed('link_code'));
+    });
+
+    test('an already linked account still signs in while new codes are blocked', async () => {
+      const link = cookieNamed(await as('mine'), 'kainow_link')!;
+      assert.equal((await post(t.sender.lastLinkCode('pat@partnerco.example'), link)).status, 200);
+      for (let i = 1; i <= 5; i++) await as(`rot-${i}`);
+      assert.equal((await as('rot-6')).location, failed('account'));
+      assert.equal((await as('mine')).location, signedIn);
+    });
   });
 
   test('provider failures are told apart: unreachable, rejected, or a bad token', async () => {

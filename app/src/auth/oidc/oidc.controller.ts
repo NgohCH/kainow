@@ -90,11 +90,11 @@ export class OidcController {
       session: readCookie(req.headers.cookie, SESSION_COOKIE),
       browser: readCookie(req.headers.cookie, BROWSER_COOKIE),
     });
-    // The browser binding is used once, whatever the outcome.
-    const cookies: string[] = [clearedCookie(BROWSER_COOKIE, this.config.cookieSecure)];
+    // The browser binding is cleared once its own request has been answered; a stray callback leaves it alone.
+    const cookies: string[] = out.clearBrowser ? [clearedCookie(BROWSER_COOKIE, this.config.cookieSecure)] : [];
     if (out.session) cookies.push(sessionCookie(SESSION_COOKIE, out.session.token, this.config.auth.sessionHours * 3600, this.config.cookieSecure));
     if (out.link) cookies.push(shortCookie(LINK_COOKIE, out.link, this.config.cookieSecure));
-    res.setHeader('Set-Cookie', cookies);
+    if (cookies.length) res.setHeader('Set-Cookie', cookies);
     res.redirect(302, out.location);
   }
 
