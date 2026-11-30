@@ -14,5 +14,6 @@ import { TimelineService } from './timeline.service';
   imports: [ProjectsModule, ChangesModule],
   controllers: [DashboardsController, ScheduleController],
   providers: [ProjectDashboardService, TimelineService, PreferencesService, PersonalDashboardService, ForecastService, RescheduleService],
+  exports: [PersonalDashboardService],
 })
 export class DashboardsModule {}
