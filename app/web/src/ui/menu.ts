@@ -6,6 +6,8 @@ import { SETTINGS_CATALOGUE } from './settings.ts';
 
 /** My profile (D134): opened from the person menu, so it belongs to no side menu item. */
 export const PROFILE_HREF = '#/me';
+/** Home, starting in arranging mode: the person menu's "Arrange my Home page" (11a.5 ruling R13). */
+export const ARRANGE_HREF = '#/?arrange=1';
 
 export type MenuHeading = 'Work' | 'Your projects' | 'Organisation' | 'Administration';
 export interface MenuItem {

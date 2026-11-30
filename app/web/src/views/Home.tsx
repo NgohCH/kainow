@@ -7,7 +7,7 @@ import type { Prefs } from '../prefs.ts';
 import { Chart } from '../ui/Chart.tsx';
 import { HomeList } from '../ui/HomeList.tsx';
 import { HomeTile } from '../ui/HomeTile.tsx';
-import { greetingFor, homeBands, todayLabel } from '../ui/home.ts';
+import { greetingFor, homeBands, todayLabel, wantsArrange } from '../ui/home.ts';
 import type { ChartValue, HomeReply, Unavailable } from '../ui/homeValues.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
 
@@ -26,12 +26,16 @@ function HomeChart({ itemKey, value }: { itemKey: HomeItemKey; value: ChartValue
   );
 }
 
-/** One of Home's three bands: a heading for screen readers, then "Loading", the error, or the items in their grid. */
-function Band({ id, heading, className, state, children }: { id: string; heading: string; className: string; state: 'loading' | 'error' | 'ready'; children: React.ReactNode }) {
+/**
+ * One of Home's three bands: a heading for screen readers, then "Loading" or the items in their grid. A band with
+ * nothing in it is not drawn (arranging, Task 8, shows it anyway).
+ */
+function Band({ id, heading, className, loading, count, children }: { id: string; heading: string; className: string; loading: boolean; count: number; children: React.ReactNode }) {
+  if (!loading && count === 0) return null;
   return (
     <section className="home-band-section" aria-labelledby={id}>
       <h2 id={id} className="visually-hidden">{heading}</h2>
-      {state === 'loading' ? <p className="loading">Loading</p> : state === 'ready' && <div className={`home-band ${className}`}>{children}</div>}
+      {loading ? <p className="loading">Loading</p> : <div className={`home-band ${className}`}>{children}</div>}
     </section>
   );
 }
@@ -39,9 +43,10 @@ function Band({ id, heading, className, state, children }: { id: string; heading
 /**
  * The Home page (11a.5 spec section 4): the greeting, then the person's tiles, charts and lists, in the order of their
  * saved layout or, when nothing is saved, the starting page for their roles. Arranging the page is Task 8: the button is
- * here, and turned off when the saved preferences could not be loaded.
+ * here, and turned off when the saved preferences or the page's figures could not be loaded. `#/?arrange=1` (the person
+ * menu's "Arrange my Home page") opens the page arranging, and the address goes back to `#/`.
  */
-export function Home({ userName, prefs, ready, failed }: { userName: string; prefs: Prefs; ready: boolean; failed: boolean; onChange: Save }) {
+export function Home({ hash, userName, prefs, ready, failed }: { hash: string; userName: string; prefs: Prefs; ready: boolean; failed: boolean; onChange: Save }) {
   const [reply, setReply] = useState<HomeReply | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [arranging, setArranging] = useState(false);
@@ -57,15 +62,23 @@ export function Home({ userName, prefs, ready, failed }: { userName: string; pre
     };
   }, []);
 
+  useEffect(() => {
+    if (!wantsArrange(hash)) return;
+    setArranging(true);
+    // Replaced, not added: a reload or Back does not open arranging again.
+    window.location.replace('#/');
+  }, [hash]);
+
   // The saved layout once preferences have loaded; the starting page when they could not be.
   const layoutKnown = ready || failed;
   const bands = reply && layoutKnown ? homeBands(reply, shownLayout(ready ? prefs.home.layout : null, reply.groups, ready ? prefs.home.hiddenLists : [])) : null;
-  const state = error ? 'error' : bands ? 'ready' : 'loading';
+  const loading = !bands;
   const prefsFailed = failed && !ready;
+  const canArrange = ready && !error;
 
   const arrange = (
-    <button type="button" disabled={!ready} aria-pressed={arranging} aria-describedby={prefsFailed ? PREFS_FAILED_ID : undefined} onClick={() => setArranging((a) => !a)}>
-      {arranging ? 'Done' : 'Arrange my page'}
+    <button type="button" disabled={!canArrange} aria-pressed={arranging && canArrange} aria-describedby={prefsFailed ? PREFS_FAILED_ID : undefined} onClick={() => setArranging((a) => !a)}>
+      {arranging && canArrange ? 'Done' : 'Arrange my page'}
     </button>
   );
 
@@ -78,15 +91,20 @@ export function Home({ userName, prefs, ready, failed }: { userName: string; pre
           Your saved display choices could not be loaded, so the starting page is shown and arranging is off. Reload the page to try again.
         </p>
       )}
-      <Band id="home-figures" heading="Your figures" className="home-tiles" state={state}>
-        {bands?.tiles.map(([k, v]) => <HomeTile key={k} itemKey={k} value={v} />)}
-      </Band>
-      <Band id="home-charts" heading="Charts" className="home-charts" state={state}>
-        {bands?.charts.map(([k, v]) => <HomeChart key={k} itemKey={k} value={v} />)}
-      </Band>
-      <Band id="home-lists" heading="Lists" className="home-lists" state={state}>
-        {bands?.lists.map(([k, v]) => <HomeList key={k} itemKey={k} value={v} />)}
-      </Band>
+      {/* When the figures could not be loaded, the alert above is all there is. */}
+      {!error && (
+        <>
+          <Band id="home-figures" heading="Your figures" className="home-tiles" loading={loading} count={bands?.tiles.length ?? 0}>
+            {bands?.tiles.map(([k, v]) => <HomeTile key={k} itemKey={k} value={v} />)}
+          </Band>
+          <Band id="home-charts" heading="Charts" className="home-charts" loading={loading} count={bands?.charts.length ?? 0}>
+            {bands?.charts.map(([k, v]) => <HomeChart key={k} itemKey={k} value={v} />)}
+          </Band>
+          <Band id="home-lists" heading="Lists" className="home-lists" loading={loading} count={bands?.lists.length ?? 0}>
+            {bands?.lists.map(([k, v]) => <HomeList key={k} itemKey={k} value={v} />)}
+          </Band>
+        </>
+      )}
     </main>
   );
 }

@@ -3,12 +3,11 @@ import { api, type ProjectSummary } from '../api.ts';
 import type { Branding } from '../branding.ts';
 import type { PersonalDashboard } from '../dashboard.ts';
 import { homeQuery } from '../dashboard.ts';
-import { DEFAULT_PREFS, type Prefs } from '../prefs.ts';
-import { Customise } from '../views/Customise.tsx';
+import { DEFAULT_PREFS } from '../prefs.ts';
 import { OpsBanner } from '../views/OpsBanner.tsx';
 import { reviewItems } from './home.ts';
 import { PROJECTS_CHANGED, currentMenuHref, menuProjects, sideMenuGroups, type MenuContext, type MenuItem, type ProjectFamily } from './menu.ts';
-import { PERSON_BUTTON_ID, PersonMenu } from './PersonMenu.tsx';
+import { PersonMenu } from './PersonMenu.tsx';
 import { SideMenu } from './SideMenu.tsx';
 import { SpendMeter, TopBar, useSpend } from './TopBar.tsx';
 
@@ -58,10 +57,6 @@ export function AppShell({
   branding,
   userName,
   access,
-  prefs,
-  prefsLoaded,
-  prefsFailed,
-  onPrefs,
   onSignOut,
   onSignOutEverywhere,
   children,
@@ -70,21 +65,14 @@ export function AppShell({
   branding: Branding | null;
   userName: string;
   access: Omit<MenuContext, 'reviewCount'>;
-  prefs: Prefs;
-  prefsLoaded: boolean;
-  prefsFailed: boolean;
-  onPrefs: (next: Prefs) => Promise<void>;
   onSignOut: () => void;
   onSignOutEverywhere: () => void;
   children: ReactNode;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [customising, setCustomising] = useState(false);
-  const customiseHeading = useRef<HTMLHeadingElement>(null);
   const menu = useMenuData(hash);
   const projectHrefs = menu.projects.items.flatMap((i) => (i.href ? [i.href] : []));
   const spend = useSpend(hash, access.isAdmin);
-  const orgColour = branding?.colour ?? null;
 
   useEffect(() => setMenuOpen(false), [hash]);
   useEffect(() => {
@@ -97,9 +85,6 @@ export function AppShell({
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [menuOpen]);
-  useEffect(() => {
-    if (customising) customiseHeading.current?.focus();
-  }, [customising]);
 
   return (
     <div className="shell">
@@ -125,7 +110,6 @@ export function AppShell({
           <PersonMenu
             name={userName}
             hash={hash}
-            onCustomise={() => setCustomising(true)}
             onSignOut={onSignOut}
             onSignOutEverywhere={onSignOutEverywhere}
             extra={<SpendMeter spend={spend} hash={hash} isAdmin={access.isAdmin} className="person-spend" />}
@@ -140,23 +124,6 @@ export function AppShell({
       />
       <div className="shell-body">
         <OpsBanner hash={hash} isAdmin={access.isAdmin} />
-        {customising && (
-          <div className="page narrow">
-            <Customise
-              prefs={prefs}
-              ready={prefsLoaded}
-              failed={prefsFailed}
-              onChange={onPrefs}
-              orgColour={orgColour}
-              show={['leadership']}
-              headingRef={customiseHeading}
-              onClose={() => {
-                setCustomising(false);
-                document.getElementById(PERSON_BUTTON_ID)?.focus();
-              }}
-            />
-          </div>
-        )}
         <div id="main" tabIndex={-1}>{children}</div>
         <footer className="foot">Times are shown in UTC+8.</footer>
       </div>

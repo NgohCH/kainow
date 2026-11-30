@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { PersonalProject } from '../dashboard.ts';
-import { PROFILE_HREF, PROJECTS_CHANGED, SETTINGS_GROUPS, currentMenuHref, menuProjects, sideMenuGroups, type MenuContext } from './menu.ts';
+import { ARRANGE_HREF, PROFILE_HREF, PROJECTS_CHANGED, SETTINGS_GROUPS, currentMenuHref, menuProjects, sideMenuGroups, type MenuContext } from './menu.ts';
 
 const member: MenuContext = { isAdmin: false, hasGrant: false, maintainer: false, reviewer: false, reviewCount: 0 };
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -76,6 +76,17 @@ test('My profile is at #/me, opened from the person menu: no side menu entry is 
   const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
   assert.match(read('../App.tsx'), /hash === PROFILE_HREF\) page = <MyProfile /);
   assert.match(read('./PersonMenu.tsx'), /href=\{PROFILE_HREF\}/);
+});
+
+test('the person menu offers Arrange my Home page for everyone, opening Home arranging; no Customise panel (R13)', () => {
+  assert.equal(ARRANGE_HREF, '#/?arrange=1');
+  assert.equal(currentMenuHref(ARRANGE_HREF), currentMenuHref('#/'), 'Home stays highlighted');
+  const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const person = read('./PersonMenu.tsx');
+  assert.match(person, /href=\{ARRANGE_HREF\}/);
+  assert.match(person, />\s*Arrange my Home page\s*</);
+  assert.doesNotMatch(person, /Customise/);
+  assert.doesNotMatch(read('./AppShell.tsx'), /<Customise/);
 });
 
 // ---- The person's current projects in the menu (11a.2 spec 7) ----

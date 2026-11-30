@@ -1,24 +1,22 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { PROFILE_HREF } from './menu.ts';
+import { ARRANGE_HREF, PROFILE_HREF } from './menu.ts';
 
 export const PERSON_BUTTON_ID = 'person-menu-button';
 
 /**
- * The person menu (spec 6.2): a disclosure button with the person's name, opening My profile, Customise,
+ * The person menu (spec 6.2): a disclosure button with the person's name, opening My profile, Arrange my Home page,
  * Sign out and Sign out everywhere. Escape closes it and returns focus to the button; so does a click outside it, without
  * moving focus. It closes when the page changes.
  */
 export function PersonMenu({
   name,
   hash,
-  onCustomise,
   onSignOut,
   onSignOutEverywhere,
   extra,
 }: {
   name: string;
   hash: string;
-  onCustomise: () => void;
   onSignOut: () => void;
   onSignOutEverywhere: () => void;
   /** Shown first in the menu (the AI spend meter on narrow screens, where the top bar has no room for it). */
@@ -72,16 +70,17 @@ export function PersonMenu({
               </a>
             </li>
             <li>
-              <button
-                type="button"
+              {/* Opens Home in arranging mode (11a.5 ruling R13); Home then puts its address back to #/. */}
+              <a
                 className="person-action"
+                href={ARRANGE_HREF}
                 onClick={() => {
                   setOpen(false);
-                  onCustomise();
+                  document.getElementById('main')?.focus();
                 }}
               >
-                Customise
-              </button>
+                Arrange my Home page
+              </a>
             </li>
             <li className="person-signout">
               <button type="button" className="person-action" onClick={onSignOut}>Sign out</button>

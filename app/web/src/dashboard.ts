@@ -277,23 +277,6 @@ export function homeQuery(home: { includeArchived: boolean; showCompleted: boole
   return `includeArchived=${on(home.includeArchived)}&showCompleted=${on(home.showCompleted)}`;
 }
 
-export type HomeSection = 'needsYou' | 'myTasks' | 'myProjects';
-
-/** The sections to draw: "Needs you" always, then My tasks and My projects unless their list is hidden (Task 7 replaces this with the arranged page). */
-export function visibleHomeSections(hiddenLists: readonly string[]): HomeSection[] {
-  const out: HomeSection[] = ['needsYou'];
-  if (!hiddenLists.includes('list.myTasks')) out.push('myTasks');
-  if (!hiddenLists.includes('list.myProjects')) out.push('myProjects');
-  return out;
-}
-
-/** Expanded flags with every shown project set to `open`; choices for projects not shown are kept. */
-export function expandAllPatch(saved: Record<string, boolean>, shownIds: readonly string[], open: boolean): Record<string, boolean> {
-  const out = { ...saved };
-  for (const id of shownIds) out[id] = open;
-  return out;
-}
-
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** "2026-11" as "November 2026". */

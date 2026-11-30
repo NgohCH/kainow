@@ -386,7 +386,7 @@ export function App() {
   else if (path === '#/my-tasks') page = <MyTasks hash={hash} meId={user.id} meName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} />;
   else if (path === '#/needs-you') page = <NeedsYou hash={hash} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} />;
   else if (path === '#/reviews') page = <Reviews />;
-  else page = <Home userName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onChange={savePrefs} />;
+  else page = <Home hash={hash} userName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onChange={savePrefs} />;
 
   return (
     <AppShell
@@ -394,10 +394,6 @@ export function App() {
       branding={branding}
       userName={user.displayName}
       access={{ isAdmin, hasGrant, maintainer, reviewer }}
-      prefs={prefs}
-      prefsLoaded={prefsLoaded}
-      prefsFailed={prefsFailed}
-      onPrefs={savePrefs}
       onSignOut={signOut}
       onSignOutEverywhere={signOutEverywhere}
     >
