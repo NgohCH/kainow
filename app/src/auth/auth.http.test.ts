@@ -188,7 +188,7 @@ describe('sign-in over HTTP', { skip: SKIP_NO_DB }, () => {
   });
   // Review G03: the public sign-in steps are limited per address and overall, and unknown addresses cannot flood the audit.
   describe('request limits', () => {
-    const limits = { requestCodePerAddress: 3, requestCodeOverall: 5, verifyPerAddress: 3, verifyOverall: 5, ignoredAuditPerMinute: 2 };
+    const limits = { requestCodePerAddress: 3, requestCodeOverall: 5, verifyPerAddress: 3, verifyOverall: 5, ignoredAuditPerMinute: 2, providerStartPerAddress: 3, providerStartOverall: 5, providerCallbackOverall: 5 };
     const from = (ip: string) => ({ 'X-Forwarded-For': ip });
     const ignoredAudits = async () => {
       const pool = new Pool({ connectionString: testDatabaseUrl() });

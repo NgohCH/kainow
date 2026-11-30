@@ -66,7 +66,7 @@ describe('migration 0051 (outside members and provider sign-in)', { skip: SKIP_N
         'email_codes_everyday', 'outside_members_allowed', 'updated_by', 'updated_at',
       ],
       sign_ins: ['id', 'user_id', 'method', 'second_check_reported', 'at'],
-      link_codes: ['id', 'user_id', 'provider', 'issuer', 'subject', 'tenant_id', 'code_hash', 'second_check_reported', 'attempts', 'expires_at', 'consumed_at', 'created_at'],
+      link_codes: ['id', 'user_id', 'provider', 'issuer', 'subject', 'tenant_id', 'code_hash', 'second_check_reported', 'return_to', 'attempts', 'expires_at', 'consumed_at', 'created_at'],
     };
     for (const [table, cols] of Object.entries(expected)) {
       const have = await columns(pool, table);

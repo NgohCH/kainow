@@ -15,6 +15,17 @@ export interface SignInLimits {
   verifyOverall: number;
   /** At most this many `auth.code_request_ignored` rows for unknown or disabled addresses per minute; the rest are counted. */
   ignoredAuditPerMinute: number;
+  /**
+   * Starting a Microsoft or Google sign-in. Higher per address than an emailed code, as a whole office often shares one
+   * address (review I2).
+   */
+  providerStartPerAddress: number;
+  providerStartOverall: number;
+  /**
+   * The provider's callback: no per-address limit (it needs a live one-time request and the browser's binding cookie), only
+   * an overall ceiling.
+   */
+  providerCallbackOverall: number;
 }
 
 export const DEFAULT_SIGN_IN_LIMITS: SignInLimits = {
@@ -23,6 +34,9 @@ export const DEFAULT_SIGN_IN_LIMITS: SignInLimits = {
   verifyPerAddress: 30,
   verifyOverall: 300,
   ignoredAuditPerMinute: 20,
+  providerStartPerAddress: 30,
+  providerStartOverall: 300,
+  providerCallbackOverall: 600,
 };
 
 export const TOO_MANY_REQUESTS = 'Too many sign-in requests. Wait a minute and try again.';

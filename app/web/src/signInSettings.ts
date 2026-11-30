@@ -1,5 +1,6 @@
 /** Pure helpers of the Sign-in settings page, the Outside members box and the people page additions (spec 4.1, 5.1, 6.4 to 6.6). */
 import { formatWhen, plural } from './format.ts';
+import { providerUrl } from './signIn.ts';
 
 export const SIGN_IN_PAGE = '#/settings/sign-in';
 export type Provider = 'microsoft' | 'google';
@@ -31,12 +32,16 @@ export function switchOffSummary(p: { activeOrScheduled: number; openInvitations
 }
 
 /** Test buttons: a real sign-in for Microsoft, a connection check for Google, back to this page. */
-export const startTestUrl = (provider: Provider): string => `/api/auth/oidc/${provider}/start?purpose=test&returnTo=${encodeURIComponent(SIGN_IN_PAGE)}`;
+export const startTestUrl = (provider: Provider): string => providerUrl(provider, SIGN_IN_PAGE, 'test');
 
 const TEST_FAILURES: Record<string, string> = {
   unreachable: 'The test did not work: Kainow could not reach the provider. Check the address and the network, then try again.',
   rejected: 'The test did not work: the provider rejected the sign-in request. Check the application (client) ID and the client secret, and the redirect address, then try again.',
   token: 'The test did not work: the answer from the provider could not be checked. Check the tenant ID and the application settings, then try again.',
+  account: 'The test did not work: Kainow could not sign you in with that Microsoft account. Sign in at Microsoft with your own work account, then try again.',
+  tenant: "The test did not work: that Microsoft account is not from your organisation's tenant, or its address is not on an approved domain. Check the tenant ID, and sign in with your work account.",
+  other_user: 'The test did not work: you signed in at Microsoft as someone else. Sign in at Microsoft as yourself, then try again.',
+  expired: 'The test took too long. Start it again.',
 };
 
 /** The plain result line a test sign-in leaves in the address (`?test=failed&reason=` or `?googleTest=ok&address=`), or null. */

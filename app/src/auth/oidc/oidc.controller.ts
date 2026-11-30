@@ -29,7 +29,8 @@ function shortCookie(name: string, value: string, secure: boolean): string {
 @BeforeSetup()
 @Controller('auth/oidc')
 export class OidcController {
-  private readonly redirectLimit: WindowLimiter;
+  private readonly startLimit: WindowLimiter;
+  private readonly callbackLimit: WindowLimiter;
   private readonly codeLimit: WindowLimiter;
   private readonly log = new Logger('SignInLimits');
   private lastOverallWarning = -1;
@@ -41,14 +42,22 @@ export class OidcController {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {
     const l = config.signInLimits;
-    this.redirectLimit = new WindowLimiter({ perAddress: l.requestCodePerAddress, overall: l.requestCodeOverall }, clock);
+    this.startLimit = new WindowLimiter({ perAddress: l.providerStartPerAddress, overall: l.providerStartOverall }, clock);
+    // The callback needs a live one-time request and the browser's binding cookie, so it is not limited per address:
+    // a whole office behind one address may come back at once (review I2). Only the overall ceiling holds.
+    this.callbackLimit = new WindowLimiter({ perAddress: l.providerCallbackOverall, overall: l.providerCallbackOverall }, clock);
     this.codeLimit = new WindowLimiter({ perAddress: l.verifyPerAddress, overall: l.verifyOverall }, clock);
   }
 
   /** As AuthController: 429 once the address, or everyone together, is over the minute's limit. */
   private limit(limiter: WindowLimiter, step: string, req: HttpRequest): void {
+    if (this.refused(limiter, step, req)) throw new HttpException(TOO_MANY_REQUESTS, HttpStatus.TOO_MANY_REQUESTS);
+  }
+
+  /** True when this request is over the minute's limit (the overall one is logged once a minute). */
+  private refused(limiter: WindowLimiter, step: string, req: HttpRequest): boolean {
     const refused = limiter.take(clientAddress(req.socket?.remoteAddress, req.headers['x-forwarded-for'], this.config.trustProxyHops));
-    if (!refused) return;
+    if (!refused) return false;
     if (refused === 'overall') {
       const minute = Math.floor(this.clock().getTime() / 60_000);
       if (minute !== this.lastOverallWarning) {
@@ -56,7 +65,12 @@ export class OidcController {
         this.log.warn(`overall request limit reached on ${step}; further requests this minute are refused`);
       }
     }
-    throw new HttpException(TOO_MANY_REQUESTS, HttpStatus.TOO_MANY_REQUESTS);
+    return true;
+  }
+
+  /** A browser sent here by a link or by the provider is told on the sign-in page, not with a bare 429. */
+  private busy(res: HttpResponse): void {
+    res.redirect(302, `${this.config.appUrl.replace(/\/+$/, '')}/#/sign-in?failed=busy`);
   }
 
   @Get(':provider/start')
@@ -69,7 +83,7 @@ export class OidcController {
     @Req() req: HttpRequest,
     @Res() res: HttpResponse,
   ): Promise<void> {
-    this.limit(this.redirectLimit, 'oidc-start', req);
+    if (this.refused(this.startLimit, 'oidc-start', req)) return this.busy(res);
     const provider = parseProvider(rawProvider);
     const purpose = parsePurpose(rawPurpose);
     // A test is for the signed-in Administrator; this route is public, so the session is read here.
@@ -84,7 +98,7 @@ export class OidcController {
   @AllowedWhenProtective()
   @Public()
   async callback(@Param('provider') rawProvider: string, @Req() req: HttpRequest & { url?: string }, @Res() res: HttpResponse): Promise<void> {
-    this.limit(this.redirectLimit, 'oidc-callback', req);
+    if (this.refused(this.callbackLimit, 'oidc-callback', req)) return this.busy(res);
     const provider = parseProvider(rawProvider);
     const search = new URL(req.url ?? '/', 'http://kainow.invalid').search;
     const out = await this.oidc.callback(provider, search, {
@@ -108,14 +122,14 @@ export class OidcController {
     this.limit(this.codeLimit, 'oidc-link-code', req);
     const code = body && typeof body === 'object' ? (body as Record<string, unknown>).code : undefined;
     if (typeof code !== 'string') throw new BadRequestException('code is required');
-    const result = await this.oidc.linkCode(readCookie(req.headers.cookie, LINK_COOKIE), code);
+    const result = await this.oidc.linkCode(readCookie(req.headers.cookie, LINK_COOKIE), code, readCookie(req.headers.cookie, SESSION_COOKIE));
     if (!result) throw new UnauthorizedException('Invalid or expired code');
     res.setHeader('Set-Cookie', [
       sessionCookie(SESSION_COOKIE, result.token, this.config.auth.sessionHours * 3600, this.config.cookieSecure),
       clearedCookie(LINK_COOKIE, this.config.cookieSecure),
     ]);
     const session = await this.auth.resolveSession(result.token);
-    return { user: result.user, csrfToken: session ? this.auth.csrfToken(session.sessionId) : null };
+    return { user: result.user, csrfToken: session ? this.auth.csrfToken(session.sessionId) : null, returnTo: result.returnTo };
   }
 }
 

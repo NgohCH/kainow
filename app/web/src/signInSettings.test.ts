@@ -30,6 +30,14 @@ test('testReturn reads the result a test sign-in left in the address', () => {
   assert.match(testReturn('#/settings/sign-in?test=failed&reason=whatever')!.text, /did not work/i);
 });
 
+test("a Microsoft Test refused for the account says why (review I3)", () => {
+  assert.match(testReturn('#/settings/sign-in?test=failed&reason=other_user')!.text, /as someone else/);
+  assert.match(testReturn('#/settings/sign-in?test=failed&reason=tenant')!.text, /tenant/);
+  assert.match(testReturn('#/settings/sign-in?test=failed&reason=account')!.text, /could not sign you in/);
+  assert.match(testReturn('#/settings/sign-in?test=failed&reason=expired')!.text, /too long/);
+  for (const r of ['other_user', 'tenant', 'account', 'expired']) assert.equal(testReturn(`#/settings/sign-in?test=failed&reason=${r}`)?.ok, false);
+});
+
 test('startTestUrl opens a test sign-in that returns to this page', () => {
   assert.equal(SIGN_IN_PAGE, '#/settings/sign-in');
   assert.equal(startTestUrl('microsoft'), '/api/auth/oidc/microsoft/start?purpose=test&returnTo=%23%2Fsettings%2Fsign-in');

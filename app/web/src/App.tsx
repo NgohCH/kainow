@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, api, setCsrfToken, type User } from './api.ts';
 import { type Branding, memberOf } from './branding.ts';
-import { NOTICE_NOT_SAVED, NO_METHOD_MESSAGE, SECOND_CHECK_NOTICE, failureMessage, hashFailure, mustShowSecondCheckNotice, providerUrl, signInChoices, signedInTarget, type Provider, type SignInContext, type SignInOptions } from './signIn.ts';
+import { NOTICE_NOT_SAVED, NO_METHOD_MESSAGE, SECOND_CHECK_NOTICE, failureMessage, hashFailure, mustShowSecondCheckNotice, providerUrl, safeReturnTo, signInChoices, signedInTarget, type Provider, type SignInContext, type SignInOptions } from './signIn.ts';
 import { Invitation } from './views/Invitation.tsx';
 import { Letterhead, LogoImage } from './views/Letterhead.tsx';
 import { DeletedItemPage } from './views/DeletedItems.tsx';
@@ -96,6 +96,7 @@ export function SignIn({
   initialEmail = '',
   intro,
   context = embedded ? 'invitation' : 'normal',
+  outsideInvitation = false,
 }: {
   onSignedIn: (u: User) => void;
   embedded?: boolean;
@@ -103,6 +104,8 @@ export function SignIn({
   initialEmail?: string;
   intro?: string;
   context?: SignInContext;
+  /** An invitation to an outside address: no emailed code is offered. */
+  outsideInvitation?: boolean;
 }) {
   // Inside another page (the invitation page) the form is a section with a level-two heading, not a second main landmark.
   const Wrapper = embedded ? 'section' : 'main';
@@ -116,7 +119,7 @@ export function SignIn({
   useEffect(() => {
     api.get<SignInOptions>('/auth/sign-in-options').then(setOptions, () => setOptions(null)).finally(() => setOptionsRead(true));
   }, []);
-  const choices = signInChoices(options, context);
+  const choices = signInChoices(options, context, { outside: outsideInvitation });
   const providers = choices.filter((c) => c.kind !== 'email');
   const emailChoice = choices.some((c) => c.kind === 'email');
   // Where a provider sign-in returns to: the page that was asked for (an invitation, say), never the sign-in page itself.
@@ -180,9 +183,10 @@ export function SignIn({
     setBusy(true);
     setError(null);
     try {
-      const r = await api.post<{ user: User; csrfToken: string | null }>('/auth/oidc/link-code', { code: code.trim() });
+      const r = await api.post<{ user: User; csrfToken: string | null; returnTo?: string }>('/auth/oidc/link-code', { code: code.trim() });
       setCsrfToken(r.csrfToken);
-      go('#/');
+      // Back to the page the sign-in started from (an invitation, say).
+      go(safeReturnTo(r.returnTo));
       onSignedIn(r.user);
     } catch (err) {
       setWrongCode((n) => n + 1);

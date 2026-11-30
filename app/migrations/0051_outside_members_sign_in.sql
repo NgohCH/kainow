@@ -78,6 +78,8 @@ CREATE TABLE link_codes (
   tenant_id    text,
   code_hash    text        NOT NULL,
   second_check_reported boolean,
+  -- The page the sign-in was started from (an invitation, say), to return to once the code is typed.
+  return_to    text,
   attempts     integer     NOT NULL DEFAULT 0 CHECK (attempts >= 0),
   expires_at   timestamptz NOT NULL,
   consumed_at  timestamptz,

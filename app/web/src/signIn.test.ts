@@ -23,6 +23,14 @@ test('a link code and an expired sign-in have their own words', () => {
   assert.match(failureMessage('expired'), /took too long/);
 });
 
+test('a provider that cannot be reached, and a busy minute, have their own words (review M1, I2)', () => {
+  assert.equal(
+    failureMessage('provider'),
+    'Kainow could not reach Microsoft or Google just now. Try again in a few minutes; if it keeps happening, tell your Administrator.',
+  );
+  assert.equal(failureMessage('busy'), 'Too many sign-ins at once. Wait a minute and try again.');
+});
+
 test('the buttons come in order: Microsoft, Google, emailed code', () => {
   assert.deepEqual(signInChoices(all, 'normal').map((c) => c.kind), ['microsoft', 'google', 'email']);
   assert.deepEqual(signInChoices(all, 'normal').map((c) => c.label), ['Sign in with Microsoft', 'Sign in with Google', 'Sign in with an emailed code']);
@@ -39,6 +47,13 @@ test('the emailed code is hidden when everyday codes are Off, except for setup a
   assert.deepEqual(signInChoices(off, 'invitation').map((c) => c.kind), ['microsoft', 'google']);
   assert.deepEqual(signInChoices(off, 'setup').map((c) => c.kind), ['microsoft', 'google', 'email']);
   assert.deepEqual(signInChoices(off, 'recovery').map((c) => c.kind), ['microsoft', 'google', 'email']);
+});
+
+test('an invitation to an outside address never offers the emailed code (review M5)', () => {
+  assert.deepEqual(signInChoices(all, 'invitation', { outside: true }).map((c) => c.kind), ['microsoft', 'google']);
+  assert.deepEqual(signInChoices(null, 'invitation', { outside: true }).map((c) => c.kind), []);
+  assert.deepEqual(signInChoices(all, 'invitation', { outside: false }).map((c) => c.kind), ['microsoft', 'google', 'email']);
+  assert.deepEqual(signInChoices(all, 'normal', { outside: true }).map((c) => c.kind), ['microsoft', 'google', 'email']);
 });
 
 test('before the options are known only the emailed code shows', () => {
@@ -58,6 +73,7 @@ test('returnTo must be a page of this app', () => {
 test('the provider buttons carry the page to come back to', () => {
   assert.equal(providerUrl('microsoft', '#/projects/a b'), '/api/auth/oidc/microsoft/start?purpose=sign_in&returnTo=%23%2Fprojects%2Fa%20b');
   assert.equal(providerUrl('google', '#/'), '/api/auth/oidc/google/start?purpose=sign_in');
+  assert.equal(providerUrl('microsoft', '#/settings/sign-in', 'test'), '/api/auth/oidc/microsoft/start?purpose=test&returnTo=%23%2Fsettings%2Fsign-in');
 });
 
 test('the signed-in landing and the failure page are read from the hash', () => {

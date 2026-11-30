@@ -373,10 +373,24 @@ describe('sign in with Microsoft or Google', { skip: SKIP_NO_DB }, () => {
     const auditReasons = async () => (await rows(`SELECT detail->>'reason' AS r FROM audit_events WHERE action = 'auth.sign_in_failed' ORDER BY id`)).map((r) => r.r);
     await seedUser(t.pool, 'sam@example.org');
     fake.failNextToken('invalid_client');
-    assert.equal((await signIn('microsoft', hint('sam-oid', 'sam@example.org', ORG))).location, failed('account'));
+    assert.equal((await signIn('microsoft', hint('sam-oid', 'sam@example.org', ORG))).location, failed('provider'));
     fake.failNextToken('drop');
-    assert.equal((await signIn('microsoft', hint('sam-oid', 'sam@example.org', ORG))).location, failed('account'));
+    assert.equal((await signIn('microsoft', hint('sam-oid', 'sam@example.org', ORG))).location, failed('provider'));
     assert.deepEqual((await auditReasons()).sort(), ['provider_rejected', 'provider_unreachable']);
+    // The Enterprise Administrators are told once an hour per provider, in the app; no secret or address in it (review M1).
+    const notices = async () => rows(`SELECT n.kind, n.summary, n.link, u.email FROM notifications n JOIN users u ON u.id = n.user_id WHERE n.kind LIKE 'sign_in_%_failing' ORDER BY n.id`);
+    const once = await notices();
+    assert.equal(once.length, 1);
+    assert.deepEqual([once[0].kind, once[0].email, once[0].link], ['sign_in_microsoft_failing', 'admin@example.org', '#/settings/sign-in']);
+    assert.doesNotMatch(once[0].summary, /@|secret-test|sam/);
+    t.clock.advanceMinutes(61);
+    fake.failNextToken('drop');
+    assert.equal((await signIn('microsoft', hint('sam-oid', 'sam@example.org', ORG))).location, failed('provider'));
+    assert.equal((await notices()).length, 2, 'again after an hour');
+    // A bad token is the account's matter, not the connection's.
+    fake.tamperNext({ nonce: 'wrong' });
+    assert.equal((await signIn('microsoft', hint('sam-oid', 'sam@example.org', ORG))).location, failed('account'));
+    assert.equal((await notices()).length, 2);
     // For an Administrator's Test the page is told which.
     const cookie = await adminSessionCookie();
     const test = (provider: string, sub: string) =>
@@ -387,7 +401,7 @@ describe('sign in with Microsoft or Google', { skip: SKIP_NO_DB }, () => {
     assert.equal((await test('google', 'g-admin')).location, `${APP}/#/settings/sign-in?test=failed&reason=rejected`);
     fake.tamperNext({ nonce: 'wrong' });
     assert.equal((await test('microsoft', 'admin-oid')).location, `${APP}/#/settings/sign-in?test=failed&reason=token`);
-    assert.deepEqual((await auditReasons()).sort(), ['provider_rejected', 'provider_rejected', 'provider_unreachable', 'provider_unreachable', 'token_invalid']);
+    assert.deepEqual((await auditReasons()).sort(), ['provider_rejected', 'provider_rejected', 'provider_unreachable', 'provider_unreachable', 'provider_unreachable', 'token_invalid', 'token_invalid']);
   });
 
   test('a tenant ID saved in capitals still lets staff in', async () => {
@@ -559,7 +573,8 @@ describe('sign in with Microsoft or Google', { skip: SKIP_NO_DB }, () => {
     // Signing in at Microsoft as someone else refuses the test.
     await seedUser(t.pool, 'sam@example.org');
     const other = await signIn('microsoft', hint('sam-oid', 'sam@example.org', ORG), { purpose: 'test', cookie: renewed, returnTo: '#/settings/sign-in' });
-    assert.equal(other.location, failed('account'));
+    // The Administrator is told on the Sign-in settings page, where they are, not on a sign-in page they never see (review I3).
+    assert.equal(other.location, `${APP}/#/settings/sign-in?test=failed&reason=other_user`);
     assert.equal((await rows(`SELECT count(*)::int AS n FROM user_identities WHERE subject = 'sam-oid'`))[0].n, 0);
   });
 
@@ -592,6 +607,95 @@ describe('sign in with Microsoft or Google', { skip: SKIP_NO_DB }, () => {
     }
     assert.deepEqual(audit.map((r) => r.detail.method).sort(), ['google', 'microsoft', 'microsoft', 'microsoft', 'microsoft']);
     assert.ok(audit.map((r) => r.detail.reason).includes('expired'));
+  });
+
+  test("a Microsoft Test refused for the tenant says so on the Sign-in settings page (review I3)", async () => {
+    await microsoft(true);
+    const cookie = await adminSessionCookie();
+    const a = await signIn('microsoft', hint('admin-foreign', 'admin@example.org', OTHER), { purpose: 'test', cookie, returnTo: '#/settings/sign-in' });
+    assert.equal(a.location, `${APP}/#/settings/sign-in?test=failed&reason=tenant`);
+    const unknown = await signIn('microsoft', hint('nobody-oid', 'nobody@example.org', ORG), { purpose: 'test', cookie, returnTo: '#/settings/sign-in' });
+    assert.equal(unknown.location, `${APP}/#/settings/sign-in?test=failed&reason=account`);
+    assert.equal((await me(cookie)).status, 200, 'a refused test leaves the session as it was');
+  });
+
+  test('the emailed proof at first link returns to the page the sign-in started from (review I1)', async () => {
+    await microsoft(true);
+    const id = await seedUser(t.pool, 'pat@partnerco.example');
+    await t.pool.query(`UPDATE users SET outside = true WHERE id = $1`, [id]);
+    const a = await signIn('microsoft', hint('pat-oid', 'pat@partnerco.example', OTHER), { returnTo: '#/invitations/abc123' });
+    assert.equal(a.location, failed('link_code'));
+    assert.deepEqual(await rows(`SELECT return_to FROM link_codes`), [{ return_to: '#/invitations/abc123' }]);
+    const res = await fetch(`${t.base}/auth/oidc/link-code`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieNamed(a, 'kainow_link')! },
+      body: JSON.stringify({ code: t.sender.lastLinkCode('pat@partnerco.example') }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(((await res.json()) as { returnTo: string }).returnTo, '#/invitations/abc123');
+  });
+
+  test('sign-ins from one office address are not refused by the callback; starting is limited at 30 a minute (review I2)', async () => {
+    await seedUser(t.pool, 'sam@example.org');
+    // Twelve complete sign-ins within one minute from one address (before: refused after five).
+    for (let i = 0; i < 12; i++) assert.equal((await signIn('microsoft', hint('sam-oid', 'sam@example.org', ORG))).location, signedIn, `sign-in ${i + 1}`);
+    const start = () => fetch(`${t.base}/auth/oidc/microsoft/start?purpose=sign_in`, { redirect: 'manual' });
+    for (let i = 12; i < 30; i++) assert.equal((await start()).status, 302);
+    const refused = await start();
+    assert.equal(refused.status, 302);
+    assert.equal(refused.headers.get('location'), failed('busy'), 'a browser is sent to the sign-in page, not shown a bare 429');
+    t.clock.advanceSeconds(60);
+    assert.notEqual((await start()).headers.get('location'), failed('busy'));
+  });
+
+  test("an organisation account first matched through the tenant needs its address on an approved domain (review M4)", async () => {
+    await seedUser(t.pool, 'lee@legacy.example');
+    const a = await signIn('microsoft', hint('lee-oid', 'lee@legacy.example', ORG));
+    assert.equal(a.location, failed('staff_use_microsoft'));
+    assert.equal((await rows(`SELECT count(*)::int AS n FROM user_identities`))[0].n, 0);
+  });
+
+  test("a provider sign-in ends the session the browser held for someone else (review M8)", async () => {
+    await seedUser(t.pool, 'sam@example.org');
+    const adminCookieNow = await adminSessionCookie();
+    const a = await signIn('microsoft', hint('sam-oid', 'sam@example.org', ORG), { cookie: adminCookieNow });
+    assert.equal(a.location, signedIn);
+    assert.equal((await me(adminCookieNow)).status, 401, "the Administrator's session in this browser has ended");
+    assert.equal((await me(cookieNamed(a, 'kainow_session')!)).body.user.email, 'sam@example.org');
+    // And at the emailed proof of a first link.
+    await microsoft(true);
+    const id = await seedUser(t.pool, 'pat@partnerco.example');
+    await t.pool.query(`UPDATE users SET outside = true WHERE id = $1`, [id]);
+    const samCookie = cookieNamed(a, 'kainow_session')!;
+    const pending = await signIn('microsoft', hint('pat-oid', 'pat@partnerco.example', OTHER), { cookie: samCookie });
+    assert.equal(pending.location, failed('link_code'));
+    assert.equal((await me(samCookie)).status, 200, 'nothing ends until the proof is typed');
+    const res = await fetch(`${t.base}/auth/oidc/link-code`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: `${samCookie}; ${cookieNamed(pending, 'kainow_link')}` },
+      body: JSON.stringify({ code: t.sender.lastLinkCode('pat@partnerco.example') }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal((await me(samCookie)).status, 401);
+  });
+
+  test('a waiting link of an invited outsider is refused once outside members are turned Off (review M3)', async () => {
+    await microsoft(true);
+    await t.pool.query(`UPDATE sign_in_settings SET outside_members_allowed = true`);
+    const id = await seedUser(t.pool, 'pat@partnerco.example');
+    await t.pool.query(`UPDATE users SET outside = true, status = 'invited' WHERE id = $1`, [id]);
+    const a = await signIn('microsoft', hint('pat-oid', 'pat@partnerco.example', OTHER));
+    assert.equal(a.location, failed('link_code'));
+    await t.pool.query(`UPDATE sign_in_settings SET outside_members_allowed = false`);
+    const res = await fetch(`${t.base}/auth/oidc/link-code`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieNamed(a, 'kainow_link')! },
+      body: JSON.stringify({ code: t.sender.lastLinkCode('pat@partnerco.example') }),
+    });
+    assert.equal(res.status, 401);
+    assert.equal((await rows(`SELECT count(*)::int AS n FROM user_identities`))[0].n, 0);
+    const reasons = (await rows(`SELECT detail->>'reason' AS r FROM audit_events WHERE action = 'auth.sign_in_failed'`)).map((r) => r.r);
+    assert.ok(reasons.includes('link_refused'));
   });
 
   /** A fresh emailed-code session cookie for an existing person. */

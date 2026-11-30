@@ -7,7 +7,8 @@ import { uuidv7 } from '../../common/uuid7';
 import { APP_CONFIG, type AppConfig } from '../../config';
 import { PG_POOL } from '../../db/database.module';
 import { setupLapsed } from '../../organisation/setup-accept';
-import { outsideMembersAllowed } from '../../people/outside';
+import { notifyAdmins } from '../../ops/notify';
+import { isOrganisationAddress, outsideMembersAllowed } from '../../people/outside';
 import {
   AuthService, SIGN_IN_STATUSES, accountForInvitation, findUserByEmail, findUserById, normaliseEmail, toAuthUser,
   type SignInResult, type UserRow,
@@ -21,8 +22,22 @@ import { decideLink, type LinkToken } from './link-rules';
 import { OidcProviders, openIdClient } from './providers';
 import { secondCheckReported } from './second-check';
 
-/** Why a provider sign-in did not start a session, as the sign-in page is told (`#/sign-in?failed=<reason>`). */
-export type FailureReason = 'account' | 'staff_use_microsoft' | 'link_code' | 'expired';
+/**
+ * Why a provider sign-in did not start a session, as the sign-in page is told (`#/sign-in?failed=<reason>`). `provider`:
+ * Microsoft or Google could not be reached, or refused Kainow's request; `busy`: too many sign-ins at once.
+ */
+export type FailureReason = 'account' | 'staff_use_microsoft' | 'link_code' | 'expired' | 'provider' | 'busy';
+
+/** Why an Administrator's Microsoft Test was refused, as the Sign-in settings page is told (`?test=failed&reason=<reason>`). */
+type TestRefusal = 'account' | 'tenant' | 'other_user' | 'expired';
+const TEST_REFUSAL: Partial<Record<string, TestRefusal>> = { not_same_user: 'other_user', staff_use_microsoft: 'tenant', expired: 'expired' };
+
+/** The in-app notice to Enterprise Administrators when a provider fails ordinary sign-ins (at most one an hour per provider). */
+export const PROVIDER_FAILING_KIND: Record<SignInProvider, string> = { microsoft: 'sign_in_microsoft_failing', google: 'sign_in_google_failing' };
+const PROVIDER_FAILING_TEXT: Record<SignInProvider, string> = {
+  microsoft: 'Sign-in with Microsoft is not working: Kainow could not reach Microsoft, or Microsoft refused the request. Check the Sign-in settings and run the Test.',
+  google: 'Sign-in with Google is not working: Kainow could not reach Google, or Google refused the request. Check the Sign-in settings and run the Test.',
+};
 
 export type SignInPurpose = 'sign_in' | 'test';
 
@@ -108,6 +123,7 @@ interface LinkRow {
   tenant_id: string | null;
   code_hash: string;
   second_check_reported: boolean | null;
+  return_to: string | null;
   attempts: number;
   expires_at: Date;
   consumed_at: Date | null;
@@ -264,7 +280,7 @@ export class OidcService {
     now: Date,
   ): Promise<CallbackOutcome> {
     if (now.getTime() - request.created_at.getTime() > REQUEST_MINUTES * 60_000) {
-      return this.refuse(this.pool, provider, new Refused('expired', 'expired', request.user_id));
+      return this.refuse(this.pool, provider, new Refused('expired', 'expired', request.user_id), request.purpose);
     }
 
     const settings = await this.settings.current();
@@ -278,7 +294,10 @@ export class OidcService {
       await this.audit(this.pool, now, provider, failure.kind, request.user_id);
       // An Administrator testing the connection is told which kind of failure, to put it right (review I2).
       if (request.purpose === 'test') return { location: `${this.base}/#/settings/sign-in?test=failed&reason=${TEST_REASON[failure.kind]}` };
-      return { location: this.failed('account') };
+      if (failure.kind === 'token_invalid') return { location: this.failed('account') };
+      // The connection, not the person, is at fault: the person is told so, and the Administrators once an hour (M1).
+      await this.noticeProviderFailing(provider, now);
+      return { location: this.failed('provider') };
     }
 
     if (request.purpose === 'test' && provider === 'google') {
@@ -295,9 +314,13 @@ export class OidcService {
         if (request.purpose === 'test' && user.id !== request.user_id) throw new Refused('account', 'not_same_user', user.id);
         const decision = decideLink({ outside: user.outside, linked }, this.linkToken(identity), { tenantId: settings.microsoft.tenantId });
         if (decision === 'staff_use_microsoft') throw new Refused('staff_use_microsoft', 'staff_use_microsoft', user.id);
+        // An organisation account first matched through the tenant must also have its address on an approved domain (M4).
+        if (decision === 'link' && !user.outside && !linked && !(await isOrganisationAddress(c, user.email))) {
+          throw new Refused('staff_use_microsoft', 'staff_use_microsoft', user.id);
+        }
         if (decision === 'account') throw new Refused('account', provider === 'google' ? 'email_unverified' : 'organisation_tenant', user.id);
         if (decision === 'needs_proof') {
-          const pending = await this.pendingLink(c, user, identity, now);
+          const pending = await this.pendingLink(c, user, identity, now, request.return_to);
           sendCode = pending.send ? { email: user.email, code: pending.send } : null;
           await this.audit(c, now, provider, 'link_code', user.id);
           return { location: this.failed('link_code'), link: this.linkCookieValue(pending.id) };
@@ -310,17 +333,18 @@ export class OidcService {
         } else {
           await this.link(c, user, identity, now);
         }
-        if (request.purpose === 'test' && sessionToken) await this.endSessionOf(c, sessionToken, user.id, now);
+        // The browser's session ends: Microsoft's Test renews the Administrator's own; any other is someone else's (M8).
+        if (sessionToken) await this.endBrowserSession(c, sessionToken, now);
         const session = await startSession(c, user, provider, identity.secondCheck, now, this.config.auth.sessionHours);
         const to = request.return_to === '#/' ? `${this.base}/#/signed-in` : `${this.base}/#/signed-in?returnTo=${encodeURIComponent(request.return_to)}`;
         return { location: to, session: { token: session.token, expiresAt: session.expiresAt } };
       } catch (e) {
-        if (e instanceof Refused) return this.refuse(c, provider, e);
+        if (e instanceof Refused) return this.refuse(c, provider, e, request.purpose);
         throw e;
       }
     }).catch(async (e) => {
       // Two sign-ins racing to link the same provider account: the loser is refused, not failed.
-      if ((e as { code?: string }).code === '23505') return this.refuse(this.pool, provider, new Refused('account', 'already_linked', null));
+      if ((e as { code?: string }).code === '23505') return this.refuse(this.pool, provider, new Refused('account', 'already_linked', null), request.purpose);
       throw e;
     });
 
@@ -338,9 +362,10 @@ export class OidcService {
 
   /**
    * The one-time address proof (spec 7): the code emailed to the Kainow address links the waiting provider account and
-   * signs the person in. Ten minutes and five tries (D66); used once. Returns null on any failure.
+   * signs the person in. Ten minutes and five tries (D66); used once. Returns null on any failure. `sessionToken` is the
+   * browser's current session, ended when the new one starts (M8). `returnTo` is the page the sign-in started from (I1).
    */
-  async linkCode(cookieValue: string | undefined, rawCode: unknown): Promise<SignInResult | null> {
+  async linkCode(cookieValue: string | undefined, rawCode: unknown, sessionToken?: string): Promise<(SignInResult & { returnTo: string }) | null> {
     const now = this.clock();
     const code = typeof rawCode === 'string' ? rawCode.trim() : '';
     const id = this.linkIdFrom(cookieValue);
@@ -364,6 +389,8 @@ export class OidcService {
       try {
         if (!user) throw new Refused('account', 'unknown', null);
         await this.refuseUnusable(c, user, now);
+        // As at the callback: an outsider who was only invited may link only while outside invitations are acceptable (M3).
+        if (user.outside && user.status === 'invited' && !(await outsideMembersAllowed(c))) throw new Refused('account', 'link_refused', user.id);
         const identity: Identity = {
           provider: row.provider, issuer: row.issuer, subject: row.subject, tenantId: row.tenant_id, email: user.email, emailVerified: false, secondCheck: null,
         };
@@ -376,9 +403,10 @@ export class OidcService {
           throw new Refused('account', 'link_refused', user.id);
         }
         await this.link(c, user, identity, now);
+        if (sessionToken) await this.endBrowserSession(c, sessionToken, now);
         // The provider's report of a second check was kept with the code (review M5).
         const session = await startSession(c, user, row.provider, row.second_check_reported, now, this.config.auth.sessionHours);
-        return { token: session.token, expiresAt: session.expiresAt, user: toAuthUser(user) };
+        return { token: session.token, expiresAt: session.expiresAt, user: toAuthUser(user), returnTo: safeReturnTo(row.return_to) };
       } catch (e) {
         if (e instanceof Refused) return fail(e.audit);
         throw e;
@@ -494,7 +522,7 @@ export class OidcService {
    * - one live code per person: a new one ends the others.
    * Signing in with an already linked account never comes here, so it is not affected.
    */
-  private async pendingLink(c: PoolClient, user: UserRow, identity: Identity, now: Date): Promise<{ id: string; send: string | null }> {
+  private async pendingLink(c: PoolClient, user: UserRow, identity: Identity, now: Date, returnTo: string): Promise<{ id: string; send: string | null }> {
     const { codeResendSeconds, lockoutMinutes, maxCodeAttempts, codeTtlMinutes } = this.config.auth;
     const same = [user.id, identity.provider, identity.issuer, identity.subject];
     const SAME = 'user_id = $1 AND provider = $2 AND issuer = $3 AND subject = $4';
@@ -524,7 +552,12 @@ export class OidcService {
         [...same, now],
       )
     ).rows[0];
-    if (open && open.created_at.getTime() > now.getTime() - codeResendSeconds * 1000) return { id: open.id, send: null };
+    // A kept code returns to the page this latest sign-in started from.
+    const keep = async (id: string) => {
+      await c.query(`UPDATE link_codes SET return_to = $2 WHERE id = $1`, [id, returnTo]);
+      return { id, send: null };
+    };
+    if (open && open.created_at.getTime() > now.getTime() - codeResendSeconds * 1000) return keep(open.id);
     const issued = (
       await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM link_codes WHERE ${SAME} AND created_at > $5`, [...same, new Date(now.getTime() - 3_600_000)])
     ).rows[0].n;
@@ -532,7 +565,7 @@ export class OidcService {
       await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM link_codes WHERE user_id = $1 AND created_at > $2`, [user.id, new Date(now.getTime() - 3_600_000)])
     ).rows[0].n;
     if (issued >= LINK_CODES_PER_HOUR || issuedToUser >= LINK_CODES_PER_USER_HOUR) {
-      if (open) return { id: open.id, send: null };
+      if (open) return keep(open.id);
       throw new Refused('account', 'link_code_limit', user.id);
     }
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
@@ -540,18 +573,29 @@ export class OidcService {
     // One live link code per person: a new one ends every other open one, whichever provider account it was for.
     await c.query(`UPDATE link_codes SET consumed_at = $2 WHERE user_id = $1 AND consumed_at IS NULL`, [user.id, now]);
     await c.query(
-      `INSERT INTO link_codes (id, user_id, provider, issuer, subject, tenant_id, code_hash, second_check_reported, expires_at, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      `INSERT INTO link_codes (id, user_id, provider, issuer, subject, tenant_id, code_hash, second_check_reported, expires_at, created_at, return_to)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [id, user.id, identity.provider, identity.issuer, identity.subject, identity.tenantId, this.hashLinkCode(id, code), identity.secondCheck,
-        new Date(now.getTime() + codeTtlMinutes * 60_000), now],
+        new Date(now.getTime() + codeTtlMinutes * 60_000), now, returnTo],
     );
     return { id, send: code };
   }
 
-  /** Ends the browser's current session when it belongs to this person (Microsoft's Test renews it). */
-  private async endSessionOf(c: PoolClient, token: string, userId: string, now: Date): Promise<void> {
+  /**
+   * Ends the session this browser held before the new one starts: the same person's (Microsoft's Test renews it), or
+   * someone else's, so a shared browser never keeps the earlier person's session alive behind the new cookie (M8).
+   */
+  private async endBrowserSession(c: PoolClient, token: string, now: Date): Promise<void> {
     const current = await this.auth.resolveSession(token);
-    if (current?.user.id === userId) await c.query(`UPDATE sessions SET revoked_at = $2 WHERE id = $1 AND revoked_at IS NULL`, [current.sessionId, now]);
+    if (current) await c.query(`UPDATE sessions SET revoked_at = $2 WHERE id = $1 AND revoked_at IS NULL`, [current.sessionId, now]);
+  }
+
+  /** Tells the Enterprise Administrators that a provider is failing sign-ins, at most once an hour per provider. Never a secret or an address. */
+  private async noticeProviderFailing(provider: SignInProvider, now: Date): Promise<void> {
+    const kind = PROVIDER_FAILING_KIND[provider];
+    const recent = await this.pool.query(`SELECT 1 FROM notifications WHERE kind = $1 AND created_at > $2 LIMIT 1`, [kind, new Date(now.getTime() - 3_600_000)]);
+    if (recent.rowCount) return;
+    await notifyAdmins(this.pool, { kind, summary: PROVIDER_FAILING_TEXT[provider], link: '#/settings/sign-in', now, urgent: true });
   }
 
   private hashLinkCode(id: string, code: string): string {
@@ -578,8 +622,10 @@ export class OidcService {
     await writeAudit(db, { at, action: 'auth.sign_in_failed', actorUserId: userId, detail: { method, reason } });
   }
 
-  private async refuse(db: Pool | PoolClient, provider: SignInProvider, r: Refused): Promise<CallbackOutcome> {
+  /** Audits the refusal and says where the browser goes: the sign-in page, or for an Administrator's Test, the Sign-in settings page (I3). */
+  private async refuse(db: Pool | PoolClient, provider: SignInProvider, r: Refused, purpose?: RequestRow['purpose']): Promise<CallbackOutcome> {
     await this.audit(db, this.clock(), provider, r.audit, r.userId);
+    if (purpose === 'test') return { location: `${this.base}/#/settings/sign-in?test=failed&reason=${TEST_REFUSAL[r.audit] ?? 'account'}` };
     return { location: this.failed(r.reason) };
   }
 
