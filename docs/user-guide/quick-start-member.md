@@ -18,12 +18,12 @@ Next time, open Kainow, enter your **Work email**, choose **Email me a sign-in c
 
 ![The sign-in page](images/sign-in.png)
 
-> **Kainow says:** "Invalid or expired code"
-> **Why:** the code was mistyped, has passed its 10 minutes, or a newer code replaced it. After five wrong codes in a row, your account is locked for 30 minutes, and Kainow shows this same message.
+> **Kainow says:** "Invalid or expired code"\
+> **Why:** the code was mistyped, has passed its 10 minutes, or a newer code replaced it. After five wrong codes in a row, your account is locked for 30 minutes, and Kainow shows this same message.\
 > **What to do:** ask for a new code and use the latest email. If it keeps failing, wait 30 minutes before trying again.
 
-> **Kainow says:** "This invitation has expired. Ask for a new one."
-> **Why:** an invitation lasts 7 days by default.
+> **Kainow says:** "This invitation has expired. Ask for a new one."\
+> **Why:** an invitation lasts 7 days by default.\
 > **Who can help:** the person who invited you can send it again.
 
 ## 2. Start each day on Home
@@ -45,16 +45,16 @@ Open a task by its title. Its page shows what it is, who authorised it, its due 
 
 Blocking a task does not move its due date. The Project Manager sees your blocked tasks on their Home, with your reason.
 
-> **Kainow says:** "Tasks change only while the project is Active."
-> **Why:** a project that is still being set up, or is Deferred or Closed, does not accept task changes.
+> **Kainow says:** "Tasks change only while the project is Active."\
+> **Why:** a project that is still being set up, or is Deferred or Closed, does not accept task changes.\
 > **Who can help:** your Project Manager.
 
-> **Kainow says:** "Finish the subtasks first, or record an override."
-> **Why:** a task with subtasks can be completed only once every subtask is finished or cancelled.
+> **Kainow says:** "Finish the subtasks first, or record an override."\
+> **Why:** a task with subtasks can be completed only once every subtask is finished or cancelled.\
 > **Who can help:** a Project Manager or Deputy may complete it anyway, recording why.
 
-> **Kainow says:** "This task needs a new authorised due date first."
-> **Why:** the project was paused or closed and reopened, and every unfinished task needs a fresh due date before work restarts.
+> **Kainow says:** "This task needs a new authorised due date first."\
+> **Why:** the project was paused or closed and reopened, and every unfinished task needs a fresh due date before work restarts.\
 > **Who can help:** your Project Manager prepares the new dates; the Owner or a Sponsor approves them.
 
 ## 4. When the task itself needs to change
@@ -73,8 +73,8 @@ Spotted work nobody has noted? On the project's **Proposals** tab, choose **Prop
 
 Anything that looks like a password or a key is refused when you post it:
 
-> **Kainow says:** "Not posted: this looks like it contains … Remove it and post again."
-> **Why:** Kainow keeps passwords, keys and similar secrets out of the project, so they are never shown to others or sent to an AI service.
+> **Kainow says:** "Not posted: this looks like it contains … Remove it and post again."\
+> **Why:** Kainow keeps passwords, keys and similar secrets out of the project, so they are never shown to others or sent to an AI service.\
 > **What to do:** remove the secret and post again.
 
 ## 7. Choose how Kainow reaches you

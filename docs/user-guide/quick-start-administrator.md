@@ -22,8 +22,8 @@ Open **Settings**, then **Go-live checklist** (the Projects page also shows "Go-
 
 The checklist covers, among others: appointing a **second Administrator**, recording the **recovery custodian**, sending a **test email**, setting the **working weekdays and holidays**, completing a **test restore of a backup**, creating a real department, admitting real users and launching the first real project. It closes by itself when everything needed is done.
 
-> **Kainow says:** "Only 1 active administrator. Add a second one now, and agree who holds recovery."
-> **Why:** if the only Administrator is locked out, nobody can run Kainow. Keep at least two.
+> **Kainow says:** "Only 1 active administrator. Add a second one now, and agree who holds recovery."\
+> **Why:** if the only Administrator is locked out, nobody can run Kainow. Keep at least two.\
 > **What to do:** add one under **Settings › Administrators**.
 
 ## 3. Learn the Settings hub
@@ -49,8 +49,8 @@ AI does nothing until three things exist: an approved model, spending limits, an
 
 The top bar shows the organisation's AI spend this month.
 
-> **Kainow says:** "AI spending is not set up, so extraction is off"
-> **Why:** no spending limits have been saved yet.
+> **Kainow says:** "AI spending is not set up, so extraction is off"\
+> **Why:** no spending limits have been saved yet.\
 > **What to do:** save them under **Settings › AI**.
 
 ## 5. Decide the work rules

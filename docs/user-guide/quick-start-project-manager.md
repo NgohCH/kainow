@@ -19,8 +19,8 @@ If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) f
 
 You become its Project Manager. The project starts as a **Draft**.
 
-> **Kainow says:** "An Enterprise Administrator creates the first project."
-> **Why:** the organisation's very first project is set up by an Administrator. After that, anyone eligible may create projects.
+> **Kainow says:** "An Enterprise Administrator creates the first project."\
+> **Why:** the organisation's very first project is set up by an Administrator. After that, anyone eligible may create projects.\
 > **Who can help:** your Enterprise Administrator.
 
 ## 2. Bring the people in
@@ -35,12 +35,12 @@ Before the project can leave Draft it needs:
 
 You may invite Members and Deputies. The Owner is appointed by an Enterprise Administrator; a Sponsor by an Administrator or the Owner. Ask them early.
 
-> **Kainow says:** "That address is not in an eligible organisation domain."
-> **Why:** only people at your organisation's email domains can be invited.
+> **Kainow says:** "That address is not in an eligible organisation domain."\
+> **Why:** only people at your organisation's email domains can be invited.\
 > **Who can help:** an Enterprise Administrator, who keeps the list of domains.
 
-> **Kainow says:** "With seven or more people, the Project Manager, Owner and Sponsors must be different people."
-> **Why:** combined roles are allowed only in a small team (fewer than seven people).
+> **Kainow says:** "With seven or more people, the Project Manager, Owner and Sponsors must be different people."\
+> **Why:** combined roles are allowed only in a small team (fewer than seven people).\
 > **What to do:** arrange for different people to hold these roles before the seventh person joins.
 
 Invitations last 7 days by default. On the People tab you can send one again, or revoke one nobody has answered.
@@ -53,8 +53,8 @@ On the **Overview** tab, under **Change the project**:
 - **Make Active** once their roles have **started**.
 - **Fast-track to Active** (Project Manager only, with a reason) skips Planned when everyone is already in place.
 
-> **Kainow says:** "The required roles are not all accepted yet. Still needed: …"
-> **Why:** the project is missing one of the three required people.
+> **Kainow says:** "The required roles are not all accepted yet. Still needed: …"\
+> **Why:** the project is missing one of the three required people.\
 > **What to do:** invite or appoint whoever the message names, then try again.
 
 ## 4. Add notes and let the AI find proposals
@@ -66,8 +66,8 @@ On the **Overview** tab, under **Change the project**:
 
 Members' submitted notes wait for you to review and publish them. They appear in **Reviews**.
 
-> **Kainow says:** "Blocked — there is no AI allowance" (or another "Blocked — …" reason)
-> **Why:** AI requests run only within the spending limits set for your organisation and your project. A blank limit means no allowance, never unlimited.
+> **Kainow says:** "Blocked — there is no AI allowance" (or another "Blocked — …" reason)\
+> **Why:** AI requests run only within the spending limits set for your organisation and your project. A blank limit means no allowance, never unlimited.\
 > **Who can help:** an Enterprise Administrator, or your project's Owner or Sponsor if the Administrator lets projects set their own limits.
 
 ## 5. Get proposals authorised

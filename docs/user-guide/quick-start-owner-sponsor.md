@@ -25,8 +25,8 @@ When the Project Manager has run the AI on a set of notes, open the review from 
 
 Keys: **j** and **k** move between proposals; **a** opens the Authorise form; **r** rejects at once.
 
-> **Kainow says:** "This quote is not in the notes. The model may have made it up, so it cannot be approved."
-> **Why:** every proposal must point at words that are really in the notes.
+> **Kainow says:** "This quote is not in the notes. The model may have made it up, so it cannot be approved."\
+> **Why:** every proposal must point at words that are really in the notes.\
 > **What to do:** reject it, or propose the work yourself if it is real.
 
 ## 3. Authorise
@@ -41,15 +41,15 @@ For a **question**, choose who needs the answer; for a **risk**, its **Severity*
 
 Choose **Authorise**. The record appears on the project's **Work** tab, linked to its proposal and its source.
 
-> **Kainow says:** "Waiting for 1 more approval(s). Another Owner or Sponsor can approve it here."
-> **Why:** your project needs more than one approval (one is the default; an Administrator can require two or three). Each approval must come from a different person.
+> **Kainow says:** "Waiting for 1 more approval(s). Another Owner or Sponsor can approve it here."\
+> **Why:** your project needs more than one approval (one is the default; an Administrator can require two or three). Each approval must come from a different person.\
 > **Who can help:** another Owner or Sponsor of the project.
 
-> **Kainow says:** "The project is missing a required role, so proposals cannot be approved until it is repaired."
-> **Why:** an Active project needs a Project Manager, a Member who is not the Project Manager, and an Owner or Sponsor. One of them is missing, for example because someone's access expired.
+> **Kainow says:** "The project is missing a required role, so proposals cannot be approved until it is repaired."\
+> **Why:** an Active project needs a Project Manager, a Member who is not the Project Manager, and an Owner or Sponsor. One of them is missing, for example because someone's access expired.\
 > **What to do:** fill the role on the **People** tab (you can appoint a Project Manager, a Deputy or a Member; the Owner is appointed by an Administrator).
 
-> **Kainow says:** "Nothing can be authorised while the project is a Draft. …"
+> **Kainow says:** "Nothing can be authorised while the project is a Draft. …"\
 > **Why:** proposals can be authorised only while the project is Planned or Active.
 
 People's own proposals are on the same **Proposals** tab, under **Proposals from people**. When several of them are tasks, **Authorise several** lets you give each its assignee and due date and authorise them together; each is authorised on its own.
