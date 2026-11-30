@@ -190,7 +190,7 @@ describe('sign-in settings over HTTP', { skip: SKIP_NO_DB }, () => {
     assert.equal((await rows(`SELECT microsoft_secret_ciphertext FROM sign_in_settings`))[0].microsoft_secret_ciphertext, null);
   });
 
-  test('the preview counts Active/Scheduled outside memberships and open outside invitations', async () => {
+  test('the preview counts outside people with an Active or Scheduled membership, and open outside invitations', async () => {
     const pm = await seedUser(t.pool, 'pm@example.org');
     const outA = await seedUser(t.pool, 'a@gmail.example');
     const outB = await seedUser(t.pool, 'b@partnerco.example');
@@ -203,6 +203,7 @@ describe('sign-in settings over HTTP', { skip: SKIP_NO_DB }, () => {
         { userId: pm, role: 'pm' },
         { userId: member.userId, role: 'member' }, // inside: not counted
         { userId: outA, role: 'member' }, // active
+        { userId: outA, role: 'sponsor' }, // same person again: counted once
         { userId: outB, role: 'member', startsOn: '2026-12-30' }, // scheduled
         { userId: outC, role: 'member', revoked: true }, // revoked: not counted
         { userId: outD, role: 'member', expiresOn: '2026-11-01' }, // expired: not counted
@@ -223,6 +224,15 @@ describe('sign-in settings over HTTP', { skip: SKIP_NO_DB }, () => {
     const r = await admin.request('GET', '/admin/outside-members/preview');
     assert.equal(r.status, 200);
     assert.deepEqual(r.body, { activeOrScheduled: 2, openInvitations: 2 });
+  });
+
+  test('removing a provider that is not set up writes nothing', async () => {
+    const count = async () => (await rows(`SELECT count(*)::int AS n FROM audit_events WHERE action = 'sign_in_settings.changed'`))[0].n;
+    const before = await count();
+    assert.equal((await admin.request('DELETE', '/admin/sign-in/microsoft', { reason })).status, 200);
+    assert.equal((await admin.request('DELETE', '/admin/sign-in/google', { reason })).status, 200);
+    assert.equal(await count(), before);
+    assert.equal((await rows(`SELECT updated_at FROM sign_in_settings`))[0].updated_at, null);
   });
 
   test('the readiness helpers follow the rules', () => {

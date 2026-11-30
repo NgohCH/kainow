@@ -207,6 +207,9 @@ export class SignInSettingsService {
 
   async remove(provider: SignInProvider, reason: string, user: AuthUser) {
     await this.change(user, reason, (before) => {
+      const c = before[provider];
+      const unset = !c.clientId && !c.hasSecret && (provider === 'google' || (!before.microsoft.tenantId && !before.microsoft.acceptsOtherOrganisations));
+      if (unset) return { sets: {}, fields: [], after: before };
       if (provider === 'microsoft' && !before.emailCodesEveryday) throw new ConflictException(MICROSOFT_REMOVE_REFUSED);
       const after: SignInSettings =
         provider === 'microsoft'
@@ -249,22 +252,24 @@ export class SignInSettingsService {
     const now = this.clock();
     const today = todayUtc8(now);
     const memberships = (
-      await this.pool.query<{ role: ProjectRole; startsOn: string; expiresOn: string | null; revokedAt: Date | null; heldAt: Date | null; restoredAt: Date | null }>(
-        `SELECT m.role, to_char(m.starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(m.expires_on, 'YYYY-MM-DD') AS "expiresOn",
+      await this.pool.query<{ userId: string; role: ProjectRole; startsOn: string; expiresOn: string | null; revokedAt: Date | null; heldAt: Date | null; restoredAt: Date | null }>(
+        `SELECT m.user_id AS "userId", m.role, to_char(m.starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(m.expires_on, 'YYYY-MM-DD') AS "expiresOn",
                 m.revoked_at AS "revokedAt", m.held_at AS "heldAt", m.restored_at AS "restoredAt"
            FROM memberships m JOIN users u ON u.id = m.user_id
           WHERE u.outside AND m.revoked_at IS NULL`,
       )
     ).rows;
-    const activeOrScheduled = memberships.filter((m) => {
-      const state = membershipState({ userId: '', ...m }, today);
-      return state === 'active' || state === 'scheduled';
-    }).length;
+    const activeOrScheduled = new Set(
+      memberships.filter((m) => {
+        const state = membershipState(m, today);
+        return state === 'active' || state === 'scheduled';
+      }).map((m) => m.userId),
+    ).size;
     const openInvitations = (
       await this.pool.query<{ n: number }>(
         `SELECT count(*)::int AS n FROM invitations i
           WHERE i.status = 'invited' AND i.expires_at > $1
-            AND NOT EXISTS (SELECT 1 FROM eligible_domains d WHERE d.removed_at IS NULL AND d.domain = split_part(i.email, '@', 2))`,
+            AND NOT EXISTS (SELECT 1 FROM eligible_domains d WHERE d.removed_at IS NULL AND lower(d.domain) = lower(split_part(i.email, '@', 2)))`,
         [now],
       )
     ).rows[0].n;
