@@ -112,10 +112,11 @@ function MicrosoftForms({ v, done }: { v: SignInView['microsoft']; done: () => v
       <Reasoned label="Replace Microsoft secret" done={done} submit={(reason) => api.put('/admin/sign-in/microsoft/secret', { clientSecret: secret, reason })}>
         <label>
           Client secret
-          <input type="password" autoComplete="off" required value={secret} onChange={(e) => setSecret(e.target.value)} aria-describedby={`${id}-secret`} />
+          <input type="password" autoComplete="new-password" required value={secret} onChange={(e) => setSecret(e.target.value)} aria-describedby={`${id}-secret`} />
         </label>
         <p id={`${id}-secret`} className="hint">The secret is stored encrypted and is never shown again. {v.hasSecret ? 'Typing a new one replaces the saved one.' : 'No secret is saved yet.'}</p>
       </Reasoned>
+      <p className="warn">Removing stops this sign-in method for everyone who uses it.</p>
       <Reasoned label="Remove Microsoft sign-in" danger done={done} submit={(reason) => api.delete('/admin/sign-in/microsoft', { reason })} />
     </div>
   );
@@ -133,10 +134,11 @@ function GoogleForms({ v, done }: { v: SignInView['google']; done: () => void })
       <Reasoned label="Replace Google secret" done={done} submit={(reason) => api.put('/admin/sign-in/google/secret', { clientSecret: secret, reason })}>
         <label>
           Client secret
-          <input type="password" autoComplete="off" required value={secret} onChange={(e) => setSecret(e.target.value)} aria-describedby={`${id}-secret`} />
+          <input type="password" autoComplete="new-password" required value={secret} onChange={(e) => setSecret(e.target.value)} aria-describedby={`${id}-secret`} />
         </label>
         <p id={`${id}-secret`} className="hint">The secret is stored encrypted and is never shown again. {v.hasSecret ? 'Typing a new one replaces the saved one.' : 'No secret is saved yet.'}</p>
       </Reasoned>
+      <p className="warn">Removing stops this sign-in method for everyone who uses it.</p>
       <Reasoned label="Remove Google sign-in" danger done={done} submit={(reason) => api.delete('/admin/sign-in/google', { reason })} />
     </div>
   );
@@ -145,7 +147,7 @@ function GoogleForms({ v, done }: { v: SignInView['google']; done: () => void })
 function CodesForm({ v, microsoftSetUp, done }: { v: SignInView; microsoftSetUp: boolean; done: () => void }) {
   const [everyday, setEveryday] = useState(v.emailCodesEveryday);
   const id = useId();
-  const block = codesOffBlock({ microsoftSetUp, everyday: v.emailCodesEveryday });
+  const block = codesOffBlock({ microsoftSetUp, everyday: v.emailCodesEveryday, sessionMethod: v.sessionMethod });
   return (
     <Reasoned label="Save emailed codes" done={done} submit={(reason) => api.put('/admin/sign-in/email-codes', { everyday, reason })}>
       <fieldset className="plain-fieldset">
@@ -197,7 +199,7 @@ export function SignInSettings({ hash }: { hash: string }) {
 
   const glance = (
     <>
-      {result && <p role="status" className={result.ok ? 'ok' : 'error'}>{result.text}</p>}
+      {result && <p role={result.ok ? 'status' : 'alert'} className={result.ok ? 'ok' : 'error'}>{result.text}</p>}
       {error && <p role="alert" className="error">{error}</p>}
       <p role="status" className="ok">{notice}</p>
       <div className="stat-grid">

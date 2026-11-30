@@ -238,10 +238,17 @@ export function AccessSettings() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [outside, setOutside] = useState<boolean | null>(null);
+  const [outsideError, setOutsideError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     api.get<Loaded>('/admin/access-settings').then(setData, (e) => setError(errText(e)));
-    api.get<{ outsideMembersAllowed: boolean }>('/admin/sign-in').then((r) => setOutside(r.outsideMembersAllowed), () => setOutside(null));
+    api.get<{ outsideMembersAllowed: boolean }>('/admin/sign-in').then(
+      (r) => {
+        setOutside(r.outsideMembersAllowed);
+        setOutsideError(null);
+      },
+      (e) => setOutsideError(errText(e)),
+    );
   }, []);
   useEffect(load, [load]);
 
@@ -305,7 +312,22 @@ export function AccessSettings() {
             ),
           },
           ...(outside === null
-            ? []
+            ? [
+                {
+                  key: 'outside',
+                  title: 'Outside members',
+                  opener: 'Details',
+                  current: outsideError ? (
+                    <>
+                      <p role="alert" className="error">The Outside members setting could not be loaded: {outsideError}</p>
+                      <button type="button" onClick={load}>Retry</button>
+                    </>
+                  ) : (
+                    <p className="loading">Loading</p>
+                  ),
+                  form: () => <p className="meta">Use Retry, then Change opens here.</p>,
+                },
+              ]
             : [
                 {
                   key: 'outside',

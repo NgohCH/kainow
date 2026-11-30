@@ -10,11 +10,13 @@ export interface SignInView {
   google: { clientId: string | null; hasSecret: boolean; redirectUri: string };
   emailCodesEveryday: boolean;
   outsideMembersAllowed: boolean;
+  /** How this session was signed in. */
+  sessionMethod: 'email_code' | 'microsoft' | 'google';
 }
 
 export type ConnectionState = 'Set up' | 'Not set up' | 'Failing';
 
-/** A connection is set up when everything it needs is saved (Microsoft also needs its tenant). `failing` comes from the Settings hub. */
+/** A connection is set up when everything it needs is saved (Microsoft also needs its tenant). Only the Settings hub knows "Failing", so this page never passes it. */
 export function connectionState(c: { tenantId?: string | null; clientId: string | null; hasSecret: boolean; failing?: boolean }): ConnectionState {
   const ready = !!c.clientId && c.hasSecret && (!('tenantId' in c) || !!c.tenantId);
   if (!ready) return 'Not set up';
@@ -52,8 +54,8 @@ export function testReturn(hash: string): { ok: boolean; text: string } | null {
 }
 
 /** Why the Off choice for everyday emailed codes is unavailable, or null. The server decides in the end and its refusal is shown. */
-export function codesOffBlock(s: { microsoftSetUp: boolean; everyday: boolean }): string | null {
-  return s.everyday && !s.microsoftSetUp ? 'Sign in with Microsoft first, so we know it works for you.' : null;
+export function codesOffBlock(s: { microsoftSetUp: boolean; everyday: boolean; sessionMethod: string }): string | null {
+  return s.everyday && (!s.microsoftSetUp || s.sessionMethod !== 'microsoft') ? 'Sign in with Microsoft first, so we know it works for you.' : null;
 }
 
 export const phoneCheckText = (v: 'confirmed' | 'not_reported' | null | undefined): string | null =>

@@ -37,9 +37,10 @@ test('startTestUrl opens a test sign-in that returns to this page', () => {
 });
 
 test('codesOffBlock explains a disabled Off control, and says nothing when it is usable', () => {
-  assert.equal(codesOffBlock({ microsoftSetUp: false, everyday: true }), 'Sign in with Microsoft first, so we know it works for you.');
-  assert.equal(codesOffBlock({ microsoftSetUp: true, everyday: true }), null);
-  assert.equal(codesOffBlock({ microsoftSetUp: false, everyday: false }), null, 'already Off: turning On is always allowed');
+  assert.equal(codesOffBlock({ microsoftSetUp: false, everyday: true, sessionMethod: 'microsoft' }), 'Sign in with Microsoft first, so we know it works for you.');
+  assert.equal(codesOffBlock({ microsoftSetUp: true, everyday: true, sessionMethod: 'microsoft' }), null);
+  assert.equal(codesOffBlock({ microsoftSetUp: true, everyday: true, sessionMethod: 'email_code' }), 'Sign in with Microsoft first, so we know it works for you.', 'a code session cannot turn codes Off');
+  assert.equal(codesOffBlock({ microsoftSetUp: false, everyday: false, sessionMethod: 'email_code' }), null, 'already Off: turning On is always allowed');
 });
 
 test('phoneCheckText and lastSignInText', () => {

@@ -26,56 +26,49 @@ interface Person {
   identities?: { provider: string; linkedAt: string }[];
 }
 
-/** Changes a person's mark, or unlinks one of their provider accounts: each with a reason, each refusal shown as the server words it. */
-function SignInAccountForm({ person, onDone }: { person: Person; onDone: () => Promise<void> }) {
+type Act = { person: Person; kind: 'mark' } | { person: Person; kind: 'unlink'; provider: string };
+
+/** Changes a person's mark or unlinks a provider account: with a reason, and the server's refusal shown as it words it. */
+function ActPanel({ act, onDone, onCancel }: { act: Act; onDone: () => Promise<void>; onCancel: () => void }) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  async function run(call: () => Promise<unknown>) {
+  const { person } = act;
+  const outside = person.outside === true;
+  const what = act.kind === 'mark' ? (outside ? `Change ${person.displayName} to organisation member` : `Change ${person.displayName} to outside`) : `Unlink the ${identityWord(act.provider)} account of ${person.displayName}`;
+  async function run(e: FormEvent) {
+    e.preventDefault();
     setError(null);
     const p = reasonProblem(reason);
     if (p) return setError(p);
     setBusy(true);
     try {
-      await call();
+      if (act.kind === 'mark') await api.put(`/users/${person.id}/outside`, { outside: !outside, reason: reason.trim() });
+      else await api.delete(`/users/${person.id}/identities/${act.provider}`, { reason: reason.trim() });
       await onDone();
-      setReason('');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'That did not work. Try again.');
     } finally {
       setBusy(false);
     }
   }
-  const outside = person.outside === true;
-  const trimmed = reason.trim();
   return (
-    <div className="stack">
+    <form className="stack box" onSubmit={(e) => void run(e)} aria-label={what}>
       <p>
-        {person.displayName} is <strong>{outside ? 'outside the organisation' : 'from the organisation'}</strong>.
-        Changing this signs them out and unlinks their Microsoft and Google accounts, and they sign in again under the new rules.
+        {act.kind === 'mark'
+          ? 'Changing this signs them out and unlinks their Microsoft and Google accounts. They sign in again under the new rules.'
+          : 'Unlinking signs them out. Their next sign-in links again under the usual rules.'}
       </p>
       <label>
         Reason for the change
-        <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <textarea required rows={2} maxLength={1000} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
       {error && <p role="alert" className="error">{error}</p>}
       <div className="inline-form">
-        <button type="button" disabled={busy} onClick={() => void run(() => api.put(`/users/${person.id}/outside`, { outside: !outside, reason: trimmed }))}>
-          {outside ? 'Change to from the organisation' : 'Change to outside'}
-        </button>
+        <button className="primary" disabled={busy}>{what}</button>
+        <button type="button" onClick={onCancel}>Cancel</button>
       </div>
-      <ul className="plain" aria-label={`Linked accounts of ${person.displayName}`}>
-        {(person.identities ?? []).length === 0 && <li className="meta">No Microsoft or Google account is linked.</li>}
-        {(person.identities ?? []).map((i) => (
-          <li key={i.provider}>
-            {identityWord(i.provider)} account linked {formatWhen(i.linkedAt)}{' '}
-            <button type="button" disabled={busy} onClick={() => void run(() => api.delete(`/users/${person.id}/identities/${i.provider}`, { reason: trimmed }))}>
-              Unlink<span className="visually-hidden"> the {identityWord(i.provider)} account of {person.displayName}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
+    </form>
   );
 }
 
@@ -146,8 +139,7 @@ export function People({ meId }: { meId: string }) {
     }
   }
 
-  const [markId, setMarkId] = useState('');
-  const markPerson = people?.find((p) => p.id === markId);
+  const [act, setAct] = useState<Act | null>(null);
   const person = people?.find((p) => p.id === personId);
   const active = people?.filter((p) => p.status === 'active' && p.role === 'enterprise_administrator').length ?? 0;
   const keptAdmin = (p: Person) => p.role === 'enterprise_administrator' && active < 2;
@@ -160,7 +152,15 @@ export function People({ meId }: { meId: string }) {
       key: 'mark',
       header: 'From',
       sortValue: (p) => (p.outside ? 1 : 0),
-      cell: (p) => (p.outside ? <><span aria-hidden="true">Outside</span><span className="visually-hidden">Outside member</span></> : 'Organisation'),
+      cell: (p) =>
+        p.outside ? (
+          <>
+            <span aria-hidden="true">Outside · {p.email.split('@')[1]}</span>
+            <span className="visually-hidden">Outside member, {p.email.split('@')[1]}</span>
+          </>
+        ) : (
+          'Organisation'
+        ),
     },
     { key: 'email', header: 'Email', sortValue: (p) => p.email.toLowerCase(), cell: (p) => p.email },
     { key: 'role', header: 'Role', sortValue: (p) => p.role, cell: (p) => (p.role === 'enterprise_administrator' ? 'Administrator' : 'Member') },
@@ -182,8 +182,17 @@ export function People({ meId }: { meId: string }) {
     {
       key: 'action',
       header: 'Action',
-      cell: (p) =>
-        p.status === 'disabled' ? (
+      cell: (p) => (
+        <>
+          <button type="button" onClick={() => setAct({ person: p, kind: 'mark' })}>
+            Change<span className="visually-hidden"> whether {p.displayName} is outside the organisation</span>
+          </button>
+          {(p.identities ?? []).map((i) => (
+            <button key={i.provider} type="button" onClick={() => setAct({ person: p, kind: 'unlink', provider: i.provider })}>
+              Unlink<span className="visually-hidden"> the {identityWord(i.provider)} account of {p.displayName}</span>
+            </button>
+          ))}
+        {p.status === 'disabled' ? (
           <button onClick={() => void enable(p)} aria-label={`Enable ${p.displayName}`}>Enable</button>
         ) : (
           <>
@@ -192,7 +201,9 @@ export function People({ meId }: { meId: string }) {
             </button>
             {keptAdmin(p) && <span id={`kept-${p.id}`} className="hint">Administrators can be disabled only while two or more are active. Add another first.</span>}
           </>
-        ),
+        )}
+        </>
+      ),
     },
   ];
 
@@ -207,6 +218,7 @@ export function People({ meId }: { meId: string }) {
         <StatTile label="Disabled accounts" value={String(disabled)} />
         <StatTile label="Recovery custodian" value={recorded ? recorded.name : 'Not recorded'} meaning={custodian ? (recorded ? 'ok' : 'attention') : undefined} word={recorded ? 'Recorded' : 'Needs attention'} note={recorded?.contact} href="#/organisation" />
       </div>
+      {act && <ActPanel key={`${act.person.id}-${act.kind}`} act={act} onDone={async () => { await load(); setAct(null); }} onCancel={() => setAct(null)} />}
       <DataTable caption="Everyone with an account" columns={columns} rows={people ?? []} rowKey={(p) => p.id} loading={!people && !error} empty="Nobody has an account yet." />
     </>
   );
@@ -263,25 +275,6 @@ export function People({ meId }: { meId: string }) {
                     }}
                   />
                 )}
-              </div>
-            ),
-          },
-          {
-            key: 'signin-account',
-            title: 'Outside mark and linked accounts',
-            current: <p className="meta">Change whether a person is outside the organisation, or unlink their Microsoft or Google account (for example after they lose access to it). Both are recorded with your reason.</p>,
-            form: () => (
-              <div className="stack">
-                <label>
-                  Person
-                  <select value={markId} onChange={(e) => setMarkId(e.target.value)}>
-                    <option value="">Choose a person</option>
-                    {[...(people ?? [])].sort((a, b) => a.displayName.localeCompare(b.displayName)).map((p) => (
-                      <option key={p.id} value={p.id}>{p.displayName} ({p.email}{p.outside ? ', outside' : ''})</option>
-                    ))}
-                  </select>
-                </label>
-                {markPerson && <SignInAccountForm key={markPerson.id} person={markPerson} onDone={load} />}
               </div>
             ),
           },

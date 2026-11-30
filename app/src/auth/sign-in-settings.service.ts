@@ -122,6 +122,11 @@ export class SignInSettingsService {
     return load(this.pool);
   }
 
+  /** With a session id (the page's own GET) it also says how that session was signed in, so the page can explain a disabled Off choice. */
+  async viewFor(sessionId: string) {
+    return { ...(await this.view()), sessionMethod: (await this.auth.sessionMethod(sessionId)) as 'email_code' | 'microsoft' | 'google' };
+  }
+
   async view() {
     const s = await load(this.pool);
     const base = this.config.appUrl.replace(/\/+$/, '');

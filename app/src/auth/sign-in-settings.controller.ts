@@ -18,8 +18,8 @@ export class SignInSettingsController {
 
   @Get('sign-in')
   @RequireAction('organisation.manage')
-  view() {
-    return this.settings.view();
+  view(@Req() req: HttpRequest) {
+    return this.settings.viewFor(who(req).sessionId);
   }
 
   @Put('sign-in/microsoft')

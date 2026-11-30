@@ -75,6 +75,7 @@ describe('sign-in settings over HTTP', { skip: SKIP_NO_DB }, () => {
       google: { clientId: null, hasSecret: false, redirectUri: got.body.google.redirectUri },
       emailCodesEveryday: true,
       outsideMembersAllowed: false,
+      sessionMethod: 'email_code',
     });
     assert.match(got.body.microsoft.redirectUri, /\/api\/auth\/oidc\/microsoft\/callback$/);
     assert.match(got.body.google.redirectUri, /\/api\/auth\/oidc\/google\/callback$/);
