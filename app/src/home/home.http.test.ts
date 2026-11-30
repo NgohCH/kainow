@@ -45,13 +45,13 @@ describe('home dashboard endpoint', { skip: SKIP_NO_DB }, () => {
   const ids: Record<string, string> = {};
   const people = {} as Record<Person, Client>;
 
-  async function task(o: { project: string; assignee: string; dueOn: string; status?: string; completedAt?: string; title?: string }): Promise<string> {
+  async function task(o: { project: string; assignee: string; dueOn: string; status?: string; completedAt?: string; title?: string; parent?: string }): Promise<string> {
     const id = uuidv7();
     const status = o.status ?? 'not_started';
     await t.pool.query(
       `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, due_on, status, completed_at, authorised_by, authorised_at)
-       VALUES ($1, $2, NULL, 0, $3, $4, $5, $6, $7, $8, now())`,
-      [id, o.project, o.title ?? 'Task', o.assignee, o.dueOn, status, status === 'completed' ? (o.completedAt ?? '2026-11-05T02:00:00Z') : null, ids.lead],
+       VALUES ($1, $2, $9, $10, $3, $4, $5, $6, $7, $8, now())`,
+      [id, o.project, o.title ?? 'Task', o.assignee, o.dueOn, status, status === 'completed' ? (o.completedAt ?? '2026-11-05T02:00:00Z') : null, ids.lead, o.parent ?? null, o.parent ? 1 : 0],
     );
     return id;
   }
@@ -219,6 +219,39 @@ describe('home dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     assert.equal(tile(r, 'proj.blocked').value, 1);
     assert.deepEqual(cellValues(chart(r, 'proj.byState')), [[3, 1, 1, 1]]);
     assert.equal(chart(r, 'proj.dueWeeks').rows[0].cells[0].value, 3);
+  });
+
+  /** The tiles and the charts agree: Overdue column = proj.overdue, Blocked segment = proj.blocked (ruling R6). */
+  const assertTilesMatchCharts = (r: Reply) => {
+    assert.equal(chart(r, 'proj.dueWeeks').rows[0].cells[0].value, tile(r, 'proj.overdue').value, 'Overdue column = proj.overdue');
+    assert.equal(chart(r, 'proj.byState').rows[0].cells[2].value, tile(r, 'proj.blocked').value, 'Blocked segment = proj.blocked');
+  };
+
+  test('a held task whose cleaning is done counts in the tiles and the charts alike', async () => {
+    const cleaned = await task({ project: harbour, assignee: ids.mem, dueOn: '2026-11-04', status: 'blocked' });
+    const caseId = uuidv7();
+    await t.pool.query(
+      `INSERT INTO quarantine_cases (id, project_id, item_kind, item_id, reason, marked_length, state, waiting_for_key, reported_at, cleaned_at)
+       VALUES ($1, $2, 'task', $3, 'Reported', 8, 'cleaned', false, now(), now())`,
+      [caseId, harbour, cleaned],
+    );
+    await t.pool.query(`UPDATE tasks SET held_case_id = $2 WHERE id = $1`, [cleaned, caseId]);
+    const r = await home(people.mem);
+    assert.equal(tile(r, 'proj.blocked').value, 2);
+    assert.equal(chart(r, 'proj.byState').rows[0].cells[2].value, 2, 'Blocked segment');
+    assert.equal(tile(r, 'proj.overdue').value, 4);
+    assert.equal(chart(r, 'proj.dueWeeks').rows[0].cells[0].value, 4, 'Overdue column');
+    assertTilesMatchCharts(r);
+  });
+
+  test('tasks at every level count, so a parent task and its subtask agree between tile and chart', async () => {
+    const parent = await task({ project: harbour, assignee: ids.mem, dueOn: '2026-11-03' });
+    await task({ project: harbour, assignee: ids.mem, dueOn: '2026-11-04', status: 'blocked', parent });
+    const r = await home(people.mem);
+    assert.equal(tile(r, 'proj.overdue').value, 5, 'both the parent task and its subtask');
+    assert.equal(tile(r, 'proj.blocked').value, 2);
+    assertTilesMatchCharts(r);
+    assert.deepEqual(cellValues(chart(r, 'proj.byState')), [[4, 1, 2, 1]]);
   });
 
   test('On Hold member counts the project in proj.count only', async () => {

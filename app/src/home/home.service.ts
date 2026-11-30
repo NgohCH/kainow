@@ -6,7 +6,7 @@ import { type HomeGroups, type HomeItemKey, available } from '../dashboards/home
 import { type ProjectMeasures, loadProjectMeasures } from '../dashboards/measures';
 import { type MyTask, type PersonalDashboard, PersonalDashboardService } from '../dashboards/personal.service';
 import { loadProjectContexts } from '../dashboards/project-contexts';
-import { liveRecordSql, unheldRecordSql } from '../history/deleted-sql';
+import { liveRecordSql } from '../history/deleted-sql';
 import { ProjectAccess, type ProjectContext, canReadContent } from '../projects/access.service';
 import type { ProjectStatus } from '../projects/matrix';
 import { type ProjectRole, membershipState, todayUtc8 } from '../projects/membership';
@@ -63,9 +63,9 @@ export interface ProjectFigure {
   completion: { done: number; total: number } | null;
   /** D88: leaves due so far, and how many of them are done. */
   onTime: { done: number; due: number };
-  /** Live, unheld, non-cancelled leaves by state. */
+  /** Non-cancelled tasks at every level by state, by the measures' record rule (`liveRecordSql`). */
   states: Record<StateKey, number>;
-  /** Open leaves of those by due date (a task waiting for a deadline review is left out once its date has passed). */
+  /** Open tasks of those by due date (a task waiting for a deadline review is left out once its date has passed). */
   dues: Map<string, number>;
 }
 
@@ -115,7 +115,7 @@ export class HomeService {
 
   /**
    * The person's current projects (Draft, Planned, Active) with Home's per-project numbers: whole-project figures from
-   * `loadProjectMeasures`, and the states and due dates of leaf tasks from one query. Shared by the tiles and charts and
+   * `loadProjectMeasures`, and the states and due dates of tasks (every level) from one query. Shared by the tiles and charts and
    * by the list of projects behind a number, so the two cannot drift.
    */
   async projectFigures(user: AuthUser): Promise<ProjectFigures> {
@@ -137,7 +137,7 @@ export class HomeService {
     for (const c of held) if (headOf(c.ctx) === c.ctx.project.id && !out.has(c.ctx.project.id)) out.set(c.ctx.project.id, blankRow(c, true));
 
     const measures = await loadProjectMeasures(this.pool, [...readableIds], today, now);
-    const leaves = await this.leafCounts([...readableIds], today);
+    const tasks = await this.taskCounts([...readableIds], today);
     for (const c of readable) {
       const id = c.ctx.project.id;
       const row = out.get(headOf(c.ctx)) as ProjectFigure;
@@ -157,7 +157,7 @@ export class HomeService {
         row.onTime.done += m.onTime.done;
         row.onTime.due += m.onTime.due;
       }
-      for (const l of leaves.get(id) ?? []) {
+      for (const l of tasks.get(id) ?? []) {
         if (l.status === 'cancelled') continue;
         row.states[l.status] += l.n;
         if (l.dueOn !== null) row.dues.set(l.dueOn, (row.dues.get(l.dueOn) ?? 0) + l.n);
@@ -168,23 +168,22 @@ export class HomeService {
   }
 
   /**
-   * Live, unheld, non-cancelled leaf tasks of these projects, counted by state and (for open ones) due date. A leaf has
-   * no live subtask, as the project figures decide it. An open task waiting for a deadline review is not overdue, so once
-   * its date has passed it carries no due date here.
+   * Non-cancelled tasks of these projects at every level, by the record rule the project figures use (`liveRecordSql`:
+   * not Deleted, and not held unless its cleaning is done), counted by state and (for open ones) due date. So the
+   * Overdue column equals `proj.overdue` and the Blocked segment equals `proj.blocked` (ruling R6). An open task waiting
+   * for a deadline review is not overdue, so once its date has passed it carries no due date here.
    */
-  private async leafCounts(ids: string[], today: string): Promise<Map<string, Array<{ status: TaskStatus; dueOn: string | null; n: number }>>> {
+  private async taskCounts(ids: string[], today: string): Promise<Map<string, Array<{ status: TaskStatus; dueOn: string | null; n: number }>>> {
     const out = new Map<string, Array<{ status: TaskStatus; dueOn: string | null; n: number }>>();
     if (ids.length === 0) return out;
     const rows = (
       await this.pool.query(
-        `WITH parents AS (SELECT DISTINCT c.parent_id AS id FROM tasks c
-                           WHERE c.project_id = ANY($1::uuid[]) AND c.parent_id IS NOT NULL AND ${liveRecordSql('c')})
-         SELECT t.project_id AS "projectId", t.status,
+        `SELECT t.project_id AS "projectId", t.status,
                 CASE WHEN t.status = 'completed' OR (t.deadline_review_required AND t.due_on < $2::date) THEN NULL
                      ELSE to_char(t.due_on, 'YYYY-MM-DD') END AS "dueOn",
                 count(*)::int AS n
-           FROM tasks t LEFT JOIN parents ON parents.id = t.id
-          WHERE t.project_id = ANY($1::uuid[]) AND parents.id IS NULL AND ${unheldRecordSql('t')} AND t.status <> 'cancelled'
+           FROM tasks t
+          WHERE t.project_id = ANY($1::uuid[]) AND ${liveRecordSql('t')} AND t.status <> 'cancelled'
           GROUP BY 1, 2, 3`,
         [ids, today],
       )
@@ -206,7 +205,7 @@ function myItems(me: PersonalDashboard, today: string): Partial<Record<HomeItemK
   const open = openTasks(me);
   const completed = me.myTasks.completed ?? [];
   // Overdue ones, and the rest from today on (a task waiting for a deadline review is not overdue).
-  const dues = [...me.myTasks.overdue.map((t) => t.dueOn), ...[...me.myTasks.dueSoon, ...me.myTasks.later, ...me.myTasks.awaitingReview].map((t) => t.dueOn).filter((d) => d >= today)];
+  const dues = open.filter((t) => t.dueOn >= today || me.myTasks.overdue.includes(t)).map((t) => t.dueOn);
   return {
     'my.overdue': myOverdueTile(me.myTasks.overdue),
     'my.dueSoon': myDueSoonTile(me.myTasks.dueSoon, today),
@@ -280,7 +279,7 @@ function listItems(me: PersonalDashboard, rows: ProjectFigure[]): Partial<Record
     .map(({ expanded: _e, ...p }) => p);
   return {
     'list.needsYou': listOf(me.needsYou),
-    'list.myTasks': listOf([...me.myTasks.overdue, ...me.myTasks.dueSoon, ...me.myTasks.later, ...me.myTasks.awaitingReview]),
+    'list.myTasks': listOf(openTasks(me)),
     'list.myProjects': listOf(projects),
   };
 }
