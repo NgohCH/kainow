@@ -7,6 +7,6 @@ import { LeadershipSummaryService } from './summary.service';
 @Module({
   controllers: [LeadershipController, LeadershipSummaryController],
   providers: [LeadershipGrantsService, LeadershipSummaryService, PreferencesService],
-  exports: [LeadershipGrantsService],
+  exports: [LeadershipGrantsService, LeadershipSummaryService],
 })
 export class LeadershipModule {}

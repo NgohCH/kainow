@@ -38,6 +38,21 @@ export interface LeadershipSummary {
   computedAt: string;
 }
 
+/** One project as Home's Organisation items count it: approved summary fields only (no name, no record text). */
+export interface HomeOrgUnit {
+  status: ProjectStatus;
+  departmentId: string;
+  department: string;
+  overdue: number;
+  blocked: number;
+  /** Open High and Critical risks. */
+  risks: number;
+  /** D88: tasks due so far and how many are done; null when nothing is due yet. */
+  onTime: { done: number; due: number } | null;
+}
+
+type ScopedProject = { id: string; name: string; status: ProjectStatus; isParent: boolean; owningDepartmentId: string; owningDepartment: string; contributing: string[] };
+
 export interface ResourcesValue {
   needed: number;
   arranged: number;
@@ -97,26 +112,14 @@ export class LeadershipSummaryService {
     const empty: LeadershipSummary = { fields: fields.map(({ key, label }) => ({ key, label })), cards: [], departments: [], computedAt: now.toISOString() };
     if (scope.length === 0) return empty;
 
-    const projects = (
-      await this.pool.query(
-        `SELECT p.id, p.name, p.status, p.owning_department_id AS "owningDepartmentId", d.name AS "owningDepartment",
-                COALESCE((SELECT array_agg(cd.name ORDER BY lower(cd.name), cd.id) FROM project_departments pd JOIN departments cd ON cd.id = pd.department_id
-                           WHERE pd.project_id = p.id), '{}') AS contributing
-           FROM projects p JOIN departments d ON d.id = p.owning_department_id WHERE p.id = ANY($1::uuid[])`,
-        [scope],
-      )
-    ).rows as Array<{ id: string; name: string; status: ProjectStatus; owningDepartmentId: string; owningDepartment: string; contributing: string[] }>;
+    const projects = await this.projectsIn(scope);
 
     // The department filter offers only departments that own a project in scope.
     const departments = [...new Map(projects.map((p) => [p.owningDepartmentId, p.owningDepartment])).entries()]
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 
-    let picked = projects.filter((p) => statuses.includes(p.status) && (query.department === undefined || p.owningDepartmentId === query.department));
-    if (statuses.includes('closed') && !query.includeArchived) {
-      const archived = await archivedAmong(this.pool, picked.filter((p) => p.status === 'closed').map((p) => p.id), today);
-      picked = picked.filter((p) => !archived.has(p.id));
-    }
+    const picked = await this.pick(projects, statuses, query.department, query.includeArchived === true, today);
     picked.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     if (picked.length === 0) return { ...empty, departments };
 
@@ -161,6 +164,54 @@ export class LeadershipSummaryService {
     });
 
     return { fields: empty.fields, cards, departments, computedAt: now.toISOString() };
+  }
+
+  /**
+   * Home's Organisation items (11a.5 spec 5.3): the projects in the person's grant scope in every status but archived
+   * Closed, with the approved summary fields Home uses only (status, owning department, overdue, blocked, significant
+   * risks, on time). Not shaped by the person's chosen card fields, and no project name or record text. Null when the
+   * person holds no Active grant. A parent is never one of them (its sub-projects are).
+   */
+  async cardsForHome(user: AuthUser): Promise<HomeOrgUnit[] | null> {
+    const now = this.clock();
+    const today = todayUtc8(now);
+    const scope = await leadershipProjectIds(this.pool, user.id, today);
+    if (scope === null) return null;
+    if (scope.length === 0) return [];
+    const picked = (await this.pick(await this.projectsIn(scope), STATUSES, undefined, false, today)).filter((p) => !p.isParent);
+    const measures = await loadProjectMeasures(this.pool, picked.map((p) => p.id), today, now);
+    return picked.map((p) => {
+      const m = measures.get(p.id) as ProjectMeasures;
+      return {
+        status: p.status,
+        departmentId: p.owningDepartmentId,
+        department: p.owningDepartment,
+        overdue: m.overdue,
+        blocked: m.blocked,
+        risks: m.risks.significant,
+        onTime: m.onTime.state === 'measured' ? { done: m.onTime.done, due: m.onTime.due } : null,
+      };
+    });
+  }
+
+  private async projectsIn(scope: string[]): Promise<ScopedProject[]> {
+    return (
+      await this.pool.query(
+        `SELECT p.id, p.name, p.status, p.is_parent AS "isParent", p.owning_department_id AS "owningDepartmentId", d.name AS "owningDepartment",
+                COALESCE((SELECT array_agg(cd.name ORDER BY lower(cd.name), cd.id) FROM project_departments pd JOIN departments cd ON cd.id = pd.department_id
+                           WHERE pd.project_id = p.id), '{}') AS contributing
+           FROM projects p JOIN departments d ON d.id = p.owning_department_id WHERE p.id = ANY($1::uuid[])`,
+        [scope],
+      )
+    ).rows as ScopedProject[];
+  }
+
+  /** The projects of these statuses (and owning department), with archived Closed ones left out unless asked for. */
+  private async pick(projects: ScopedProject[], statuses: readonly ProjectStatus[], department: string | undefined, includeArchived: boolean, today: string): Promise<ScopedProject[]> {
+    const picked = projects.filter((p) => statuses.includes(p.status) && (department === undefined || p.owningDepartmentId === department));
+    if (!statuses.includes('closed') || includeArchived) return picked;
+    const archived = await archivedAmong(this.pool, picked.filter((p) => p.status === 'closed').map((p) => p.id), today);
+    return picked.filter((p) => !archived.has(p.id));
   }
 
   /** Per project counts of Needed, Arranged and In use lines, and Needed lines past their needed-by date. No line detail. */

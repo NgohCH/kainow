@@ -1,12 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
+import { PanelsService } from '../analytics/panels.service';
+import { STATUSES, parseAnalyticsFilters } from '../analytics/filters';
+import { TrendsService } from '../analytics/trends.service';
 import { PG_POOL } from '../db/database.module';
 import { type HomeGroups, type HomeItemKey, available } from '../dashboards/home-items';
 import { type ProjectMeasures, loadProjectMeasures } from '../dashboards/measures';
 import { type MyTask, type PersonalDashboard, PersonalDashboardService } from '../dashboards/personal.service';
 import { loadProjectContexts } from '../dashboards/project-contexts';
 import { liveRecordSql } from '../history/deleted-sql';
+import { LeadershipSummaryService } from '../leadership/summary.service';
 import { ProjectAccess, type ProjectContext, canReadContent } from '../projects/access.service';
 import type { ProjectStatus } from '../projects/matrix';
 import { type ProjectRole, membershipState, todayUtc8 } from '../projects/membership';
@@ -32,6 +36,7 @@ import {
   weekBuckets,
   weekBucketsOf,
 } from './home-figures';
+import { type OrgSource, type OrgTrend, type OrgUnit, orgItems } from './home-org';
 
 /** Current projects (D138): what Home's projects mean. */
 const CURRENT: readonly ProjectStatus[] = ['draft', 'planned', 'active'];
@@ -99,18 +104,52 @@ export class HomeService {
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly access: ProjectAccess,
     private readonly personal: PersonalDashboardService,
+    private readonly leadership: LeadershipSummaryService,
+    private readonly panels: PanelsService,
+    private readonly trends: TrendsService,
   ) {}
 
   async get(user: AuthUser): Promise<HomeReply> {
     const now = this.clock();
     const today = todayUtc8(now);
-    const [me, figures] = await Promise.all([this.personal.get(user, { includeArchived: false, showCompleted: true }), this.projectFigures(user)]);
+    const [me, figures, org] = await Promise.all([this.personal.get(user, { includeArchived: false, showCompleted: true }), this.projectFigures(user), this.organisation(user, today)]);
     const rows = figures.rows;
-    const groups: HomeGroups = { my: true, projects: rows.length > 0, lead: rows.some((r) => r.led), org: null };
-    const all = { ...myItems(me, today), ...(groups.projects ? projectItems(rows, today) : {}), ...listItems(me, rows) };
+    const groups: HomeGroups = { my: true, projects: rows.length > 0, lead: rows.some((r) => r.led), org: org?.source ?? null };
+    const all = {
+      ...myItems(me, today),
+      ...(groups.projects ? projectItems(rows, today) : {}),
+      ...listItems(me, rows),
+      ...(org ? orgItems(org.source, org.units, org.trend) : {}),
+    };
     const items: Partial<Record<HomeItemKey, HomeValue>> = {};
     for (const key of available(groups)) if (all[key]) items[key] = all[key];
     return { computedAt: now.toISOString(), groups, items };
+  }
+
+  /**
+   * The Organisation source (spec 5.3): an Enterprise Administrator gets the whole organisation from the Analytics panels;
+   * otherwise an Active leadership grant gives its scope from the Leadership service; otherwise none. Both count every
+   * status but archived Closed, and a parent through its sub-projects only, so the two agree over the same projects.
+   */
+  private async organisation(user: AuthUser, today: string): Promise<{ source: OrgSource; units: OrgUnit[]; trend: OrgTrend | null } | null> {
+    if (user.role !== 'enterprise_administrator') {
+      const units = await this.leadership.cardsForHome(user);
+      return units === null ? null : { source: 'leadership', units, trend: null };
+    }
+    const f = parseAnalyticsFilters({ period: 'last_12w', status: STATUSES.join(',') }, today);
+    if ('error' in f) throw new Error(f.error);
+    const [progress, problems, weekly] = await Promise.all([this.panels.progress(f), this.panels.problems(f), this.trends.weekly(f)]);
+    const risks = new Map(problems.projects.map((p) => [p.id, p.openHighCriticalRisks]));
+    const units: OrgUnit[] = progress.projects.map((p) => ({
+      status: p.status,
+      departmentId: p.departmentId,
+      department: p.owningDepartment,
+      overdue: p.overdue,
+      blocked: p.blocked,
+      risks: risks.get(p.id) ?? 0,
+      onTime: p.onTime.state === 'measured' ? { done: p.onTime.done, due: p.onTime.due } : null,
+    }));
+    return { source: 'admin', units, trend: { weeks: weekly.weeks, counts: weekly.series.tasks_became_overdue } };
   }
 
   /**
