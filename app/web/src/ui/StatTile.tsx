@@ -2,8 +2,10 @@ import { meaningVar, StatusLabel } from './StatusLabel.tsx';
 import type { Meaning } from './meanings.ts';
 
 /** A figure with its label, and an optional note or meter. The meter always states its value in text. */
-export function StatTile({ label, value, note, meter, meaning, word, href, pressed, onPress }: {
+export function StatTile({ label, value, note, meter, meaning, word, href, cue, pressed, onPress }: {
   label: string; value: string; note?: string; meter?: { value: number; max: number; text: string }; meaning?: Meaning; word?: string; href?: string;
+  /** A linked tile's "Open ›": last, at the bottom right, in the flow after the note, inside the tile's one link. */
+  cue?: string;
   /** With onPress the tile is a toggle button (a filter); `pressed` says whether it is on. */
   pressed?: boolean; onPress?: () => void;
 }) {
@@ -20,6 +22,7 @@ export function StatTile({ label, value, note, meter, meaning, word, href, press
           <span className="stat-note">{meter.text}</span>
         </>
       )}
+      {cue && href && <span className="stat-open" aria-hidden="true">{cue}</span>}
     </>
   );
   const cls = `stat-tile${meaning ? ` edge-top m-${meaningVar(meaning)}` : ''}`;

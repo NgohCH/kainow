@@ -1362,3 +1362,52 @@ button.stat-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow:
 .sub-project-fold { margin-top: 0.3rem; }
 .sub-project-fold ul { margin: 0.3rem 0 0; }
 .task-evidence li { margin: 0.25rem 0; }
+
+/* Home tiles, charts and compact lists (11a.5). A linked tile's "Open ›" sits last, at the bottom right, in the flow, so
+   it can never cover the label. Charts draw at their own width (no scaling), with values in text beside the marks. */
+.stat-open { align-self: flex-end; margin-top: auto; padding-top: 0.3rem; font-size: 13px; font-weight: 600; color: var(--accent-deep); }
+a.stat-tile.linked:hover .stat-open { text-decoration: underline; }
+.chart { margin: 0; background: var(--surface); border: 1px solid var(--muted-wash); border-radius: 6px; padding: 0.8rem 1rem; min-width: 0; }
+.chart-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.2rem 0.8rem; margin-bottom: 0.6rem; }
+.chart-titles { display: flex; flex-direction: column; min-width: 0; }
+.chart-title { font-family: var(--serif); font-size: 17px; font-weight: 600; line-height: 1.35; margin: 0; overflow-wrap: anywhere; }
+.chart-period { font-size: 13px; color: var(--muted); }
+button.chart-toggle { flex: none; font-size: 13px; padding-left: 0; padding-right: 0; }
+button.chart-toggle[aria-pressed="true"] { font-weight: 700; }
+.chart-plot { position: relative; width: 100%; }
+.chart-svg { display: block; overflow: visible; }
+.chart-svg text { font-family: var(--sans); font-size: 12px; fill: var(--ink); }
+.chart-svg .chart-label { fill: var(--ink); font-size: 13px; }
+.chart-svg .chart-tick { fill: var(--ink); font-size: 12px; }
+.chart-svg .chart-note { fill: var(--muted); font-style: italic; }
+.chart-svg .chart-value { font-weight: 600; }
+.chart-axis { stroke: var(--rule); stroke-width: 1; }
+.chart-mark { fill: var(--mc); }
+.chart-plain { --mc: var(--muted); }
+.chart-plain-2 { --mc: var(--accent-wash-strong); }
+.chart-mark.chart-plain-2 { stroke: var(--muted); stroke-width: 1; }
+.chart-hit { position: absolute; display: block; border-radius: 3px; }
+.chart-hit:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+.chart-hit:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.chart-legend { margin-top: 0.2rem; }
+.chart-swatch { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 2px; background: var(--mc); margin-right: 0.3em; vertical-align: -0.05em; }
+.chart-legend li.chart-plain-2 .chart-swatch { box-shadow: inset 0 0 0 1px var(--muted); }
+.chart-empty { color: var(--muted); margin: 0.2rem 0; }
+.chart-more { font-size: 13px; color: var(--muted); margin: 0.4rem 0 0; }
+.chart-table-wrap { max-width: 100%; }
+.chart-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.chart-table th, .chart-table td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid var(--muted-wash); vertical-align: top; overflow-wrap: anywhere; }
+.chart-table thead th { font-weight: 600; border-bottom-color: var(--rule); }
+.chart-table tbody th { font-weight: 500; }
+.chart-table td { font-variant-numeric: tabular-nums; }
+.home-list-rows { list-style: none; margin: 0; padding: 0; }
+.home-list-rows li { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.45rem 0; border-top: 1px solid var(--muted-wash); min-width: 0; }
+.home-list-rows li:first-child { border-top: 0; padding-top: 0; }
+.home-list-head { font-weight: 600; overflow-wrap: anywhere; }
+.home-list-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.6rem; }
+.home-list-meta .warn.inline { margin-left: 0; }
+.home-list-needs .attention-group { padding: 0.45rem 0.8rem; }
+.home-list-needs .attention-what { overflow-wrap: anywhere; }
+.home-list-all { margin: 0.6rem 0 0; text-align: right; font-weight: 600; }
+.home-list-unavailable { margin: 0; color: var(--muted); }
+[data-density="compact"] .chart { padding: 0.55rem 0.8rem; }
