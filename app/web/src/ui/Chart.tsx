@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { barGeometry, chartTable, chartTableLinks, chartText, markName } from './chart.ts';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { barGeometry, chartTable, chartTableLinks, chartText, isEmpty, legendItems, markName } from './chart.ts';
 import type { ChartValue, Tone } from './homeValues.ts';
 import { toneMeaning } from './homeValues.ts';
 import { MEANINGS } from './meanings.ts';
@@ -20,7 +20,8 @@ function fills(series: { tone: Tone }[]): string[] {
 function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(320);
-  useEffect(() => {
+  // Measured before the first paint, so the marks are never drawn at a guessed width first.
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const read = () => setWidth(Math.floor(el.clientWidth));
@@ -51,28 +52,37 @@ function Plot({ value }: { value: ChartValue }) {
       {/* Each mark's link lies over it, outside the picture, so it keeps its own name for screen readers. */}
       {g.marks.map((m) => {
         const link = value.rows[m.row]?.cells[m.cell]?.link;
-        if (!link || m.hit.w <= 0 || m.hit.h <= 0) return null;
+        if (!link || !m.hit || m.hit.w <= 0 || m.hit.h <= 0) return null;
         return <a key={`${m.row}-${m.cell}`} className="chart-hit" href={link} aria-label={markName(value, m.row, m.cell)} style={{ left: m.hit.x, top: m.hit.y, width: m.hit.w, height: m.hit.h }} />;
       })}
     </div>
   );
 }
 
-/** The series' words beside their colours. A single stacked bar gives its counts here too. */
+/**
+ * The series' words beside their colours. A single stacked bar gives its counts here, and its links: each word is a
+ * link with its own name, a target at least 24 px high. A legend without links only repeats the picture's words, so it
+ * is hidden from screen readers.
+ */
 function Legend({ value }: { value: ChartValue }) {
   if (value.series.length < 2) return null;
   const cls = fills(value.series);
-  const one = value.shape === 'stack' && value.rows.length === 1 ? value.rows[0] : null;
+  const items = legendItems(value);
+  const linked = items.some((i) => i.link);
   return (
-    <ul className="bar-legend chart-legend" aria-hidden="true">
-      {value.series.map((s, i) => {
+    <ul className={`bar-legend chart-legend${linked ? ' linked' : ''}`} aria-hidden={linked ? undefined : true}>
+      {items.map((s, i) => {
         const m = toneMeaning(s.tone);
-        const v = one?.cells[i]?.value;
+        const body = (
+          <>
+            {/* A meaning's coloured symbol, or a plain colour swatch for a series with no tone. */}
+            {m ? <span className="legend-symbol" aria-hidden="true">{MEANINGS[m].symbol}</span> : <span className="chart-swatch" aria-hidden="true" />}
+            <span>{s.text}</span>
+          </>
+        );
         return (
           <li key={s.key} className={cls[i]}>
-            {/* A meaning's coloured symbol, or a plain colour swatch for a series with no tone. */}
-            {m ? <span className="legend-symbol">{MEANINGS[m].symbol}</span> : <span className="chart-swatch" />}
-            <span>{one ? `${v ?? 0} ${s.label}` : s.label}</span>
+            {s.link ? <a className="chart-legend-link" href={s.link} aria-label={s.name}>{body}</a> : body}
           </li>
         );
       })}
@@ -114,7 +124,7 @@ export function Chart({ value, headingLevel = 3 }: { value: ChartValue; headingL
   const [table, setTable] = useState(false);
   const id = useId();
   const H = `h${headingLevel}` as 'h3' | 'h4';
-  const empty = value.empty !== undefined;
+  const empty = isEmpty(value);
   return (
     <figure className="chart" aria-labelledby={`${id}-title`}>
       <figcaption className="chart-head">

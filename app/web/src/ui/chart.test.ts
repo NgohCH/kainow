@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { barGeometry, cellText, chartTable, chartTableLinks, chartText, columnLines, linkAction, markName } from './chart.ts';
+import { barGeometry, cellText, chartTable, chartTableLinks, chartText, columnLines, isEmpty, legendItems, linkAction, markName } from './chart.ts';
 import type { ChartValue } from './homeValues.ts';
 
 const progress: ChartValue = {
@@ -146,7 +146,7 @@ test('barGeometry never gives a negative or NaN size for all-zero values, in eve
         const g = barGeometry(zero(shape, unit), width);
         assert.ok(Number.isFinite(g.height) && g.height > 0, `${shape} height`);
         for (const m of g.marks) {
-          for (const n of [m.x, m.y, m.w, m.h, m.hit.x, m.hit.y, m.hit.w, m.hit.h]) assert.ok(Number.isFinite(n) && n >= 0, `${shape} ${unit} ${width}: ${n}`);
+          for (const n of [m.x, m.y, m.w, m.h, ...(m.hit ? [m.hit.x, m.hit.y, m.hit.w, m.hit.h] : [])]) assert.ok(Number.isFinite(n) && n >= 0, `${shape} ${unit} ${width}: ${n}`);
           assert.equal(m.w === 0 || m.h === 0, true, `${shape}: a zero has no visible mark`);
         }
       }
@@ -161,7 +161,7 @@ test('barGeometry keeps every mark inside the width and scales percent bars to 1
   assert.equal(lib.w, 0);
   assert.ok(wifi.w > 0 && wifi.x + wifi.w <= 300);
   // 72% of the room left for bars after the value text.
-  const room = g.marks[0].hit.w;
+  const room = g.marks[0].hit!.w;
   assert.ok(wifi.w < room);
   for (const t of g.texts) assert.ok(t.x >= 0 && t.x <= 300, `text ${t.text} at ${t.x}`);
 });
@@ -186,4 +186,51 @@ test('columnLines wraps a week label into lines that fit, or gives null', () => 
   assert.deepEqual(columnLines('30 Nov – 6 Dec', 60), ['30 Nov –', '6 Dec']);
   assert.deepEqual(columnLines('Overdue', 60), ['Overdue']);
   assert.equal(columnLines('Overdue', 20), null);
+});
+
+// WCAG 2.2 target size (2.5.8): every link target is at least 24 by 24 px.
+const fiftieth = (shape: 'grouped' | 'stack'): ChartValue => ({
+  ...(shape === 'grouped' ? depts : states),
+  more: 0,
+  rows: [{ label: 'Finance', cells: (shape === 'grouped' ? [1, 49] : [1, 0, 0, 49]).map((value) => ({ value, link: '#/projects?has=blocked' })) }],
+});
+
+test('grouped bars give every series link a target at least 24 px each way, at 320 px with a 1-of-50 share', () => {
+  const g = barGeometry(fiftieth('grouped'), 320);
+  assert.equal(g.marks.length, 2);
+  for (const m of g.marks) assert.ok(m.hit && m.hit.w >= 24 && m.hit.h >= 24, JSON.stringify(m.hit));
+  const [a, b] = g.marks.map((m) => m.hit!);
+  assert.ok(a.y + a.h <= b.y, 'the targets do not overlap');
+});
+
+test('a stack has no links on its segments (the legend carries them), and a 1-of-50 segment still shows 4 px', () => {
+  const g = barGeometry(fiftieth('stack'), 320);
+  for (const m of g.marks) assert.equal(m.hit, null);
+  const shown = g.marks.filter((m) => m.w > 0);
+  assert.equal(shown.length, 2);
+  assert.ok(shown[0].w >= 4, `smallest is ${shown[0].w}`);
+  const end = shown[1];
+  assert.ok(Math.abs(end.x + end.w - 320) < 0.01, 'still ends at the edge');
+});
+
+test('single-series bars and upright columns give targets at least 24 px each way', () => {
+  for (const g of [barGeometry(progress, 320), barGeometry(weeks, 320)]) for (const m of g.marks) assert.ok(m.hit && m.hit.w >= 24 && m.hit.h >= 24, JSON.stringify(m.hit));
+  // Twelve columns in 280 px would be 23 px wide: they lie down as bars instead.
+  const twelve = barGeometry({ ...weeks, rows: Array.from({ length: 12 }, (_, i) => ({ label: `${i + 1}`, cells: [{ value: i, link: 'x' }] })) }, 280);
+  assert.equal(twelve.layout, 'horizontal');
+});
+
+test('legendItems turns a single stack into linked words with counts, each with its own name', () => {
+  const items = legendItems(states);
+  assert.deepEqual(items.map((i) => i.text), ['3 Not started', '1 In progress', '0 Blocked', '6 Completed']);
+  assert.equal(items[2].name, 'Blocked, 0, show these tasks');
+  assert.equal(items[3].link, '#/my-tasks?show=completed');
+  assert.deepEqual(legendItems(depts).map((i) => [i.text, i.link]), [['Overdue', null], ['Blocked', null]]);
+});
+
+test('isEmpty is true only for a non-blank empty text, and chartText agrees', () => {
+  assert.equal(isEmpty(states), false);
+  assert.equal(isEmpty({ ...states, empty: '' }), false);
+  assert.equal(chartText({ ...states, empty: '' }), chartText(states));
+  assert.equal(isEmpty({ ...states, empty: 'Nothing yet.' }), true);
 });

@@ -17,9 +17,12 @@ function seriesText(c: ChartValue, cell: ChartCell, i: number): string {
   return c.series.length > 1 && cell.value !== null ? `${v} ${c.series[i]?.label ?? ''}`.trim() : v;
 }
 
+/** The chart has nothing to draw: its empty text replaces the marks. */
+export const isEmpty = (c: Pick<ChartValue, 'empty'>): boolean => c.empty !== undefined && c.empty !== '';
+
 /** One sentence per row, for the chart's accessible name: "Campus Wi-Fi: 72%. Library move: Progress not yet measurable." */
 export function chartText(c: ChartValue): string {
-  if (c.empty) return c.empty;
+  if (isEmpty(c)) return c.empty as string;
   const rows = c.rows.map((r) => `${r.label}: ${r.cells.map((cell, i) => seriesText(c, cell, i)).join(', ')}.`);
   if (c.more > 0) rows.push(`And ${c.more} more.`);
   return rows.join(' ');
@@ -64,9 +67,30 @@ export function markName(c: ChartValue, row: number, cell: number): string {
   return parts.join(', ');
 }
 
+/**
+ * The legend of a chart with several series. A single stacked bar's legend gives each state's count and is where its
+ * links are: the words are far bigger targets than a thin segment ("Blocked, 4, show these tasks").
+ */
+export function legendItems(c: ChartValue): { key: string; label: string; text: string; name: string; link: string | null; tone: ChartValue['series'][number]['tone'] }[] {
+  const one = c.shape === 'stack' && c.rows.length === 1 ? c.rows[0] : null;
+  return c.series.map((s, i) => {
+    const cell = one?.cells[i];
+    const value = cell ? cellText(c, cell) : '';
+    const link = cell?.link ?? null;
+    return {
+      key: s.key,
+      label: s.label,
+      tone: s.tone,
+      text: cell ? `${value} ${s.label}` : s.label,
+      name: [s.label, ...(cell ? [value] : []), ...(link ? [linkAction(link)] : [])].join(', '),
+      link,
+    };
+  });
+}
+
 export type Box = { x: number; y: number; w: number; h: number };
-/** A drawn mark (w or h is 0 for a zero or a missing value) and the area its link covers. */
-export type Mark = Box & { row: number; cell: number; hit: Box };
+/** A drawn mark (w or h is 0 for a zero or a missing value) and the area its link covers, or null when it has none. */
+export type Mark = Box & { row: number; cell: number; hit: Box | null };
 export type ChartText = { x: number; y: number; text: string; anchor: 'start' | 'middle' | 'end'; kind: 'label' | 'tick' | 'value' | 'note' };
 export type Geometry = { width: number; height: number; layout: 'horizontal' | 'vertical'; marks: Mark[]; texts: ChartText[]; baseline?: number };
 
@@ -77,6 +101,10 @@ const TICK_CHAR = 6.5;
 const LABEL = 18;
 const ROW_GAP = 10;
 const MAX_LINES = 3;
+/** The least size of a link target each way (WCAG 2.2, 2.5.8). */
+export const TARGET = 24;
+/** The least width of a segment with something in it, so a small share still shows. */
+const MIN_SEGMENT = 4;
 
 const textWidth = (s: string) => s.length * CHAR;
 const fit = (s: string, room: number) => {
@@ -111,6 +139,8 @@ function horizontal(c: ChartValue, W: number): Geometry {
   const max = scaleMax(c);
   const many = c.series.length > 1;
   const bar = many ? 12 : 14;
+  // With several series each line gets a full target's height, the bar in its middle.
+  const pitch = many ? TARGET : bar + 2;
   const values = c.rows.flatMap((r) => r.cells.map((x, i) => (x.value === null ? '' : seriesText(c, x, i))));
   const room = Math.max(0, W - Math.min(W / 2, Math.max(0, ...values.map(textWidth)) + 8));
   let y = 0;
@@ -121,16 +151,28 @@ function horizontal(c: ChartValue, W: number): Geometry {
     const cells = c.shape === 'columns' ? r.cells.slice(0, 1) : r.cells;
     cells.forEach((x, ci) => {
       const w = x.value === null ? 0 : (room * Math.min(num(x.value), max)) / max;
-      const hit = { x: 0, y: many ? y - 1 : top, w: W, h: many ? bar + 2 : 0 };
-      marks.push({ row: ri, cell: ci, x: 0, y, w, h: bar, hit });
-      if (x.value === null) texts.push({ x: 0, y: y + bar - 2, text: fit(cellText(c, x), W), anchor: 'start', kind: 'note' });
-      else texts.push({ x: w + 6, y: y + bar - 2, text: seriesText(c, x, ci), anchor: 'start', kind: 'value' });
-      y += bar + 2;
+      const by = y + (pitch - bar) / 2;
+      const hit = { x: 0, y: many ? y : top, w: W, h: many ? pitch : 0 };
+      marks.push({ row: ri, cell: ci, x: 0, y: by, w, h: bar, hit });
+      if (x.value === null) texts.push({ x: 0, y: by + bar - 2, text: fit(cellText(c, x), W), anchor: 'start', kind: 'note' });
+      else texts.push({ x: w + 6, y: by + bar - 2, text: seriesText(c, x, ci), anchor: 'start', kind: 'value' });
+      y += pitch;
     });
-    if (!many) for (const m of marks) if (m.row === ri) m.hit.h = y - top;
+    if (!many) for (const m of marks) if (m.row === ri && m.hit) m.hit.h = y - top;
     y += ROW_GAP;
   });
   return { width: W, height: Math.max(1, y), layout: 'horizontal', marks, texts };
+}
+
+/** Each value's share of `avail`, a non-zero one at least 4 px, the room for that taken from the bigger ones. */
+function segmentWidths(values: number[], total: number, avail: number): number[] {
+  if (total <= 0) return values.map(() => 0);
+  const raw = values.map((v) => (avail * v) / total);
+  const min = Math.min(MIN_SEGMENT, avail / Math.max(1, values.filter((v) => v > 0).length));
+  const w = raw.map((x, i) => (values[i] > 0 ? Math.max(min, x) : 0));
+  const extra = w.reduce((s, x) => s + x, 0) - avail;
+  const spare = w.reduce((s, x) => s + Math.max(0, x - min), 0);
+  return extra > 0 && spare > 0 ? w.map((x) => (x > min ? x - (extra * (x - min)) / spare : x)) : w;
 }
 
 /** One stacked bar per row; the segments keep a 2 px gap and a zero takes no room. */
@@ -145,12 +187,12 @@ function stacked(c: ChartValue, W: number): Geometry {
     const total = r.cells.reduce((s, x) => s + num(x.value), 0);
     const shown = r.cells.filter((x) => num(x.value) > 0).length;
     const avail = Math.max(0, W - 2 * Math.max(0, shown - 1));
+    const widths = segmentWidths(r.cells.map((x) => num(x.value)), total, avail);
     let x0 = 0;
-    r.cells.forEach((x, ci) => {
-      const v = num(x.value);
-      const w = total > 0 ? (avail * v) / total : 0;
-      const box = { x: Math.min(x0, W), y, w, h: bar };
-      marks.push({ row: ri, cell: ci, ...box, hit: { ...box } });
+    r.cells.forEach((_, ci) => {
+      const w = widths[ci];
+      // The segments are only a picture: their links are the legend's words.
+      marks.push({ row: ri, cell: ci, x: Math.min(x0, W), y, w, h: bar, hit: null });
       if (w > 0) x0 += w + 2;
     });
     y += bar + 4;
@@ -169,6 +211,7 @@ function vertical(c: ChartValue, W: number): Geometry | null {
   const n = c.rows.length;
   if (n === 0) return null;
   const slot = W / n;
+  if (slot < TARGET) return null;
   const lines = c.rows.map((r) => columnLines(r.label, slot - 4));
   if (lines.some((l) => l === null)) return null;
   const top = 18;

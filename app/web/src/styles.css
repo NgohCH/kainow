@@ -1390,6 +1390,9 @@ button.chart-toggle[aria-pressed="true"] { font-weight: 700; }
 .chart-hit:hover { box-shadow: inset 0 0 0 2px var(--accent); }
 .chart-hit:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .chart-legend { margin-top: 0.2rem; }
+.chart-legend.linked { gap: 0.1rem 0.8rem; }
+.chart-legend-link { display: inline-flex; align-items: center; min-height: 24px; min-width: 24px; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.chart-legend-link:hover { color: var(--accent-deep); }
 .chart-swatch { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 2px; background: var(--mc); margin-right: 0.3em; vertical-align: -0.05em; }
 .chart-legend li.chart-plain-2 .chart-swatch { box-shadow: inset 0 0 0 1px var(--muted); }
 .chart-empty { color: var(--muted); margin: 0.2rem 0; }
