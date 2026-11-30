@@ -10,7 +10,7 @@ If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) f
 
 Open **Reviews** in the side menu. The number beside it shows how many things wait. Each row names the project, what is waiting and since when, with **Open** to go to it. The same items appear in the **Review and decisions** column of **Needs you** on Home.
 
-You will find proposals to authorise, changes to approve or reject, minutes to publish, deadline reviews and other approvals.
+You will find changes to approve or reject, minutes to publish and other approvals. New proposals are not listed there: they wait on each project's **Proposals** tab, whose number shows how many wait.
 
 ## 2. Review AI proposals against their source
 
@@ -82,3 +82,7 @@ When someone uses **Propose a change**, **Add subtask** or **Propose cancellatio
 | Give Audit or Oversight access | Yes (and an Administrator), never to yourself |
 
 More of these are in [Rules you will meet](rules-you-will-meet.md).
+
+## Where to read more
+
+[Proposals and authorising](08-proposals-and-authorising.md) · [Changing approved work](09-changing-approved-work.md) · [Questions, decisions and risks](10-questions-decisions-risks.md) · [Timeline and Gantt](14-timeline-and-gantt.md) · [People and roles](15-people-and-roles.md) · [A project's life](19-project-lifecycle.md) · [Leadership, Audit and Oversight access](23-leadership-audit-oversight.md)

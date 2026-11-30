@@ -15,9 +15,9 @@ The screenshots come from the guide's own copy of Kainow, running on its own dat
 
 1. Build the app once: in `app/`, `npm ci`, `npm --prefix web ci`, `npm run build`, `npm run build:web`.
 2. `sh reset-db.sh` empties and migrates `kainow_guide` and sends Ada Admin's setup invitation (into the log). Stop the app first if it is running.
-3. `sh start-app.sh` runs the API and the worker. Leave it running.
-4. `DATABASE_URL=postgres://postgres:test@127.0.0.1:55432/kainow_guide KAINOW_API_LOG=.run/api.log npm run seed` makes the organisation, its people and the project "Library refurbishment", with a finished AI run written as Kainow writes one (no AI provider or key is used).
-5. `KAINOW_API_LOG=.run/api.log npm run shots` retakes every screenshot into `../images/`; `npm run shots -- home` retakes one. It uses the installed Chrome; set `CHROME_CHANNEL=` to use Playwright's own Chromium instead (after `npx playwright install chromium`).
+3. `sh start-app.sh` runs the API and the worker. Leave it running: the seed needs the worker (it shares an item with the sub-projects through the worker's queue).
+4. `DATABASE_URL=postgres://postgres:test@127.0.0.1:55432/kainow_guide KAINOW_API_LOG=.run/api.log npm run seed` makes the organisation, its people and the project "Library refurbishment" (tasks with "starts after" links and a late forecast, a discussion, a meeting with AI draft minutes, a Restricted note, resources, a budget and spending, a registered output and a change waiting for approval), a Deferred project, the parent project "Branch reading programme" with two started sub-projects, and Sam Sponsor's leadership access. The AI's work (a finished run on the kick-off notes, the meeting's draft minutes) is written as Kainow writes it; no AI provider or key is used. It takes a few minutes. Run it on a freshly reset database only.
+5. `KAINOW_API_LOG=.run/api.log npm run shots` retakes every screenshot into `../images/`; `npm run shots -- home reviews` retakes only those. A shot that cannot see the text it waits for prints a WARNING and is still taken: look at it. It uses the installed Chrome; set `CHROME_CHANNEL=` to use Playwright's own Chromium instead (after `npx playwright install chromium`).
 
 Kainow sends at most one sign-in code a minute to each person, so a run that signs the same person in twice waits a minute in between.
 

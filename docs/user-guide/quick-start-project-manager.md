@@ -76,7 +76,7 @@ Members' submitted notes wait for you to review and publish them. They appear in
 
 ## 5. Get proposals authorised
 
-Proposals are authorised by the **Owner or a Sponsor**. Tell them when there is a batch to review: it shows in their **Reviews** and **Needs you**. Once authorised, each task appears on the **Work** tab with its assignee and due date.
+Proposals are authorised by the **Owner or a Sponsor**. Tell them when there is a batch to review: new proposals wait on the project's **Proposals** tab (its number shows how many), not in their Reviews. Once authorised, each task appears on the **Work** tab with its assignee and due date.
 
 If someone named in the notes is not yet in the project, the person authorising can invite them by email from the Authorise form. The task waits, marked as awaiting membership, until they accept.
 
@@ -106,3 +106,7 @@ The **Work** tab shows the tasks as a board: **Not started**, **In progress**, *
 | See the project's AI usage | You, the Owner and Sponsors (not Deputies) |
 
 More of these are in [Rules you will meet](rules-you-will-meet.md).
+
+## Where to read more
+
+[Projects](05-projects.md) · [Inside a project](06-inside-a-project.md) · [People and roles](15-people-and-roles.md) · [Notes and minutes](11-notes-and-minutes.md) · [Proposals and authorising](08-proposals-and-authorising.md) · [Tasks and subtasks](07-tasks-and-subtasks.md) · [Timeline and Gantt](14-timeline-and-gantt.md) · [Resources and budget](16-resources-and-budget.md) · [Outputs and exports](17-outputs-and-exports.md) · [Project settings](18-project-settings.md) · [A project's life](19-project-lifecycle.md) · [Parent projects and sub-projects](20-sub-projects.md)

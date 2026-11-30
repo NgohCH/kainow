@@ -38,7 +38,7 @@
 
 **Draft.** A project being set up. People can be appointed and notes added, but nothing can be authorised.
 
-**Due soon.** Due between today and seven working days ahead, using the project's calendar.
+**Due soon.** Due between today and seven days ahead, counted the way the project's calendar counts days (working days by default).
 
 **Enterprise Administrator.** Sets up and runs Kainow for the organisation. An Administrator cannot read inside a project unless they also hold a role there.
 
