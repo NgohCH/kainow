@@ -7,7 +7,9 @@ import { GOOGLE_HOST, MICROSOFT_HOST, loopbackIssuers, type OidcIssuers } from '
 // multi-tenant `common` endpoint whose issuer is the `{tenantid}` template) and Google. It keeps the providers' real
 // issuer names: `issuers()` gives a fetch that carries requests for login.microsoftonline.com and accounts.google.com
 // here, so openid-client runs exactly as it does against the real providers. /authorize approves at once the identity
-// named by `login_hint`: `<sub>|<email>|<tid>|<amr csv>|<email_verified>` (empty parts are left out of the token).
+// named by `login_hint`: `<sub>|<email>|<tid>|<amr csv>|<email_verified>` (empty parts are left out of the token); a
+// browser that sends none gets a one-field form asking for it. `tests/fake-oidc-serve.mjs` runs it on a fixed port for
+// the accessibility audit and the browser smoke run (KAINOW_DEV_OIDC_ISSUER).
 
 export interface FakeOidc {
   /** http://127.0.0.1:<port>: the value for KAINOW_DEV_OIDC_ISSUER. */
@@ -85,7 +87,24 @@ export async function start(opts: { port?: number } = {}): Promise<FakeOidc> {
     };
   };
 
+  /**
+   * A browser that arrives without `login_hint` (a person pressed "Sign in with Microsoft" on the real page) gets a small
+   * form standing in for the provider's own sign-in page: it asks for the hint and sends the same request back with it.
+   */
+  function chooser(q: URLSearchParams, res: ServerResponse): void {
+    const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    const hidden = [...q.entries()].map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('');
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fake sign-in provider</title></head><body><main>` +
+        `<h1>Fake sign-in provider</h1><form method="get">${hidden}` +
+        `<label>Account (sub|email|tid|amr|email_verified) <input name="login_hint" id="login_hint" required size="80"></label> ` +
+        `<button type="submit" id="approve">Sign in</button></form></main></body></html>`,
+    );
+  }
+
   function authorize(kind: string, q: URLSearchParams, res: ServerResponse): void {
+    if (!q.has('login_hint')) return chooser(q, res);
     authorizations.push(q);
     const [sub = '', email = '', tid = '', amr = '', verified = ''] = (q.get('login_hint') ?? '').split('|');
     const redirectUri = q.get('redirect_uri');
@@ -139,6 +158,8 @@ export async function start(opts: { port?: number } = {}): Promise<FakeOidc> {
       const ms = /^\/ms\/([^/]+)\/(?:v2\.0\/\.well-known\/openid-configuration|oauth2\/v2\.0\/(authorize|token))$/.exec(path);
       const gg = /^\/google\/(?:\.well-known\/openid-configuration|(authorize|token))$/.exec(path);
       if (path === '/ms/keys' || path === '/google/keys') return json(res, 200, jwks);
+      // A browser on the sign-in form asks for an icon: nothing, rather than a 404 that would count as a fault.
+      if (path === '/favicon.ico') return void res.writeHead(204).end();
       const match = ms ?? gg;
       if (!match) return json(res, 404, { error: 'not_found' });
       const kind = ms ? `ms/${ms[1]}` : 'google';
