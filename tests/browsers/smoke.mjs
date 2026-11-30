@@ -605,7 +605,8 @@ const STEPS = [
     const listed = await page.locator('main a').evaluateAll((links) => [...new Set(links.map((a) => a.getAttribute('href')).filter((h) => /^#\/projects\/[0-9a-f-]{36}$/.test(h ?? '')))]);
     if (listed.length !== 1) throw new Error(`the outside member's Projects links ${listed.length} projects, not 1`);
     if (await page.locator('main').getByRole('button', { name: 'New project' }).count()) throw new Error('an outside member is offered New project');
-    const menu = await page.getByRole('navigation', { name: 'Main' }).textContent();
+    // Below 900 px the side menu is closed behind its Menu button: its words are read all the same.
+    const menu = await page.locator('nav.side-menu').textContent();
     if (/Organisation|Administration|Analytics|Settings|Leadership/.test(menu)) throw new Error(`the outside member's side menu offers more than their work: ${menu}`);
     await openProject(page, WORK_PROJECT);
     await projectTab(page, 'Work');
