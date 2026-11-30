@@ -120,7 +120,7 @@ export function AppShell({
         menuId={MENU_ID}
         menuOpen={menuOpen}
         onMenu={() => setMenuOpen((o) => !o)}
-        spend={<SpendMeter spend={spend} hash={hash} isAdmin={access.isAdmin} className="topbar-spend" />}
+        spend={<SpendMeter spend={spend} hash={hash} isAdmin={access.isAdmin} className="topbar-spend" outside={access.outside} />}
         person={
           <PersonMenu
             name={userName}
@@ -128,7 +128,7 @@ export function AppShell({
             onCustomise={() => setCustomising(true)}
             onSignOut={onSignOut}
             onSignOutEverywhere={onSignOutEverywhere}
-            extra={<SpendMeter spend={spend} hash={hash} isAdmin={access.isAdmin} className="person-spend" />}
+            extra={<SpendMeter spend={spend} hash={hash} isAdmin={access.isAdmin} className="person-spend" outside={access.outside} />}
           />
         }
       />

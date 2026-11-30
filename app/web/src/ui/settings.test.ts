@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SETTINGS_CATALOGUE, filterSettings, summaryCounts } from './settings.ts';
 
-test('the catalogue has the 18 settings of spec 7.8, in order, with unique keys and addresses', () => {
-  assert.equal(SETTINGS_CATALOGUE.length, 18);
-  assert.equal(new Set(SETTINGS_CATALOGUE.map((s) => s.key)).size, 18);
-  assert.equal(new Set(SETTINGS_CATALOGUE.map((s) => s.href)).size, 18);
+test('the catalogue has the 19 settings of spec 7.8, in order, with unique keys and addresses', () => {
+  assert.equal(SETTINGS_CATALOGUE.length, 19);
+  assert.equal(new Set(SETTINGS_CATALOGUE.map((s) => s.key)).size, 19);
+  assert.equal(new Set(SETTINGS_CATALOGUE.map((s) => s.href)).size, 19);
   assert.deepEqual(SETTINGS_CATALOGUE.map((s) => s.title), [
     'Organisation', 'Administrators', 'Departments', 'Email domains', 'Leadership access',
-    'Approvals', 'Reminders and email', 'Access and records', 'Resources and finance', 'Report types', 'Stage templates',
+    'Approvals', 'Reminders and email', 'Access and records', 'Sign-in', 'Resources and finance', 'Report types', 'Stage templates',
     'AI', 'Email delivery', 'Storage',
     'Operations', 'Go-live checklist', 'Escalated feedback', 'Security review',
   ]);
@@ -18,7 +18,7 @@ test('the catalogue has the 18 settings of spec 7.8, in order, with unique keys 
 
 test('filterSettings matches title and purpose, ignoring case', () => {
   assert.deepEqual(filterSettings(SETTINGS_CATALOGUE, 'remind').map((s) => s.title), ['Reminders and email']);
-  assert.equal(filterSettings(SETTINGS_CATALOGUE, '  ').length, 18);
+  assert.equal(filterSettings(SETTINGS_CATALOGUE, '  ').length, 19);
   assert.equal(filterSettings(SETTINGS_CATALOGUE, 'zzzz').length, 0);
 });
 

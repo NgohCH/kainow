@@ -114,7 +114,7 @@ export const SETTINGS_GROUPS: { heading: string; items: { href: string; text: st
 const SETTINGS_PAGES = new Set([
   'settings', 'organisation', 'people', 'departments', 'domains', 'leadership-grants', 'approvals', 'notifications-settings',
   'access-settings', 'resources-admin', 'report-types', 'stage-templates', 'ai', 'ai/usage', 'deliveries', 'storage', 'go-live',
-  'escalated-feedback',
+  'escalated-feedback', 'settings/sign-in',
 ]);
 
 const OWN_ITEMS = new Set(['my-tasks', 'reviews', 'projects', 'leadership', 'my-ai-usage', 'resource-catalogue', 'admin/operations', 'admin/analytics']);

@@ -35,6 +35,7 @@ import { parseThreadHash } from './discussion.ts';
 import { Leadership } from './views/Leadership.tsx';
 import { LeadershipGrants } from './views/LeadershipGrants.tsx';
 import { AccessSettings } from './views/AccessSettings.tsx';
+import { SignInSettings } from './views/SignInSettings.tsx';
 import { Analytics } from './views/Analytics.tsx';
 import { StorageSettings } from './views/StorageSettings.tsx';
 import { ReportTypes } from './views/ReportTypes.tsx';
@@ -496,6 +497,7 @@ export function App() {
   else if (isAdmin && adminPage === 'admin/analytics') page = <Analytics />;
   else if (isAdmin && adminPage === 'admin/analytics/definitions') page = <Definitions />;
   else if (isAdmin && adminPage === 'admin/operations') page = <Operations />;
+  else if (isAdmin && /^#\/settings\/sign-in(\?.*)?$/.test(hash)) page = <SignInSettings hash={hash} />;
   else if (isAdmin && hash === '#/settings') page = <SettingsHub reviewer={reviewer} />;
   else if (hash === '#/leadership' && hasGrant) page = <Leadership prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onChange={savePrefs} />;
   else if (quarantineCase) page = <CasePage key={quarantineCase[1]} caseId={quarantineCase[1]} />;

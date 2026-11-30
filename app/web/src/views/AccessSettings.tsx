@@ -3,6 +3,7 @@ import { ApiError, api } from '../api.ts';
 import { dayLabel } from '../dashboard.ts';
 import { formatWhen, plural } from '../format.ts';
 import { ACCESS_ROWS, type AccessBounds, type AccessValues, reasonProblem, settingsProblem } from '../leadership.ts';
+import { switchOffSummary } from '../signInSettings.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { SettingsPage } from '../ui/SettingsPage.tsx';
@@ -161,6 +162,69 @@ function AccessForm({ data, onSaved }: { data: Loaded; onSaved: () => void }) {
   );
 }
 
+/** The organisation switch for outside members (spec 5.1). Turning it Off shows who is affected first. */
+function OutsideForm({ allowed, onSaved }: { allowed: boolean; onSaved: () => void }) {
+  const [next, setNext] = useState(allowed);
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<{ activeOrScheduled: number; openInvitations: number } | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const turningOff = allowed && !next;
+  useEffect(() => {
+    setPreview(null);
+    setPreviewError(null);
+    if (!turningOff) return;
+    let stale = false;
+    api.get<{ activeOrScheduled: number; openInvitations: number }>('/admin/outside-members/preview').then(
+      (r) => !stale && setPreview(r),
+      (e) => !stale && setPreviewError(errText(e)),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [turningOff]);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const r = reasonProblem(reason);
+    if (r) return setError(r);
+    setBusy(true);
+    try {
+      await api.put('/admin/outside-members', { allowed: next, reason: reason.trim() });
+      onSaved();
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="stack" onSubmit={(e) => void save(e)} aria-label="Outside members">
+      <label className="check">
+        <input type="checkbox" checked={next} onChange={(e) => setNext(e.target.checked)} />
+        Allow outside members
+      </label>
+      <p className="hint">Turning this On needs Google sign-in, or Microsoft sign-in for other organisations, to be set up first.</p>
+      {turningOff && (
+        <section aria-labelledby="outside-preview" aria-live="polite">
+          <h4 id="outside-preview">What turning it Off does</h4>
+          {previewError && <p role="alert" className="error">{previewError}</p>}
+          {!previewError && !preview && <p className="loading">Counting outside members</p>}
+          {preview && <p>{switchOffSummary(preview)} Their project leaders can remove them if they wish; nothing is removed automatically.</p>}
+        </section>
+      )}
+      {error && <p role="alert" className="error">{error}</p>}
+      <label>
+        Reason for the change
+        <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </label>
+      <button className="primary" disabled={busy || next === allowed || (turningOff && !preview)}>Save</button>
+    </form>
+  );
+}
+
 const HISTORY_COLUMNS: Column<Change>[] = [
   { key: 'when', header: 'When', sortValue: (c) => c.at, cell: (c) => formatWhen(c.at) },
   { key: 'who', header: 'Who', sortValue: (c) => c.actor.toLowerCase(), cell: (c) => c.actor },
@@ -173,9 +237,11 @@ export function AccessSettings() {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [outside, setOutside] = useState<boolean | null>(null);
 
   const load = useCallback(() => {
     api.get<Loaded>('/admin/access-settings').then(setData, (e) => setError(errText(e)));
+    api.get<{ outsideMembersAllowed: boolean }>('/admin/sign-in').then((r) => setOutside(r.outsideMembersAllowed), () => setOutside(null));
   }, []);
   useEffect(load, [load]);
 
@@ -203,6 +269,7 @@ export function AccessSettings() {
         ))}
         <StatTile label="Analytics export" value={onOff(s.analyticsExportAllowed)} />
         <StatTile label="Project exports" value={onOff(!!s.projectExportsAllowed)} />
+        {outside !== null && <StatTile label="Outside members" value={outside ? 'Allowed' : 'Not allowed'} />}
       </div>
       <DataTable caption="Change history" columns={HISTORY_COLUMNS} rows={data.changes} rowKey={(c) => c.id} empty="No changes yet." />
     </>
@@ -237,6 +304,30 @@ export function AccessSettings() {
               />
             ),
           },
+          ...(outside === null
+            ? []
+            : [
+                {
+                  key: 'outside',
+                  title: 'Outside members',
+                  current: (
+                    <p>
+                      Outside members are <strong>{outside ? 'allowed' : 'not allowed'}</strong>. {outside ? 'People at addresses outside your approved domains can be invited to a project.' : 'An invitation to an address outside your approved domains is refused.'} Sign-in for them is set up on the <a href="#/settings/sign-in">Sign-in page</a>.
+                    </p>
+                  ),
+                  form: (close: () => void) => (
+                    <OutsideForm
+                      allowed={outside}
+                      onSaved={() => {
+                        setNotice('Saved.');
+                        setError(null);
+                        load();
+                        close();
+                      }}
+                    />
+                  ),
+                },
+              ]),
         ]}
       />
     </main>
