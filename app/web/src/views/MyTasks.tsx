@@ -11,7 +11,9 @@ import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { TaskGroups } from '../ui/TaskGroups.tsx';
 import { TaskBoard } from '../ui/TaskBoard.tsx';
 import { type TaskRow, statusWord, taskRows } from '../ui/home.ts';
-import { filterTasks, myBoardColumns } from '../ui/myBoard.ts';
+import { FilterChip } from '../ui/FilterChip.tsx';
+import { filterTasks, myBoardColumns, myTasksQuery } from '../ui/myBoard.ts';
+import { myTasksChip, myTasksFilter, parseRoute } from '../route.ts';
 
 const columns: Column<TaskRow>[] = [
   { key: 'task', header: 'Task', sortValue: (t) => t.title.toLowerCase(), cell: (t) => <a href={taskHref(t.projectId, t.id)}>{t.title}</a> },
@@ -28,12 +30,24 @@ const columns: Column<TaskRow>[] = [
   { key: 'status', header: 'Status', sortValue: (t) => t.status, cell: (t) => statusWord(t.status) },
 ];
 
-/** The person's tasks as a board (11a.2 spec 5), by project (11a.1 spec 15) or, by due date, in one table; the status and project filters apply to all. */
-export function MyTasks({ meId, meName, prefs, ready, failed, onPrefs }: { meId: string; meName: string; prefs: Prefs; ready: boolean; failed: boolean; onPrefs: (next: Prefs) => Promise<void> }) {
+/**
+ * The person's tasks as a board (11a.2 spec 5), by project (11a.1 spec 15) or, by due date, in one table; the status and
+ * project filters apply to all. The address can carry `show`, `status`, `due` and `project` (11a.5 spec 7): a Home number
+ * opens the tasks behind it, with a chip that removes the filter.
+ */
+export function MyTasks({ hash = '#/my-tasks', meId, meName, prefs, ready, failed, onPrefs }: { hash?: string; meId: string; meName: string; prefs: Prefs; ready: boolean; failed: boolean; onPrefs: (next: Prefs) => Promise<void> }) {
+  const query = parseRoute(hash).query.toString();
+  const address = useMemo(() => myTasksFilter(new URLSearchParams(query)), [query]);
   const [d, setD] = useState<PersonalDashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState('');
-  const [project, setProject] = useState('');
+  const [status, setStatus] = useState(address.status ?? '');
+  const [project, setProject] = useState(address.project ?? '');
+  // A new address (a chip removed, another Home number opened) sets the filters again.
+  useEffect(() => {
+    setStatus(address.status ?? '');
+    setProject(address.project ?? '');
+  }, [address]);
+  const extra = useMemo(() => ({ show: address.show, due: address.due }), [address]);
   const [saveError, setSaveError] = useState<string | null>(null);
   // Saved per person; when preferences failed to load, chosen for this visit only.
   const [localViews, setLocalViews] = useState<Partial<Views>>({});
@@ -47,7 +61,7 @@ export function MyTasks({ meId, meName, prefs, ready, failed, onPrefs }: { meId:
 
   useEffect(() => {
     let stale = false;
-    api.get<PersonalDashboard>('/dashboard/me?includeArchived=0&showCompleted=1').then(
+    api.get<PersonalDashboard>(`/dashboard/me?${myTasksQuery(address)}`).then(
       (r) => !stale && setD(r),
       (e: Error) => !stale && setError(e.message),
     );
@@ -57,9 +71,10 @@ export function MyTasks({ meId, meName, prefs, ready, failed, onPrefs }: { meId:
   }, []);
 
   const all = useMemo(() => (d ? taskRows(d.myTasks) : []), [d]);
-  const statuses = useMemo(() => [...new Set(all.map((t) => t.status))].sort(), [all]);
+  // A status or project from the address stays choosable even when none of the tasks has it.
+  const statuses = useMemo(() => [...new Set([...all.map((t) => t.status), ...(status ? [status] : [])])].sort(), [all, status]);
   const projects = useMemo(() => [...new Map(all.map((t) => [t.projectId, t.projectName] as const)).entries()].sort((a, b) => a[1].localeCompare(b[1])), [all]);
-  const rows = useMemo(() => filterTasks(all, status, project), [all, status, project]);
+  const rows = useMemo(() => filterTasks(all, status, project, extra), [all, status, project, extra]);
   const board = useMemo(() => myBoardColumns(rows, { id: meId, name: meName }, todayUtc8()).columns, [rows, meId, meName]);
 
   return (
@@ -67,6 +82,7 @@ export function MyTasks({ meId, meName, prefs, ready, failed, onPrefs }: { meId:
       <PageHeader title="My tasks" intro="Your tasks in every project, overdue first." />
       {error && <p role="alert" className="error">{error}</p>}
       {saveError && <p role="alert" className="error">{saveError}</p>}
+      <FilterChip chip={myTasksChip({ ...extra, ...(status === address.status ? { status: address.status } : {}) })} />
       <div className="table-filters">
         <label>
           View
@@ -87,6 +103,7 @@ export function MyTasks({ meId, meName, prefs, ready, failed, onPrefs }: { meId:
           Project
           <select value={project} onChange={(e) => setProject(e.target.value)}>
             <option value="">All projects</option>
+            {project && !projects.some(([id]) => id === project) && <option value={project}>A project with none of your tasks</option>}
             {projects.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </label>

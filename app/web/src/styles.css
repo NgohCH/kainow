@@ -544,6 +544,8 @@ mark { background: var(--marker-wash); color: inherit; font-weight: 700; padding
 .search-filters label.check { display: flex; align-items: center; font-weight: 400; }
 .chips { margin: 0.5rem 0; }
 .chip { display: inline-flex; align-items: center; gap: 0.5rem; border: 1px solid var(--accent); border-radius: 999px; padding: 0.15rem 0.35rem 0.15rem 0.8rem; background: var(--accent-wash); }
+.chip-clear { display: inline-flex; align-items: center; justify-content: center; min-width: 1.75rem; min-height: 1.75rem; border-radius: 999px; color: var(--ink); text-decoration: none; }
+.chip-clear:hover { background: var(--surface); }
 .search-project { margin: 1.5rem 0; }
 .search-project h2 { margin-bottom: 0.25rem; }
 .search-results { list-style: none; margin: 0.5rem 0; padding: 0; border-top: 1px solid var(--rule); }

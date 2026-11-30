@@ -130,7 +130,7 @@ export function currentMenuHref(hash: string, projectHrefs: readonly string[] = 
   const own = first === 'projects' ? `#/projects/${path.split('/')[1] ?? ''}` : '';
   if (own && projectHrefs.includes(own)) return own;
   if (first === 'projects' || first === 'runs' || first === 'notes' || first === 'summaries') return '#/projects';
-  if (path.startsWith('admin/analytics/')) return '#/admin/analytics';
+  if (path.startsWith('admin/analytics/') || path === 'analytics') return '#/admin/analytics';
   if (first === 'security' || first === 'quarantine') return '#/security/cases';
   return '';
 }

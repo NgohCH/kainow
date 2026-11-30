@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import {
   COLUMN_LABELS,
@@ -28,6 +28,7 @@ import { ResourcesView } from './analytics/ResourcesPanel.tsx';
 import { OperationsPanelView } from './analytics/OperationsPanel.tsx';
 import type { OperationsPanelData } from '../operations.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
+import { analyticsFilter, parseRoute } from '../route.ts';
 import { CsvLink, Drill, type DrillTarget, ProblemsView, ProgressView, SystemView, TrendsView } from './analytics/Panels.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
@@ -86,9 +87,27 @@ function OrderList({ legend, order, hidden, labels, fixed, onChange }: {
   );
 }
 
-/** Administration → Analytics (dashboards spec 7): filters, the five panels, drill-down, saved views and export. */
-export function Analytics() {
-  const [config, setConfig] = useState<ViewConfig>(defaultViewConfig);
+/** The default layout with the address's filters, and the panel it names shown. */
+function withAddress(c: ViewConfig, a: ReturnType<typeof analyticsFilter>): ViewConfig {
+  return { ...c, filters: a.filters, panels: a.panel ? { ...c.panels, hidden: c.panels.hidden.filter((h) => h !== a.panel) } : c.panels };
+}
+
+/**
+ * Administration → Analytics (dashboards spec 7): filters, the five panels, drill-down, saved views and export. A Home
+ * number opens it with `panel`, `status`, `department` and `ownership` in the address (11a.5 spec 7): those filters are
+ * set and the page goes to that panel.
+ */
+export function Analytics({ hash = '#/admin/analytics' }: { hash?: string }) {
+  const addressQuery = parseRoute(hash).query.toString();
+  const address = useMemo(() => analyticsFilter(new URLSearchParams(addressQuery)), [addressQuery]);
+  const [config, setConfig] = useState<ViewConfig>(() => (addressQuery ? withAddress(defaultViewConfig(), address) : defaultViewConfig()));
+  // Another Home number opened while here sets its filters again; the bare address keeps what the person chose.
+  useEffect(() => {
+    if (addressQuery) setConfig((c) => withAddress(c, address));
+  }, [addressQuery, address]);
+  useEffect(() => {
+    if (address.panel) document.getElementById(`panel-${address.panel}`)?.closest('section')?.scrollIntoView();
+  }, [address.panel, addressQuery]);
   const [departments, setDepartments] = useState<Array<{ id: string; name: string }>>([]);
   const [exportAllowed, setExportAllowed] = useState<boolean | null>(null);
   const [views, setViews] = useState<SavedView[]>([]);

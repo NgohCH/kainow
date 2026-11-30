@@ -22,6 +22,8 @@ import { NotificationsSettings } from './views/NotificationSettings.tsx';
 import { Projects } from './views/Projects.tsx';
 import { Home } from './views/Home.tsx';
 import { MyTasks } from './views/MyTasks.tsx';
+import { NeedsYou } from './views/NeedsYou.tsx';
+import { parseRoute } from './route.ts';
 import { Reviews } from './views/Reviews.tsx';
 import { isSearchHash, Search } from './views/Search.tsx';
 import { AiAdmin } from './views/AiAdmin.tsx';
@@ -185,6 +187,8 @@ export function AuthFrame({ children }: { children: ReactNode }) {
 
 export function App() {
   const hash = useHash();
+  // The page without its query: the lists Home's numbers open read their filters from the query (11a.5 spec 7).
+  const path = parseRoute(hash).path;
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [branding, setBranding] = useState<Branding | null>(null);
   const [brandingRead, setBrandingRead] = useState(false);
@@ -265,7 +269,7 @@ export function App() {
     return () => {
       stale = true;
     };
-  }, [member, hash === '#/leadership']);
+  }, [member, path === '#/leadership']);
 
   // "Resource catalogue" shows for the Administrator and for people the Administrator named as catalogue maintainers.
   const [maintainer, setMaintainer] = useState(false);
@@ -338,7 +342,7 @@ export function App() {
   const summary = /^#\/summaries\/([0-9a-f-]{36})$/i.exec(hash);
   const thread = parseThreadHash(hash);
   const searching = isSearchHash(hash);
-  const adminPage = /^#\/(people|ai|departments|domains|organisation|approvals|notifications-settings|deliveries|go-live|escalated-feedback|leadership-grants|access-settings|storage|report-types|stage-templates|resources-admin|ai\/usage|admin\/analytics|admin\/analytics\/definitions|admin\/operations)$/.exec(hash)?.[1];
+  const adminPage = /^#\/(people|ai|departments|domains|organisation|approvals|notifications-settings|deliveries|go-live|escalated-feedback|leadership-grants|access-settings|storage|report-types|stage-templates|resources-admin|ai\/usage|admin\/analytics|admin\/analytics\/definitions|admin\/operations)$/.exec(path)?.[1];
 
   let page;
   if (invitation) page = <Invitation token={invitation[1]} user={user} onSignedIn={setUser} />;
@@ -360,11 +364,11 @@ export function App() {
   else if (isAdmin && adminPage === 'stage-templates') page = <StageTemplates />;
   else if (isAdmin && adminPage === 'resources-admin') page = <ResourceAdmin />;
   else if (hash === '#/resource-catalogue' && (maintainer || isAdmin)) page = <ResourceCatalogue />;
-  else if (isAdmin && adminPage === 'admin/analytics') page = <Analytics />;
+  else if (isAdmin && (adminPage === 'admin/analytics' || path === '#/analytics')) page = <Analytics hash={hash} />;
   else if (isAdmin && adminPage === 'admin/analytics/definitions') page = <Definitions />;
   else if (isAdmin && adminPage === 'admin/operations') page = <Operations />;
   else if (isAdmin && hash === '#/settings') page = <SettingsHub reviewer={reviewer} />;
-  else if (hash === '#/leadership' && hasGrant) page = <Leadership prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onChange={savePrefs} />;
+  else if (path === '#/leadership' && hasGrant) page = <Leadership hash={hash} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onChange={savePrefs} />;
   else if (quarantineCase) page = <CasePage key={quarantineCase[1]} caseId={quarantineCase[1]} />;
   else if (securityPage) page = <SecurityReviewPage />;
   else if (hash === '#/notifications') page = <Notifications />;
@@ -378,9 +382,10 @@ export function App() {
   else if (note) page = <NoteDetail sourceId={note.sourceId} versionNo={note.versionNo} place={note.place} />;
   else if (duplicating) page = <DuplicateProject key={duplicating} projectId={duplicating} meId={user.id} />;
   else if (project) page = <ProjectPage key={project.projectId} projectId={project.projectId} meId={user.id} tab={project.tab as ProjectView} itemId={project.itemId} prefs={prefs} prefsReady={prefsLoaded} prefsFailed={prefsFailed} onPrefs={savePrefs} />;
-  else if (hash === '#/projects' || parseHistoryHash(hash)) page = <Projects isAdmin={isAdmin} history={parseHistoryHash(hash)} />;
-  else if (hash === '#/my-tasks') page = <MyTasks meId={user.id} meName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} />;
-  else if (hash === '#/reviews') page = <Reviews />;
+  else if (path === '#/projects' || parseHistoryHash(hash)) page = <Projects isAdmin={isAdmin} history={parseHistoryHash(hash)} hash={hash} />;
+  else if (path === '#/my-tasks') page = <MyTasks hash={hash} meId={user.id} meName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} />;
+  else if (path === '#/needs-you') page = <NeedsYou hash={hash} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} />;
+  else if (path === '#/reviews') page = <Reviews />;
   else page = <Home userName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onChange={savePrefs} />;
 
   return (

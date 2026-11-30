@@ -144,3 +144,10 @@ test('the menu list refreshes when a project is created, duplicated or changes s
   assert.match(read('./AppShell.tsx'), /addEventListener\(PROJECTS_CHANGED/);
   for (const f of ['../views/Projects.tsx', '../views/DuplicateProject.tsx', '../views/ProjectPage.tsx']) assert.match(read(f), /projectsChanged\(\)/, f);
 });
+
+test('currentMenuHref: a list opened from a Home number marks its own item, query and all', () => {
+  assert.equal(currentMenuHref('#/my-tasks?show=overdue'), '#/my-tasks');
+  assert.equal(currentMenuHref('#/projects?has=blocked'), '#/projects');
+  assert.equal(currentMenuHref('#/leadership?sort=overdue&status=draft,planned'), '#/leadership');
+  assert.equal(currentMenuHref('#/analytics?panel=problems'), '#/admin/analytics');
+});

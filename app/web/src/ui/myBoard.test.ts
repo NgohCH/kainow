@@ -5,7 +5,7 @@ import { viewsOf } from '../prefs.ts';
 import { boardTasks, byStatus } from './board.ts';
 import { tasksByProject } from './byProject.ts';
 import { type TaskRow, taskRows } from './home.ts';
-import { filterTasks, myBoardColumns, myBoxTasks, needsYouBoardColumns, needsYouProjectGroups } from './myBoard.ts';
+import { filterTasks, myBoardColumns, myBoxTasks, myTasksQuery, needsYouBoardColumns, needsYouProjectGroups } from './myBoard.ts';
 
 const ME = { id: 'me', name: 'Mei Tan' };
 const TODAY = '2026-11-26';
@@ -35,6 +35,32 @@ test('Board, By project and Due date hold the same tasks for every filter', () =
     assert.equal(inProject(rows), inDue(rows), `${status}/${project}`);
   }
   assert.equal(inDue(list()), 'a b c d e');
+});
+
+test('show=overdue keeps only the overdue list; due-soon only the due-soon list; completed only the last 30 days', () => {
+  assert.equal(idsOf(filterTasks(list(), '', '', { show: 'overdue' })), 'a b');
+  assert.equal(idsOf(filterTasks(list(), '', '', { show: 'due-soon' })), 'c');
+  assert.equal(idsOf(filterTasks(list(), '', '', { show: 'completed' })), 'e');
+  // The filters add up: overdue tasks of one project.
+  assert.equal(idsOf(filterTasks(list(), '', 'p2', { show: 'overdue' })), 'b');
+});
+
+test('due keeps the open tasks due in the range, both ends included', () => {
+  assert.equal(idsOf(filterTasks(list(), '', '', { due: { from: '2026-11-25', to: '2026-12-01' } })), 'c');
+  assert.equal(idsOf(filterTasks(list(), '', '', { due: { from: '2026-11-27', to: '2026-12-30' } })), 'c d');
+  assert.equal(idsOf(filterTasks(list(), '', '', { due: { from: '2026-12-31', to: '2027-01-06' } })), '');
+});
+
+test('the address filters leave the views holding the same tasks', () => {
+  for (const extra of [{ show: 'overdue' as const }, { show: 'completed' as const }, { due: { from: '2026-11-20', to: '2026-12-30' } }]) {
+    const rows = filterTasks(list(), '', '', extra);
+    assert.equal(inBoard(rows), inDue(rows));
+    assert.equal(inProject(rows), inDue(rows));
+  }
+});
+
+test('My tasks asks for the completed list whenever show=completed can be chosen', () => {
+  assert.match(myTasksQuery({ show: 'completed' }), /(^|&)showCompleted=1(&|$)/);
 });
 
 test('a status filter leaves the other columns at 0, and the four columns stay', () => {
