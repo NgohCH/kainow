@@ -38,7 +38,13 @@
 | 32 | Timeline List, then back to the Gantt | View List: the table "Tasks by stage …" with rows and no sideways page scroll; View Gantt again |
 | 33 | Open a bar in the side panel | a click on the first task's bar: the side panel with its heading; Close |
 | 34 | Send a Reschedule and approve it | Reschedule (n): every line but the first unticked, Send for approval: "Sent for approval"; the batch "Reschedule waiting for approval (1)": Approve all: "1 applied" (the seed's overdue tasks are forecast to finish today, so each journey has a line to send) |
-| 35 | Sign out | Sign out in the person menu (the button with the person's name): the sign-in page again |
+| 35 | Sign in with Microsoft through the fake provider | Sign out, then Sign in with Microsoft: the fake provider's form, approved as the Administrator in the organisation's tenant: Home |
+| 36 | Invite an outside member | Load Project 01, People: the invite form with an address at partnerco.example says "This person is outside your organisation." and offers only Member; Send invitation: "Invitation sent to …" |
+| 37 | Accept as the outside member | the invitation link from the worker's log, signed out: Sign in with Google, approved at the fake provider as that address (verified): the invitation signed in, Accept: the project's page |
+| 38 | The outside member sees only their project | the first-sign-in notice ("2-step verification"), Got it; Projects lists one project and no New project; the side menu offers no Organisation or Administration item; the project's Work tab |
+| 39 | Sign out | Sign out in the person menu (the button with the person's name): the sign-in page again |
+
+Steps 35 to 38 (D147 to D151) need the API to run with the fake OpenID provider (`KAINOW_DEV_OIDC_ISSUER`, `tests/fake-oidc-serve.mjs`) and `KAINOW_FAKE_PROVIDER=1`: the run then first signs in through the API with an emailed code and sets up Microsoft (the organisation's tenant) and Google with dummy client IDs and secrets (the protected key must be loaded) and turns on Allow outside members; step 1 then also checks the Microsoft and Google buttons and chooses the emailed code. Without it, steps 35 to 38 are recorded "not checked". Kainow allows one address 10 provider redirects a minute; each provider sign-in uses two, so the run waits for the next minute after four in one minute.
 
 **Browsers** (`BROWSERS`, a comma list; the default is all of them):
 
@@ -62,15 +68,17 @@ createdb kainow_browsers                                  # a throwaway database
 export DATABASE_URL=postgres://.../kainow_browsers
 cd app && npm run build && npm run build:web && npm run migrate
 npm run load-test -- --seed                               # about 30 s; refuses a database that is not empty
+node ../tests/fake-oidc-serve.mjs 3199 > /tmp/browsers/fake.log 2>&1 &                   # the fake Microsoft and Google
+export KAINOW_DEV_OIDC_ISSUER=http://127.0.0.1:3199 KAINOW_PROTECTED_KEY_FILE=/tmp/browsers/protected.key   # a throwaway 32-byte key
 AUTH_SECRET=<32+ random characters> PORT=3312 APP_URL=http://localhost:3312 LOG_SIGN_IN_CODES=true COOKIE_SECURE=false \
   KAINOW_RELEASE_API=http://127.0.0.1:9 node dist/main.js > /tmp/browsers/api.log 2>&1 &     # keep this running
-AUTH_SECRET=<the same> KAINOW_RELEASE_API=http://127.0.0.1:9 node dist/worker/main.js > /tmp/browsers/worker.log 2>&1 &   # makes the shared items' copies
+AUTH_SECRET=<the same> KAINOW_RELEASE_API=http://127.0.0.1:9 node dist/worker/main.js > /tmp/browsers/worker.log 2>&1 &   # makes the shared items' copies, sends invitations
 cd ../tests/browsers && npm install && npx playwright install firefox webkit
 node node_modules/playwright-previous/cli.js install firefox                                 # the previous Firefox
-DATABASE_URL=postgres://.../kainow_browsers KAINOW_API_LOG=/tmp/browsers/api.log node smoke.mjs
+DATABASE_URL=postgres://.../kainow_browsers KAINOW_API_LOG=/tmp/browsers/api.log KAINOW_WORKER_LOG=/tmp/browsers/worker.log KAINOW_FAKE_PROVIDER=1 node smoke.mjs
 ```
 
-Settings: `DATABASE_URL` (the same scratch database: steps 13 and 14 need a finished AI run there to review; without it they are recorded "not checked"), `KAINOW_URL` (default `http://localhost:3312`), `KAINOW_EMAIL` (default `load-001@example.org`), `KAINOW_API_LOG`, `BROWSERS`, `KAINOW_PROJECT` (default Load Project 01), `KAINOW_REVIEW_PROJECTS` (default Load Project 06, 16, 26, 36: the first with a decision waiting; each journey authorises one, and each project has 20), `CHROME_PREVIOUS`, `MSEDGE_PREVIOUS`.
+Settings: `DATABASE_URL` (the same scratch database: steps 13 and 14 need a finished AI run there to review; without it they are recorded "not checked"), `KAINOW_URL` (default `http://localhost:3312`), `KAINOW_EMAIL` (default `load-001@example.org`), `KAINOW_API_LOG`, `BROWSERS`, `KAINOW_PROJECT` (default Load Project 01), `KAINOW_REVIEW_PROJECTS` (default Load Project 06, 16, 26, 36: the first with a decision waiting; each journey authorises one, and each project has 20), `CHROME_PREVIOUS`, `MSEDGE_PREVIOUS`, `KAINOW_FAKE_PROVIDER` (steps 35 to 38, above), `KAINOW_WORKER_LOG` (the worker's output: the outside invitation's link is read there), `KAINOW_SIZES` (a comma list of desktop, phone and tablet, for a quicker check of one size; the default is every size).
 
 Afterwards stop the API and drop the database. A run changes the data (it blocks one task, posts a comment and authorises one proposal per browser and size); the seed has enough for many runs.
 

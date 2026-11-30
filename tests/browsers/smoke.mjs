@@ -24,6 +24,11 @@ const REVIEW_PROJECTS = (process.env.KAINOW_REVIEW_PROJECTS ?? 'Load Project 06,
 // Optional: the test installation's database, to insert a finished AI run for the review screen (review-run.mjs).
 const DATABASE_URL = process.env.DATABASE_URL;
 const STEP_TIMEOUT = 15_000;
+// The API runs with KAINOW_DEV_OIDC_ISSUER (tests/fake-oidc-serve.mjs): the run sets up Microsoft (the organisation's tenant)
+// and Google sign-in with dummy client IDs, allows outside members, and adds the outside-member steps.
+const FAKE_PROVIDER = Boolean(process.env.KAINOW_FAKE_PROVIDER);
+const WORKER_LOG = process.env.KAINOW_WORKER_LOG;
+const ORG_TENANT = '11111111-2222-3333-4444-555555555555';
 const RESEND_GAP_MS = 61_000; // the API sends at most one code a minute per person
 
 const SIZES = {
@@ -84,6 +89,12 @@ const STEPS = [
   ['Sign-in page', async (page) => {
     await page.goto(`${base}/`);
     await page.getByText('Sign in to Kainow').waitFor();
+    // With Microsoft and Google set up (KAINOW_FAKE_PROVIDER), they come first and the emailed code is the third choice.
+    if (FAKE_PROVIDER) {
+      await page.getByRole('link', { name: 'Sign in with Microsoft' }).waitFor();
+      await page.getByRole('link', { name: 'Sign in with Google' }).waitFor();
+      await page.getByRole('button', { name: 'Sign in with an emailed code' }).click();
+    }
     await page.getByLabel('Work email').waitFor();
   }],
   ['Sign in with a code', async (page) => {
@@ -543,14 +554,109 @@ const STEPS = [
     await batch.getByRole('button', { name: 'Approve all' }).first().click();
     await page.getByRole('status').filter({ hasText: 'applied' }).waitFor();
   }],
+  // Outside members and sign-in with Microsoft or Google (D147 to D151), through the fake OpenID provider: the Administrator
+  // signs in with Microsoft, invites an outside address (the form says it is outside and offers Member only), and the outside
+  // member accepts through Google and sees their project and nothing else.
+  ['Sign in with Microsoft through the fake provider', async (page) => {
+    if (!FAKE_PROVIDER) throw new NotChecked('KAINOW_FAKE_PROVIDER is not set (the API is not running with the fake OpenID provider)');
+    await signOut(page);
+    await paceProvider();
+    await page.getByRole('link', { name: 'Sign in with Microsoft' }).click();
+    await approveAtFakeProvider(page, [`${EMAIL.split('@')[0]}-oid`, EMAIL, ORG_TENANT, 'pwd,mfa', ''].join('|'));
+    await page.getByRole('heading', { name: /^Good (morning|afternoon|evening)/, level: 1 }).waitFor();
+  }],
+  ['Invite an outside member', async (page, run) => {
+    if (!FAKE_PROVIDER) throw new NotChecked('KAINOW_FAKE_PROVIDER is not set');
+    run.outside = `smoke.${run.browser}.${run.size}.${Date.now().toString(36)}` + '@partnerco.example';
+    await openProject(page, WORK_PROJECT);
+    await projectTab(page, 'People');
+    const form = page.getByRole('form', { name: 'Invite someone' });
+    await form.getByLabel('Work email').fill(run.outside);
+    await form.getByText('This person is outside your organisation.').waitFor();
+    // Only the Member role is offered for an outside address.
+    const roles = await form.getByLabel('Role').locator('option').allTextContents();
+    if (roles.length !== 1 || roles[0] !== 'Member') throw new Error(`the roles offered for an outside address are ${JSON.stringify(roles)}`);
+    await form.getByRole('button', { name: 'Send invitation' }).click();
+    await page.getByRole('status').filter({ hasText: `Invitation sent to ${run.outside}` }).waitFor();
+  }],
+  ['Accept as the outside member', async (page, run) => {
+    if (!FAKE_PROVIDER) throw new NotChecked('KAINOW_FAKE_PROVIDER is not set');
+    const token = await invitationToken(run.outside);
+    await signOut(page);
+    await page.goto(`${base}/#/invitations/${token}`);
+    await page.getByRole('heading', { name: 'Invitation', level: 1 }).waitFor();
+    await paceProvider();
+    await page.getByRole('link', { name: 'Sign in with Google' }).click();
+    await approveAtFakeProvider(page, [`google-${run.outside}`, run.outside, '', 'pwd', 'true'].join('|'));
+    await page.getByText('Waiting for your answer').waitFor();
+    await page.getByRole('button', { name: 'Accept', exact: true }).click();
+    await page.getByRole('heading', { name: WORK_PROJECT, level: 1 }).waitFor();
+  }],
+  ['The outside member sees only their project', async (page) => {
+    if (!FAKE_PROVIDER) throw new NotChecked('KAINOW_FAKE_PROVIDER is not set');
+    // The first-sign-in notice, once.
+    await page.getByText('2-step verification').waitFor();
+    await page.getByRole('button', { name: 'Got it' }).click();
+    await page.locator('.second-check-notice').waitFor({ state: 'detached' });
+    await menuLink(page, 'Projects');
+    await page.getByRole('heading', { name: 'Projects', level: 1 }).waitFor();
+    await page.locator('main').getByRole('link', { name: new RegExp('^' + escape(WORK_PROJECT)) }).first().waitFor();
+    // Every project named on the page links to it: exactly one, theirs.
+    const listed = await page.locator('main a').evaluateAll((links) => [...new Set(links.map((a) => a.getAttribute('href')).filter((h) => /^#\/projects\/[0-9a-f-]{36}$/.test(h ?? '')))]);
+    if (listed.length !== 1) throw new Error(`the outside member's Projects links ${listed.length} projects, not 1`);
+    if (await page.locator('main').getByRole('button', { name: 'New project' }).count()) throw new Error('an outside member is offered New project');
+    const menu = await page.getByRole('navigation', { name: 'Main' }).textContent();
+    if (/Organisation|Administration|Analytics|Settings|Leadership/.test(menu)) throw new Error(`the outside member's side menu offers more than their work: ${menu}`);
+    await openProject(page, WORK_PROJECT);
+    await projectTab(page, 'Work');
+    await page.getByRole('heading', { name: 'Tasks', level: 2 }).waitFor();
+  }],
   ['Sign out', async (page) => {
-    // Sign out is in the person menu (the button with the person's name).
-    await openPersonMenu(page);
-    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-    await page.getByText('Sign in to Kainow').waitFor();
-    await page.getByLabel('Work email').waitFor();
+    await signOut(page);
   }],
 ];
+
+/** Sign out in the person menu (the button with the person's name): the sign-in page again. */
+async function signOut(page) {
+  await openPersonMenu(page);
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await page.getByText('Sign in to Kainow').waitFor();
+  if (FAKE_PROVIDER) await page.getByRole('link', { name: 'Sign in with Microsoft' }).waitFor();
+  else await page.getByLabel('Work email').waitFor();
+}
+
+/**
+ * At the fake provider's one-field form (app/src/testing/fake-oidc.ts): approve as `login`
+ * (`<sub>|<email>|<tid>|<amr csv>|<email_verified>`), then wait to be back in Kainow.
+ */
+async function approveAtFakeProvider(page, login) {
+  await page.locator('#login_hint').fill(login);
+  await page.locator('#approve').click();
+  await page.waitForURL((u) => u.origin === new URL(base).origin && !u.hash.startsWith('#/signed-in'));
+}
+/**
+ * Kainow allows one address ten provider redirects (start and callback) a minute; a sign-in takes two, so after four
+ * sign-ins in this minute the next waits for the next minute.
+ */
+let providerMinute = { minute: -1, count: 0 };
+async function paceProvider() {
+  const minute = () => Math.floor(Date.now() / 60_000);
+  if (providerMinute.minute === minute() && providerMinute.count >= 4) await wait(60_000 - (Date.now() % 60_000) + 1500);
+  if (providerMinute.minute !== minute()) providerMinute = { minute: minute(), count: 0 };
+  providerMinute.count += 1;
+}
+
+/** An invitation's link, from the worker's log (project invitations go out through the email outbox). */
+async function invitationToken(address) {
+  if (!WORKER_LOG) throw new NotChecked('KAINOW_WORKER_LOG is not set, so the invitation link cannot be read');
+  const pattern = new RegExp(escape(address) + String.raw`:[\s\S]*?#\/invitations\/([A-Za-z0-9_-]+)`, 'g');
+  for (let i = 0; i < 120; i++) {
+    const found = [...readFileSync(WORKER_LOG, 'utf8').matchAll(pattern)].pop();
+    if (found) return found[1];
+    await wait(500);
+  }
+  throw new Error(`no invitation link for ${address} in ${WORKER_LOG}`);
+}
 
 /** The page never scrolls sideways (wide drawings and tables scroll inside their own box). */
 async function notSideways(page) {
@@ -704,6 +810,43 @@ const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')
 const resultsDir = join(here, 'results');
 const shotsRoot = join(resultsDir, date);
 rmSync(shotsRoot, { recursive: true, force: true });
+
+/**
+ * With KAINOW_FAKE_PROVIDER, the Administrator (signed in through the API with an emailed code) sets up Microsoft, for the
+ * organisation's tenant, and Google, with dummy client IDs and secrets (the protected key must be loaded), and allows
+ * outside members. Saving the same values again on a later run changes nothing that matters.
+ */
+async function setUpSignIn() {
+  let code = null;
+  // A code asked for in the last minute silences a new one: then wait the gap and ask again.
+  for (let attempt = 0; attempt < 2 && !code; attempt++) {
+    if (attempt) await wait(RESEND_GAP_MS);
+    const before = codes().length;
+    await fetch(`${base}/auth/request-code`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: EMAIL }) });
+    lastCodeRequest = Date.now();
+    code = await newCode(null, before);
+  }
+  if (!code) throw new Error(`setting up sign-in: no sign-in code for ${EMAIL} appeared in ${API_LOG} (was one asked for in the last minute?)`);
+  const v = await fetch(`${base}/auth/verify`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: EMAIL, code }) });
+  const cookie = v.headers.get('set-cookie').split(';')[0];
+  const { csrfToken } = await v.json();
+  const call = async (method, path, body) => {
+    const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', cookie, 'x-csrf-token': csrfToken }, body: body && JSON.stringify(body) });
+    const answer = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`setting up sign-in: ${method} ${path} answered ${r.status} ${JSON.stringify(answer)}`);
+    return answer;
+  };
+  const reason = 'Browser smoke run: sign-in through the fake provider';
+  await call('PUT', '/admin/sign-in/microsoft', { tenantId: ORG_TENANT, clientId: '66666666-7777-8888-9999-000000000000', acceptsOtherOrganisations: false, reason });
+  await call('PUT', '/admin/sign-in/microsoft/secret', { clientSecret: 'dummy-microsoft-secret-for-the-smoke-run', reason });
+  await call('PUT', '/admin/sign-in/google', { clientId: '1234567890-smoke.apps.googleusercontent.com', reason });
+  await call('PUT', '/admin/sign-in/google/secret', { clientSecret: 'dummy-google-secret-for-the-smoke-run', reason });
+  if (!(await call('GET', '/admin/sign-in')).outsideMembersAllowed) await call('PUT', '/admin/outside-members', { allowed: true, reason });
+  await call('POST', '/auth/logout', {}).catch(() => undefined);
+  console.log('Sign-in set up: Microsoft (organisation tenant) and Google through the fake provider; outside members allowed.');
+}
+if (FAKE_PROVIDER) await setUpSignIn();
+
 const runs = [];
 for (const key of WANTED) {
   const def = BROWSERS[key];
@@ -721,7 +864,7 @@ for (const key of WANTED) {
     continue;
   }
   const version = browser.version();
-  for (const sizeKey of def.sizes) {
+  for (const sizeKey of def.sizes.filter((s) => !process.env.KAINOW_SIZES || process.env.KAINOW_SIZES.split(',').includes(s))) {
     console.log(`${def.label} ${version}, ${SIZES[sizeKey].label}`);
     const shotDir = join(shotsRoot, `${key}-${sizeKey}`);
     mkdirSync(shotDir, { recursive: true });
