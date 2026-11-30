@@ -144,3 +144,13 @@ test('the menu list refreshes when a project is created, duplicated or changes s
   assert.match(read('./AppShell.tsx'), /addEventListener\(PROJECTS_CHANGED/);
   for (const f of ['../views/Projects.tsx', '../views/DuplicateProject.tsx', '../views/ProjectPage.tsx']) assert.match(read(f), /projectsChanged\(\)/, f);
 });
+
+test("an outside member's menu has Work and their projects only", () => {
+  const projects = { items: [{ href: '#/projects/a', text: 'Alpha' }], more: false };
+  const ctx = { ...member, outside: true, projects };
+  assert.deepEqual(headings(ctx), ['Work', 'Your projects']);
+  assert.deepEqual(texts(ctx, 'Work'), ['Home', 'My tasks', 'Reviews', 'Projects']);
+  assert.deepEqual(texts(ctx, 'Your projects'), ['Alpha']);
+  // whatever else the context says, an outside member never gets the organisation or administration groups
+  assert.deepEqual(headings({ ...ctx, isAdmin: true, hasGrant: true, maintainer: true, reviewer: true }), ['Work', 'Your projects']);
+});

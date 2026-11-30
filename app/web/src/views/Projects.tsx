@@ -114,7 +114,7 @@ function flagsFor(p: Row): string[] {
 }
 
 /** The project list (spec 7.4, D138): a count by state as filters, the current projects, then History (Deferred and Closed), a new-project form, and for administrators every project's role holders. */
-export function Projects({ isAdmin, history }: { isAdmin: boolean; history: { archived: boolean } | null }) {
+export function Projects({ isAdmin, outside = false, history }: { isAdmin: boolean; /** An outside member creates no project (spec 4.2). */ outside?: boolean; history: { archived: boolean } | null }) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [all, setAll] = useState<AdminProjectRow[] | null>(null);
   const [measures, setMeasures] = useState<Map<string, PersonalProject['header']>>(new Map());
@@ -191,9 +191,11 @@ export function Projects({ isAdmin, history }: { isAdmin: boolean; history: { ar
         title="Projects"
         intro="The projects you are in, by state."
         action={
-          <button className="primary" onClick={() => setCreating((c) => !c)} aria-expanded={creating}>
-            {creating ? 'Close' : 'New project'}
-          </button>
+          outside ? undefined : (
+            <button className="primary" onClick={() => setCreating((c) => !c)} aria-expanded={creating}>
+              {creating ? 'Close' : 'New project'}
+            </button>
+          )
         }
       />
       {goLive && (

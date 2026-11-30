@@ -481,8 +481,8 @@ export function App() {
   else if (quarantineCase) page = <CasePage key={quarantineCase[1]} caseId={quarantineCase[1]} />;
   else if (securityPage) page = <SecurityReviewPage />;
   else if (hash === '#/notifications') page = <Notifications />;
-  else if (hash === '#/my-ai-usage') page = <MyAiUsage />;
-  else if (hash === PROFILE_HREF) page = <MyProfile prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} orgColour={branding?.colour ?? null} />;
+  else if (hash === '#/my-ai-usage' && user.outside !== true) page = <MyAiUsage />;
+  else if (hash === PROFILE_HREF) page = <MyProfile prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} orgColour={branding?.colour ?? null} outside={user.outside === true} />;
   else if (searching) page = <Search hash={hash} />;
   else if (summary) page = <SummaryPage key={summary[1]} summaryId={summary[1]} />;
   else if (thread) page = <Thread key={thread.threadId} projectId={thread.projectId} threadId={thread.threadId} meId={user.id} messageNo={thread.messageNo} answerId={answerIdFromHash(hash)} />;
@@ -491,7 +491,7 @@ export function App() {
   else if (note) page = <NoteDetail sourceId={note.sourceId} versionNo={note.versionNo} place={note.place} />;
   else if (duplicating) page = <DuplicateProject key={duplicating} projectId={duplicating} meId={user.id} />;
   else if (project) page = <ProjectPage key={project.projectId} projectId={project.projectId} meId={user.id} tab={project.tab as ProjectView} itemId={project.itemId} prefs={prefs} prefsReady={prefsLoaded} prefsFailed={prefsFailed} onPrefs={savePrefs} />;
-  else if (hash === '#/projects' || parseHistoryHash(hash)) page = <Projects isAdmin={isAdmin} history={parseHistoryHash(hash)} />;
+  else if (hash === '#/projects' || parseHistoryHash(hash)) page = <Projects isAdmin={isAdmin} outside={user.outside === true} history={parseHistoryHash(hash)} />;
   else if (hash === '#/my-tasks') page = <MyTasks meId={user.id} meName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} />;
   else if (hash === '#/reviews') page = <Reviews />;
   else page = <Home userName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onChange={savePrefs} />;
@@ -502,7 +502,7 @@ export function App() {
       hash={hash}
       branding={branding}
       userName={user.displayName}
-      access={{ isAdmin, hasGrant, maintainer, reviewer }}
+      access={{ isAdmin, hasGrant, maintainer, reviewer, outside: user.outside === true }}
       prefs={prefs}
       prefsLoaded={prefsLoaded}
       prefsFailed={prefsFailed}

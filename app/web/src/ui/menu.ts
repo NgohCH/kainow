@@ -25,6 +25,8 @@ export interface MenuContext {
   maintainer: boolean;
   reviewer: boolean;
   reviewCount: number;
+  /** An outside member sees Work and their projects only (spec 4.4), whatever else the context says. */
+  outside?: boolean;
   /** The person's current projects (menuProjects); left out, or none, and the group is not shown. */
   projects?: { items: MenuItem[]; more: boolean };
 }
@@ -97,7 +99,7 @@ export function sideMenuGroups(ctx: MenuContext): MenuGroup[] {
       ]),
     },
   ];
-  return groups.filter((g) => g.items.length > 0);
+  return groups.filter((g) => g.items.length > 0 && !(ctx.outside === true && (g.heading === 'Organisation' || g.heading === 'Administration')));
 }
 
 /** The organisation-wide settings by group (spec 7.8), made from the one catalogue. */
