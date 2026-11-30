@@ -5,7 +5,21 @@ Kainow supports the **current and previous major releases of Edge, Chrome, Firef
 How each is checked:
 
 - **Automated**: the smoke run in `tests/browsers/` (README there): the same journey of 16 steps (19 since sub-project 11a.1: also a task's own page, My profile and each tab style; 25 since sub-project 11a.2: also the Work board by status and by assignee, Completed folded and unfolded, the side panel, Needs you's and My tasks' views, and Dark with the dark side menu and compact spacing) (sign in with a code, Projects from the side menu, a project, the Work tab, a task's progress saved, a discussion comment, a note, the AI review screen for a finished run (inserted into the test database by `tests/browsers/review-run.mjs`, since the test installation has no AI) with a decision authorised there, a person's proposal authorised, the personal and project dashboards, Analytics and Operations as Administrator, sign out from the person menu), each step checking what is on screen and that no console error was logged. Desktop is 1280×800, phone 390×844, tablet 820×1180 (Chrome and WebKit only). Results: `tests/browsers/results/<date>.md`.
-- **By hand**: Safari on a Mac, iPhone and iPad, by the Product Owner with `docs/operations/safari-check.md` (the same journey in its own steps: its 5a and 5b are the smoke run's steps 6 to 8, its 6a the run's step 10, its 12a the run's 19 and 20, and its 12b and 12c the run's 18 and 21, so the numbers differ; its setup makes the AI run with `review-run.mjs`).
+- **By hand**: Safari on a Mac, iPhone and iPad, by the Product Owner with `docs/operations/safari-check.md` (the same journey in its own steps: its 5a and 5b are the smoke run's steps 6 to 8, its 6a the run's step 10, its 12a the run's 21 and 22, its 12b the run's 20 and its 12c the run's 23 (the run's steps 16 to 19 are the Home dashboard, Needs you, a tile's list and arranging Home, from 11a.5), so the numbers differ; its setup makes the AI run with `review-run.mjs`).
+
+## Sub-project 11a.5, the Home dashboard (checked 30 November 2026)
+
+The journey of 37 steps (new or changed: Home as tiles, charts and lists with a chart shown as a table; the Needs you page as a board and by project; a tile opening its filtered list; Home arranged: a tile removed, added back and moved by keyboard, kept after a reload, then the default put back), against a test installation of this branch with the load-test seed and its worker, on the development PC (Windows 11). Result: `tests/browsers/results/2026-11-30.md`. Run again in full on a freshly seeded database after ruling R20 (below 900 px, while the person menu is open, the page behind it is inert): every journey passed again, with the same versions.
+
+| Browser | Major | Device class | Exact version | How checked | Date | Result | Limitation |
+|---|---|---|---|---|---|---|---|
+| Chrome | 157 (current) | desktop, phone, tablet | 157.0.8103.80 | automated | 2026-11-30 | passed (37/37 each) | phone and tablet are sized windows on Windows (no touch, desktop user agent) |
+| Edge | 158 (current) | desktop, phone | 158.0.4370.45 | automated | 2026-11-30 | passed (37/37 each) | tablets are checked in Chrome and WebKit only |
+| Firefox | 159 (current) | desktop, phone | 159.0 (Playwright 1.65.1 build) | automated | 2026-11-30 | passed (37/37 each) | Playwright's build, not the Mozilla release; run from a copy in an ordinary folder (README). |
+| Firefox | 157 (older than supported) | desktop, phone | 157.0 (Playwright 1.64.1 build) | automated | 2026-11-30 | passed (37/37 each) | Not a supported version; evidence only. |
+| WebKit engine, not Safari | 27.2 | desktop, phone, tablet | 27.2 (Playwright 1.65.1 build) | automated | 2026-11-30 | passed (37/37 each) | Not a Safari result. |
+| Chrome 156, Edge 157, Firefox 158 (previous) | previous | all | — | not checked | — | not checked | Cannot be obtained on this PC, as before. |
+| Safari (macOS, iOS, iPadOS) | current and previous | all | — | not checked | — | not checked yet | The Product Owner's check by hand (`safari-check.md`) does not yet have the Home dashboard steps. |
 
 ## Outside members and sign-in with Microsoft or Google (checked 1 December 2026)
 

@@ -98,7 +98,8 @@ export function MyProfile({ prefs, ready, failed, onPrefs, orgColour, outside = 
             <div className="stack">
               <AppearanceChoice prefs={prefs} orgColour={orgColour} save={save} name="my-profile" />
               <div className="actions">
-                <button type="button" onClick={() => save(resetPrefs(prefs, ['appearance']))}>{resetLabel(['appearance'])}</button>
+                {/* Puts back the Home page's starting arrangement too (11a.5 spec section 8). */}
+                <button type="button" onClick={() => save(resetPrefs(prefs, ['appearance', 'home']))}>{resetLabel(['appearance', 'home'])}</button>
               </div>
             </div>
           </fieldset>

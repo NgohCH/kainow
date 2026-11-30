@@ -10,14 +10,22 @@ describe('normalisePrefs', () => {
     for (const v of [null, undefined, 'x', 5, [], true]) assert.deepEqual(normalisePrefs(v), DEFAULT_PREFS);
   });
 
-  test('unknown sections dropped; needsYou cannot be hidden or moved', () => {
-    const p = normalisePrefs({ home: { order: ['myProjects', 'gone', 'myTasks', 'needsYou', 'myTasks'], hidden: ['needsYou', 'myTasks', 'gone'] } });
-    assert.deepEqual(p.home.order, ['needsYou', 'myProjects', 'myTasks']);
-    assert.deepEqual(p.home.hidden, ['myTasks']);
+  test('the old Home sections setting carries over: hidden lists stay hidden, the layout starts as the default', () => {
+    const p = normalisePrefs({ home: { order: ['needsYou', 'myProjects', 'myTasks'], hidden: ['myTasks'] } });
+    assert.equal(p.home.layout, null);
+    assert.deepEqual(p.home.hiddenLists, ['list.myTasks']);
+    assert.ok(!('order' in p.home) && !('hidden' in p.home));
   });
 
-  test('a missing section is appended so none is lost', () => {
-    assert.deepEqual(normalisePrefs({ home: { order: ['myTasks'] } }).home.order, ['needsYou', 'myTasks', 'myProjects']);
+  test('Needs you cannot be hidden, and unknown old sections are dropped', () => {
+    const p = normalisePrefs({ home: { hidden: ['needsYou', 'gone', 'myProjects', 'myProjects'], hiddenLists: ['list.needsYou', 'list.myTasks', 'my.overdue'] } });
+    assert.deepEqual(p.home.hiddenLists, ['list.myTasks', 'list.myProjects']);
+  });
+
+  test('a saved layout keeps only the keys that still exist', () => {
+    const p = normalisePrefs({ home: { layout: { tiles: ['my.overdue', 'gone.key'], charts: ['my.byState'], lists: ['list.myTasks'] } } });
+    assert.deepEqual(p.home.layout, { tiles: ['my.overdue'], charts: ['my.byState'], lists: ['list.needsYou', 'list.myTasks'] });
+    assert.deepEqual(Object.keys(p.home).sort(), ['hiddenLists', 'includeArchived', 'layout', 'showCompleted']);
   });
 
   test('colour scheme: red by default, old documents keep their accent, unknown values fall back', () => {
@@ -65,7 +73,7 @@ describe('normalisePrefs', () => {
   test('free text in keys or values is dropped', () => {
     const p = normalisePrefs({
       theme: FREE,
-      home: { order: [FREE], hidden: [FREE] },
+      home: { order: [FREE], hidden: [FREE], hiddenLists: [FREE], layout: { tiles: [FREE], charts: [FREE], lists: [FREE] } },
       leadership: { fields: { order: [FREE], hidden: [FREE] } },
       expanded: { [FREE]: true, [ID]: true, [`${ID}x`]: true, '0192a3b4-c5d6-7e8f-9a0b-1c2d3e4f5a6c': FREE },
       timeline: { hiddenKinds: [FREE, 'tasks_due', 'tasks_due'] },

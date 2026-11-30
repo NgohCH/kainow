@@ -16,7 +16,10 @@ import { todayUtc8 } from '../projects/membership';
  *   GET /projects/:id/dashboard (aim < 200 ms, one of the Administrator's projects);
  *   GET /admin/analytics?panel=progress|problems|system|trends, default filters (aim < 500 ms each); the fifth panel,
  *     AI usage, is a link to the sub-project 6 usage view and has no endpoint here;
- *   GET /dashboard/leadership for a holder of an organisation-scope grant (aim < 500 ms).
+ *   GET /dashboard/leadership for a holder of an organisation-scope grant (aim < 500 ms);
+ *   GET /dashboard/home (sub-project 11a.5, aim < 500 ms) for the Administrator, who is in 10 projects, and for the
+ *     leadership holder (organisation items only).
+ * `--home-only` times only the Home requests.
  *
  * `--seed-only` seeds and stops (nothing is deleted, nothing is timed), for a database used for a browser smoke test.
  * It accepts a database whose name ends in `_bench` or `_smoke`; the timed run accepts only `_bench`. The seed leaves the
@@ -37,7 +40,7 @@ export const ADMIN_EMAIL = 'bench-admin@example.org';
 export const LEADER_EMAIL = 'bench-leader@example.org';
 
 /** Aims in ms, from spec section 14. */
-const AIMS = { me: 300, project: 200, panel: 500, leadership: 500 } as const;
+const AIMS = { me: 300, project: 200, panel: 500, leadership: 500, home: 500 } as const;
 
 const percentile = (xs: number[], q: number): number => [...xs].sort((a, b) => a - b)[Math.ceil(q * xs.length) - 1];
 const ms = (n: number): string => `${n.toFixed(1)} ms`;
@@ -199,7 +202,7 @@ export interface Row {
   met: boolean;
 }
 
-export async function runDashboardsBench(databaseUrl: string, opts: { seedOnly?: boolean } = {}, log: (m: string) => void = console.log): Promise<Row[]> {
+export async function runDashboardsBench(databaseUrl: string, opts: { seedOnly?: boolean; homeOnly?: boolean } = {}, log: (m: string) => void = console.log): Promise<Row[]> {
   if (opts.seedOnly) assertSeedDatabase(databaseUrl);
   else assertBenchDatabase(databaseUrl);
   const pool = new Pool({ connectionString: databaseUrl, max: 10 });
@@ -246,12 +249,16 @@ export async function runDashboardsBench(databaseUrl: string, opts: { seedOnly?:
         return row;
       };
       const rows: Row[] = [];
-      rows.push(await measure('GET /dashboard/me', AIMS.me, admin, '/dashboard/me'));
-      rows.push(await measure('GET /projects/:id/dashboard', AIMS.project, admin, `/projects/${projectId}/dashboard`));
-      for (const panel of ['progress', 'problems', 'system', 'trends']) {
-        rows.push(await measure(`GET /admin/analytics?panel=${panel}`, AIMS.panel, admin, `/admin/analytics?panel=${panel}`));
+      if (!opts.homeOnly) {
+        rows.push(await measure('GET /dashboard/me', AIMS.me, admin, '/dashboard/me'));
+        rows.push(await measure('GET /projects/:id/dashboard', AIMS.project, admin, `/projects/${projectId}/dashboard`));
+        for (const panel of ['progress', 'problems', 'system', 'trends']) {
+          rows.push(await measure(`GET /admin/analytics?panel=${panel}`, AIMS.panel, admin, `/admin/analytics?panel=${panel}`));
+        }
+        rows.push(await measure('GET /dashboard/leadership (organisation scope)', AIMS.leadership, leader, '/dashboard/leadership'));
       }
-      rows.push(await measure('GET /dashboard/leadership (organisation scope)', AIMS.leadership, leader, '/dashboard/leadership'));
+      rows.push(await measure('GET /dashboard/home (Administrator, 10 projects)', AIMS.home, admin, '/dashboard/home'));
+      rows.push(await measure('GET /dashboard/home (organisation-scope leadership)', AIMS.home, leader, '/dashboard/home'));
       log('');
       log('| Request | Aim p95 | p50 | p95 | max | Result |');
       log('|---|---|---|---|---|---|');
@@ -271,7 +278,7 @@ if (require.main === module) {
     console.error('Set DATABASE_URL to a migrated database whose name ends in _bench (or _smoke with --seed-only).');
     process.exit(1);
   }
-  runDashboardsBench(url, { seedOnly: process.argv.includes('--seed-only') }).then(
+  runDashboardsBench(url, { seedOnly: process.argv.includes('--seed-only'), homeOnly: process.argv.includes('--home-only') }).then(
     () => process.exit(0),
     (err: unknown) => {
       console.error(err instanceof Error ? err.message : err);

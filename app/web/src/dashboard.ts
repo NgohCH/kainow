@@ -6,7 +6,6 @@
 import type { FinanceSummary } from './finance.ts';
 import { plural } from './format.ts';
 import { STOPPED_LABEL, type Stopped } from './ui/graphics.ts';
-import { HOME_SECTIONS, type HomeSection } from './prefs.ts';
 import type { LineStatus } from './resources.ts';
 import type { TaskStatus } from './records.ts';
 import type { ProjectStatus } from './projects.ts';
@@ -276,20 +275,6 @@ export function overdueDaysLabel(n: number): string {
 export function homeQuery(home: { includeArchived: boolean; showCompleted: boolean }, ready: boolean): string {
   const on = (v: boolean) => (ready && v ? 1 : 0);
   return `includeArchived=${on(home.includeArchived)}&showCompleted=${on(home.showCompleted)}`;
-}
-
-/** The sections to draw, in saved order. "Needs you" is first and is never hidden. */
-export function visibleHomeSections(order: readonly HomeSection[], hidden: readonly HomeSection[]): HomeSection[] {
-  const rest = HOME_SECTIONS.filter((s) => s !== 'needsYou');
-  const ordered = [...order.filter((s) => s !== 'needsYou' && rest.includes(s)), ...rest.filter((s) => !order.includes(s))];
-  return ['needsYou', ...ordered.filter((s) => !hidden.includes(s))];
-}
-
-/** Expanded flags with every shown project set to `open`; choices for projects not shown are kept. */
-export function expandAllPatch(saved: Record<string, boolean>, shownIds: readonly string[], open: boolean): Record<string, boolean> {
-  const out = { ...saved };
-  for (const id of shownIds) out[id] = open;
-  return out;
 }
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];

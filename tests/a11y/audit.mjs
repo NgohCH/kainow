@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const pg = createRequire(join(here, '..', '..', 'app', 'package.json'))('pg');
 import { randomUUID } from 'node:crypto';
-import { ganttWalk, outsideWalk, subProjectsWalk, walkthrough } from './walkthrough.mjs';
+import { ganttWalk, homeDashboardWalk, outsideWalk, subProjectsWalk, walkthrough } from './walkthrough.mjs';
 
 const base = process.env.KAINOW_URL ?? 'http://localhost:3066';
 const EMAIL = process.env.KAINOW_EMAIL ?? 'a11y@example.org';
@@ -256,14 +256,17 @@ async function ownWindow(theirCookie, width) {
 }
 {
   const [wide, narrow] = [await ownWindow(cookie, 1200), await ownWindow(cookie, 375)];
-  // KAINOW_SUB_PROJECTS_ONLY=1: only the sub-projects walk; KAINOW_GANTT_ONLY=1: only the Gantt walk; KAINOW_OUTSIDE_ONLY=1:
-  // only the outside-members walk (quick checks while working on their screens).
-  const only = process.env.KAINOW_SUB_PROJECTS_ONLY ? 'sub-projects' : process.env.KAINOW_GANTT_ONLY ? 'gantt' : process.env.KAINOW_OUTSIDE_ONLY ? 'outside' : null;
+  // KAINOW_SUB_PROJECTS_ONLY=1: only the sub-projects walk; KAINOW_GANTT_ONLY=1: only the Gantt walk; KAINOW_HOME_ONLY=1: only
+  // the Home dashboard walk; KAINOW_OUTSIDE_ONLY=1: only the outside-members walk (quick checks while working on their screens).
+  const only = process.env.KAINOW_SUB_PROJECTS_ONLY ? 'sub-projects' : process.env.KAINOW_GANTT_ONLY ? 'gantt' : process.env.KAINOW_HOME_ONLY ? 'home' : process.env.KAINOW_OUTSIDE_ONLY ? 'outside' : null;
   if (!only) await walkthrough({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, expectRefusal, user, memberId, department });
   // Sub-project 11a.3 (D144): a parent, its sub-projects, shared items and announcements, while one approval is enough.
   if (!only || only === 'sub-projects') await subProjectsWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, user, department });
   // Sub-project 11a.4 (D145): the Gantt chart, forecasts, Reschedule and the parent's Gantt, while one approval is enough.
   if (!only || only === 'gantt') await ganttWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, user, memberId, department });
+  // Sub-project 11a.5 (D146): Home as a dashboard for a team member, a lead and the Administrator, arranging (by keyboard
+  // too) and the lists its numbers open.
+  if (!only || only === 'home') await homeDashboardWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, user, department });
   // Outside members and sign-in with Microsoft or Google (D147 to D151), through the fake OpenID provider. From here on the
   // sign-in page offers Microsoft and Google first.
   if (!only || only === 'outside') await outsideWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, newWindow, user, memberId, readLog });
@@ -271,7 +274,7 @@ async function ownWindow(theirCookie, width) {
   await narrow.close();
 }
 // KAINOW_WALK_ONLY=1: stop after the walks (a quick check while working on their screens; the full run is the one that counts).
-if (process.env.KAINOW_WALK_ONLY || process.env.KAINOW_SUB_PROJECTS_ONLY || process.env.KAINOW_GANTT_ONLY || process.env.KAINOW_OUTSIDE_ONLY) {
+if (process.env.KAINOW_WALK_ONLY || process.env.KAINOW_SUB_PROJECTS_ONLY || process.env.KAINOW_GANTT_ONLY || process.env.KAINOW_HOME_ONLY || process.env.KAINOW_OUTSIDE_ONLY) {
   await db.end();
   await browser.close();
   report();
@@ -532,8 +535,8 @@ async function boardsAndLook(page, theme, width) {
       ['my tasks as a board', { myTasks: 'board' }, '#/my-tasks'],
       ['my tasks by project', { myTasks: 'project' }, '#/my-tasks'],
       ['my tasks by due date', { myTasks: 'due' }, '#/my-tasks'],
-      ['home, Needs you as a board', { needsYou: 'board' }, '#/'],
-      ['home, Needs you by project', { needsYou: 'project' }, '#/'],
+      ['needs you page as a board', { needsYou: 'board' }, '#/needs-you'],
+      ['needs you page by project', { needsYou: 'project' }, '#/needs-you'],
     ]) {
       must(label, await prefsWith({ theme: mode, views }));
       await goFresh(page, hash);

@@ -78,6 +78,19 @@ describe('outside members: the walls on organisation-wide routes', { skip: SKIP_
       assert.ok(JSON.stringify((await out.request('GET', '/dashboard/me')).body).includes('Pulsar sub'), 'Home names P');
       assert.ok(JSON.stringify((await out.request('GET', '/email-preferences')).body).includes('Pulsar sub'), 'email preferences name P');
     });
+    test('the Home dashboard and the projects behind its numbers show P only, and no Organisation items', async () => {
+      // Even an account somehow carrying the Administrator role gets nothing organisation-wide while it is outside.
+      await t.pool.query(`UPDATE users SET role = 'enterprise_administrator' WHERE email = 'out@partnerco.example'`);
+      const home = await out.request('GET', '/dashboard/home');
+      assert.equal(home.status, 200, JSON.stringify(home.body));
+      assert.equal(home.body.groups.org, null, JSON.stringify(home.body.groups));
+      assert.ok(!JSON.stringify(home.body).includes('Rhodium'), JSON.stringify(home.body));
+      for (const has of ['overdue', 'not_started']) {
+        const r = await out.request('GET', `/dashboard/home/projects?has=${has}`);
+        assert.equal(r.status, 200, JSON.stringify(r.body));
+        assert.ok(!JSON.stringify(r.body).includes('Rhodium'), JSON.stringify(r.body));
+      }
+    });
     test('the parent Q is read by name only (D144)', async () => {
       const r = await out.request('GET', `/projects/${parentQ}`);
       assert.equal(r.status, 200, JSON.stringify(r.body));

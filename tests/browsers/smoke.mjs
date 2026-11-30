@@ -287,25 +287,103 @@ const STEPS = [
     await page.getByText('Authorised: it is now on the Work tab.').waitFor();
     await page.locator('li.work-item').filter({ has: page.locator('strong', { hasText: exactly(text) }) }).getByRole('link', { name: /^authorised: open the decision/ }).waitFor();
   }],
-  ['Personal dashboard', async (page) => {
+  ['Home dashboard: tiles, charts and lists', async (page) => {
+    // Home (11a.5): a band of tiles, a band of charts and a band of lists, each under a heading for screen readers.
     await menuLink(page, 'Home');
-    await page.getByRole('heading', { name: 'Needs you', level: 2 }).waitFor();
-    await page.getByRole('heading', { name: 'My tasks', level: 2 }).waitFor();
+    await page.getByRole('heading', { name: /^Good (morning|afternoon|evening)/, level: 1 }).waitFor();
+    await page.getByRole('region', { name: 'Your figures' }).locator('a.stat-tile').first().waitFor();
+    // A chart, then the same numbers as a table, and back.
+    const chart = page.getByRole('region', { name: 'Charts' }).locator('.chart').first();
+    await chart.waitFor();
+    const toggle = chart.getByRole('button', { name: 'Show as a table' });
+    await toggle.click();
+    await chart.locator('table').waitFor();
+    await notSideways(page);
+    await toggle.click();
+    await chart.locator('table').waitFor({ state: 'detached' });
+    // The Needs you list, with its "All n ›" link to the full page.
+    const lists = page.getByRole('region', { name: 'Lists' });
+    await lists.getByRole('heading', { name: 'Needs you', level: 3, exact: true }).waitFor();
+    await lists.getByRole('link', { name: /^All \d+ items that need you/ }).waitFor();
   }],
-  ['Needs you as a board and by project', async (page) => {
-    // Home's Needs you: columns of boxes (D142), and by project (D141).
+  ['Needs you page as a board and by project', async (page) => {
+    // Home's Needs you "All n ›" opens #/needs-you: the whole queue, as a board (D142) or by project (D141).
+    await page.getByRole('region', { name: 'Lists' }).getByRole('link', { name: /^All \d+ items that need you/ }).click();
+    await page.getByRole('heading', { name: 'Needs you', level: 1 }).waitFor();
     await chooseView(page, 'View', 'board');
     await page.getByRole('group', { name: 'Needs you' }).locator('.task-box:visible').first().waitFor();
+    if ((await page.locator('main .project-group').count()) > 0) throw new Error('Needs you as a board also shows project groups');
     await notSideways(page);
-    // Only inside the Needs you box: Home's My tasks section is always by project.
-    const needsYou = page.locator('main section.box').filter({ has: page.getByRole('heading', { name: 'Needs you', level: 2, exact: true }) });
-    if ((await needsYou.locator('.project-group').count()) > 0) throw new Error('Needs you as a board also shows project groups');
     await chooseView(page, 'View', 'project');
-    await needsYou.locator('.project-group').first().waitFor();
-    if ((await needsYou.locator('.board, .task-box').count()) > 0) throw new Error('Needs you by project still shows a board');
+    await page.locator('main .project-group').first().waitFor();
+    if ((await page.locator('main .board, main .task-box').count()) > 0) throw new Error('Needs you by project still shows a board');
     await notSideways(page);
     await chooseView(page, 'View', 'board');
-    await needsYou.locator('.board').first().waitFor();
+    await page.locator('main .board').first().waitFor();
+  }],
+  ["Open a tile's list", async (page) => {
+    // "My overdue tasks" opens My tasks with only the overdue ones, and says so ("Showing: overdue").
+    await menuLink(page, 'Home');
+    await page.getByRole('region', { name: 'Your figures' }).locator('a.stat-tile').filter({ hasText: 'My overdue tasks' }).click();
+    await page.getByRole('heading', { name: 'My tasks', level: 1 }).waitFor();
+    await page.locator('main .chip').filter({ hasText: 'Showing: overdue' }).waitFor();
+    const at = await page.evaluate(() => location.hash);
+    if (at !== '#/my-tasks?show=overdue') throw new Error(`the tile opened ${at}`);
+  }],
+  ['Arrange Home', async (page) => {
+    // Arrange my page (11a.5 spec 8): remove a tile, add it back, move one by keyboard; the order is kept after a reload;
+    // Put back the default restores the starting page.
+    const saved = () => page.waitForResponse((r) => r.url().endsWith('/me/preferences') && r.request().method() === 'PUT' && r.ok());
+    const figures = page.getByRole('region', { name: 'Your figures' });
+    // Read through a CSS scope: in Firefox 159 (Playwright 1.65.1) reading several elements under a role locator
+    // (evaluateAll, allTextContents) crashes the page; clicks and waits under it are fine.
+    const band = page.locator('main section[aria-labelledby="home-figures"]');
+    const shownTiles = () => band.locator('.stat-label').evaluateAll((xs) => xs.map((x) => x.textContent.trim()));
+    const arrangedTiles = () => band.locator('.arrange-item').evaluateAll((xs) => xs.map((x) => x.getAttribute('aria-label')));
+    await menuLink(page, 'Home');
+    await figures.locator('a.stat-tile').first().waitFor();
+    const start = await shownTiles();
+    await page.getByRole('button', { name: 'Arrange my page' }).click();
+    await page.getByRole('button', { name: 'Done', exact: true }).waitFor();
+    const tile = 'My overdue tasks';
+    // Remove it: it leaves the band and is offered in the tray.
+    let save = saved();
+    await figures.getByRole('button', { name: `Remove ${tile}`, exact: true }).click();
+    await save;
+    await figures.getByRole('group', { name: tile, exact: true }).waitFor({ state: 'detached' });
+    // Add it back: it comes at the end of its band.
+    save = saved();
+    await page.getByRole('region', { name: 'Add to your page' }).getByRole('button', { name: `Add ${tile}`, exact: true }).click();
+    await save;
+    await figures.getByRole('group', { name: tile, exact: true }).waitFor();
+    const added = await arrangedTiles();
+    if (added[added.length - 1] !== tile) throw new Error(`${tile} was not added at the end: ${added.join(', ')}`);
+    // Move the first tile one place later by keyboard: Space picks it up, ArrowRight moves it, Space drops it.
+    await figures.locator('.arrange-handle').first().focus();
+    save = saved();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Space');
+    await save;
+    const arranged = await arrangedTiles();
+    if (arranged[1] !== added[0] || arranged[0] !== added[1]) throw new Error(`the keyboard did not move ${added[0]}: ${arranged.join(', ')}`);
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    // A reload keeps the arrangement.
+    await page.reload();
+    await figures.locator('a.stat-tile').first().waitFor();
+    const kept = await shownTiles();
+    if (kept.join('|') !== arranged.join('|')) throw new Error(`after a reload Home shows ${kept.join(', ')}, not ${arranged.join(', ')}`);
+    // Put back the default, after its question.
+    await page.getByRole('button', { name: 'Arrange my page' }).click();
+    page.once('dialog', (d) => d.accept());
+    save = saved();
+    await page.getByRole('button', { name: 'Put back the default' }).click();
+    await save;
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    await page.reload();
+    await figures.locator('a.stat-tile').first().waitFor();
+    const back = await shownTiles();
+    if (back.join('|') !== start.join('|')) throw new Error(`Put back the default shows ${back.join(', ')}, not ${start.join(', ')}`);
   }],
   ['My tasks: board, by project and by due date', async (page) => {
     await menuLink(page, 'My tasks');
@@ -365,7 +443,7 @@ const STEPS = [
     await choose('Spacing', 'Compact');
     await page.locator('html[data-theme="dark"][data-menu="dark"][data-density="compact"]').waitFor({ state: 'attached' });
     await menuLink(page, 'Home');
-    await page.getByRole('heading', { name: 'Needs you', level: 2 }).waitFor();
+    await page.getByRole('region', { name: 'Lists' }).getByRole('heading', { name: 'Needs you', level: 3, exact: true }).waitFor();
     await notSideways(page);
     await openProject(page, WORK_PROJECT);
     await projectTab(page, 'Work');
@@ -413,6 +491,11 @@ const STEPS = [
     run.parentId = page.url().match(/#\/projects\/([0-9a-f-]{36})/)[1];
     // The creator is its Project Manager; the Administrator is also its Owner, so it may authorise its shared items.
     await sql("INSERT INTO memberships (id, project_id, user_id, role, starts_on) SELECT $1, $2, id, 'owner', (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date - 1 FROM users WHERE email = $3", [randomUUID(), run.parentId, EMAIL]);
+    // The page's own reads finish first: WebKit reports a read cut short by the reload as a page error ("… due to access
+    // control checks"), which is the reload's doing, not Kainow's. (A hash change is no navigation, so "networkidle" does
+    // not wait for them: the page is waited on until nothing says Loading, then a moment more.)
+    await page.waitForFunction(() => !document.querySelector('main .loading'));
+    await wait(1500);
     await page.reload();
     await page.getByRole('heading', { name: run.parentName, level: 1 }).waitFor();
     await moveTo(page, 'Move to Planned');
@@ -680,8 +763,19 @@ async function sql(text, params = []) {
 
 /** A lifecycle change on the project's Overview: its button, then the same button in the form it opens. */
 async function moveTo(page, label) {
-  await page.locator('main').getByRole('button', { name: label, exact: true }).first().click();
-  await page.getByRole('form', { name: label }).getByRole('button', { name: label, exact: true }).click();
+  // In Firefox a press made while the Overview is still drawing its parts can be lost (the form does not open); the
+  // button is pressed again then, up to three times.
+  const form = page.getByRole('form', { name: label });
+  for (let i = 0; ; i++) {
+    await page.locator('main').getByRole('button', { name: label, exact: true }).first().click();
+    try {
+      await form.waitFor({ timeout: 4000 });
+      break;
+    } catch (e) {
+      if (i === 2) throw e;
+    }
+  }
+  await form.getByRole('button', { name: label, exact: true }).click();
   await page.getByText(`${label}: done.`).waitFor();
 }
 

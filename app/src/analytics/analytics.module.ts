@@ -14,6 +14,6 @@ import { ViewsService } from './views.service';
   imports: [ResourcesModule, OpsModule],
   controllers: [AnalyticsController],
   providers: [PanelsService, ResourcesPanelService, SystemService, TrendsService, DrillService, ViewsService, OperationsPanelService],
-  exports: [PanelsService],
+  exports: [PanelsService, TrendsService],
 })
 export class AnalyticsModule {}

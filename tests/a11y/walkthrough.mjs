@@ -27,13 +27,13 @@ function helpers({ base, db, check, wide, narrow }) {
   const text = (page, scope = 'main') => page.$eval(scope, (e) => e.innerText.replace(/\s+/g, ' '));
   const hashOf = (page) => page.evaluate(() => location.hash);
   /**
-   * How Home's Needs you box is drawn: 'project' (project groups, no board) or 'board' (a board, no project groups), else
-   * what it holds. Only that box: Home's My tasks section is always by project.
+   * How the Needs you page (`#/needs-you`, 11a.5) draws the queue: 'project' (project groups, no board) or 'board' (a
+   * board, no project groups), else what it holds.
    */
   const needsYouView = (page) =>
     page.evaluate(() => {
-      const box = [...document.querySelectorAll('main section.box')].find((s) => s.querySelector(':scope > .box-title')?.textContent.trim() === 'Needs you');
-      if (!box) return 'no Needs you box';
+      const box = location.hash.startsWith('#/needs-you') ? document.querySelector('main') : null;
+      if (!box) return 'not the Needs you page';
       const groups = box.querySelectorAll('.project-group').length;
       const board = box.querySelectorAll('.board, .task-box').length;
       return groups > 0 && board === 0 ? 'project' : board > 0 && groups === 0 ? 'board' : `${groups} project groups and ${board} board parts`;
@@ -392,8 +392,9 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
   await both('project tab bar and Stages of a closed project', `#/projects/${lifeId}/settings`);
 
   // --- D141: Home and My tasks by project ---------------------------------------------------------------------------------------
-  await both('home, Needs you by project and My tasks by project', '#/', (page) => fill(page, 'View', 'project'));
-  say((await needsYouView(wide)) === 'project', `Home's Needs you is not by project (${await needsYouView(wide)})`);
+  // Since 11a.5 the Needs you view is chosen on its own page; Home shows a compact list.
+  await both('needs you page by project', '#/needs-you', (page) => fill(page, 'View', 'project'));
+  say((await needsYouView(wide)) === 'project', `the Needs you page is not by project (${await needsYouView(wide)})`);
   await both('my tasks as a board', '#/my-tasks', (page) => fill(page, 'View', 'board'));
   await both('my tasks by project, every row of a box shown', '#/my-tasks', async (page) => { await fill(page, 'View', 'project'); await press(page, /^Show all \d+$/); });
   await both('my tasks by project, a box closed', '#/my-tasks', async (page) => { await fill(page, 'View', 'project'); await page.click('main .project-group-toggle'); });
@@ -549,13 +550,14 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
     ['task page', taskHash(kiosks.taskId)],
     ['my profile', '#/me'],
     ['projects with History', '#/projects'],
-    ['home by project', '#/'],
+    ['home', '#/'],
+    ['needs you page by project', '#/needs-you'],
     ['timeline of a closed project', `#/projects/${lifeId}/timeline`],
     ['duplicate project', `#/projects/${copyId}/duplicate`],
     ['proposals', `#/projects/${copyId}/proposals`],
   ]) {
     await both(`${label}, Dark`, hash);
-    if (label === 'home by project') say((await needsYouView(wide)) === 'project', `Home's Needs you in Dark is not by project (${await needsYouView(wide)})`);
+    if (label === 'needs you page by project') say((await needsYouView(wide)) === 'project', `the Needs you page in Dark is not by project (${await needsYouView(wide)})`);
   }
   // Choosing a style on My profile changes the tabs at once, and it is kept.
   await open(wide, '#/me');
@@ -871,7 +873,7 @@ export async function ganttWalk({ base, db, api, must, check, wide, narrow, user
   for (const scheme of ['Light', 'Dark']) {
     // Needs you by project, so every waiting line shows at 375 px too (the board shows one column at a time there).
     must(scheme, await prefs(scheme === 'Dark' ? 'dark' : 'light', 'gantt', 'project'));
-    await both(`${scheme}, Home with a Reschedule waiting in Needs you (by project)`, '#/', async (page) => {
+    await both(`${scheme}, Needs you page with a Reschedule waiting (by project)`, '#/needs-you', async (page) => {
       await sees(page, 'Reschedule a task');
       // Its link opens the Timeline, where the whole batch is approved (ruling 7 of D145).
       say(await page.$(`main a[href="${timeline}"]`), 'Needs you does not link the Reschedule to the Timeline');
@@ -1133,4 +1135,191 @@ export async function outsideWalk({ base, db, api, must, check, wide, narrow, ne
   await janePrefs('light', true);
   await janeWide.close();
   await janeNarrow.close();
+}
+
+/**
+ * The Home dashboard walk (11a.5, D146): a project, "Home access check", led by the Administrator (Project Manager) and a
+ * second lead ("home.lead.a11y", its Owner), with a team member ("home.team.a11y"), and tasks for each of them, some overdue, due
+ * soon, blocked and finished. Audited at both widths, in Light and in Dark: Home for the team member, the lead and the
+ * Administrator (each sees the starting page for their roles: tiles, charts and lists), Home arranging with the "Add to
+ * your page" tray (opened from the person menu's "Arrange my Home page" at 1200 px), a chart shown as a table, and the
+ * lists a number opens: `#/needs-you?kind=question`, `#/my-tasks?show=overdue` and `#/projects?has=overdue`.
+ *
+ * Keyboard only, at each width: Tab from "Arrange my page" reaches the first tile's handle; Space picks it up, ArrowRight
+ * moves it and the live region says "moved to position 2"; Space drops it there (saved). A second pick-up, ArrowRight and
+ * Escape put it back: the order is as before and focus is still on the handle. Then a tile's link ("My overdue tasks")
+ * opens My tasks with "Showing: overdue" and as many rows as the tile's number. `signInAs(email)` gives another person's
+ * page (1200 px; the walk also looks at it at 375 px).
+ */
+export async function homeDashboardWalk({ base, db, api, must, check, wide, narrow, signInAs, user, department }) {
+  const { say, open, settle, hashOf, sees, press, both, focused } = helpers({ base, db, check, wide, narrow });
+  const role = (projectId, who, r) =>
+    db.query(`insert into memberships (id, project_id, user_id, role, starts_on) values ($1, $2, $3, $4, ${TODAY} - 1)`, [randomUUID(), projectId, who, r]);
+  const person = async (email, name) => {
+    const id = randomUUID();
+    await db.query("insert into users (id, email, display_name, role) values ($1, $2, $3, 'member')", [id, email, name]);
+    return id;
+  };
+  // Another person's display choices, written as Kainow stores them (only the theme here; the rest is the default).
+  const theirTheme = (who, theme) =>
+    db.query(
+      'insert into user_preferences (user_id, prefs, updated_at) values ($1, $2, now()) on conflict (user_id) do update set prefs = excluded.prefs, updated_at = excluded.updated_at',
+      [who, JSON.stringify({ theme })],
+    );
+  const VIEWS = { views: { myTasks: 'due', needsYou: 'board' } };
+  const myPrefs = (theme) => api('PUT', '/me/preferences', { theme, accent: 'red', accentChosen: theme !== 'light', ...VIEWS });
+
+  // --- The people, the project and their tasks ----------------------------------------------------------------------------
+  const lead = await person('home.lead.a11y@example.org', 'Lena Lead');
+  const team = await person('home.team.a11y@example.org', 'Tara Team');
+  const project = must('home project', await api('POST', '/projects', { name: 'Home access check', purpose: 'Check the Home dashboard with axe.', owningDepartmentId: department.id })).project;
+  await role(project.id, lead, 'owner');
+  await role(project.id, team, 'member');
+  for (const to of ['planned', 'active']) must(`home project ${to}`, await api('POST', `/projects/${project.id}/transition`, { to }));
+  const task = (title, who, due, status = 'not_started') =>
+    db.query(
+      `insert into tasks (id, project_id, depth, title, assignee_id, due_on, status, authorised_by, authorised_at, completed_at)
+       values ($1, $2, 0, $3, $4, ${TODAY} + $5::int, $6, $7, now() - interval '20 days', case when $6 = 'completed' then now() - interval '5 days' end)`,
+      [randomUUID(), project.id, title, who, due, status, user],
+    );
+  await task('Check the Home figures', user, -3);
+  await task('Agree the floor plan', lead, -2, 'in_progress');
+  await task('Order the signs', lead, 2);
+  await task('Hire the van', lead, 10, 'blocked');
+  await task('Print the floor plan', team, -1);
+  await task('Collect the keys', team, 3, 'in_progress');
+  await task('Label the boxes', team, -6, 'completed');
+  const proposal = randomUUID();
+  await db.query("insert into human_proposals (id, project_id, kind, text, proposed_by, proposed_at, review_status, reviewed_by, reviewed_at) values ($1, $2, 'question', 'x', $3, now(), 'approved', $3, now())", [proposal, project.id, user]);
+  await db.query("insert into questions (id, project_id, text, requester_id, status, origin_proposal_id, authorised_by, authorised_at) values ($1, $2, 'Which door do the visitors use?', $3, 'open', $4, $3, now())", [randomUUID(), project.id, lead, proposal]);
+
+  /** Home drawn: its three bands, each with its items, and no "Loading" left. */
+  const homeDrawn = async (page) => {
+    await page.waitForSelector('main section[aria-labelledby="home-figures"] .stat-tile', { timeout: 10_000 });
+    await page.waitForSelector('main section[aria-labelledby="home-charts"] .chart', { timeout: 10_000 });
+    await page.waitForSelector('main section[aria-labelledby="home-lists"] .box', { timeout: 10_000 });
+    await settle(page);
+  };
+  /** The labels of the tiles band, in order. */
+  const tiles = (page) => page.$$eval('main section[aria-labelledby="home-figures"] .stat-label', (xs) => xs.map((x) => x.textContent.trim()));
+  /** The keys of the tiles band while arranging, in order (from the handles' ids). */
+  const tileKeys = (page) => page.$$eval('main section[aria-labelledby="home-figures"] .arrange-handle', (xs) => xs.map((x) => x.id.replace('arrange-handle-', '')));
+  /** What the tiles band's polite live region says. */
+  const said = (page) => page.$eval('main section[aria-labelledby="home-figures"] [aria-live="polite"]', (e) => e.textContent.trim());
+
+  // --- Home for the team member and the lead, at both widths, Light and Dark -------------------------------------------------
+  for (const [who, id, email, wants, never] of [
+    ['team member', team, 'home.team.a11y@example.org', ['My overdue tasks', 'Due soon', 'My blocked tasks', 'Finished in 30 days'], ['Significant risks', 'Active projects']],
+    ['lead (Owner)', lead, 'home.lead.a11y@example.org', ['My overdue tasks', 'Due soon', 'Waiting for my review', 'Blocked in my projects', 'My current projects', 'Significant risks', 'Open questions'], ['Active projects']],
+  ]) {
+    const them = await signInAs(email);
+    for (const theme of ['light', 'dark']) {
+      await theirTheme(id, theme);
+      for (const [name, width] of [['narrow', 375], ['wide', 1200]]) {
+        await them.page.setViewport({ width, height: 800 });
+        await open(them.page, '#/');
+        await homeDrawn(them.page);
+        say((await them.page.$eval('html', (e) => e.getAttribute('data-theme'))) === theme, `${who}'s Home is not in ${theme}`);
+        const seen = await tiles(them.page);
+        for (const w of wants) say(seen.includes(w), `${who}'s Home has no "${w}" tile: ${seen.join(', ')}`);
+        for (const w of never) say(!seen.includes(w), `${who}'s Home shows "${w}": ${seen.join(', ')}`);
+        await check(`${name}: ${theme === 'dark' ? 'Dark' : 'Light'}, Home for a ${who}`, them.page);
+      }
+    }
+    await them.close();
+  }
+
+  // --- The Administrator: Home, arranging with the tray, a chart as a table and the filtered lists -------------------------
+  for (const theme of ['light', 'dark']) {
+    const scheme = theme === 'dark' ? 'Dark' : 'Light';
+    must(theme, await myPrefs(theme));
+    await both(`${scheme}, Home for the Administrator (organisation, project and own items)`, '#/', async (page) => {
+      await homeDrawn(page);
+      const seen = await tiles(page);
+      for (const w of ['Active projects', 'Overdue across the organisation', 'My overdue tasks']) say(seen.includes(w), `the Administrator's Home has no "${w}" tile: ${seen.join(', ')}`);
+    });
+    await both(`${scheme}, Home arranging, with the "Add to your page" tray`, '#/', async (page) => {
+      await homeDrawn(page);
+      if (page === wide) {
+        // The person menu's "Arrange my Home page" opens Home arranging, and the address goes back to #/.
+        await page.click('#person-menu-button');
+        await wait(200);
+        await press(page, 'Arrange my Home page', '#person-menu-panel');
+      } else await page.click('#home-arrange');
+      await page.waitForSelector('main .arrange-tray', { timeout: 8000 });
+      await page.waitForSelector('main section[aria-labelledby="home-figures"] .arrange-handle', { timeout: 8000 });
+      say((await page.$eval('#home-arrange', (e) => e.getAttribute('aria-pressed'))) === 'true', '"Arrange my page" is not pressed while arranging');
+      await sees(page, 'Add to your page');
+      await sees(page, 'Always shown');
+      say((await hashOf(page)) === '#/', `arranging left the address at ${await hashOf(page)}`);
+    });
+    await both(`${scheme}, Home with a chart shown as a table`, '#/', async (page) => {
+      await homeDrawn(page);
+      const toggle = await page.$('main .chart-toggle');
+      say(toggle, 'no "Show as a table" on a chart');
+      await toggle.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      await toggle.click();
+      await wait(200);
+      say((await toggle.evaluate((e) => e.getAttribute('aria-pressed'))) === 'true', '"Show as a table" is not pressed');
+      say(await page.$('main .chart table'), 'the chart is not shown as a table');
+    });
+    await both(`${scheme}, Needs you, only the questions to resolve`, '#/needs-you?kind=question', (page) => sees(page, 'Showing: questions to resolve'));
+    await both(`${scheme}, My tasks, only the overdue ones`, '#/my-tasks?show=overdue', (page) => sees(page, 'Showing: overdue'));
+    await both(`${scheme}, Projects, those with overdue tasks`, '#/projects?has=overdue', (page) => sees(page, 'Behind this number'));
+  }
+  must('light', await myPrefs('light'));
+
+  // --- Keyboard only: pick up, move, drop; then pick up, move and Escape --------------------------------------------------------
+  for (const [name, page] of [['narrow', narrow], ['wide', wide]]) {
+    await open(page, '#/');
+    await homeDrawn(page);
+    await page.click('#home-arrange');
+    await page.waitForSelector('main section[aria-labelledby="home-figures"] .arrange-handle', { timeout: 8000 });
+    const before = await tileKeys(page);
+    say(before.length >= 3, `only ${before.length} tiles to arrange`);
+    await page.focus('#home-arrange');
+    for (let n = 0; n < 12 && !(await focused(page)).startsWith('arrange-handle-'); n++) await page.keyboard.press('Tab');
+    say((await focused(page)) === `arrange-handle-${before[0]}`, `Tab from "Arrange my page" reached "${await focused(page)}", not the first tile's handle`);
+    await page.keyboard.press('Space');
+    await wait(200);
+    await page.keyboard.press('ArrowRight');
+    await wait(300);
+    say((await said(page)).includes('moved to position 2'), `after ArrowRight the live region says "${await said(page)}"`);
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => document.querySelector('main .arrange-save')?.textContent.trim() === 'Saved', { timeout: 8000 });
+    const moved = await tileKeys(page);
+    say(moved[1] === before[0] && moved[0] === before[1], `the first tile did not move to position 2: ${moved.join(', ')}`);
+    say((await focused(page)) === `arrange-handle-${before[0]}`, `focus left the moved tile's handle for "${await focused(page)}"`);
+    await check(`${name}: Home arranging, a tile moved by keyboard`, page);
+    await page.keyboard.press('Space');
+    await wait(200);
+    await page.keyboard.press('ArrowRight');
+    await wait(300);
+    say((await tileKeys(page))[2] === before[0], `the second pick-up did not move the tile: ${(await tileKeys(page)).join(', ')}`);
+    await page.keyboard.press('Escape');
+    await wait(300);
+    say((await tileKeys(page)).join() === moved.join(), `Escape did not put the tile back: ${(await tileKeys(page)).join(', ')}`);
+    say((await focused(page)) === `arrange-handle-${before[0]}`, `after Escape focus is on "${await focused(page)}", not the tile's handle`);
+    say((await said(page)).includes('put back'), `after Escape the live region says "${await said(page)}"`);
+    await press(page, 'Done');
+    // The starting page again, for the next width and the rest of the audit.
+    must('starting page', await myPrefs('light'));
+  }
+
+  // --- A tile's link opens the list behind its number ---------------------------------------------------------------------------
+  await open(wide, '#/');
+  await homeDrawn(wide);
+  const overdue = await wide.$$eval('main section[aria-labelledby="home-figures"] a.stat-tile', (xs) =>
+    xs.map((x) => ({ label: x.querySelector('.stat-label')?.textContent.trim(), value: x.querySelector('.stat-value')?.textContent.trim(), href: x.getAttribute('href') })).find((x) => x.label === 'My overdue tasks'),
+  );
+  say(overdue && /^\d+$/.test(overdue.value) && Number(overdue.value) > 0, `no "My overdue tasks" tile with a number: ${JSON.stringify(overdue)}`);
+  await wide.evaluate((h) => document.querySelector(`main a.stat-tile[href="${h}"]`).scrollIntoView({ block: 'center' }), overdue.href);
+  await wide.click(`main a.stat-tile[href="${overdue.href}"]`);
+  await wide.waitForFunction((h) => location.hash === h, { timeout: 8000 }, '#/my-tasks?show=overdue');
+  await settle(wide);
+  await sees(wide, 'Showing: overdue');
+  const rows = await wide.$$eval('main table tbody tr', (xs) => xs.filter((x) => !x.querySelector('td[colspan]')).length);
+  say(rows === Number(overdue.value), `"My overdue tasks" says ${overdue.value}, and its list has ${rows} rows`);
+  await check('wide: My tasks opened from the "My overdue tasks" tile', wide);
+  must('reset preferences', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false }));
 }

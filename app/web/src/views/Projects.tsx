@@ -1,7 +1,9 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api, type AdminProjectRow, type Department, type Project, type ProjectSummary } from '../api.ts';
 import { go } from '../App.tsx';
-import { dayLabel, type PersonalDashboard, type PersonalProject } from '../dashboard.ts';
+import { dayLabel, onTimeLabel, type OnTime, type PersonalDashboard, type PersonalProject, updatedLabel } from '../dashboard.ts';
+import { behindCell, behindLine, behindQuery, type ProjectsFilter, parseRoute, projectsChip, projectsFilter } from '../route.ts';
+import { FilterChip } from '../ui/FilterChip.tsx';
 import { bannerText } from '../golive.ts';
 import { useGoLiveSummary } from './goLiveSummary.ts';
 import { OUTCOME_LABEL, STATUS_LABEL, type ProjectStatus, accessLabel, roleLabel } from '../projects.ts';
@@ -21,7 +23,14 @@ import { StageList } from './StageTemplates.tsx';
 
 const STATES: ProjectStatus[] = ['draft', 'planned', 'active', 'deferred', 'closed'];
 
-type Row = ProjectSummary & { measures?: PersonalProject['header']; manager: string | null };
+type Row = ProjectSummary & { measures?: PersonalProject['header']; onTime?: OnTime; manager: string | null };
+
+/** On-time completion as a sort value: lowest first; nothing due yet, or not shown, last. */
+const onTimeValue = (p: Row) => (p.onTime?.state === 'measured' ? p.onTime.percent : 101);
+const ON_TIME_COLUMN: Column<Row> = {
+  key: 'onTime', header: 'On time', sortValue: onTimeValue,
+  cell: (p) => (p.onTime ? onTimeLabel(p.onTime) : <span className="row-note">Not shown</span>),
+};
 
 const stageText = (p: Row) => (p.stage ? `${p.stage.stage}${p.stage.substage ? `, ${p.stage.substage}` : ''}` : 'No stage yet');
 
@@ -114,13 +123,17 @@ function flagsFor(p: Row): string[] {
 }
 
 /** The project list (spec 7.4, D138): a count by state as filters, the current projects, then History (Deferred and Closed), a new-project form, and for administrators every project's role holders. */
-export function Projects({ isAdmin, outside = false, history }: { isAdmin: boolean; /** An outside member creates no project (spec 4.2). */ outside?: boolean; history: { archived: boolean } | null }) {
+export function Projects({ isAdmin, outside = false, history, hash = '#/projects' }: { isAdmin: boolean; /** An outside member creates no project (spec 4.2). */ outside?: boolean; history: { archived: boolean } | null; hash?: string }) {
+  const query = parseRoute(hash).query.toString();
+  const filter = useMemo(() => projectsFilter(new URLSearchParams(query)), [query]);
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [all, setAll] = useState<AdminProjectRow[] | null>(null);
-  const [measures, setMeasures] = useState<Map<string, PersonalProject['header']>>(new Map());
+  const [measures, setMeasures] = useState<Map<string, PersonalProject>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [state, setState] = useState<ProjectStatus | null>(null);
+  const [state, setState] = useState<ProjectStatus | null>(filter.status ?? null);
+  // A new address sets the state filter again (`status=`).
+  useEffect(() => setState(filter.status ?? null), [filter.status]);
   const [archived, setArchived] = useState(false);
   const historyBox = useRef<HTMLDivElement>(null);
   const goLive = useGoLiveSummary(isAdmin);
@@ -135,7 +148,7 @@ export function Projects({ isAdmin, outside = false, history }: { isAdmin: boole
     );
     // Progress and what needs attention come from the personal dashboard; the table still works without them.
     api.get<PersonalDashboard>('/dashboard/me?includeArchived=1&showCompleted=0').then(
-      (d) => setMeasures(new Map(d.projects.map((p) => [p.id, p.header] as const))),
+      (d) => setMeasures(new Map(d.projects.map((p) => [p.id, p] as const))),
       () => undefined,
     );
   }, []);
@@ -172,18 +185,26 @@ export function Projects({ isAdmin, outside = false, history }: { isAdmin: boole
     return m;
   }, [all]);
 
-  const rows: Row[] = useMemo(() => (projects ?? []).map((p) => ({ ...p, measures: measures.get(p.id), manager: managers.get(p.id) ?? null })), [projects, measures, managers]);
+  const rows: Row[] = useMemo(
+    () => (projects ?? []).map((p) => ({ ...p, measures: measures.get(p.id)?.header, onTime: measures.get(p.id)?.expanded?.onTime, manager: managers.get(p.id) ?? null })),
+    [projects, measures, managers],
+  );
   const live = rows.filter((p) => !p.archived);
   const counts = (s: ProjectStatus) => live.filter((p) => p.status === s).length;
   // Sub-projects whose parent is listed fold under it; the rest stand on their own (D144).
   const family = useMemo(() => foldSubProjects(rows), [rows]);
-  const shown = groupProjects(family.top, state, archived);
+  const grouped = groupProjects(family.top, state, archived);
+  // `sort=onTime` (Home's On time tile): the current projects, lowest on-time completion first.
+  const byOnTime = filter.sort === 'onTime';
+  const shown = byOnTime && grouped.current ? { ...grouped, current: [...grouped.current].sort((a, b) => onTimeValue(a) - onTimeValue(b) || a.name.localeCompare(b.name)) } : grouped;
   const archivedCount = rows.length - live.length;
   const columns = useMemo(() => {
     const showManager = isAdmin && all !== null;
     const c = family.children;
-    return { current: rowColumns(showManager, undefined, c), deferred: rowColumns(showManager, 'deferred', c), closed: rowColumns(showManager, 'closed', c) };
-  }, [isAdmin, all, family]);
+    const current = rowColumns(showManager, undefined, c);
+    if (byOnTime) current.splice(2, 0, ON_TIME_COLUMN);
+    return { current, deferred: rowColumns(showManager, 'deferred', c), closed: rowColumns(showManager, 'closed', c) };
+  }, [isAdmin, all, family, byOnTime]);
 
   return (
     <main className="page">
@@ -205,6 +226,9 @@ export function Projects({ isAdmin, outside = false, history }: { isAdmin: boole
       )}
       {creating && <NewProject onCreated={(p) => go(`#/projects/${p.id}`)} />}
       {error && <p role="alert" className="error">{error}</p>}
+      <FilterChip chip={projectsChip(filter)} />
+      {filter.has ? <BehindThisNumber filter={filter} /> : (
+      <>
       <div className="stat-grid" role="group" aria-label="Show projects in one state">
         {STATES.map((s) => (
           <StatTile key={s} label="Projects" value={String(counts(s))} meaning={s} pressed={state === s} onPress={() => setState(state === s ? null : s)} />
@@ -242,8 +266,48 @@ export function Projects({ isAdmin, outside = false, history }: { isAdmin: boole
           </Box>
         </div>
       )}
-      {isAdmin && all && <AllProjects all={all} />}
+      </>
+      )}
+      {isAdmin && all && !filter.has && <AllProjects all={all} />}
     </main>
+  );
+}
+
+type Behind = { has: string; total: number; rows: { id: string; name: string; status: ProjectStatus; count: number }[]; computedAt: string };
+type BehindRow = Behind['rows'][number];
+
+/**
+ * The projects behind a Home number (11a.5 spec 7): a line with the total, then each project with its count in
+ * "Behind this number". The server counts them from the same measures as the tile, so the column adds up to it.
+ */
+function BehindThisNumber({ filter }: { filter: ProjectsFilter }) {
+  const q = behindQuery(filter);
+  const [data, setData] = useState<Behind | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!q) return;
+    let stale = false;
+    setData(null);
+    setError(null);
+    api.get<Behind>(`/dashboard/home/projects?${q}`).then(
+      (r) => !stale && setData(r),
+      (e: unknown) => !stale && setError(e instanceof ApiError ? e.message : 'These projects could not be loaded. Try again.'),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [q]);
+  const columns: Column<BehindRow>[] = [
+    { key: 'project', header: 'Project', sortValue: (r) => r.name.toLowerCase(), cell: (r) => <a href={`#/projects/${r.id}`}>{r.name}</a> },
+    { key: 'state', header: 'State', sortValue: (r) => STATES.indexOf(r.status), cell: (r) => <StatusLabel meaning={projectMeaning(r.status)} /> },
+    { key: 'count', header: 'Behind this number', sortValue: (r) => r.count, cell: (r) => behindCell(filter, r.count) },
+  ];
+  return (
+    <section aria-label="Projects behind this number">
+      {error && <p role="alert" className="error">{error}</p>}
+      {data && <p className="lede">{behindLine(filter, data.rows.length, data.total)} <span className="meta">· {updatedLabel(data.computedAt)}</span></p>}
+      <DataTable caption="Projects behind this number" columns={columns} rows={data?.rows ?? []} rowKey={(r) => r.id} loading={!data && !error} empty="No project has anything to count here." />
+    </section>
   );
 }
 
