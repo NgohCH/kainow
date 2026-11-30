@@ -6,6 +6,7 @@ import { readReason, refuseSecretsIn } from '../common/reason';
 import { UUID, uuidv7 } from '../common/uuid7';
 import { PG_POOL } from '../db/database.module';
 import { CURRENCIES, type Currency } from '../finance/money';
+import { assertNotOutside } from '../people/outside';
 
 export type ResourceSettings = {
   projectsMayManageFinance: boolean;
@@ -145,6 +146,7 @@ export class MaintainersService {
       if (!rows[0]) throw new NotFoundException('That person was not found.');
       if (rows[0].role === 'enterprise_administrator') throw new BadRequestException('Administrators can already maintain the catalogue.');
       if (rows[0].status !== 'active') throw new BadRequestException('Only an active user can maintain the catalogue.');
+      await assertNotOutside(client, userId);
       const inserted = await client.query(
         `INSERT INTO resource_catalogue_maintainers (user_id, added_by, added_at, reason) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
         [userId, user.id, at, reason],

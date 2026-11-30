@@ -11,6 +11,7 @@ import type { StorageDeps } from './jobs';
 import { approvedSourceArea } from './source-area-access';
 import { ensureSourceProjectsFolder } from './sources';
 import { StorageError } from './types';
+import { assertNotOutside } from '../people/outside';
 
 // The source-area access check lives in a module the worker imports (its daily task runs there).
 export { dailySourceAreaAccess, openToNames, sourceAreaOpenWarning, sourceAreaOthers } from './source-area-access';
@@ -112,6 +113,7 @@ export class StorageAdminsService {
       if (!person) throw new NotFoundException('That person was not found.');
       if (person.id === user.id) throw new BadRequestException(SELF);
       if (person.status !== 'active') throw new BadRequestException('Only a person with an active account can be made a storage Administrator.');
+      await assertNotOutside(c, person.id);
       try {
         await c.query(`INSERT INTO storage_admins (id, user_id, designated_by, designated_at, reason) VALUES ($1, $2, $3, $4, $5)`, [id, userId, user.id, at, reason]);
       } catch (e) {

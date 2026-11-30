@@ -13,6 +13,7 @@ import { membershipState } from './membership';
 import { LEAD_BY_PARENT_PM, LEAD_NOT_LOCAL_DEPUTY, SHARED_AT_CREATION, syncLeadership } from './shared-leadership';
 import { type Details, NAME_TAKEN, ProjectsService, SUB_PROJECT_NAME_INDEX } from './projects.service';
 import { forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
+import { assertNotOutside } from '../people/outside';
 
 /** At most this many sub-projects under one parent (C118). */
 export const MAX_SUB_PROJECTS = 300;
@@ -135,6 +136,8 @@ export class SubProjectsService {
         if (!row || row.role !== 'deputy_pm' || row.fromParent !== null || membershipState(row, parent.today) !== 'active') {
           throw new ConflictException(LEAD_NOT_LOCAL_DEPUTY);
         }
+        // A Deputy who is outside (from before the rule) cannot lead; an outside member holds only Member (spec 4.2).
+        await assertNotOutside(c, row.userId);
         lead = { membershipId: row.id, userId: row.userId };
       }
       // The old mark goes first: one lead per sub-project, checked row by row.

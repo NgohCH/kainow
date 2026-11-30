@@ -15,6 +15,7 @@ import { queueProjectSharing } from '../outputs/sharing-queue';
 import { checkSubProjectsAfter, lockParentFirst, refuseManagedFromParent, refuseRoleHere, syncLeadership } from './shared-leadership';
 import { requeueRefused } from '../shared-items/fan-out';
 import { forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
+import { assertNotOutside } from '../people/outside';
 
 export const PROJECT_ROLES: readonly ProjectRole[] = ['pm', 'deputy_pm', 'owner', 'sponsor', 'member'];
 
@@ -145,6 +146,8 @@ export class MembershipsService {
     reason: string,
     at: Date,
   ): Promise<string> {
+    // An outside member holds only the Member role (spec 4.2); this covers every path that appoints.
+    if (candidate.role !== 'member') await assertNotOutside(c, candidate.userId);
     const label = SINGLE_LABEL[candidate.role]?.one;
     // A new Project Manager ends any permission an Owner or Sponsor gave the previous one to close (spec §6.1).
     if (candidate.role === 'pm') {
