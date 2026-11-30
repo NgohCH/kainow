@@ -9,6 +9,14 @@ export const PROFILE_HREF = '#/me';
 /** Home, starting in arranging mode: the person menu's "Arrange my Home page" (11a.5 ruling R13). */
 export const ARRANGE_HREF = '#/?arrange=1';
 
+/** Below 900 px the open person menu is a sheet over the page (the same width as styles.css's `.person-scrim`). */
+export const SHEET_MEDIA = '(max-width: 899px)';
+/**
+ * Whether the page behind the person menu is inert (11a.5 ruling R20): only while the menu is open as a sheet, below
+ * 900 px, so nothing under the sheet can be reached, by tap or by Tab, until it closes. Never at desktop widths.
+ */
+export const pageInert = (personMenuOpen: boolean, narrow: boolean): boolean => personMenuOpen && narrow;
+
 export type MenuHeading = 'Work' | 'Your projects' | 'Organisation' | 'Administration';
 export interface MenuItem {
   /** None for a project where the person's membership is on hold: it is named, as on Home, without a link. */

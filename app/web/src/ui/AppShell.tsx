@@ -6,7 +6,7 @@ import { homeQuery } from '../dashboard.ts';
 import { DEFAULT_PREFS } from '../prefs.ts';
 import { OpsBanner } from '../views/OpsBanner.tsx';
 import { reviewItems } from './home.ts';
-import { PROJECTS_CHANGED, currentMenuHref, menuProjects, sideMenuGroups, type MenuContext, type MenuItem, type ProjectFamily } from './menu.ts';
+import { PROJECTS_CHANGED, SHEET_MEDIA, currentMenuHref, menuProjects, pageInert, sideMenuGroups, type MenuContext, type MenuItem, type ProjectFamily } from './menu.ts';
 import { PersonMenu } from './PersonMenu.tsx';
 import { SideMenu } from './SideMenu.tsx';
 import { SpendMeter, TopBar, useSpend } from './TopBar.tsx';
@@ -48,9 +48,23 @@ function useMenuData(hash: string): MenuData {
   return data;
 }
 
+/** Whether the window is below 900 px (where the open person menu is a sheet), kept in step as it is resized. */
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(SHEET_MEDIA).matches);
+  useEffect(() => {
+    const media = window.matchMedia(SHEET_MEDIA);
+    const sync = () => setNarrow(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+  return narrow;
+}
+
 /**
  * The signed-in frame of every page (spec 5.2, 6.1, 6.2): side menu, slim top bar, notices, the page and the footer.
  * Below 900 px the side menu is closed behind the Menu button; it closes again on Escape and when the page changes.
+ * Below 900 px, while the person menu is open, everything but the top bar is inert (ruling R20).
  */
 export function AppShell({
   hash,
@@ -73,6 +87,8 @@ export function AppShell({
   const menu = useMenuData(hash);
   const projectHrefs = menu.projects.items.flatMap((i) => (i.href ? [i.href] : []));
   const spend = useSpend(hash, access.isAdmin);
+  const [personOpen, setPersonOpen] = useState(false);
+  const behind = pageInert(personOpen, useNarrow());
 
   useEffect(() => setMenuOpen(false), [hash]);
   useEffect(() => {
@@ -91,6 +107,7 @@ export function AppShell({
       {/* The address is the page's route, so following "#main" would leave the page: move focus to the content instead. */}
       <a
         className="skip"
+        inert={behind}
         href="#main"
         onClick={(e) => {
           e.preventDefault();
@@ -113,6 +130,7 @@ export function AppShell({
             onSignOut={onSignOut}
             onSignOutEverywhere={onSignOutEverywhere}
             extra={<SpendMeter spend={spend} hash={hash} isAdmin={access.isAdmin} className="person-spend" />}
+            onOpenChange={setPersonOpen}
           />
         }
       />
@@ -121,8 +139,9 @@ export function AppShell({
         groups={sideMenuGroups({ ...access, reviewCount: menu.reviewCount, projects: menu.projects })}
         current={currentMenuHref(hash, projectHrefs)}
         open={menuOpen}
+        inert={behind}
       />
-      <div className="shell-body">
+      <div className="shell-body" inert={behind}>
         <OpsBanner hash={hash} isAdmin={access.isAdmin} />
         <div id="main" tabIndex={-1}>{children}</div>
         <footer className="foot">Times are shown in UTC+8.</footer>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { PersonalProject } from '../dashboard.ts';
-import { ARRANGE_HREF, PROFILE_HREF, PROJECTS_CHANGED, SETTINGS_GROUPS, currentMenuHref, menuProjects, sideMenuGroups, type MenuContext } from './menu.ts';
+import { ARRANGE_HREF, PROFILE_HREF, PROJECTS_CHANGED, SETTINGS_GROUPS, SHEET_MEDIA, currentMenuHref, menuProjects, pageInert, sideMenuGroups, type MenuContext } from './menu.ts';
 
 const member: MenuContext = { isAdmin: false, hasGrant: false, maintainer: false, reviewer: false, reviewCount: 0 };
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -89,6 +89,21 @@ test('the person menu offers Arrange my Home page for everyone, opening Home arr
   assert.match(person, />\s*Arrange my Home page\s*</);
   assert.doesNotMatch(person, /Customise/);
   assert.doesNotMatch(read('./AppShell.tsx'), /<Customise/);
+});
+
+test('the page behind the person menu is inert only while it is open below 900 px (R20)', () => {
+  assert.equal(pageInert(true, true), true);
+  assert.equal(pageInert(true, false), false, 'never at desktop widths');
+  assert.equal(pageInert(false, true), false);
+  assert.equal(pageInert(false, false), false);
+  assert.equal(SHEET_MEDIA, '(max-width: 899px)');
+  const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  assert.match(read('../styles.css'), /@media \(max-width: 899px\) \{\s*\/\*[^*]*\*\/\s*\.person-scrim \{ display: block/);
+  const shell = read('./AppShell.tsx');
+  // The content and the side menu go inert; the top bar (the Menu button and the person menu with its button) never does.
+  assert.match(shell, /<div className="shell-body" inert=\{behind\}>/);
+  assert.match(shell, /<SideMenu[^>]*inert=\{behind\}/);
+  assert.doesNotMatch(shell, /<TopBar[^>]*inert/);
 });
 
 // ---- The person's current projects in the menu (11a.2 spec 7) ----

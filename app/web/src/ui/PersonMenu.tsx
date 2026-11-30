@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { ARRANGE_HREF, PROFILE_HREF } from './menu.ts';
 
 export const PERSON_BUTTON_ID = 'person-menu-button';
@@ -7,7 +8,8 @@ export const PERSON_BUTTON_ID = 'person-menu-button';
  * The person menu (spec 6.2): a disclosure button with the person's name, opening My profile, Arrange my Home page,
  * Sign out and Sign out everywhere. Escape closes it and returns focus to the button; so does a click outside it, without
  * moving focus. It closes when the page changes. Below 900 px the open menu is a sheet over the page: a tap outside it
- * only closes it, so a control half under the panel (Home's "Arrange my page") is never tapped by mistake (WCAG 2.5.8).
+ * only closes it, so a control half under the panel (Home's "Arrange my page") is never tapped by mistake (WCAG 2.5.8);
+ * the shell then makes the page behind it inert (ruling R20), told through `onOpenChange`.
  */
 export function PersonMenu({
   name,
@@ -15,6 +17,7 @@ export function PersonMenu({
   onSignOut,
   onSignOutEverywhere,
   extra,
+  onOpenChange,
 }: {
   name: string;
   hash: string;
@@ -22,9 +25,15 @@ export function PersonMenu({
   onSignOutEverywhere: () => void;
   /** Shown first in the menu (the AI spend meter on narrow screens, where the top bar has no room for it). */
   extra?: ReactNode;
+  /** Told each time the menu opens or closes, in the same render (the shell makes the page behind it inert, R20). */
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    onOpenChange?.(next);
+  };
 
   useEffect(() => setOpen(false), [hash]);
   useEffect(() => {
@@ -48,7 +57,7 @@ export function PersonMenu({
   const initial = name.trim().charAt(0).toUpperCase() || '?';
   return (
     <div className="person-menu" ref={wrap}>
-      <button type="button" id={PERSON_BUTTON_ID} className="person-button" aria-expanded={open} aria-controls="person-menu-panel" onClick={() => setOpen((o) => !o)}>
+      <button type="button" id={PERSON_BUTTON_ID} className="person-button" aria-expanded={open} aria-controls="person-menu-panel" onClick={() => setOpen(!open)}>
         <span className="person-initial" aria-hidden="true">{initial}</span>
         <span className="person-name">{name}</span>
       </button>
@@ -66,7 +75,7 @@ export function PersonMenu({
                 href={PROFILE_HREF}
                 aria-current={hash === PROFILE_HREF ? 'page' : undefined}
                 onClick={() => {
-                  setOpen(false);
+                  flushSync(() => setOpen(false));
                   document.getElementById('main')?.focus();
                 }}
               >
@@ -79,7 +88,7 @@ export function PersonMenu({
                 className="person-action"
                 href={ARRANGE_HREF}
                 onClick={() => {
-                  setOpen(false);
+                  flushSync(() => setOpen(false));
                   document.getElementById('main')?.focus();
                 }}
               >

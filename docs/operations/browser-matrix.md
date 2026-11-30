@@ -9,7 +9,7 @@ How each is checked:
 
 ## Sub-project 11a.5, the Home dashboard (checked 30 November 2026)
 
-The journey of 37 steps (new or changed: Home as tiles, charts and lists with a chart shown as a table; the Needs you page as a board and by project; a tile opening its filtered list; Home arranged: a tile removed, added back and moved by keyboard, kept after a reload, then the default put back), against a test installation of this branch with the load-test seed and its worker, on the development PC (Windows 11). Result: `tests/browsers/results/2026-11-30.md`.
+The journey of 37 steps (new or changed: Home as tiles, charts and lists with a chart shown as a table; the Needs you page as a board and by project; a tile opening its filtered list; Home arranged: a tile removed, added back and moved by keyboard, kept after a reload, then the default put back), against a test installation of this branch with the load-test seed and its worker, on the development PC (Windows 11). Result: `tests/browsers/results/2026-11-30.md`. Run again in full on a freshly seeded database after ruling R20 (below 900 px, while the person menu is open, the page behind it is inert): every journey passed again, with the same versions.
 
 | Browser | Major | Device class | Exact version | How checked | Date | Result | Limitation |
 |---|---|---|---|---|---|---|---|
