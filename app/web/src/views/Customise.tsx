@@ -3,7 +3,6 @@ import { ApiError } from '../api.ts';
 import {
   ACCENTS,
   DENSITIES,
-  HOME_SECTION_LABELS,
   MENUS,
   LEADERSHIP_FIELDS,
   LEADERSHIP_FIXED_FIELDS,
@@ -16,13 +15,11 @@ import {
   resetLabel,
   resetPrefs,
   moveItem,
-  moveSection,
   schemeChoices,
   schemeFor,
   setHidden,
   tabStyleOf,
   type Density,
-  type HomeSection,
   type MenuStyle,
   type Prefs,
   type PrefsPart,
@@ -200,7 +197,6 @@ export function Customise({
 }) {
   const { save, status, error } = useSaveStatus(onChange);
 
-  const homeRows: Row[] = prefs.home.order.map((k) => ({ key: k, label: HOME_SECTION_LABELS[k], fixed: k === 'needsYou' }));
   const leadershipRows: Row[] = prefs.leadership.fields.order.map((k) => ({
     key: k,
     label: LEADERSHIP_FIELDS.find((f) => f.key === k)?.label ?? k,
@@ -222,16 +218,6 @@ export function Customise({
       <fieldset className="plain-fieldset" disabled={!ready}>
       <div className="stack">
         {show.includes('appearance') && <AppearanceChoice prefs={prefs} orgColour={orgColour} save={save} name="customise" />}
-        {show.includes('home') && (
-          <OrderList
-            legend="Home sections"
-            rows={homeRows}
-            hidden={prefs.home.hidden}
-            fixedNote="Needs you is always first and always shown."
-            onMove={(k, dir) => save({ ...prefs, home: { ...prefs.home, order: moveSection(prefs.home.order, k, dir) as HomeSection[] } })}
-            onHide={(k, hide) => save({ ...prefs, home: { ...prefs.home, hidden: setHidden(prefs.home.hidden, k as HomeSection, hide, ['needsYou']) } })}
-          />
-        )}
         {show.includes('leadership') && (
           <OrderList
             legend="Leadership card fields"

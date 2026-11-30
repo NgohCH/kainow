@@ -60,9 +60,10 @@ test('overdue days label', () => {
   assert.equal(overdueDaysLabel(5), 'overdue 5 days');
 });
 
-test('home sections: saved order, hidden ones left out, Needs you first and never hidden', () => {
-  assert.deepEqual(visibleHomeSections(['myTasks', 'needsYou', 'myProjects'], ['myTasks']), ['needsYou', 'myProjects']);
-  assert.deepEqual(visibleHomeSections(['myProjects', 'myTasks'], ['needsYou']), ['needsYou', 'myProjects', 'myTasks']);
+test('home sections: Needs you always, then My tasks and My projects unless their list is hidden', () => {
+  assert.deepEqual(visibleHomeSections([]), ['needsYou', 'myTasks', 'myProjects']);
+  assert.deepEqual(visibleHomeSections(['list.myTasks']), ['needsYou', 'myProjects']);
+  assert.deepEqual(visibleHomeSections(['list.needsYou', 'list.myTasks', 'list.myProjects']), ['needsYou']);
 });
 
 test('expand all and collapse all set every shown project', () => {

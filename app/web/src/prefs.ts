@@ -4,16 +4,8 @@
  * normalises every saved document, so these helpers only have to keep what they build valid.
  */
 
+import type { HomeItemKey, HomeLayout } from './homeItems.ts';
 import { contrastRatio, deriveScheme, type SchemeTokens } from './ui/colour.ts';
-
-export const HOME_SECTIONS = ['needsYou', 'myTasks', 'myProjects'] as const;
-export type HomeSection = (typeof HOME_SECTIONS)[number];
-
-export const HOME_SECTION_LABELS: Record<HomeSection, string> = {
-  needsYou: 'Needs you',
-  myTasks: 'My tasks',
-  myProjects: 'My projects',
-};
 
 /** The leadership card fields (mirrors app/src/leadership/leadership-fields.ts). Required ones can move but never hide. */
 export const LEADERSHIP_FIELDS: readonly { key: string; label: string; required?: true }[] = [
@@ -75,7 +67,8 @@ export type Prefs = {
   /** Spacing of lists and boards. */
   density: Density;
   views: Views;
-  home: { order: HomeSection[]; hidden: HomeSection[]; showCompleted: boolean; includeArchived: boolean };
+  /** layout: null is the starting page for the person's roles. hiddenLists: lists hidden under the old Home sections setting. */
+  home: { layout: HomeLayout | null; hiddenLists: HomeItemKey[]; showCompleted: boolean; includeArchived: boolean };
   leadership: { fields: { order: string[]; hidden: string[] } };
   expanded: Record<string, boolean>;
   timeline: { hiddenKinds: TimelineKind[] };
@@ -89,7 +82,7 @@ export const DEFAULT_PREFS: Prefs = {
   menu: 'light',
   density: 'comfortable',
   views: { ...DEFAULT_VIEWS },
-  home: { order: [...HOME_SECTIONS], hidden: [], showCompleted: false, includeArchived: false },
+  home: { layout: null, hiddenLists: [], showCompleted: false, includeArchived: false },
   leadership: { fields: { order: LEADERSHIP_FIELDS.map((f) => f.key), hidden: [] } },
   expanded: {},
   timeline: { hiddenKinds: [] },
@@ -108,7 +101,7 @@ export function resetPrefs(prefs: Prefs, parts: readonly PrefsPart[]): Prefs {
     ...(parts.includes('appearance')
       ? { theme: d.theme, accent: d.accent, accentChosen: d.accentChosen, tabStyle: d.tabStyle, menu: d.menu, density: d.density }
       : {}),
-    ...(parts.includes('home') ? { home: { ...prefs.home, order: d.home.order, hidden: d.home.hidden } } : {}),
+    ...(parts.includes('home') ? { home: { ...prefs.home, layout: d.home.layout, hiddenLists: d.home.hiddenLists } } : {}),
     ...(parts.includes('leadership') ? { leadership: d.leadership } : {}),
   };
 }
@@ -169,13 +162,6 @@ export function moveItem<T extends string>(list: readonly T[], key: T, dir: 'up'
   if (i < 0 || j < 0 || j >= out.length) return out;
   [out[i], out[j]] = [out[j], out[i]];
   return out;
-}
-
-/** Moves a Home section. "Needs you" never moves and nothing moves above it. */
-export function moveSection(order: readonly string[], key: string, dir: 'up' | 'down'): string[] {
-  if (key === 'needsYou') return [...order];
-  const out = moveItem(order, key, dir);
-  return out[0] === 'needsYou' || !order.includes('needsYou') ? out : [...order];
 }
 
 /** Adds or removes a key from a hidden list. A fixed key (one that can never be hidden) is never added. */

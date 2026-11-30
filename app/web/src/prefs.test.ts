@@ -12,7 +12,6 @@ import {
   expansionDefault,
   followHint,
   moveItem,
-  moveSection,
   schemeChoices,
   resetPrefs,
   schemeFor,
@@ -43,7 +42,7 @@ test('resetting puts back only what the panel shows', () => {
   const mine: Prefs = {
     ...DEFAULT_PREFS,
     theme: 'dark', accent: 'plum', accentChosen: true, tabStyle: 'tinted',
-    home: { ...DEFAULT_PREFS.home, order: [...DEFAULT_PREFS.home.order].reverse(), hidden: [DEFAULT_PREFS.home.order[1]], showCompleted: true },
+    home: { ...DEFAULT_PREFS.home, layout: { tiles: ['my.overdue'], charts: [], lists: ['list.needsYou'] }, hiddenLists: ['list.myTasks'], showCompleted: true },
     leadership: { fields: { order: ['name'], hidden: ['stage'] } },
     expanded: { home: true },
   };
@@ -76,16 +75,6 @@ test('expansion: 6 shown collapses, 5 expands, saved wins', () => {
   assert.equal(expansionDefault(2, false), false);
 });
 
-test('moveSection keeps needsYou first', () => {
-  const order = ['needsYou', 'myTasks', 'myProjects'];
-  assert.deepEqual(moveSection(order, 'needsYou', 'down'), order);
-  assert.deepEqual(moveSection(order, 'myTasks', 'up'), order, 'cannot go above needsYou');
-  assert.deepEqual(moveSection(order, 'myTasks', 'down'), ['needsYou', 'myProjects', 'myTasks']);
-  assert.deepEqual(moveSection(order, 'myProjects', 'up'), ['needsYou', 'myProjects', 'myTasks']);
-  assert.deepEqual(moveSection(order, 'myProjects', 'down'), order, 'last stays last');
-  assert.equal(moveSection(order, 'myTasks', 'down')[0], 'needsYou');
-});
-
 test('moveItem swaps neighbours and ignores unknown keys', () => {
   assert.deepEqual(moveItem(['a', 'b', 'c'], 'b', 'up'), ['b', 'a', 'c']);
   assert.deepEqual(moveItem(['a', 'b', 'c'], 'a', 'up'), ['a', 'b', 'c']);
@@ -104,7 +93,7 @@ test('DEFAULT_PREFS has the server shape and values', () => {
   assert.equal(DEFAULT_PREFS.accent, 'red');
   assert.equal(DEFAULT_PREFS.accentChosen, false);
   assert.equal(DEFAULT_PREFS.tabStyle, 'boxes');
-  assert.deepEqual(DEFAULT_PREFS.home, { order: ['needsYou', 'myTasks', 'myProjects'], hidden: [], showCompleted: false, includeArchived: false });
+  assert.deepEqual(DEFAULT_PREFS.home, { layout: null, hiddenLists: [], showCompleted: false, includeArchived: false });
   assert.equal(DEFAULT_PREFS.leadership.fields.order[0], 'name');
   assert.equal(DEFAULT_PREFS.leadership.fields.order.length, 17);
   assert.deepEqual(DEFAULT_PREFS.leadership.fields.hidden, []);

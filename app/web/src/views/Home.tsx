@@ -11,9 +11,10 @@ import {
   plannedEndLabel,
   updatedLabel,
   visibleHomeSections,
+  type HomeSection,
 } from '../dashboard.ts';
 import { plural } from '../format.ts';
-import { HOME_SECTION_LABELS, openChoice, shownViews, type HomeSection, type Prefs, type Views } from '../prefs.ts';
+import { openChoice, shownViews, type Prefs, type Views } from '../prefs.ts';
 import { type ProjectStatus, roleLabel } from '../projects.ts';
 import { AttentionQueue } from '../ui/AttentionQueue.tsx';
 import { underParent } from '../ui/parentGrid.ts';
@@ -125,7 +126,7 @@ export function Home({ userName, prefs, ready, failed, onChange }: { userName: s
     }
   }
 
-  const sections = visibleHomeSections(prefs.home.order, prefs.home.hidden);
+  const sections = visibleHomeSections(prefs.home.hiddenLists);
   // Deferred and Closed projects are under History on the Projects page (D138).
   const { current: projects, history } = homeProjects(d?.projects ?? []);
   const inHistory = historyLink(history);
@@ -144,6 +145,7 @@ export function Home({ userName, prefs, ready, failed, onChange }: { userName: s
   const tasks = d && taskRows(showCompleted ? d.myTasks : { ...d.myTasks, completed: undefined });
   const columns = projectColumns(isOpen, (id) => choose({ [id]: !isOpen(id) }));
 
+  const HOME_SECTION_LABELS: Record<HomeSection, string> = { needsYou: 'Needs you', myTasks: 'My tasks', myProjects: 'My projects' };
   const render: Record<HomeSection, () => React.ReactNode> = {
     needsYou: () => (
       <Box title={HOME_SECTION_LABELS.needsYou}>

@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { HOME_ITEMS, HOME_LIMITS, available, defaultLayout, normaliseLayout, type HomeGroups } from './home-items';
+
+const member: HomeGroups = { my: true, projects: false, lead: false, org: null };
+const memberWithProjects: HomeGroups = { my: true, projects: true, lead: false, org: null };
+const lead: HomeGroups = { my: true, projects: true, lead: true, org: null };
+const admin: HomeGroups = { my: true, projects: true, lead: true, org: 'admin' };
+const leader: HomeGroups = { my: true, projects: true, lead: false, org: 'leadership' };
+
+describe('catalogue', () => {
+  test('has the keys of the spec in order, each once', () => {
+    const keys = HOME_ITEMS.map((i) => i.key);
+    assert.equal(new Set(keys).size, keys.length);
+    assert.equal(keys[0], 'my.overdue');
+    assert.equal(keys[keys.length - 1], 'org.trend');
+    assert.deepEqual(HOME_LIMITS, { tiles: 12, charts: 6, lists: 3 });
+  });
+});
+
+describe('defaultLayout', () => {
+  test('team member', () => {
+    const l = defaultLayout(member);
+    assert.deepEqual(l.tiles, ['my.overdue', 'my.dueSoon', 'my.blocked', 'my.done30', 'my.reviews']);
+    assert.deepEqual(l.charts, ['my.byState', 'my.dueWeeks']);
+    assert.deepEqual(defaultLayout(memberWithProjects), l);
+  });
+
+  test('lead', () => {
+    const l = defaultLayout(lead);
+    assert.deepEqual(l.tiles, ['my.overdue', 'my.dueSoon', 'my.reviews', 'proj.blocked', 'proj.count', 'proj.onTime', 'proj.risks', 'proj.questions']);
+    assert.deepEqual(l.charts, ['proj.progress', 'proj.dueWeeks', 'proj.byState']);
+  });
+
+  test('administrator with projects', () => {
+    const l = defaultLayout(admin);
+    assert.deepEqual(l.tiles, ['org.active', 'org.overdue', 'org.blocked', 'org.risks', 'my.overdue', 'my.dueSoon', 'my.reviews', 'proj.count']);
+    assert.equal(l.tiles.length, 8);
+    assert.deepEqual(l.charts, ['org.byState', 'org.byDept', 'org.trend', 'proj.progress']);
+  });
+
+  test('administrator without projects has no project items', () => {
+    const l = defaultLayout({ ...admin, projects: false, lead: false });
+    assert.ok(![...l.tiles, ...l.charts].some((k) => k.startsWith('proj.')));
+  });
+
+  test('a leadership holder gets on time by department in place of the trend', () => {
+    const l = defaultLayout(leader);
+    assert.deepEqual(l.charts, ['org.byState', 'org.byDept', 'org.onTimeByDept', 'proj.progress']);
+  });
+
+  test('every default item is available and within the starting limits', () => {
+    for (const g of [member, memberWithProjects, lead, admin, leader]) {
+      const l = defaultLayout(g);
+      const ok = available(g);
+      for (const k of [...l.tiles, ...l.charts, ...l.lists]) assert.ok(ok.includes(k), k);
+      assert.ok(l.tiles.length <= 8 && l.charts.length <= 4);
+    }
+  });
+
+  test('lists are Needs you, My tasks, My projects, minus the hidden ones; Needs you is never left out', () => {
+    assert.deepEqual(defaultLayout(member).lists, ['list.needsYou', 'list.myTasks', 'list.myProjects']);
+    assert.deepEqual(defaultLayout(member, ['list.myTasks']).lists, ['list.needsYou', 'list.myProjects']);
+    assert.deepEqual(defaultLayout(member, ['list.needsYou', 'list.myProjects']).lists, ['list.needsYou', 'list.myTasks']);
+  });
+});
+
+describe('available', () => {
+  test('no org items without an organisation source', () => {
+    for (const g of [member, memberWithProjects, lead]) assert.ok(!available(g).some((k) => k.startsWith('org.')));
+  });
+
+  test('org.trend is for administrators only', () => {
+    assert.ok(!available(leader).includes('org.trend'));
+    assert.ok(available(leader).includes('org.onTimeByDept'));
+    assert.ok(available(admin).includes('org.trend'));
+  });
+
+  test('no proj items without projects; management ones need a lead role', () => {
+    assert.ok(!available(member).some((k) => k.startsWith('proj.')));
+    const m = available(memberWithProjects);
+    assert.ok(m.includes('proj.count') && !m.includes('proj.risks') && !m.includes('proj.questions') && !m.includes('proj.onTimeChart'));
+    assert.ok(available(lead).includes('proj.onTimeChart'));
+  });
+
+  test('in catalogue order', () => {
+    assert.deepEqual(available(admin), HOME_ITEMS.map((i) => i.key));
+  });
+});
+
+describe('normaliseLayout', () => {
+  test('not an object gives null', () => {
+    for (const v of [null, undefined, 'x', 5, [], true]) assert.equal(normaliseLayout(v), null);
+  });
+
+  test('drops unknown, duplicate and wrong-band keys', () => {
+    const l = normaliseLayout({
+      tiles: ['my.overdue', 'ghost', 'my.overdue', 'my.byState', 'list.myTasks', 5, 'proj.count'],
+      charts: ['my.byState', 'my.overdue', 'my.byState', 'Dummy free text'],
+      lists: ['list.myTasks', 'my.overdue', 'list.needsYou', 'list.myTasks'],
+    });
+    assert.deepEqual(l, { tiles: ['my.overdue', 'proj.count'], charts: ['my.byState'], lists: ['list.myTasks', 'list.needsYou'] });
+  });
+
+  test('cuts to the limits', () => {
+    const tiles = HOME_ITEMS.filter((i) => i.kind === 'tile').map((i) => i.key);
+    const charts = HOME_ITEMS.filter((i) => i.kind === 'chart').map((i) => i.key);
+    const l = normaliseLayout({ tiles, charts, lists: [] })!;
+    assert.equal(l.tiles.length, 12);
+    assert.equal(l.charts.length, 6);
+    assert.deepEqual(l.tiles, tiles.slice(0, 12));
+  });
+
+  test('always puts Needs you in the lists', () => {
+    assert.deepEqual(normaliseLayout({})!.lists, ['list.needsYou']);
+    assert.deepEqual(normaliseLayout({ lists: ['list.myProjects', 'list.myTasks'] })!.lists, ['list.needsYou', 'list.myProjects', 'list.myTasks']);
+  });
+
+  test('keeps keys the person cannot use today', () => {
+    const l = normaliseLayout({ tiles: ['org.active'], charts: ['org.trend'], lists: ['list.needsYou'] })!;
+    assert.deepEqual([l.tiles, l.charts], [['org.active'], ['org.trend']]);
+  });
+
+  test('is stable when applied twice', () => {
+    const once = normaliseLayout({ tiles: ['my.overdue', 'x'], charts: ['my.byState'], lists: ['list.myTasks'] });
+    assert.deepEqual(normaliseLayout(once), once);
+  });
+});

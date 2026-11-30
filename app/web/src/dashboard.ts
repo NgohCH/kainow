@@ -6,7 +6,6 @@
 import type { FinanceSummary } from './finance.ts';
 import { plural } from './format.ts';
 import { STOPPED_LABEL, type Stopped } from './ui/graphics.ts';
-import { HOME_SECTIONS, type HomeSection } from './prefs.ts';
 import type { LineStatus } from './resources.ts';
 import type { TaskStatus } from './records.ts';
 import type { ProjectStatus } from './projects.ts';
@@ -278,11 +277,14 @@ export function homeQuery(home: { includeArchived: boolean; showCompleted: boole
   return `includeArchived=${on(home.includeArchived)}&showCompleted=${on(home.showCompleted)}`;
 }
 
-/** The sections to draw, in saved order. "Needs you" is first and is never hidden. */
-export function visibleHomeSections(order: readonly HomeSection[], hidden: readonly HomeSection[]): HomeSection[] {
-  const rest = HOME_SECTIONS.filter((s) => s !== 'needsYou');
-  const ordered = [...order.filter((s) => s !== 'needsYou' && rest.includes(s)), ...rest.filter((s) => !order.includes(s))];
-  return ['needsYou', ...ordered.filter((s) => !hidden.includes(s))];
+export type HomeSection = 'needsYou' | 'myTasks' | 'myProjects';
+
+/** The sections to draw: "Needs you" always, then My tasks and My projects unless their list is hidden (Task 7 replaces this with the arranged page). */
+export function visibleHomeSections(hiddenLists: readonly string[]): HomeSection[] {
+  const out: HomeSection[] = ['needsYou'];
+  if (!hiddenLists.includes('list.myTasks')) out.push('myTasks');
+  if (!hiddenLists.includes('list.myProjects')) out.push('myProjects');
+  return out;
 }
 
 /** Expanded flags with every shown project set to `open`; choices for projects not shown are kept. */
