@@ -34,7 +34,7 @@ test('missing image', async () => {
 });
 
 test('email or web address at another domain', async () => {
-  const dir = await guide({ 'a.md': 'Mail someone@acme.com or open https://acme.com/x. ada@example.org and https://github.com/NgohCH/kainow are fine.\n' });
+  const dir = await guide({ 'a.md': 'Mail someone@acme.com or open https://acme.com/x. ada@example.org, pat@partnerco.example and https://github.com/NgohCH/kainow are fine.\n' });
   assert.deepEqual(rules(await checkGuide(dir)), ['domain', 'domain']);
 });
 

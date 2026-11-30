@@ -38,7 +38,7 @@ If you open a page you are not allowed to see, Kainow shows your Home instead of
 ## Invitations and people
 
 > **Kainow says:** "That address is not in an eligible organisation domain."\
-> **Why:** only people at your organisation's email domains can be invited.\
+> **Why:** only people at your organisation's email domains can be invited, unless an Enterprise Administrator allows outside members (see [People and roles](15-people-and-roles.md#outside-members)).\
 > **Who can help:** an Enterprise Administrator, who keeps the list of domains.
 
 > **Kainow says:** "This invitation has expired. Ask for a new one."\
