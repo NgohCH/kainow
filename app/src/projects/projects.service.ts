@@ -165,6 +165,9 @@ export interface Details {
   plannedEnd: string | null;
 }
 
+/** Who sees each person's phone check on the People tab (spec 6.5): the roles that run the project. Administrators see it too. */
+const SECOND_CHECK_ROLES: readonly string[] = ['pm', 'deputy_pm', 'owner', 'sponsor'];
+
 @Injectable()
 export class ProjectsService {
   constructor(
@@ -504,13 +507,15 @@ export class ProjectsService {
     ).rows;
     const invitationMarks = await addressMarks(this.pool, invitations.map((i) => i.email as string));
     const marks = await marksOf(this.pool, ctx.rows.map((m) => m.userId));
-    const secondChecks = await secondChecksOf(this.pool, [...new Set(ctx.rows.map((m) => m.userId))]);
+    // The phone check shows to those who run the project and to Administrators only; for everyone else no query is made.
+    const seesSecondCheck = ctx.isAdmin || ctx.roles.some((r) => SECOND_CHECK_ROLES.includes(r));
+    const secondChecks = seesSecondCheck ? await secondChecksOf(this.pool, [...new Set(ctx.rows.map((m) => m.userId))]) : new Map<string, 'confirmed' | 'not_reported'>();
     const copiedFrom: CopiedFrom = (await copiedFromViews(this.pool, this.access, user, [copiedFromId]))(copiedFromId);
     return {
       ...p,
       copiedFrom,
       invitations: invitations.map((i) => ({ ...i, ...(invitationMarks.get((i.email as string).toLowerCase()) ?? NOT_OUTSIDE) })),
-      includesOutsideMembers: await includesOutsideMembers(this.pool, id, ctx.rows, ctx.today, now),
+      includesOutsideMembers: await includesOutsideMembers(this.pool, id, ctx.rows, ctx.today, now, marks),
       contributingDepartments: contributing,
       // The latest stage, also while Deferred or Closed (resuming offers it); `stopped` says it is not under way.
       stage: stagePeriods.find((_, i) => storedPeriods[i].endedAt === null) ?? null,

@@ -40,7 +40,7 @@ import { insertSharedItem, parentStageOf } from '../shared-items/fan-out';
 import { evidenceCount, evidenceLines } from './evidence.service';
 import { MAX_START_LINKS, TOO_MANY_START_LINKS, checkStartBeforeDue, namedTasks, readPlannedStart, readStartLinks, setStartLinks, startLinksFor } from '../forecast/links';
 import { causeOrNull, shownCauses } from '../forecast/reschedule-cause';
-import { personJsonSql, personSql } from '../people/person-sql';
+import { personJsonSql, personSql, rowMark } from '../people/person-sql';
 
 export const MISSING_ACCOUNTABILITY = 'The project is missing a required role, so proposals cannot be approved until it is repaired.';
 export const NEEDS_ASSIGNEE = 'A task needs one assignee and a due date before it can be authorised.';
@@ -875,7 +875,7 @@ export class RecordsService {
       depth: t.depth,
       title: t.title,
       // "Not assigned" stands where a name would (a shared copy before its first assignee).
-      assignee: { id: (t.assigneeId ?? null) as string | null, displayName: t.assigneeName as string, outside: (t.assigneeOutside ?? false) as boolean, outsideDomain: (t.assigneeOutsideDomain ?? null) as string | null },
+      assignee: { id: (t.assigneeId ?? null) as string | null, displayName: t.assigneeName as string, ...rowMark(t, 'assignee') },
       notAssigned: t.assigneeId === null,
       sharedItemId: (t.sharedItemId ?? null) as string | null,
       ownDates: t.ownDates as boolean,

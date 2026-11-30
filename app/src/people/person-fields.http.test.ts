@@ -101,17 +101,49 @@ describe('people in project responses carry the outside mark', { skip: SKIP_NO_D
     assert.deepEqual([row.outside, row.outsideDomain], [true, 'partnerco.example']);
   });
 
-  test('secondCheck reads confirmed after a Google sign-in with amr mfa, not_reported without, null for a code-only person', async () => {
+  describe('secondCheck on the member rows', () => {
     const signedIn = (user: string, method: string, reported: boolean | null, at: string) =>
       t.pool.query(`INSERT INTO sign_ins (id, user_id, method, second_check_reported, at) VALUES ($1, $2, $3, $4, $5)`, [uuidv7(), user, method, reported, at]);
-    await signedIn(outId, 'google', false, '2026-11-20T01:00:00Z');
-    let p = await project();
-    const row = (id: string) => p.memberships.find((m: { userId: string }) => m.userId === id);
-    assert.equal(row(outId).secondCheck, 'not_reported');
-    await signedIn(outId, 'google', true, '2026-11-21T01:00:00Z'); // the latest provider sign-in decides
-    await signedIn(outId, 'email_code', null, '2026-11-22T01:00:00Z'); // a code sign-in never counts
-    p = await project();
-    assert.equal(row(outId).secondCheck, 'confirmed');
-    assert.equal(row(memberId).secondCheck, null);
+    const row = (p: { memberships: Array<{ userId: string; secondCheck: string | null }> }, id: string) => p.memberships.find((m) => m.userId === id)!;
+
+    test('reads confirmed after a Google sign-in with amr mfa, not_reported without, null for a code-only person (as the PM)', async () => {
+      await signedIn(outId, 'google', false, '2026-11-20T01:00:00Z');
+      let p = await project();
+      assert.equal(row(p, outId).secondCheck, 'not_reported');
+      await signedIn(outId, 'google', true, '2026-11-21T01:00:00Z'); // the latest provider sign-in decides
+      await signedIn(outId, 'email_code', null, '2026-11-22T01:00:00Z'); // a code sign-in never counts
+      p = await project();
+      assert.equal(row(p, outId).secondCheck, 'confirmed');
+      assert.equal(row(p, memberId).secondCheck, null);
+    });
+
+    test('is sent only to the project’s leaders and Enterprise Administrators', async () => {
+      await signedIn(outId, 'google', true, '2026-11-21T01:00:00Z');
+      assert.equal(row(await project(), outId).secondCheck, 'confirmed', 'PM');
+      assert.equal(row(await project(await t.signIn('admin@example.org')), outId).secondCheck, 'confirmed', 'Enterprise Administrator');
+      assert.equal(row(await project(await t.signIn('ada@example.org')), outId).secondCheck, null, 'plain Member');
+      assert.equal(row(await project(out), outId).secondCheck, null, 'the outside member');
+    });
+  });
+
+  test('the history feed and the dashboard invitation names carry the mark', async () => {
+    const task = uuidv7();
+    await t.pool.query(
+      `INSERT INTO tasks (id, project_id, depth, title, assignee_id, due_on, status, authorised_by, authorised_at)
+       VALUES ($1, $2, 0, 'T', $3, '2026-11-20', 'not_started', $4, now())`,
+      [task, projectId, outId, pmId],
+    );
+    await t.pool.query(`INSERT INTO task_events (id, task_id, kind, actor_id, at) VALUES ($1, $2, 'deleted', $3, now())`, [uuidv7(), task, outId]);
+    const feed = await pm.request('GET', `/projects/${projectId}/history/deletions`);
+    assert.equal(feed.status, 200, JSON.stringify(feed.body));
+    const line = feed.body.lines.find((l: { kind: string; action: string }) => l.kind === 'task' && l.action === 'deleted');
+    assert.ok(line, JSON.stringify(feed.body));
+    assert.deepEqual([line.actorOutside, line.actorOutsideDomain], [true, 'partnerco.example']);
+    await invite('new@partnerco.example');
+    await invite('staff@example.org');
+    const names = (await pm.request('GET', `/projects/${projectId}/dashboard`)).body.invitations.people;
+    const by = (n: string) => names.find((x: { name: string }) => x.name === n);
+    assert.deepEqual([by('new@partnerco.example').outside, by('new@partnerco.example').outsideDomain], [true, 'partnerco.example']);
+    assert.equal(by('staff@example.org').outside, false);
   });
 });

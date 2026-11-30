@@ -37,7 +37,7 @@ import { renderPdf } from './render/pdf';
 import { notSharedFor, sharingProgress } from './sharing';
 import { queueOutputPlacement } from './sharing-queue';
 import { MOVING_LABEL, keptLabel, notMovedLabel, oldPlaces } from '../projects/department-transfer';
-import { personSql } from '../people/person-sql';
+import { personSql, rowMark } from '../people/person-sql';
 
 type Db = Pool | PoolClient;
 
@@ -824,7 +824,7 @@ export class OutputsService {
     for (const r of rows) {
       const row = await loadOutputAccessRow(this.pool, r.id);
       if (!row || !(await readsOutput(this.pool, ctx, { ...row, deletedAt: null }))) continue;
-      out.push({ id: r.id, title: r.title, status: r.status, deletedAt: r.deletedAt, deletedBy: { id: r.deletedById, displayName: r.deletedByName, outside: r.deletedByOutside, outsideDomain: r.deletedByOutsideDomain }, reason: r.reason });
+      out.push({ id: r.id, title: r.title, status: r.status, deletedAt: r.deletedAt, deletedBy: { id: r.deletedById, displayName: r.deletedByName, ...rowMark(r, 'deletedBy') }, reason: r.reason });
     }
     return out;
   }
@@ -923,14 +923,14 @@ export class OutputsService {
       ...(notShared ? { notShared } : {}),
       ...(sharing ? { sharingUpdate: sharing } : {}),
       projectId,
-      registeredBy: o.registeredById ? { id: o.registeredById, displayName: o.registeredByName, outside: o.registeredByOutside ?? false, outsideDomain: o.registeredByOutsideDomain ?? null } : null,
+      registeredBy: o.registeredById ? { id: o.registeredById, displayName: o.registeredByName, ...rowMark(o, 'registeredBy') } : null,
       audience: { mode: o.audienceMode === 'restricted' ? 'restricted' : 'project', people: o.audienceMode === 'restricted' ? audiencePeople : [] },
       contributors: {
-        people: contributors.filter((x) => x.userId).map((x) => ({ id: x.userId, displayName: x.displayName, outside: x.outside ?? false, outsideDomain: x.outsideDomain ?? null, departmentId: x.departmentId, departmentName: x.departmentName })),
+        people: contributors.filter((x) => x.userId).map((x) => ({ id: x.userId, displayName: x.displayName, ...rowMark(x), departmentId: x.departmentId, departmentName: x.departmentName })),
         departments: contributors.filter((x) => !x.userId).map((x) => ({ id: x.departmentId, name: x.departmentName })),
       },
       versions: await this.versions(ctx, outputId),
-      history: history.map((h) => ({ kind: h.kind, at: h.at, actor: h.actorId ? { id: h.actorId, displayName: h.actorName, outside: h.actorOutside ?? false, outsideDomain: h.actorOutsideDomain ?? null } : null, reason: h.reason, versionNo: h.versionNo ?? null })),
+      history: history.map((h) => ({ kind: h.kind, at: h.at, actor: h.actorId ? { id: h.actorId, displayName: h.actorName, ...rowMark(h, 'actor') } : null, reason: h.reason, versionNo: h.versionNo ?? null })),
       may: {
         register: manage && s.status === 'submitted',
         decline: manage && s.status === 'submitted',
@@ -969,7 +969,7 @@ export class OutputsService {
       reportType: o.typeId ? { id: o.typeId, name: o.typeName } : null,
       categories,
       issueDate: o.issueDate,
-      author: { id: o.authorId, displayName: o.authorName, outside: o.authorOutside, outsideDomain: o.authorOutsideDomain },
+      author: { id: o.authorId, displayName: o.authorName, ...rowMark(o, 'author') },
       aiAssisted: o.aiAssisted,
       audience: { mode: o.audienceMode === 'restricted' ? 'restricted' : 'project' },
       latestVersion: versions.at(-1) ?? null,
@@ -1050,7 +1050,7 @@ export class OutputsService {
         status: r.status,
         sizeBytes: Number(r.sizeBytes),
         createdAt: r.createdAt,
-        createdBy: { id: r.createdById, displayName: r.createdByName, outside: r.createdByOutside, outsideDomain: r.createdByOutsideDomain },
+        createdBy: { id: r.createdById, displayName: r.createdByName, ...rowMark(r, 'createdBy') },
         filing,
         approvalRequestId: r.approvalRequestId ?? null,
       };

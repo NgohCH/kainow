@@ -17,7 +17,7 @@ import { loadSubProjectFacts, parentReader } from '../projects/parent-views.serv
 import type { TaskStatus } from '../records/tasks';
 import { HELD_TEXT, SHARED_ITEM_ORDER, textHeldSql } from '../shared-items/fan-out';
 import { type ProjectForecast, type ScheduleLink, type ScheduleTask, forecastProject } from './forecast';
-import { type PersonMark, personSql } from '../people/person-sql';
+import { type PersonMark, personSql, rowMark } from '../people/person-sql';
 
 /** At most this many calculations are kept, in one process-wide Map; the oldest goes first. */
 export const SCHEDULE_CACHE_SIZE = 1000;
@@ -371,7 +371,7 @@ export class ForecastService {
         parentId: t.parentId !== null && isRow.has(t.parentId) ? t.parentId : null,
         depth: t.depth,
         title: t.title,
-        assignee: t.assigneeId === null ? null : { id: t.assigneeId, name: t.assigneeName ?? '', outside: t.assigneeOutside ?? false, outsideDomain: t.assigneeOutsideDomain ?? null },
+        assignee: t.assigneeId === null ? null : { id: t.assigneeId, name: t.assigneeName ?? '', ...rowMark(t, 'assignee') },
         status: t.status,
         plannedStart: t.plannedStart,
         dueOn: t.dueOn,

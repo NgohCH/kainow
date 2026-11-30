@@ -20,6 +20,12 @@ export const personSql = (alias: string, prefix = ''): string => {
 export const personJsonSql = (alias: string): string =>
   `'outside', COALESCE(${alias}.outside, false), 'outsideDomain', CASE WHEN ${alias}.outside THEN split_part(${alias}.email,'@',2) END`;
 
+/** The mark read back from a row selected with personSql(alias, prefix): `{ outside, outsideDomain }`, false/null for an absent person. */
+export const rowMark = (r: Record<string, any>, prefix = ''): PersonMark => ({
+  outside: (r[prefix ? `${prefix}Outside` : 'outside'] ?? false) as boolean,
+  outsideDomain: (r[prefix ? `${prefix}OutsideDomain` : 'outsideDomain'] ?? null) as string | null,
+});
+
 /** The latest provider sign-in's phone check, for a users row aliased `alias` (null when the person never signed in through a provider). */
 export const secondCheckSql = (alias: string): string =>
   `(SELECT CASE WHEN s.second_check_reported THEN 'confirmed' ELSE 'not_reported' END
@@ -63,9 +69,9 @@ export async function addressMarks(db: Db, emails: string[]): Promise<Map<string
  * Whether the project has an outside member whose membership is Scheduled or Active, or an open invitation to an outside
  * address (spec 4.6). `rows` are the project's memberships as the access context loads them.
  */
-export async function includesOutsideMembers(db: Db, projectId: string, rows: MembershipRecord[], today: string, now: Date): Promise<boolean> {
+export async function includesOutsideMembers(db: Db, projectId: string, rows: MembershipRecord[], today: string, now: Date, marks?: Map<string, PersonMark>): Promise<boolean> {
   const live = rows.filter((m) => ['scheduled', 'active'].includes(membershipState(m, today)));
-  const marks = await marksOf(db, live.map((m) => m.userId));
+  marks ??= await marksOf(db, live.map((m) => m.userId));
   if (live.some((m) => marks.get(m.userId)?.outside)) return true;
   const open = await db.query<{ email: string }>(`SELECT email FROM invitations WHERE project_id = $1 AND status = 'invited' AND expires_at > $2`, [projectId, now]);
   const byAddress = await addressMarks(db, open.rows.map((r) => r.email));

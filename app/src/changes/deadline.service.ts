@@ -12,7 +12,7 @@ import { NOT_A_REVIEWER } from './deadline-handlers';
 import { NOT_ASSIGNED_NAME } from '../records/tasks';
 import { shown } from '../dashboards/shown';
 import { causeOrNull, shownCauses } from '../forecast/reschedule-cause';
-import { personSql } from '../people/person-sql';
+import { personSql, rowMark } from '../people/person-sql';
 
 export interface BatchResult {
   requestId: string;
@@ -71,7 +71,7 @@ export class DeadlineService {
         depth: r.depth as number,
         parentId: r.parentId as string | null,
         status: r.status as string,
-        assignee: { id: r.assigneeId as string | null, displayName: r.assigneeName as string, outside: (r.assigneeOutside ?? false) as boolean, outsideDomain: (r.assigneeOutsideDomain ?? null) as string | null },
+        assignee: { id: r.assigneeId as string | null, displayName: r.assigneeName as string, ...rowMark(r, 'assignee') },
         membershipState: stateOf(r.assigneeId),
         previousDueOn: r.previousDueOn as string,
         parentDueOn: r.parentDueOn as string | null,

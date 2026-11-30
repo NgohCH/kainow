@@ -30,7 +30,7 @@ import { AudienceService } from './audience.service';
 import { type MessageState, cleanBody, displayBody, refuseSecrets, replyQuote } from './messages';
 import { HELD_TEXT, POSSIBLE_COPY_TEXT, possibleCopies, possibleCopyLabelSql } from '../quarantine/labels';
 import { HELD } from '../history/deleted-sql';
-import { personSql } from '../people/person-sql';
+import { personSql, rowMark } from '../people/person-sql';
 
 type Db = Pool | PoolClient;
 
@@ -311,7 +311,7 @@ export class ThreadsService {
       return {
         id: r.id,
         no: r.no,
-        author: { id: r.authorId, displayName: r.authorName, outside: r.authorOutside, outsideDomain: r.authorOutsideDomain },
+        author: { id: r.authorId, displayName: r.authorName, ...rowMark(r, 'author') },
         createdAt: r.createdAt,
         edited: r.version > 1,
         version: r.version,
