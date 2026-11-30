@@ -10,6 +10,7 @@ export function PersonName({ person }: { person: NamedPerson }) {
   return (
     <>
       <span aria-hidden="true">{personLabel(person)}</span>
+      {' '}
       <span className="visually-hidden">{personSpokenName(person)}</span>
     </>
   );

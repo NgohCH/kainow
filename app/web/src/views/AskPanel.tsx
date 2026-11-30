@@ -249,7 +249,6 @@ function AskCard({ a, projectId, threads, onNew, onChanged }: { a: AnswerView; p
           {a.hidden ? ' (hidden by a moderator)' : ''}
         </p>
       )}
-      {done && !sharedTo && <SharingNotice projectId={projectId} />}
       {done && !sharedTo && (
         <form className="inline-form" onSubmit={share}>
           <label>
@@ -261,6 +260,7 @@ function AskCard({ a, projectId, threads, onNew, onChanged }: { a: AnswerView; p
               ))}
             </select>
           </label>
+          {threadId && <SharingNotice projectId={projectId} />}
           <button disabled={busy || !threadId}>Share</button>
         </form>
       )}

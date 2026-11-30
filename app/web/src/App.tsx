@@ -356,6 +356,8 @@ export function App() {
   const [prefsFailed, setPrefsFailed] = useState(false);
   // The first-sign-in notice: closed for this visit once dismissed, whether or not saving that succeeded.
   const [noticeSeen, setNoticeSeen] = useState<'no' | 'seen' | 'unsaved'>('no');
+  // A different person signing in without a reload sees the notice afresh.
+  useEffect(() => setNoticeSeen('no'), [user?.id]);
   const saver = useRef(createPrefsSaver((next) => api.put<Prefs>('/me/preferences', next), setPrefs)).current;
   useEffect(() => {
     setPrefsLoaded(false);
@@ -519,9 +521,9 @@ export function App() {
     setNoticeSeen('seen');
     // The notice is gone: focus goes to the page's main heading, not back to the top of the page.
     setTimeout(() => {
-      const heading = document.querySelector<HTMLElement>('#main h1');
-      heading?.setAttribute('tabindex', '-1');
-      heading?.focus();
+      const target = document.querySelector<HTMLElement>('#main h1') ?? document.getElementById('main');
+      target?.setAttribute('tabindex', '-1');
+      target?.focus();
     }, 0);
     // Not saved: it stays closed for this visit and says so; the reason is not logged.
     void savePrefs({ ...prefs, notices: { ...prefs.notices, secondCheck: true } }).catch(() => setNoticeSeen('unsaved'));
@@ -540,7 +542,7 @@ export function App() {
       onSignOutEverywhere={signOutEverywhere}
     >
       {secondCheck && <SecondCheckNotice onDismiss={dismissNotice} />}
-      {noticeSeen === 'unsaved' && <p role="status" className="meta">{NOTICE_NOT_SAVED}</p>}
+      {noticeSeen === 'unsaved' && <p role="status" className="meta">{NOTICE_NOT_SAVED} <button type="button" className="quiet" onClick={() => setNoticeSeen('seen')}>Dismiss</button></p>}
       {page}
     </AppShell>
   );

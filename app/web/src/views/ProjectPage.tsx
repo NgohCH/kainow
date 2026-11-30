@@ -1182,7 +1182,7 @@ function InviteForm({ project, roles, act }: { project: Project; roles: ProjectR
   }, [email, project.id]);
   const asked = check && check.email === email.trim().toLowerCase() ? check : null;
   const offered = rolesFor(roles, asked);
-  const chosenRole = offered.includes(role) ? role : offered[0];
+  const chosenRole = offered.includes(role) ? role : (offered[0] ?? role);
   async function submit(e: FormEvent) {
     e.preventDefault();
     const ok = await act(
@@ -1224,10 +1224,10 @@ function InviteForm({ project, roles, act }: { project: Project; roles: ProjectR
           <input type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
         </label>
       </div>
-      {asked?.outside && asked.allowed && <p className="sharing-notice" role="note"><strong>{OUTSIDE_INVITE_NOTICE.lead}</strong> {OUTSIDE_INVITE_NOTICE.body}</p>}
-      {asked?.outside && !asked.allowed && <p className="warn" role="note">{OUTSIDE_NOT_ALLOWED}</p>}
+      {asked?.outside && asked.allowed && <p className="sharing-notice" role="status"><strong>{OUTSIDE_INVITE_NOTICE.lead}</strong> {OUTSIDE_INVITE_NOTICE.body}</p>}
+      {asked?.outside && !asked.allowed && <p className="warn" role="status">{OUTSIDE_NOT_ALLOWED}</p>}
       <button className="primary">Send invitation</button>
-      <p className="meta">The person signs in, then accepts. People from the organisation sign in as usual; an outside Member signs in with a Microsoft or Google account that uses this email address.</p>
+      <p className="meta">The person signs in, then accepts. An outside Member signs in with a Microsoft or Google account that uses this email address.{asked?.outside && asked.allowed ? '' : ' Unless outside members are allowed, only addresses in an eligible organisation domain can be invited.'}</p>
     </form>
   );
 }

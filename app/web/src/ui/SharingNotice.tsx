@@ -37,7 +37,7 @@ export function SharingNotice({ projectId, includesOutsideMembers }: { projectId
   }, [projectId, includesOutsideMembers]);
   if (!includes) return null;
   return (
-    <p className="sharing-notice" role="note">
+    <p className="sharing-notice" role="status">
       <strong>{SHARING_NOTICE.lead}</strong> {SHARING_NOTICE.body}
     </p>
   );
