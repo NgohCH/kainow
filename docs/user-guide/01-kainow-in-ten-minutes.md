@@ -128,3 +128,4 @@ Tasks have one of five statuses: **Not started**, **In progress**, **Blocked**, 
 - Setting Kainow up? Read [Your first week as an Enterprise Administrator](quick-start-administrator.md).
 - Kainow said no and you want to know why? See [Rules you will meet](rules-you-will-meet.md).
 - A word you do not know? See the [Glossary](glossary.md).
+- Looking for one screen or task? The [contents](README.md#contents) lists every chapter.

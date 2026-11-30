@@ -106,3 +106,7 @@ The **Work** tab shows the tasks as a board: **Not started**, **In progress**, *
 | See the project's AI usage | You, the Owner and Sponsors (not Deputies) |
 
 More of these are in [Rules you will meet](rules-you-will-meet.md).
+
+## Where to read more
+
+[Projects](05-projects.md) · [Inside a project](06-inside-a-project.md) · [People and roles](15-people-and-roles.md) · [Notes and minutes](11-notes-and-minutes.md) · [Proposals and authorising](08-proposals-and-authorising.md) · [Tasks and subtasks](07-tasks-and-subtasks.md) · [Timeline and Gantt](14-timeline-and-gantt.md) · [Resources and budget](16-resources-and-budget.md) · [Outputs and exports](17-outputs-and-exports.md) · [Project settings](18-project-settings.md) · [A project's life](19-project-lifecycle.md) · [Parent projects and sub-projects](20-sub-projects.md)

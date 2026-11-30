@@ -18,6 +18,30 @@ export const PAGES = [
   'quick-start-project-manager.md',
   'quick-start-owner-sponsor.md',
   'quick-start-administrator.md',
+  '02-signing-in.md',
+  '03-home.md',
+  '04-my-tasks-and-reviews.md',
+  '25-my-profile-and-display.md',
+  '05-projects.md',
+  '06-inside-a-project.md',
+  '07-tasks-and-subtasks.md',
+  '08-proposals-and-authorising.md',
+  '09-changing-approved-work.md',
+  '10-questions-decisions-risks.md',
+  '11-notes-and-minutes.md',
+  '12-discussion-and-meetings.md',
+  '13-ai-help.md',
+  '14-timeline-and-gantt.md',
+  '15-people-and-roles.md',
+  '16-resources-and-budget.md',
+  '17-outputs-and-exports.md',
+  '18-project-settings.md',
+  '19-project-lifecycle.md',
+  '20-sub-projects.md',
+  '21-reminders-and-emails.md',
+  '22-held-and-deleted-items.md',
+  '23-leadership-audit-oversight.md',
+  '24-administrators.md',
   'rules-you-will-meet.md',
   'glossary.md',
 ];
@@ -75,7 +99,7 @@ export function guideHtml(date) {
   <p class="eyebrow">Kainow</p>
   <h1 class="cover-title">User guide</h1>
   <p class="cover-sub">For Members, Project Managers, Deputies, Owners, Sponsors and Enterprise Administrators</p>
-  <p class="cover-meta">For Kainow v0.1 · ${date} · Part 1: quick starts, rules and glossary</p>
+  <p class="cover-meta">For Kainow v0.1 · ${date}</p>
 </section>
 <section class="contents"><h2>Contents</h2><ol>${contents}</ol></section>
 ${pages.map((p) => pageHtml(p.file, p.markdown)).join('\n')}

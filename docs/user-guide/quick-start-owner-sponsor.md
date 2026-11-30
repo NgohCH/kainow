@@ -82,3 +82,7 @@ When someone uses **Propose a change**, **Add subtask** or **Propose cancellatio
 | Give Audit or Oversight access | Yes (and an Administrator), never to yourself |
 
 More of these are in [Rules you will meet](rules-you-will-meet.md).
+
+## Where to read more
+
+[Proposals and authorising](08-proposals-and-authorising.md) · [Changing approved work](09-changing-approved-work.md) · [Questions, decisions and risks](10-questions-decisions-risks.md) · [Timeline and Gantt](14-timeline-and-gantt.md) · [People and roles](15-people-and-roles.md) · [A project's life](19-project-lifecycle.md) · [Leadership, Audit and Oversight access](23-leadership-audit-oversight.md)

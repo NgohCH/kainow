@@ -96,3 +96,7 @@ Your colour scheme, light or dark, and other display choices are on **My profile
 | Invite someone to the project | The Project Manager, the Owner or a Sponsor (and an Enterprise Administrator for the leading roles) |
 
 More of these are in [Rules you will meet](rules-you-will-meet.md).
+
+## Where to read more
+
+[Signing in](02-signing-in.md) · [Home](03-home.md) · [My tasks and Reviews](04-my-tasks-and-reviews.md) · [Tasks and subtasks](07-tasks-and-subtasks.md) · [Changing approved work](09-changing-approved-work.md) · [Notes and minutes](11-notes-and-minutes.md) · [Discussion and meetings](12-discussion-and-meetings.md) · [AI help](13-ai-help.md) · [Reminders and emails](21-reminders-and-emails.md) · [My profile](25-my-profile-and-display.md)

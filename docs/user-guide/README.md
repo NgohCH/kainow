@@ -4,8 +4,6 @@ This guide is for the people who use Kainow: Members, Project Managers and Deput
 
 A printable copy of the whole guide is in [Kainow-User-Guide.pdf](Kainow-User-Guide.pdf).
 
-> **This is the first part of the guide.** It holds the quick starts, the introduction, the rules and the glossary. The full chapters for each screen and task follow in the next update. They are listed below as "(full chapter coming)".
-
 ## Start here
 
 | You are… | Read first | Then |
@@ -15,7 +13,7 @@ A printable copy of the whole guide is in [Kainow-User-Guide.pdf](Kainow-User-Gu
 | A Project Manager or Deputy | [Your first week as a Project Manager](quick-start-project-manager.md) | [Rules you will meet](rules-you-will-meet.md) |
 | An Owner or Sponsor | [Your first week as an Owner or Sponsor](quick-start-owner-sponsor.md) | [Rules you will meet](rules-you-will-meet.md) |
 | An Enterprise Administrator | [Your first week as an Enterprise Administrator](quick-start-administrator.md) | [Rules you will meet](rules-you-will-meet.md) |
-| Holding Leadership, Audit or Oversight access | [Kainow in ten minutes](01-kainow-in-ten-minutes.md) | Leadership, Audit and Oversight access (full chapter coming) |
+| Holding Leadership, Audit or Oversight access | [Kainow in ten minutes](01-kainow-in-ten-minutes.md) | [Leadership, Audit and Oversight access](23-leadership-audit-oversight.md) |
 
 When Kainow says no, look in [Rules you will meet](rules-you-will-meet.md). For a word you do not know, see the [Glossary](glossary.md).
 
@@ -29,38 +27,38 @@ When Kainow says no, look in [Rules you will meet](rules-you-will-meet.md). For 
 - [Your first week as an Owner or Sponsor](quick-start-owner-sponsor.md)
 - [Your first week as an Enterprise Administrator](quick-start-administrator.md)
 
-**Your own pages** (full chapters coming)
+**Your own pages**
 
-- Signing in, invitations and your account
-- Home and Needs you
-- My tasks and Reviews
-- My profile and display choices
+- [Signing in, invitations and your account](02-signing-in.md)
+- [Home and Needs you](03-home.md)
+- [My tasks and Reviews](04-my-tasks-and-reviews.md)
+- [My profile and display choices](25-my-profile-and-display.md)
 
-**Projects** (full chapters coming)
+**Projects**
 
-- The Projects list, new projects, duplicating and History
-- Inside a project: the header, the tabs and the Overview
-- Tasks and subtasks: the Work tab and the task page
-- Proposals and authorising
-- Changing approved work: change requests, cancelling, deadline review
-- Questions, decisions and risks
-- Notes and minutes
-- Discussion and meetings
-- AI help: asking questions, drafts, feedback and spending
-- Timeline and Gantt: forecasts, the critical path and Reschedule
-- People and roles
-- Resources and budget
-- Outputs and exports
-- Project settings
-- A project's life: Draft to Closed, stages, resuming and closing
-- Parent projects and sub-projects
-- Reminders, notifications and emails
-- Reported secrets, held items and deleted items
+- [Projects: the list, new projects, duplicating and History](05-projects.md)
+- [Inside a project: the header, the tabs and the Overview](06-inside-a-project.md)
+- [Tasks and subtasks](07-tasks-and-subtasks.md)
+- [Proposals and authorising](08-proposals-and-authorising.md)
+- [Changing approved work](09-changing-approved-work.md)
+- [Questions, decisions and risks](10-questions-decisions-risks.md)
+- [Notes and minutes](11-notes-and-minutes.md)
+- [Discussion and meetings](12-discussion-and-meetings.md)
+- [AI help: asking questions, drafts, feedback and spending](13-ai-help.md)
+- [Timeline and Gantt](14-timeline-and-gantt.md)
+- [People and roles](15-people-and-roles.md)
+- [Resources and budget](16-resources-and-budget.md)
+- [Outputs and exports](17-outputs-and-exports.md)
+- [Project settings](18-project-settings.md)
+- [A project's life: Draft to Closed](19-project-lifecycle.md)
+- [Parent projects and sub-projects](20-sub-projects.md)
+- [Reminders, notifications and emails](21-reminders-and-emails.md)
+- [Reported secrets, held items and deleted items](22-held-and-deleted-items.md)
 
-**Organisation** (full chapters coming)
+**Organisation**
 
-- Leadership, Audit and Oversight access
-- For Enterprise Administrators: setup, the Settings hub, Analytics, Operations and Security review
+- [Leadership, Audit and Oversight access](23-leadership-audit-oversight.md)
+- [For Enterprise Administrators](24-administrators.md)
 
 **Look-ups**
 
@@ -90,3 +88,4 @@ The tools that check the pages, retake the screenshots and build the PDF are in 
 | Quick start: Administrator | Setup and onboarding, the go-live checklist, the Settings hub, AI settings, work rules, Administrators, Operations |
 | Rules you will meet | The refusal messages and the "who may do what" tables |
 | Glossary | The words on Kainow's screens |
+| Chapters 02 to 25 | One screen or area each, as named in the contents |
