@@ -164,7 +164,7 @@ export function dueWeeksChart(o: { title: string; period: string; today: string;
 
 type Bar = { id: string; name: string; isParent: boolean };
 /** A parent's bar is its sub-projects combined, labelled as the parent labels them. */
-const barLabel = (p: Bar) => (p.isParent ? `${p.name} (all items)` : p.name);
+export const barLabel = (p: Bar) => (p.isParent ? `${p.name} (all items)` : p.name);
 const byName = (a: Bar, b: Bar) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 
 function bars(o: { title: string; period: string; label: string; tone: Tone; rows: { label: string; cells: ChartCell[] }[]; more: number; empty: string }): ChartValue {

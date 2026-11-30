@@ -20,6 +20,7 @@ import {
   type HomeValue,
   type StateKey,
   STATE_KEYS,
+  barLabel,
   countTile,
   dueWeeksChart,
   leadTile,
@@ -96,6 +97,18 @@ const blankRow = (c: { ctx: ProjectContext; name: string }, onHold: boolean): Pr
   dues: new Map(),
 });
 
+/** What `GET /dashboard/home/projects?has=` can list. */
+export const BEHIND_HAS: readonly string[] = ['overdue', 'blocked', 'risks', 'questions', 'due', ...STATE_KEYS];
+export type BehindQuery = { has: string; from?: string; to?: string };
+export interface ProjectsBehind {
+  has: string;
+  total: number;
+  rows: { id: string; name: string; status: ProjectStatus; count: number }[];
+  computedAt: string;
+}
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const validDay = (d: string | undefined): d is string => d !== undefined && DAY_RE.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+
 /** `GET /dashboard/home` (11a.5 spec section 10): every item available to the person, computed in one pass. */
 @Injectable()
 export class HomeService {
@@ -124,6 +137,49 @@ export class HomeService {
     const items: Partial<Record<HomeItemKey, HomeValue>> = {};
     for (const key of available(groups)) if (all[key]) items[key] = all[key];
     return { computedAt: now.toISOString(), groups, items };
+  }
+
+  /**
+   * The projects behind a project tile or chart cell (spec 5.2 and 7): the same rows and the same numbers
+   * `projectFigures` gives the tiles and charts, so the counts add up to the figure. Rows with nothing to count are left
+   * out; biggest count first, then by name. `risks` and `questions` come from led projects only (as the tiles count).
+   * A question this cannot answer returns `{ error }`, the message to show.
+   */
+  async projectsBehind(user: AuthUser, q: BehindQuery): Promise<ProjectsBehind | { error: string }> {
+    if (!BEHIND_HAS.includes(q.has)) return { error: 'Choose what to list.' };
+    let inRange: (day: string, today: string) => boolean = () => false;
+    if (q.has === 'due') {
+      const { from, to } = q;
+      if (from === 'overdue' && to === 'overdue') inRange = (d, today) => d < today;
+      else if (validDay(from) && validDay(to) && from <= to) inRange = (d) => d >= from && d <= to;
+      else return { error: 'Choose a date range.' };
+    }
+    const figures = await this.projectFigures(user);
+    const count = (r: ProjectFigure): number => {
+      if (r.onHold) return 0;
+      switch (q.has) {
+        case 'overdue':
+          return r.overdue;
+        case 'blocked':
+          return r.blocked;
+        case 'risks':
+          return r.led ? r.risks : 0;
+        case 'questions':
+          return r.led ? r.questions : 0;
+        case 'due': {
+          let n = 0;
+          for (const [d, k] of r.dues) if (inRange(d, figures.today)) n += k;
+          return n;
+        }
+        default:
+          return r.states[q.has as StateKey];
+      }
+    };
+    const rows = figures.rows
+      .map((r) => ({ id: r.id, name: barLabel(r), status: r.status, count: count(r) }))
+      .filter((r) => r.count > 0)
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    return { has: q.has, total: rows.reduce((s, r) => s + r.count, 0), rows, computedAt: this.clock().toISOString() };
   }
 
   /**
