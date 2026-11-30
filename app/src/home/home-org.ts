@@ -29,19 +29,22 @@ const ALL_STATUSES: readonly { status: ProjectStatus; label: string }[] = [
 ];
 const ALL = ALL_STATUSES.map((s) => s.status).join(',');
 
-/** Where each number opens (spec 5.3): the Leadership page for leaders, the Analytics panels for Administrators. */
+/**
+ * Where each number opens (spec 5.3): the Leadership page for leaders, the Analytics panels for Administrators. Every
+ * link names the statuses it counts (ruling R8), as both pages default to Planned, Active and Deferred.
+ */
 function links(source: OrgSource) {
   if (source === 'leadership') {
     return {
-      active: '#/leadership',
-      problems: '#/leadership?sort=overdue',
+      active: `#/leadership?status=${ALL}`,
+      problems: `#/leadership?sort=overdue&status=${ALL}`,
       status: (s: ProjectStatus) => `#/leadership?status=${s}`,
       department: (id: string) => `#/leadership?status=${ALL}&department=${id}`,
     };
   }
   return {
-    active: '#/analytics?panel=progress',
-    problems: '#/analytics?panel=problems',
+    active: `#/analytics?panel=progress&status=${ALL}`,
+    problems: `#/analytics?panel=problems&status=${ALL}`,
     status: (s: ProjectStatus) => `#/analytics?panel=progress&status=${s}`,
     // Owned only: each project counts under its owning department, as the bars do.
     department: (id: string) => `#/analytics?panel=progress&status=${ALL}&department=${id}&ownership=owned`,
@@ -139,7 +142,7 @@ export function trendChart(trend: OrgTrend): ChartValue {
     title: 'Tasks that became overdue each week',
     period: 'Last 12 weeks',
     series: [{ key: 'became_overdue', label: 'Became overdue', tone: 'overdue' }],
-    rows: trend.weeks.map((w, i) => ({ label: weekLabel(w, addDays(w, 6)), cells: [{ value: trend.counts[i] ?? 0, link: '#/analytics?panel=trends' }] })),
+    rows: trend.weeks.map((w, i) => ({ label: weekLabel(w, addDays(w, 6)), cells: [{ value: trend.counts[i] ?? 0, link: `#/analytics?panel=trends&status=${ALL}` }] })),
     more: 0,
     unit: 'count',
     ...(total === 0 ? { empty: 'No tasks became overdue in the last 12 weeks.' } : {}),
