@@ -47,6 +47,31 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(Object.keys(shown.body.invitation).sort(), ['email', 'expiresAt', 'expiresOn', 'kind', 'projectName', 'role', 'startsOn', 'status']);
   });
 
+  test('the invite form asks whether an address is outside, and whether that is allowed now', async () => {
+    const ask = (email: string, who: Client = pm) => who.request('POST', `/projects/${projectId}/invitations/check`, { email });
+    let r = await ask('lee@example.com');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body, { outside: false, allowed: true });
+    r = await ask('Jane@PartnerCo.example');
+    assert.deepEqual(r.body, { outside: true, allowed: false }, 'the switch is Off');
+    await t.pool.query(`UPDATE sign_in_settings SET outside_members_allowed = true`);
+    assert.deepEqual((await ask('jane@partnerco.example')).body, { outside: true, allowed: true });
+    assert.equal((await ask('not an address')).status, 400);
+    assert.equal((await t.pool.query(`SELECT 1 FROM invitations`)).rowCount, 0, 'asking writes nothing');
+  });
+
+  test('only someone who may invite here can ask, and a stranger learns nothing of the project', async () => {
+    await seedUser(t.pool, 'plain@example.com');
+    const member = await t.signIn('plain@example.com');
+    await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'member', '2026-11-01')`, [uuidv7(), projectId, member.userId]);
+    const asMember = await member.request('POST', `/projects/${projectId}/invitations/check`, { email: 'x@partnerco.example' });
+    assert.equal(asMember.status, 403);
+    await seedUser(t.pool, 'stranger@example.com');
+    const stranger = await t.signIn('stranger@example.com');
+    const asStranger = await stranger.request('POST', `/projects/${projectId}/invitations/check`, { email: 'x@partnerco.example' });
+    assert.equal(asStranger.status, 404);
+  });
+
   test('a new person requests a code, signs in and accepts; the membership follows the invitation dates', async () => {
     await invite({ email: 'lee@example.com', displayName: 'Lee Wong', startsOn: '2026-12-01' });
     const lee = await t.signIn('lee@example.com');

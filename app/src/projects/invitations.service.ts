@@ -6,7 +6,7 @@ import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
 import { UUID, uuidv7 } from '../common/uuid7';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { PG_POOL } from '../db/database.module';
-import { AdmissionRefused, OUTSIDE_MEMBERS_ONLY_MEMBERS, admissionCheck, isOutsideAddress } from '../people/outside';
+import { AdmissionRefused, OUTSIDE_MEMBERS_ONLY_MEMBERS, admissionCheck, isOutsideAddress, outsideMembersAllowed } from '../people/outside';
 import { loadAccessSettings } from '../organisation/access-settings';
 import { invitationEmail, outsideInvitationEmail } from '../email/messages';
 import { EMAIL_NUDGE, type EmailNudge } from '../email/nudge';
@@ -161,6 +161,20 @@ export class InvitationsService {
       console.error('Could not nudge the email worker after an invitation; the scheduled tick still sends it');
     }
     return true;
+  }
+
+  /**
+   * What the invite form asks before sending (spec 5.2): is this address outside the organisation, and may such a person
+   * be admitted now. Answers only a caller who may invite a Member to this project; writes nothing.
+   */
+  async check(user: AuthUser, projectId: string, input: Record<string, unknown>): Promise<{ outside: boolean; allowed: boolean }> {
+    const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
+    if (!EMAIL.test(email)) throw new BadRequestException('Enter the email address to invite.');
+    const ctx = await this.access.context(user, projectId);
+    const v = canManageRole({ target: 'member', roles: ctx.roles, isAdmin: ctx.isAdmin, status: ctx.project.status, via: 'invitation' });
+    if (!v.allowed) throw new ForbiddenException(v.reason);
+    const outside = await isOutsideAddress(this.pool, email);
+    return { outside, allowed: !outside || (await outsideMembersAllowed(this.pool)) };
   }
 
   async invite(user: AuthUser, projectId: string, input: Record<string, unknown>) {
