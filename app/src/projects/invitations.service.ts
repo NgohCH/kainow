@@ -6,7 +6,7 @@ import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
 import { UUID, uuidv7 } from '../common/uuid7';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { PG_POOL } from '../db/database.module';
-import { OUTSIDE_MEMBERS_ONLY_MEMBERS, admissionCheck, isOrganisationAddress } from '../people/outside';
+import { AdmissionRefused, OUTSIDE_MEMBERS_ONLY_MEMBERS, admissionCheck, isOutsideAddress } from '../people/outside';
 import { loadAccessSettings } from '../organisation/access-settings';
 import { invitationEmail, outsideInvitationEmail } from '../email/messages';
 import { EMAIL_NUDGE, type EmailNudge } from '../email/nudge';
@@ -15,7 +15,6 @@ import { ProjectAccess } from './access.service';
 import { ROLE_LABEL, canManageRole } from './matrix';
 import { type ProjectRole, membershipState } from './membership';
 import { MembershipsService, checkMembershipsAfter, checkNewAppointment, cleanDates, cleanRole } from './memberships.service';
-import { OrganisationService } from './organisation.service';
 import { queueProjectSharing } from '../outputs/sharing-queue';
 import { NO_MEMBERS_ON_PARENT, checkSubProjectsAfter, lockParentFirst, refuseManagedFromParent, refuseRoleHere, syncLeadership } from './shared-leadership';
 import { requeueRefused } from '../shared-items/fan-out';
@@ -59,7 +58,6 @@ export class InvitationsService {
     @Inject(EMAIL_NUDGE) private readonly nudge: EmailNudge,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly access: ProjectAccess,
-    private readonly org: OrganisationService,
     private readonly memberships: MembershipsService,
   ) {}
 
@@ -128,7 +126,7 @@ export class InvitationsService {
   ): Promise<void> {
     const link = `${this.config.appUrl}/#/invitations/${invite.token}`;
     // An outside address signs in through Microsoft or Google, never with an emailed code (spec 5.2); the wording says how.
-    const m = (await isOrganisationAddress(c, invite.email))
+    const m = (!(await isOutsideAddress(c, invite.email)))
       ? invitationEmail(invite.projectName, ROLE_LABEL[invite.role], link, invite.expiresAt)
       : outsideInvitationEmail(
           ((await c.query(`SELECT name FROM organisation WHERE id = 1`)).rows[0]?.name as string | null) ?? 'An organisation',
@@ -304,7 +302,8 @@ export class InvitationsService {
       try {
         await admissionCheck(c, r.email, r.role);
       } catch (err) {
-        throw new ConflictException(err instanceof BadRequestException && err.message === OUTSIDE_MEMBERS_ONLY_MEMBERS ? OUTSIDE_MEMBERS_ONLY_MEMBERS : NO_LONGER_VALID);
+        if (!(err instanceof AdmissionRefused)) throw err;
+        throw new ConflictException(err.reason === 'outside_not_member' ? OUTSIDE_MEMBERS_ONLY_MEMBERS : NO_LONGER_VALID);
       }
       // The account may have been disabled after this request was let in; check again now the project is locked.
       const account = (await c.query(`SELECT status FROM users WHERE id = $1`, [user.id])).rows[0];

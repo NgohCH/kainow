@@ -2,6 +2,13 @@ import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 
 export const OUTSIDE_MEMBERS_ONLY_MEMBERS = 'Outside members can only be Members.';
+/** Why an admission was refused, so callers can tell the two refusals apart without reading messages. */
+export class AdmissionRefused extends BadRequestException {
+  constructor(readonly reason: 'outside_not_allowed' | 'outside_not_member', message: string) {
+    super(message);
+  }
+}
+
 export const OUTSIDE_NOT_ALLOWED = 'That address is not in an eligible organisation domain. Outside members are not allowed in this organisation.';
 
 /** True when the address's domain is a live (not removed) approved domain of the organisation. */
@@ -28,14 +35,20 @@ export async function outsideMembersAllowed(db: Pool | PoolClient): Promise<bool
   return rows[0]?.outside_members_allowed === true;
 }
 
+/** An existing account's mark is fixed at creation (spec 4.1) and decides, whatever the domains say now; a new address goes by its domain. */
+export async function isOutsideAddress(db: Pool | PoolClient, email: string): Promise<boolean> {
+  const mark = (await db.query<{ outside: boolean }>(`SELECT outside FROM users WHERE email = $1`, [email.trim().toLowerCase()])).rows[0];
+  return mark ? mark.outside : !(await isOrganisationAddress(db, email));
+}
+
 /**
  * Whether this address may be admitted to a project in this role now (spec 5.2): an address on an approved domain always;
  * any other address only while the switch is On, and only as a Member. Admission is new (an invitation, its resending or
  * its acceptance); restoring or extending a membership never calls this.
  */
 export async function admissionCheck(db: Pool | PoolClient, email: string, role: string): Promise<'organisation' | 'outside'> {
-  if (await isOrganisationAddress(db, email)) return 'organisation';
-  if (!(await outsideMembersAllowed(db))) throw new BadRequestException(OUTSIDE_NOT_ALLOWED);
-  if (role !== 'member') throw new BadRequestException(OUTSIDE_MEMBERS_ONLY_MEMBERS);
+  if (!(await isOutsideAddress(db, email))) return 'organisation';
+  if (!(await outsideMembersAllowed(db))) throw new AdmissionRefused('outside_not_allowed', OUTSIDE_NOT_ALLOWED);
+  if (role !== 'member') throw new AdmissionRefused('outside_not_member', OUTSIDE_MEMBERS_ONLY_MEMBERS);
   return 'outside';
 }

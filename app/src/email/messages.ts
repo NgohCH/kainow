@@ -23,8 +23,7 @@ export function outsideInvitationEmail(organisationName: string, projectName: st
 
 ` +
       `Sign in with a Microsoft or Google account that uses this email address.
-` +
-      `Sign-in page: ${signInLink}
+${signInLink}
 
 ` +
       `Then open this link to accept or decline:

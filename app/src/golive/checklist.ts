@@ -110,11 +110,11 @@ export async function conditions(db: Db, now: Date = new Date()): Promise<Record
       (EXISTS (SELECT 1 FROM storage_settings WHERE last_check_state = 'connected')
         AND EXISTS (SELECT 1 FROM storage_destinations WHERE purpose = 'source_area' AND status = 'approved')) AS storage,
       ${KEY_LOADED_EVERYWHERE_SQL} AS protected_key,
-      -- Step 13 (10b spec 10): the updater ran in the last 24 hours, in a folder on a release tag.
+      -- Step 14 (10b spec 10): the updater ran in the last 24 hours, in a folder on a release tag.
       EXISTS (SELECT 1 FROM updater_ticks WHERE at > $1 AND running_tag IS NOT NULL) AS updates`,
     [new Date(now.getTime() - UPDATER_TICK_WINDOW_MS)],
   );
-  // Step 8 (spec 10a 8.1): a passed full drill of a successful set, and no reason to drill again.
+  // Step 9 (spec 10a 8.1): a passed full drill of a successful set, and no reason to drill again.
   return { ...(rows[0] as Record<string, boolean>), backups: await backupsStepHolds(db) };
 }
 
@@ -134,7 +134,7 @@ export async function refreshChecklist(db: Pool, now: Date): Promise<void> {
     }
     const holds = await conditions(c, now);
     // An automatic tick in the closing set is withdrawn when its condition no longer holds (review G01): for example the
-    // second Administrator was disabled after Kainow ticked the step, or step 8's drill no longer counts (spec 10a 8.1), or the updater has not run on a release for 24 hours (step 13, 10b). Read in this transaction, under the checklist lock,
+    // second Administrator was disabled after Kainow ticked the step, or the backups step's drill no longer counts (spec 10a 8.1), or the updater has not run on a release for 24 hours (the updates step, 10b). Read in this transaction, under the checklist lock,
     // so the close below rests on the current state and not on an old tick.
     const lapsed = STEPS.filter((s) => s.mode === 'auto' && CLOSING_KEYS.includes(s.key) && !holds[s.key]).map((s) => s.key);
     const unticked = (await c.query(

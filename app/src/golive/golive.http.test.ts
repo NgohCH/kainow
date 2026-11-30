@@ -261,7 +261,7 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
 
   test('Kainow-ticked steps cannot be ticked or unticked by a person', async () => {
     const backups = await admin.request('POST', '/go-live/steps/backups/tick', {});
-    assert.deepEqual([backups.status, backups.body.message], [409, 'Kainow ticks this step itself.'], 'step 8 follows the restore drill');
+    assert.deepEqual([backups.status, backups.body.message], [409, 'Kainow ticks this step itself.'], 'the backups step follows the restore drill');
     for (const key of ['organisation', 'department']) {
       const r = await admin.request('POST', `/go-live/steps/${key}/tick`, {});
       assert.deepEqual([r.status, r.body.message], [409, 'Kainow ticks this step itself.']);
@@ -277,7 +277,7 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
     await seedProject(t.pool, { status: 'active', members: [{ userId: adminId, role: 'pm' }] });
   };
   /**
-   * Step 8 the sub-project 10a way: a passed full restore drill is recorded, and Kainow ticks the step itself on the
+   * The backups step the sub-project 10a way: a passed full restore drill is recorded, and Kainow ticks the step itself on the
    * next refresh (a GET of the page). A person cannot tick it.
    */
   const passDrill = async () => {
@@ -286,9 +286,9 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
        VALUES ($1, NULL, 'set-test', now(), now(), 'passed', 60, false, '[]')`,
       [uuidv7()],
     );
-    assert.equal(step(await get(), 'backups').done, true, 'Kainow ticks step 8 after a passed drill');
+    assert.equal(step(await get(), 'backups').done, true, 'Kainow ticks the backups step after a passed drill');
   };
-  /** Step 13 (10b): the updater ran in the last 24 hours on a release; Kainow ticks it on the next refresh. */
+  /** The updates step (10b): the updater ran in the last 24 hours on a release; Kainow ticks it on the next refresh. */
   const updaterRan = () =>
     t.pool.query(`INSERT INTO updater_ticks (id, at, did, running_tag, key_fingerprint) VALUES ($1, now(), 'nothing', 'v1.0.0', NULL)`, [uuidv7()]);
   /** Step 2: Microsoft sign-in is saved and everyday emailed codes are Off; Kainow ticks it on the next refresh. */
@@ -352,7 +352,7 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual((await events(t)).filter((e) => e.action === 'closed'), []);
   });
 
-  test('every safeguard is needed: with any one of steps 3 to 8 open, the checklist stays open', async () => {
+  test('every safeguard is needed: with any one of steps 4 to 9 open, the checklist stays open', async () => {
     await reachClose();
     for (const key of ['recovery', 'mailbox', 'test_email', 'calendar']) {
       // Reopen one step behind the service's back, as if it had never been done, and check the close waits for it.
@@ -361,7 +361,7 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
       assert.equal((await get()).closedAt, null, key);
       await t.pool.query(`UPDATE golive_steps SET ticked_at = now(), ticked_by = $2 WHERE key = $1`, [key, adminId]);
     }
-    // Step 8 follows the drill: without a passed drill Kainow withdraws its tick and the checklist stays open.
+    // The backups step follows the drill: without a passed drill Kainow withdraws its tick and the checklist stays open.
     await t.pool.query(`UPDATE golive_checklist SET closed_at = NULL`);
     await t.pool.query(`DELETE FROM restore_drills`);
     const noDrill = await get();
@@ -469,7 +469,7 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
     await signInSetUp();
     await keyOn('api', 'key-1');
     await keyOn('worker', 'key-1');
-    assert.equal((await get()).closedAt, null, 'step 8 alone does not close it');
+    assert.equal((await get()).closedAt, null, 'the backups step alone does not close it');
     const last = await admin.request('POST', '/go-live/steps/calendar/tick', { note: 'Calendar checked' });
     assert.equal(last.status, 200);
     assert.ok(last.body.closedAt);

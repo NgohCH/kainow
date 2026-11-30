@@ -283,5 +283,13 @@ describe('passwordless sign-in', { skip: SKIP_NO_DB }, () => {
     clock.advanceSeconds(120);
     await service.requestCode(EMAIL);
     assert.equal(sender.sent.length, 1, 'a replaced link no longer does');
+    // A recovery link counts the same way.
+    await pool.query(
+      `INSERT INTO setup_invitations (id, user_id, email, token_hash, created_at, expires_at, kind) VALUES (gen_random_uuid(), $1, $2, 'h2', $3, $4, 'recovery')`,
+      [id, EMAIL, clock.now(), new Date(clock.now().getTime() + 86_400_000)],
+    );
+    clock.advanceSeconds(120);
+    await service.requestCode(EMAIL);
+    assert.equal(sender.sent.length, 2, 'a recovery link gets one');
   });
 });

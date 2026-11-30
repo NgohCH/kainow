@@ -120,7 +120,7 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
     assert.equal(late.body.message, 'This invitation has expired. Ask for a new one.');
   });
 
-  test('acceptance is refused while Deferred or Closed, after the domain is removed, and for a different signed-in address', async () => {
+  test('acceptance is refused while Deferred or Closed, and for a different signed-in address', async () => {
     await seedUser(t.pool, 'sam@example.com');
     await seedUser(t.pool, 'other@example.com');
     await invite({ email: 'sam@example.com' });
@@ -137,9 +137,9 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
     assert.equal(deferred.body.message, 'Invitations cannot be accepted while the project is Deferred or Closed.');
     await t.pool.query(`UPDATE projects SET status = 'draft' WHERE id = $1`, [projectId]);
     await t.pool.query(`UPDATE eligible_domains SET removed_at = now(), removed_by = $1`, [pm.userId]);
+    // An existing organisation account stays an organisation person when its domain is removed (spec 4.1).
     const removed = await sam.request('POST', `/invitations/by-token/${token}/accept`);
-    assert.equal(removed.status, 409);
-    assert.equal(removed.body.message, 'This invitation link is no longer valid.', 'the address is now outside, and outside members are not allowed');
+    assert.equal(removed.status, 200, JSON.stringify(removed.body));
   });
 
   test('a Member cannot invite, and nobody can invite while the project is Deferred', async () => {
@@ -214,6 +214,20 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
       assert.equal((await accept(lee, token)).status, 200, 'and works again with the switch On');
     });
 
+    test("an existing account's outside mark decides, not the domain as it is now", async () => {
+      // An outside-marked account whose domain is approved later is still outside: Member only.
+      await t.pool.query(`INSERT INTO users (id, email, display_name, role, status, outside, created_at, updated_at) VALUES ($1, 'ola@newdomain.example', 'Ola', 'member', 'active', true, now(), now())`, [uuidv7()]);
+      await t.pool.query(`INSERT INTO eligible_domains (id, domain, added_by, added_at) VALUES ($1, 'newdomain.example', $2, now())`, [uuidv7(), pm.userId]);
+      await allow(true);
+      const r = await invite({ email: 'ola@newdomain.example', role: 'deputy_pm' });
+      assert.deepEqual([r.status, r.body.message], [400, 'Outside members can only be Members.']);
+      // An organisation account whose domain was removed is still an organisation person: no switch needed.
+      await seedUser(t.pool, 'old@gone.example');
+      await allow(false);
+      const ok = await invite({ email: 'old@gone.example' });
+      assert.equal(ok.status, 201, JSON.stringify(ok.body));
+    });
+
     test('accept by an outsider checks the switch, the account and the role, not the domain', async () => {
       await allow(true);
       await invite({ email: 'lee@partnerco.example' });
@@ -228,7 +242,7 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
       // A disabled account.
       await t.pool.query(`UPDATE users SET status = 'disabled' WHERE email = 'lee@partnerco.example'`);
       const disabled = await accept(lee, token);
-      assert.notEqual(disabled.status, 200);
+      assert.deepEqual([disabled.status, disabled.body.message], [401, 'Unauthorized']);
       await t.pool.query(`UPDATE users SET status = 'active' WHERE email = 'lee@partnerco.example'`);
       // No approved domain covers the address, and it is accepted.
       const ok = await accept(lee, token);
