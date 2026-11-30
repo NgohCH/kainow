@@ -282,6 +282,11 @@ a.spend { color: var(--accent-deep); text-decoration: underline; }
 .person-panel { position: absolute; right: 0; top: calc(100% + 0.4rem); z-index: 30; width: min(20rem, calc(100vw - 2rem)); max-height: calc(100vh - 5rem); overflow-y: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 0.75rem 1rem; box-shadow: 0 6px 18px var(--shadow); }
 .person-panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
 .person-panel li + li { border-top: 1px solid var(--rule); padding-top: 0.6rem; }
+.person-scrim { display: none; }
+@media (max-width: 899px) {
+  /* The open person menu is a sheet: everything else is behind a clear layer, and a tap on it closes the menu. */
+  .person-scrim { display: block; position: fixed; inset: 0; z-index: 29; }
+}
 .person-action { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 0.4rem 0.25rem; color: var(--accent-deep); font-weight: 600; text-decoration: none; }
 .person-action:hover { background: var(--accent-wash); }
 .person-signout { display: grid; gap: 0.15rem; }
@@ -544,6 +549,8 @@ mark { background: var(--marker-wash); color: inherit; font-weight: 700; padding
 .search-filters label.check { display: flex; align-items: center; font-weight: 400; }
 .chips { margin: 0.5rem 0; }
 .chip { display: inline-flex; align-items: center; gap: 0.5rem; border: 1px solid var(--accent); border-radius: 999px; padding: 0.15rem 0.35rem 0.15rem 0.8rem; background: var(--accent-wash); }
+.chip-clear { display: inline-flex; align-items: center; justify-content: center; min-width: 1.75rem; min-height: 1.75rem; border-radius: 999px; color: var(--ink); text-decoration: none; }
+.chip-clear:hover { background: var(--surface); }
 .search-project { margin: 1.5rem 0; }
 .search-project h2 { margin-bottom: 0.25rem; }
 .search-results { list-style: none; margin: 0.5rem 0; padding: 0; border-top: 1px solid var(--rule); }
@@ -1360,3 +1367,99 @@ button.stat-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow:
 .sub-project-fold { margin-top: 0.3rem; }
 .sub-project-fold ul { margin: 0.3rem 0 0; }
 .task-evidence li { margin: 0.25rem 0; }
+
+/* Home tiles, charts and compact lists (11a.5). A linked tile's "Open ›" sits last, at the bottom right, in the flow, so
+   it can never cover the label. Charts draw at their own width (no scaling), with values in text beside the marks. */
+.stat-open { align-self: flex-end; margin-top: auto; padding-top: 0.3rem; font-size: 13px; font-weight: 600; color: var(--accent-deep); }
+a.stat-tile.linked:hover .stat-open { text-decoration: underline; }
+.chart { margin: 0; background: var(--surface); border: 1px solid var(--muted-wash); border-radius: 6px; padding: 0.8rem 1rem; min-width: 0; }
+.chart-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.2rem 0.8rem; margin-bottom: 0.6rem; }
+.chart-titles { display: flex; flex-direction: column; min-width: 0; }
+.chart-title { font-family: var(--serif); font-size: 17px; font-weight: 600; line-height: 1.35; margin: 0; overflow-wrap: anywhere; }
+.chart-period { font-size: 13px; color: var(--muted); }
+button.chart-toggle { flex: none; font-size: 13px; padding-left: 0; padding-right: 0; }
+button.chart-toggle[aria-pressed="true"] { font-weight: 700; }
+.chart-plot { position: relative; width: 100%; }
+.chart-svg { display: block; overflow: visible; }
+.chart-svg text { font-family: var(--sans); font-size: 12px; fill: var(--ink); }
+.chart-svg .chart-label { fill: var(--ink); font-size: 13px; }
+.chart-svg .chart-tick { fill: var(--ink); font-size: 12px; }
+.chart-svg .chart-note { fill: var(--muted); font-style: italic; }
+.chart-svg .chart-value { font-weight: 600; }
+.chart-axis { stroke: var(--rule); stroke-width: 1; }
+.chart-mark { fill: var(--mc); }
+.chart-plain { --mc: var(--muted); }
+.chart-plain-2 { --mc: var(--accent-wash-strong); }
+.chart-mark.chart-plain-2 { stroke: var(--muted); stroke-width: 1; }
+.chart-hit { position: absolute; display: block; border-radius: 3px; }
+.chart-hit:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+.chart-hit:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.chart-legend { margin-top: 0.2rem; }
+.chart-legend.linked { gap: 0.1rem 0.8rem; }
+.chart-legend-link { display: inline-flex; align-items: center; min-height: 24px; min-width: 24px; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.chart-legend-link:hover { color: var(--accent-deep); }
+.chart-swatch { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 2px; background: var(--mc); margin-right: 0.3em; vertical-align: -0.05em; }
+.chart-legend li.chart-plain-2 .chart-swatch { box-shadow: inset 0 0 0 1px var(--muted); }
+.chart-empty { color: var(--muted); margin: 0.2rem 0; }
+.chart-more { font-size: 13px; color: var(--muted); margin: 0.4rem 0 0; }
+.chart-table-wrap { max-width: 100%; }
+.chart-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.chart-table th, .chart-table td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid var(--muted-wash); vertical-align: top; overflow-wrap: anywhere; }
+.chart-table thead th { font-weight: 600; border-bottom-color: var(--rule); }
+.chart-table tbody th { font-weight: 500; }
+.chart-table td { font-variant-numeric: tabular-nums; }
+.home-list-rows { list-style: none; margin: 0; padding: 0; }
+.home-list-rows li { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.45rem 0; border-top: 1px solid var(--muted-wash); min-width: 0; }
+.home-list-rows li:first-child { border-top: 0; padding-top: 0; }
+.home-list-head { font-weight: 600; overflow-wrap: anywhere; }
+.home-list-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.6rem; }
+.home-list-meta .warn.inline { margin-left: 0; }
+.home-list-needs .attention-group { padding: 0.45rem 0.8rem; }
+.home-list-needs .attention-what { overflow-wrap: anywhere; }
+.home-list-all { margin: 0.6rem 0 0; text-align: right; font-weight: 600; }
+.home-list-unavailable { margin: 0; color: var(--muted); }
+/* Home's three bands (11a.5 spec section 4): tiles 4, charts 3 and lists 3 across from 1200 px; 2 of each from 700 px;
+   one column below. Items never set the width of their column, so nothing pushes the page sideways. */
+.home-band-section { margin: 0 0 1.2rem; }
+.home-band { display: grid; gap: 0.8rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.home-band > * { min-width: 0; margin: 0; }
+.home-tiles { align-items: stretch; }
+@media (min-width: 700px) { .home-band { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1200px) {
+  .home-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .home-charts, .home-lists { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+[data-density="compact"] .home-band { gap: 0.5rem; }
+[data-density="compact"] .chart { padding: 0.55rem 0.8rem; }
+/* Arranging Home (11a.5 spec section 8). Each item gets a bar with its handle and buttons above its (inert) content; a
+   dashed placeholder shows where a dragged item will land. Buttons keep at least 24 px targets and wrap at 375 px. */
+.arrange-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; margin: 0 0 1.2rem; padding: 0.7rem 1rem; background: var(--accent-wash); border: 1px solid var(--accent); border-radius: 6px; }
+.arrange-banner-text { margin: 0; flex: 1 1 18rem; min-width: 0; font-weight: 600; }
+.arrange-banner-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.arrange-save { margin: 0; min-width: 5rem; font-size: 0.875rem; color: var(--ink); }
+.arrange-band-heading { font-family: var(--serif); font-size: 1.1rem; margin: 0 0 0.5rem; }
+.arrange-band-heading:focus { outline: none; }
+.arrange-band-heading:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.arrange-empty { margin: 0; padding: 0.8rem 1rem; border: 2px dashed var(--rule); border-radius: 6px; color: var(--muted); }
+.arrange-item { display: flex; flex-direction: column; min-width: 0; user-select: none; -webkit-user-select: none; border: 2px dashed var(--control-border); border-radius: 8px; padding: 0.35rem; background: var(--well); cursor: grab; }
+.arrange-item.picked { border-style: solid; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.arrange-item.dragging { position: fixed; z-index: 50; margin: 0; cursor: grabbing; border-style: solid; border-color: var(--accent); box-shadow: 0 8px 24px var(--shadow); opacity: 0.95; }
+.arrange-placeholder { border: 2px dashed var(--accent); border-radius: 8px; background: var(--accent-wash); min-height: 3rem; }
+.arrange-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 0.5rem; margin-bottom: 0.35rem; }
+.arrange-handle { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 24px; padding: 0.2rem 0.6rem; cursor: grab; touch-action: none; }
+.arrange-item.picked .arrange-handle { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.arrange-grip { font-size: 1.1em; line-height: 1; }
+.arrange-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.25rem; }
+.arrange-buttons button.quiet { min-height: 24px; font-size: 13px; padding: 0.15rem 0.35rem; }
+.arrange-always { font-size: 13px; color: var(--muted); padding: 0.15rem 0.35rem; }
+.arrange-content { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.arrange-content > * { flex: 1; min-width: 0; }
+.home-lists .arrange-content > *, .home-charts .arrange-content > * { flex: none; }
+.arrange-tray { margin: 1.5rem 0 1.2rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
+.arrange-tray-group h3 { font-size: 1rem; margin: 0.8rem 0 0.4rem; }
+.arrange-tray-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 700px) { .arrange-tray-items { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.arrange-tray-items li { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.4rem 0.8rem; padding: 0.6rem 0.8rem; background: var(--surface); border: 1px solid var(--muted-wash); border-radius: 6px; min-width: 0; }
+.arrange-tray-words { display: flex; flex-direction: column; gap: 0.15rem; flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.arrange-tray-add { display: flex; flex-direction: column; align-items: flex-end; gap: 0.2rem; max-width: 100%; }
+.arrange-tray-add .meta { text-align: right; }

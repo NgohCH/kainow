@@ -32,14 +32,28 @@ describe('preferences endpoints', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(r.body, DEFAULT_PREFS);
   });
 
-  test('unknown sections dropped; needsYou cannot be hidden or moved', async () => {
-    const put = await ann.request('PUT', '/me/preferences', { theme: 'dark', home: { order: ['myTasks', 'ghost', 'needsYou'], hidden: ['needsYou', 'myProjects'] }, ghost: 1 });
+  test('the old Home sections carry over and unknown keys are dropped', async () => {
+    const put = await ann.request('PUT', '/me/preferences', { theme: 'dark', home: { order: ['myTasks', 'ghost', 'needsYou'], hidden: ['needsYou', 'myProjects'], layout: { tiles: ['ghost', 'my.overdue'] } }, ghost: 1 });
     assert.equal(put.status, 200);
     const get = await ann.request('GET', '/me/preferences');
     assert.deepEqual(get.body, put.body);
     assert.equal(get.body.theme, 'dark');
-    assert.deepEqual(get.body.home.order, ['needsYou', 'myTasks', 'myProjects']);
-    assert.deepEqual(get.body.home.hidden, ['myProjects']);
+    assert.deepEqual(get.body.home.layout, { tiles: ['my.overdue'], charts: [], lists: ['list.needsYou'] });
+    assert.deepEqual(get.body.home.hiddenLists, ['list.myProjects']);
+    assert.ok(!('order' in get.body.home) && !('hidden' in get.body.home));
+  });
+
+  test('a saved band over the limit round-trips unchanged (unavailable keys do not count towards 12/6/3)', async () => {
+    // Ann holds no leadership grant and no project, so the org.* and proj.* tiles are unavailable to her. The web
+    // allowed the 13th (the last, just added) because only available keys count. The server must not drop it.
+    const tiles = ['org.active', 'org.overdue', 'org.blocked', 'my.overdue', 'my.dueSoon', 'my.reviews', 'my.questions', 'my.riskReviews', 'my.blocked', 'my.done30', 'proj.count', 'proj.overdue', 'proj.blocked'];
+    const layout = { tiles, charts: ['my.byState'], lists: ['list.needsYou', 'list.myTasks'] };
+    const put = await ann.request('PUT', '/me/preferences', { home: { layout } });
+    assert.equal(put.status, 200);
+    assert.deepEqual(put.body.home.layout, layout);
+    const get = await ann.request('GET', '/me/preferences');
+    assert.deepEqual(get.body.home.layout, layout);
+    assert.equal(get.body.home.layout.tiles.length, 13);
   });
 
   test('bad theme falls back to light', async () => {

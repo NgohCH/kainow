@@ -45,11 +45,13 @@ describe('duplicating a project (D140)', { skip: SKIP_NO_DB }, () => {
   let line: string;
   let oneOff: string;
 
+  // Seeded record dates sit in a fixed past year (2025), so the "never copied" check below can never match a run date
+  // (now() stamps, today's date) by chance.
   const addTask = async (title: string, over: Record<string, unknown> = {}) => {
     const id = uuidv7();
     await t.pool.query(
       `INSERT INTO tasks (id, project_id, parent_id, depth, title, description, assignee_id, due_on, status, authorised_by, authorised_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, '2026-11-20', $8, $7, now())`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, '2025-03-20', $8, $7, now())`,
       [id, over.project ?? project, over.parent ?? null, over.depth ?? 0, title, over.description ?? null, ids.pm, over.status ?? 'completed'],
     );
     await t.pool.query(`INSERT INTO task_events (id, task_id, kind, to_status, actor_id, at) VALUES ($1, $2, 'authorised', 'not_started', $3, now())`, [uuidv7(), id, ids.pm]);
@@ -77,7 +79,7 @@ describe('duplicating a project (D140)', { skip: SKIP_NO_DB }, () => {
     const id = uuidv7();
     await t.pool.query(
       `INSERT INTO resource_lines (id, project_id, item_id, one_off_kind, description, quantity, unit, starts_on, ends_on, needed_by, notes, status, created_by, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, 2, 'items', '2026-11-01', '2026-11-30', '2026-11-05', 'Ask the old supplier', $6, $7, now(), now())`,
+       VALUES ($1, $2, $3, $4, $5, 2, 'items', '2025-03-01', '2025-03-31', '2025-03-05', 'Ask the old supplier', $6, $7, now(), now())`,
       [id, project, values.item ?? null, values.oneOff ? 'other' : null, values.oneOff ?? '', values.status ?? 'finished', ids.pm],
     );
     return id;
@@ -190,7 +192,7 @@ describe('duplicating a project (D140)', { skip: SKIP_NO_DB }, () => {
     assert.equal(o.settings.requiredApprovals, 2);
     assert.deepEqual(Object.keys(o.settings.outputs).sort(), ['exportRoles', 'inputFormats', 'outputFormats'], 'no destination');
     const text = JSON.stringify(o);
-    for (const never of ['Old mitigation', 'old supplier', 'assignee', '2026-11-20', '2026-11-30', 'pm@example.org']) assert.ok(!text.includes(never), never);
+    for (const never of ['Old mitigation', 'old supplier', 'assignee', '2025-03-20', '2025-03-31', '2025-03-05', 'pm@example.org']) assert.ok(!text.includes(never), never);
     const keys = [o.original.purposeKey, ...o.stages.flatMap((s: any) => [s.key, ...s.substages.map((x: any) => x.key)]), ...o.holidays.map((h: any) => h.key), ...o.tasks.flatMap((x: any) => [x, ...x.subtasks]).flatMap((x: any) => [x.titleKey, x.descriptionKey]), ...o.risks.map((r: any) => r.key)];
     assert.equal(new Set(keys).size, keys.length, 'one key per text');
   });

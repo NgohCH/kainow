@@ -32,6 +32,7 @@ import { SearchModule } from './search/search.module';
 import { AiModule } from './ai/ai.module';
 import { SpendModule } from './spend/spend.module';
 import { DashboardsModule } from './dashboards/dashboards.module';
+import { HomeModule } from './home/home.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { OpsModule } from './ops/ops.module';
 import { LeadershipModule } from './leadership/leadership.module';
@@ -108,6 +109,7 @@ export class AppModule {
         HistoryModule,
         QuarantineModule,
         DashboardsModule,
+        HomeModule,
         LeadershipModule,
         AnalyticsModule,
         StorageModule.register(options.storageConnectors),

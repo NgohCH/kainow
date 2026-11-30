@@ -1,4 +1,5 @@
 import { LEADERSHIP_FIELDS } from '../leadership/leadership-fields';
+import { normaliseLayout, type HomeItemKey, type HomeLayout } from './home-items';
 import { TIMELINE_KINDS, type TimelineLine } from './timeline';
 
 /**
@@ -6,8 +7,10 @@ import { TIMELINE_KINDS, type TimelineLine } from './timeline';
  * survives normalisation comes from a fixed list below or is a UUID: nothing a person typed is ever kept.
  */
 
-export const HOME_SECTIONS = ['needsYou', 'myTasks', 'myProjects'] as const;
-export type HomeSection = (typeof HOME_SECTIONS)[number];
+/** The lists a person can hide from the starting page (Needs you can never be hidden). */
+const HIDEABLE_LISTS = ['list.myTasks', 'list.myProjects'] as const;
+/** The old Home sections setting (before 11a.5) named lists by these words. */
+const OLD_SECTION_LISTS: Record<string, HomeItemKey> = { myTasks: 'list.myTasks', myProjects: 'list.myProjects' };
 
 const THEMES = ['light', 'dark'] as const;
 /** How the tab bars look (D135): boxed buttons, grey dividers or tinted dividers. */
@@ -46,7 +49,11 @@ export type Prefs = {
   };
   /** True once the person has picked a scheme themselves (so the organisation's colour is not applied over it). */
   accentChosen: boolean;
-  home: { order: HomeSection[]; hidden: HomeSection[]; showCompleted: boolean; includeArchived: boolean };
+  /**
+   * layout: null means the starting page for the person's roles, worked out on each visit (11a.5 spec section 9).
+   * hiddenLists: lists hidden under the old Home sections setting; they stay hidden on the starting page.
+   */
+  home: { layout: HomeLayout | null; hiddenLists: HomeItemKey[]; showCompleted: boolean; includeArchived: boolean };
   leadership: { fields: { order: string[]; hidden: string[] } };
   expanded: Record<string, boolean>;
   timeline: { hiddenKinds: TimelineLine['kind'][] };
@@ -60,7 +67,7 @@ export const DEFAULT_PREFS: Prefs = {
   density: 'comfortable',
   views: { work: 'board', workBy: 'status', myTasks: 'board', needsYou: 'board', timeline: 'gantt' },
   accentChosen: false,
-  home: { order: [...HOME_SECTIONS], hidden: [], showCompleted: false, includeArchived: false },
+  home: { layout: null, hiddenLists: [], showCompleted: false, includeArchived: false },
   leadership: { fields: { order: [...LEADERSHIP_FIELD_KEYS], hidden: [] } },
   expanded: {},
   timeline: { hiddenKinds: [] },
@@ -88,8 +95,14 @@ export function normalisePrefs(input: unknown): Prefs {
   const timeline = isObject(src.timeline) ? src.timeline : {};
   const views = isObject(src.views) ? src.views : {};
 
-  const sections = known(home.order, HOME_SECTIONS).filter((s) => s !== 'needsYou');
-  for (const s of HOME_SECTIONS) if (s !== 'needsYou' && !sections.includes(s)) sections.push(s);
+  // Old documents hold home.order and home.hidden: their hidden lists carry over, the order is dropped.
+  const hiddenLists: HomeItemKey[] = known(home.hiddenLists, HIDEABLE_LISTS);
+  if (Array.isArray(home.hidden)) {
+    for (const s of home.hidden) {
+      const k = typeof s === 'string' ? OLD_SECTION_LISTS[s] : undefined;
+      if (k && !hiddenLists.includes(k)) hiddenLists.push(k);
+    }
+  }
 
   const fieldOrder: string[] = known(fields.order, LEADERSHIP_FIELD_KEYS);
   for (const k of LEADERSHIP_FIELD_KEYS) if (!fieldOrder.includes(k)) fieldOrder.push(k);
@@ -121,8 +134,8 @@ export function normalisePrefs(input: unknown): Prefs {
     },
     accentChosen: bool(src.accentChosen, DEFAULT_PREFS.accentChosen),
     home: {
-      order: ['needsYou', ...sections],
-      hidden: known(home.hidden, HOME_SECTIONS).filter((s) => s !== 'needsYou'),
+      layout: normaliseLayout(home.layout),
+      hiddenLists,
       showCompleted: bool(home.showCompleted, DEFAULT_PREFS.home.showCompleted),
       includeArchived: bool(home.includeArchived, DEFAULT_PREFS.home.includeArchived),
     },

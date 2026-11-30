@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { awaitingLabel, cancelledLabel, completionLabel, dayLabel, onTimeLabel, plannedEndLabel, stageLabel, updatedLabel } from '../dashboard.ts';
 import { DEFAULT_STATUSES, LEADERSHIP_FIELDS, type LeadershipCard, type LeadershipSummary, leadershipQuery, visibleFields } from '../leadership.ts';
@@ -11,6 +11,8 @@ import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { projectMeaning } from '../ui/meanings.ts';
 import type { ProjectStatus } from '../projects.ts';
+import { filterChip, leadershipFilter, parseRoute } from '../route.ts';
+import { FilterChip } from '../ui/FilterChip.tsx';
 
 const isProjectStatus = (s: string | undefined): s is ProjectStatus => !!s && s in STATUS_LABEL;
 
@@ -146,9 +148,17 @@ function Card({ c, keys, open, onToggle }: { c: LeadershipCard; keys: string[]; 
 }
 
 /** The leadership summary (spec section 6.2): projects in the viewer's grants as collapsible cards. */
-export function Leadership({ prefs, ready, failed, onChange }: { prefs: Prefs; ready: boolean; failed: boolean; onChange: (next: Prefs) => Promise<void> }) {
-  const [statuses, setStatuses] = useState<string[]>([...DEFAULT_STATUSES]);
-  const [department, setDepartment] = useState('');
+export function Leadership({ hash = '#/leadership', prefs, ready, failed, onChange }: { hash?: string; prefs: Prefs; ready: boolean; failed: boolean; onChange: (next: Prefs) => Promise<void> }) {
+  // A Home number opens this page with its filters in the address (`status`, `department`, `sort=overdue`; 11a.5 spec 7).
+  const query = parseRoute(hash).query.toString();
+  const address = useMemo(() => leadershipFilter(new URLSearchParams(query)), [query]);
+  const [statuses, setStatuses] = useState<string[]>(address.statuses ?? [...DEFAULT_STATUSES]);
+  const [department, setDepartment] = useState(address.department ?? '');
+  useEffect(() => {
+    setStatuses(address.statuses ?? [...DEFAULT_STATUSES]);
+    setDepartment(address.department ?? '');
+  }, [address]);
+  const byOverdue = address.sort === 'overdue';
   const [includeArchived, setIncludeArchived] = useState(false);
   const [data, setData] = useState<LeadershipSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -181,7 +191,11 @@ export function Leadership({ prefs, ready, failed, onChange }: { prefs: Prefs; r
   }
 
   const keys = visibleFields(ready ? prefs : defaultPrefs(), LEADERSHIP_FIELDS).map((f) => f.key);
-  const cards = data?.cards ?? [];
+  // `sort=overdue`: most overdue tasks first (a card that does not show the figure goes last); otherwise as the server sends them.
+  const cards = useMemo(() => {
+    const list = data?.cards ?? [];
+    return byOverdue ? [...list].sort((a, b) => (b.overdue ?? -1) - (a.overdue ?? -1)) : list;
+  }, [data, byOverdue]);
   const ids = cards.map((c) => c.id);
   const isOpen = (id: string) => openChoice(local, prefs.expanded, cards.length, id);
   // A choice always works on the page; it is saved only once the saved preferences have loaded (saving earlier would overwrite them).
@@ -214,6 +228,7 @@ export function Leadership({ prefs, ready, failed, onChange }: { prefs: Prefs; r
         </div>
       )}
 
+      <FilterChip chip={byOverdue ? filterChip('projects with the most overdue tasks first', '#/leadership') : null} />
       <form className="box stack" aria-label="Filters" onSubmit={(e) => e.preventDefault()}>
         <fieldset>
           <legend>Status</legend>
@@ -228,6 +243,7 @@ export function Leadership({ prefs, ready, failed, onChange }: { prefs: Prefs; r
           Department
           <select value={department} onChange={(e) => setDepartment(e.target.value)}>
             <option value="">All departments in scope</option>
+            {department && data && !data.departments.some((d) => d.id === department) && <option value={department}>A department not in your scope</option>}
             {data?.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
         </label>

@@ -5,9 +5,9 @@ import type { MenuGroup } from './menu.ts';
  * projects. The current page's item carries aria-current. Light by default, dark as a personal choice (data-menu on the
  * root). Below 900 px it is hidden until the top bar's Menu button opens it (the `open` class).
  */
-export function SideMenu({ id, groups, current, open }: { id: string; groups: MenuGroup[]; current: string; open: boolean }) {
+export function SideMenu({ id, groups, current, open, inert }: { id: string; groups: MenuGroup[]; current: string; open: boolean; inert?: boolean }) {
   return (
-    <nav id={id} className={open ? 'side-menu open' : 'side-menu'} aria-label="Main">
+    <nav id={id} className={open ? 'side-menu open' : 'side-menu'} aria-label="Main" inert={inert}>
       <p className="side-menu-name">Kainow</p>
       {groups.map((g) => {
         const headingId = `${id}-${g.heading.toLowerCase().replace(/\s+/g, '-')}`;

@@ -3,7 +3,6 @@ import { ApiError } from '../api.ts';
 import {
   ACCENTS,
   DENSITIES,
-  HOME_SECTION_LABELS,
   MENUS,
   LEADERSHIP_FIELDS,
   LEADERSHIP_FIXED_FIELDS,
@@ -16,13 +15,11 @@ import {
   resetLabel,
   resetPrefs,
   moveItem,
-  moveSection,
   schemeChoices,
   schemeFor,
   setHidden,
   tabStyleOf,
   type Density,
-  type HomeSection,
   type MenuStyle,
   type Prefs,
   type PrefsPart,
@@ -172,8 +169,8 @@ function OrderList({
 }
 
 /**
- * The Customise panel (spec section 8): appearance, Home section order and visibility, and leadership field order and
- * visibility. Every change is saved at once through onChange, which the app sends to PUT /me/preferences.
+ * The Customise panel (spec section 8): appearance, and leadership field order and visibility. The Home page is arranged
+ * on Home itself (11a.5 spec section 8). Every change is saved at once through onChange, which the app sends to PUT /me/preferences.
  */
 export function Customise({
   prefs,
@@ -181,7 +178,7 @@ export function Customise({
   onClose,
   ready = true,
   failed = false,
-  show = ['appearance', 'home', 'leadership'],
+  show = ['appearance', 'leadership'],
   orgColour = null,
   headingRef,
 }: {
@@ -192,7 +189,8 @@ export function Customise({
   ready?: boolean;
   /** True when loading the saved preferences failed: only then is the reload alert shown. */
   failed?: boolean;
-  show?: PrefsPart[];
+  /** The parts shown. Not Home: it is arranged on the page itself. */
+  show?: Exclude<PrefsPart, 'home'>[];
   /** The organisation colour, when set: offers the Organisation scheme. */
   orgColour?: string | null;
   /** The heading, so whoever opened the panel can move focus to it. */
@@ -200,7 +198,6 @@ export function Customise({
 }) {
   const { save, status, error } = useSaveStatus(onChange);
 
-  const homeRows: Row[] = prefs.home.order.map((k) => ({ key: k, label: HOME_SECTION_LABELS[k], fixed: k === 'needsYou' }));
   const leadershipRows: Row[] = prefs.leadership.fields.order.map((k) => ({
     key: k,
     label: LEADERSHIP_FIELDS.find((f) => f.key === k)?.label ?? k,
@@ -222,16 +219,6 @@ export function Customise({
       <fieldset className="plain-fieldset" disabled={!ready}>
       <div className="stack">
         {show.includes('appearance') && <AppearanceChoice prefs={prefs} orgColour={orgColour} save={save} name="customise" />}
-        {show.includes('home') && (
-          <OrderList
-            legend="Home sections"
-            rows={homeRows}
-            hidden={prefs.home.hidden}
-            fixedNote="Needs you is always first and always shown."
-            onMove={(k, dir) => save({ ...prefs, home: { ...prefs.home, order: moveSection(prefs.home.order, k, dir) as HomeSection[] } })}
-            onHide={(k, hide) => save({ ...prefs, home: { ...prefs.home, hidden: setHidden(prefs.home.hidden, k as HomeSection, hide, ['needsYou']) } })}
-          />
-        )}
         {show.includes('leadership') && (
           <OrderList
             legend="Leadership card fields"

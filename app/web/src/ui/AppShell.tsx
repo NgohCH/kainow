@@ -3,12 +3,11 @@ import { api, type ProjectSummary } from '../api.ts';
 import type { Branding } from '../branding.ts';
 import type { PersonalDashboard } from '../dashboard.ts';
 import { homeQuery } from '../dashboard.ts';
-import { DEFAULT_PREFS, type Prefs } from '../prefs.ts';
-import { Customise } from '../views/Customise.tsx';
+import { DEFAULT_PREFS } from '../prefs.ts';
 import { OpsBanner } from '../views/OpsBanner.tsx';
 import { reviewItems } from './home.ts';
-import { PROJECTS_CHANGED, currentMenuHref, menuProjects, sideMenuGroups, type MenuContext, type MenuItem, type ProjectFamily } from './menu.ts';
-import { PERSON_BUTTON_ID, PersonMenu } from './PersonMenu.tsx';
+import { PROJECTS_CHANGED, SHEET_MEDIA, currentMenuHref, menuProjects, pageInert, sideMenuGroups, type MenuContext, type MenuItem, type ProjectFamily } from './menu.ts';
+import { PersonMenu } from './PersonMenu.tsx';
 import { SideMenu } from './SideMenu.tsx';
 import { SpendMeter, TopBar, useSpend } from './TopBar.tsx';
 
@@ -49,19 +48,29 @@ function useMenuData(hash: string): MenuData {
   return data;
 }
 
+/** Whether the window is below 900 px (where the open person menu is a sheet), kept in step as it is resized. */
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(SHEET_MEDIA).matches);
+  useEffect(() => {
+    const media = window.matchMedia(SHEET_MEDIA);
+    const sync = () => setNarrow(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+  return narrow;
+}
+
 /**
  * The signed-in frame of every page (spec 5.2, 6.1, 6.2): side menu, slim top bar, notices, the page and the footer.
  * Below 900 px the side menu is closed behind the Menu button; it closes again on Escape and when the page changes.
+ * Below 900 px, while the person menu is open, everything but the top bar is inert (ruling R20).
  */
 export function AppShell({
   hash,
   branding,
   userName,
   access,
-  prefs,
-  prefsLoaded,
-  prefsFailed,
-  onPrefs,
   onSignOut,
   onSignOutEverywhere,
   children,
@@ -70,21 +79,16 @@ export function AppShell({
   branding: Branding | null;
   userName: string;
   access: Omit<MenuContext, 'reviewCount'>;
-  prefs: Prefs;
-  prefsLoaded: boolean;
-  prefsFailed: boolean;
-  onPrefs: (next: Prefs) => Promise<void>;
   onSignOut: () => void;
   onSignOutEverywhere: () => void;
   children: ReactNode;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [customising, setCustomising] = useState(false);
-  const customiseHeading = useRef<HTMLHeadingElement>(null);
   const menu = useMenuData(hash);
   const projectHrefs = menu.projects.items.flatMap((i) => (i.href ? [i.href] : []));
   const spend = useSpend(hash, access.isAdmin);
-  const orgColour = branding?.colour ?? null;
+  const [personOpen, setPersonOpen] = useState(false);
+  const behind = pageInert(personOpen, useNarrow());
 
   useEffect(() => setMenuOpen(false), [hash]);
   useEffect(() => {
@@ -97,15 +101,13 @@ export function AppShell({
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [menuOpen]);
-  useEffect(() => {
-    if (customising) customiseHeading.current?.focus();
-  }, [customising]);
 
   return (
     <div className="shell">
       {/* The address is the page's route, so following "#main" would leave the page: move focus to the content instead. */}
       <a
         className="skip"
+        inert={behind}
         href="#main"
         onClick={(e) => {
           e.preventDefault();
@@ -125,10 +127,10 @@ export function AppShell({
           <PersonMenu
             name={userName}
             hash={hash}
-            onCustomise={() => setCustomising(true)}
             onSignOut={onSignOut}
             onSignOutEverywhere={onSignOutEverywhere}
             extra={<SpendMeter spend={spend} hash={hash} isAdmin={access.isAdmin} className="person-spend" />}
+            onOpenChange={setPersonOpen}
           />
         }
       />
@@ -137,26 +139,10 @@ export function AppShell({
         groups={sideMenuGroups({ ...access, reviewCount: menu.reviewCount, projects: menu.projects })}
         current={currentMenuHref(hash, projectHrefs)}
         open={menuOpen}
+        inert={behind}
       />
-      <div className="shell-body">
+      <div className="shell-body" inert={behind}>
         <OpsBanner hash={hash} isAdmin={access.isAdmin} />
-        {customising && (
-          <div className="page narrow">
-            <Customise
-              prefs={prefs}
-              ready={prefsLoaded}
-              failed={prefsFailed}
-              onChange={onPrefs}
-              orgColour={orgColour}
-              show={['home', 'leadership']}
-              headingRef={customiseHeading}
-              onClose={() => {
-                setCustomising(false);
-                document.getElementById(PERSON_BUTTON_ID)?.focus();
-              }}
-            />
-          </div>
-        )}
         <div id="main" tabIndex={-1}>{children}</div>
         <footer className="foot">Times are shown in UTC+8.</footer>
       </div>

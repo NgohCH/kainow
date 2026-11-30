@@ -5,14 +5,12 @@ import {
   barWidth,
   cancelledLabel,
   completionLabel,
-  expandAllPatch,
   monthLabel,
   onTimeLabel,
   overdueDaysLabel,
   plannedEndLabel,
   stageLabel,
   updatedLabel,
-  visibleHomeSections,
   homeQuery,
   withTodayMarker,
 } from './dashboard.ts';
@@ -58,16 +56,6 @@ test('updated label shows UTC+8', () => {
 test('overdue days label', () => {
   assert.equal(overdueDaysLabel(1), 'overdue 1 day');
   assert.equal(overdueDaysLabel(5), 'overdue 5 days');
-});
-
-test('home sections: saved order, hidden ones left out, Needs you first and never hidden', () => {
-  assert.deepEqual(visibleHomeSections(['myTasks', 'needsYou', 'myProjects'], ['myTasks']), ['needsYou', 'myProjects']);
-  assert.deepEqual(visibleHomeSections(['myProjects', 'myTasks'], ['needsYou']), ['needsYou', 'myProjects', 'myTasks']);
-});
-
-test('expand all and collapse all set every shown project', () => {
-  assert.deepEqual(expandAllPatch({ a: false, z: true }, ['a', 'b'], true), { a: true, b: true, z: true });
-  assert.deepEqual(expandAllPatch({ a: true }, ['a', 'b'], false), { a: false, b: false });
 });
 
 test('timeline: months are named, and a Today marker sits in order', () => {

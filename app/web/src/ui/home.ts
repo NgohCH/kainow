@@ -1,7 +1,10 @@
 /** Wording and ordering for Home, My tasks, Reviews and Projects (spec 7.1 to 7.4). Pure; the screens only draw it. */
 import type { Completion, MyTask, NeedsYouItem, PersonalDashboard, PersonalProject } from '../dashboard.ts';
 import type { ProjectStatus } from '../projects.ts';
+import type { HomeItemKey, HomeLayout } from '../homeItems.ts';
+import { parseRoute } from '../route.ts';
 import { groupAttention } from './attention.ts';
+import type { ChartValue, HomeReply, HomeValue, ListValue, TileValue, Unavailable } from './homeValues.ts';
 
 /** What to say when a part of Home has nothing in it; null when it has something. */
 export function homeEmptyCopy(d: PersonalDashboard): { needsYou: string | null; projects: string | null } {
@@ -40,16 +43,6 @@ export function groupProjects<P extends { status: ProjectStatus; archived: boole
 /** Home's projects: the current ones, with those where the person's membership is on hold (no state is told), and the rest. */
 export function homeProjects(list: readonly PersonalProject[]): { current: PersonalProject[]; history: PersonalProject[] } {
   return { current: list.filter((p) => !isHistory(p.header?.status)), history: list.filter((p) => isHistory(p.header?.status)) };
-}
-
-/** Home's link to History; with archived projects among them, the page opens with those included. */
-export function historyLink(history: readonly PersonalProject[]): { href: string; text: string } | null {
-  if (history.length === 0) return null;
-  const archived = history.filter((p) => p.archived).length;
-  return {
-    href: `#/projects/history${archived > 0 ? '/archived' : ''}`,
-    text: `${history.length} in History${archived > 0 ? ` (${archived} archived)` : ''}`,
-  };
 }
 
 /** The address of the Projects page at its History, or null for another address. */
@@ -112,4 +105,30 @@ export function taskRows(t: PersonalDashboard['myTasks']): TaskRow[] {
 export function statusWord(s: string): string {
   const t = s.replace(/_/g, ' ');
   return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+export type HomeBands = {
+  tiles: [HomeItemKey, TileValue | Unavailable][];
+  charts: [HomeItemKey, ChartValue | Unavailable][];
+  lists: [HomeItemKey, ListValue | Unavailable][];
+};
+
+/**
+ * What each of Home's three bands draws (11a.5 spec section 4), in the layout's order. A key the reply has no value for
+ * (or a value of another band) is skipped; a figure that could not be worked out is kept, to say so. "Needs you" is drawn
+ * where it is saved: it can be moved, never removed (ruling R16); the starting page puts it first.
+ */
+export function homeBands(reply: HomeReply, layout: HomeLayout): HomeBands {
+  const pick = <V extends HomeValue>(keys: readonly HomeItemKey[], kind: V['kind']) =>
+    keys.flatMap((k): [HomeItemKey, V | Unavailable][] => {
+      const v = reply.items[k];
+      return v && (v.kind === kind || v.kind === 'unavailable') ? [[k, v as V | Unavailable]] : [];
+    });
+  return { tiles: pick<TileValue>(layout.tiles, 'tile'), charts: pick<ChartValue>(layout.charts, 'chart'), lists: pick<ListValue>(layout.lists, 'list') };
+}
+
+/** True for Home's address asking to start arranging (`#/?arrange=1`, from the person menu). */
+export function wantsArrange(hash: string): boolean {
+  const r = parseRoute(hash);
+  return r.path === '#/' && r.query.get('arrange') === '1';
 }

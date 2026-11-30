@@ -6,6 +6,16 @@ import { SETTINGS_CATALOGUE } from './settings.ts';
 
 /** My profile (D134): opened from the person menu, so it belongs to no side menu item. */
 export const PROFILE_HREF = '#/me';
+/** Home, starting in arranging mode: the person menu's "Arrange my Home page" (11a.5 ruling R13). */
+export const ARRANGE_HREF = '#/?arrange=1';
+
+/** Below 900 px the open person menu is a sheet over the page (the same width as styles.css's `.person-scrim`). */
+export const SHEET_MEDIA = '(max-width: 899px)';
+/**
+ * Whether the page behind the person menu is inert (11a.5 ruling R20): only while the menu is open as a sheet, below
+ * 900 px, so nothing under the sheet can be reached, by tap or by Tab, until it closes. Never at desktop widths.
+ */
+export const pageInert = (personMenuOpen: boolean, narrow: boolean): boolean => personMenuOpen && narrow;
 
 export type MenuHeading = 'Work' | 'Your projects' | 'Organisation' | 'Administration';
 export interface MenuItem {
@@ -123,14 +133,15 @@ const OWN_ITEMS = new Set(['my-tasks', 'reviews', 'projects', 'leadership', 'my-
  */
 export function currentMenuHref(hash: string, projectHrefs: readonly string[] = []): string {
   const path = (hash.startsWith('#') ? hash.slice(1) : hash).split('?')[0].replace(/^\/+|\/+$/g, '');
-  if (path === '') return '#/';
+  // Needs you is opened from Home (its list and tiles), so Home stays marked while it is shown.
+  if (path === '' || path === 'needs-you') return '#/';
   if (SETTINGS_PAGES.has(path)) return '#/settings';
   if (OWN_ITEMS.has(path)) return `#/${path}`;
   const first = path.split('/')[0];
   const own = first === 'projects' ? `#/projects/${path.split('/')[1] ?? ''}` : '';
   if (own && projectHrefs.includes(own)) return own;
   if (first === 'projects' || first === 'runs' || first === 'notes' || first === 'summaries') return '#/projects';
-  if (path.startsWith('admin/analytics/')) return '#/admin/analytics';
+  if (path.startsWith('admin/analytics/') || path === 'analytics') return '#/admin/analytics';
   if (first === 'security' || first === 'quarantine') return '#/security/cases';
   return '';
 }

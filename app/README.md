@@ -52,7 +52,7 @@ Design: [`docs/superpowers/specs/2026-11-18-v1-dashboards-design.md`](../docs/su
 | Access and records (access settings) | `#/access-settings` | Enterprise Administrator (`organisation.manage`) |
 | Administrator analytics | `#/admin/analytics` | Enterprise Administrator (`analytics.view`) |
 | Analytics definitions (event catalogue) | `#/admin/analytics/definitions` | Enterprise Administrator (`analytics.view`) |
-| Customise panel (button in the page header) | opens over any page | Any signed-in user: theme (light or dark) and accent (teal, blue, plum or slate), which Home sections and Leadership card fields show; presentation only |
+| Customise panel (button in the page header) | opens over any page | Any signed-in user: theme (light or dark) and accent (teal, blue, plum or slate), and which Leadership card fields show; presentation only (Home is arranged on Home itself, D146) |
 
 **Access settings** (Enterprise Administrator, with a reason; each change is kept in an append-only history):
 
@@ -230,6 +230,7 @@ Design: [`docs/superpowers/specs/2026-11-24-v1-interface-redesign-11a-design.md`
 | Address | Page |
 | --- | --- |
 | `#/my-tasks` | My tasks: the person's tasks across projects, overdue first, with filters |
+| `#/needs-you` | Needs you (11a.5): the full queue of what needs the person, as a list, a board or by project; `?kind=` filters it to one kind with a removable chip. Home's Needs you list and tiles open it |
 | `#/reviews` | Reviews: everything waiting for the person's review or decision; the side menu's badge counts them |
 | `#/projects` | Projects: counts by state, then the projects table and New project (with Type of project) |
 | `#/settings` | Settings hub (Enterprise Administrator): four groups of setting boxes with their state; each opens the setting's own page at its existing address |
@@ -332,6 +333,35 @@ Design: [`docs/superpowers/specs/2026-11-26-v1-gantt-11a4-design.md`](../docs/su
 **Load figures** (a project of 500 tasks with 1,000 links, and a parent with 300 sub-projects) are in D145; `npm run load-test -- --seed-gantt` adds the 500-task project to a load-test database, `npm run load-test -- --schedule --api-log <file> --base <url>` times `/schedule`, and `tests/browsers/gantt-draw.mjs` times the chart in the browser (`docs/operations/load-test.md`).
 
 **Checks.** The accessibility pass walks the Gantt at each zoom, a bar in the side panel, the List view, the Overview, a task page and its Propose a change form, the Reschedule form, a Reschedule waiting in Needs you and on the Timeline, and a parent's Gantt collapsed and expanded, at 1200 px and 375 px in Light and Dark (`ganttWalk` in `tests/a11y/walkthrough.mjs`; `KAINOW_GANTT_ONLY=1` runs it alone); the browser smoke run opens the Gantt, switches to List and back, opens a bar in the side panel, and sends and approves a Reschedule.
+
+## Home as a personal dashboard (V1.0 sub-project 11a.5)
+
+Design: [`docs/superpowers/specs/2026-11-30-v1-home-dashboard-11a5-design.md`](../docs/superpowers/specs/2026-11-30-v1-home-dashboard-11a5-design.md); decision D146 (refines D128, D141 and D142 for Home); catalogue entry C122 (Home layout), and C116 now places Needs you's view on its own page.
+
+**What a person sees.**
+
+- **Three bands, in this order.** Number boxes ("tiles") first, charts second, compact lists last. Wide screens (1200 px and up) show 4 tiles, 3 charts and 3 lists across; 700 to 1199 px show 2; below 700 px everything is one column.
+- **Tiles and charts open what is behind them.** Choosing a tile ("Open ›" at its bottom right), a chart bar or a chart segment opens the list of tasks or projects that make up the number, with a "Showing: ... ✕" chip you can remove. On Projects, a filter from a tile adds a column "Behind this number" whose sum is the tile's number. A tile that cannot be worked out says "Not available" and why, never 0.
+- **Charts have a text equivalent.** Each chart writes its values on or beside the marks, and "Show as a table" swaps it for a table of the same numbers.
+- **What you get depends on your roles.** Everyone has My work (overdue, due soon, waiting for my review, blocked, finished in 30 days, tasks by state, due week by week). Anyone with a current project also has My projects figures, counting in each project only what their role there lets them read; significant risks, open questions and on time by project count only the projects they lead (PM, Deputy, Owner or Sponsor). A leadership-access holder or an Administrator also has the Organisation tiles and charts (active projects, overdue, blocked, significant risks, projects by state, by department; the Administrator also has the weekly "became overdue" trend).
+- **A starting page** for each kind of person (team member, project lead, leadership or Administrator), until you arrange your own.
+- **Lists.** Needs you, My tasks and My projects show their first 5 rows with an "All n ›" link: Needs you opens its own page, `#/needs-you` (Board or By project), My tasks reads "All your tasks (n open)" and opens `#/my-tasks` (which also shows tasks completed in the last 30 days), and My projects opens `#/projects`. My projects keeps the "n in History" link (D138).
+
+**Arranging your page.**
+
+- Choose **Arrange my page** by the greeting, or **Arrange my Home page** in the person menu (which opens Home already arranging). **Done** ends it and returns focus to the button.
+- Each box shows a drag handle, **Move earlier**, **Move later** and **Remove**. Items move only within their band, so the numbers and charts stay on top and the lists at the bottom. Drag with a mouse, pen or finger; or use the keyboard: Tab to the handle, Space or Enter to pick it up, the arrow keys to move, Space or Enter to drop, Escape (or Tab away) to cancel. A live message says where it landed ("My overdue tasks moved to position 3 of 8").
+- **Needs you** can be moved but never removed ("Always shown").
+- **Add to your page** lists the items you can have but have not shown, grouped as My work, My projects and Organisation, each with a short description and an Add button. The limits are 12 tiles, 6 charts and 3 lists; at a limit, Add is disabled with the reason.
+- **Put back the default** (asks once) returns to the starting page for your roles. The reset on My profile does the same.
+- Your layout is saved after every change ("Saving", "Saved" or "Could not save: try again") with your display preferences; nobody else sees it. If your preferences could not be loaded, arranging is turned off. The Customise panel no longer has "Home sections"; the Leadership card fields stay on the Leadership page's own Customise.
+- Below 900 px the open person menu has a clear layer behind it, so a tap outside only closes the menu.
+
+**New endpoint:** `GET /dashboard/home` (any signed-in account): every available tile, chart and compact list in one reply, computed from the same measures as the project Figures, Leadership and Analytics; `GET /dashboard/me` stays for `#/needs-you` and `#/my-tasks`. The saved layout is `home.layout` in the preferences (no database migration). The item catalogue is `app/src/dashboards/home-items.ts`, mirrored in `app/web/src/homeItems.ts`, with a test that the two match.
+
+**Results (30 November 2026).** `GET /dashboard/home` p95 113.6 ms for an Administrator in 10 projects (aim 500 ms; `bench-dashboards` `home` case); accessibility audit 0 violations across 575 screen states; browser smoke 12 journeys, 37 of 37 checks.
+
+**Checks.** The accessibility pass walks Home for a team member, a project lead and an Administrator, arranging and with a chart shown as a table, a keyboard-only arrangement, `#/needs-you` and the filtered lists, at 1200 px and 375 px in Light and Dark; the browser smoke run opens a tile and checks the filtered list, arranges the page (remove, add back, move by keyboard), reloads and checks the layout was remembered.
 
 ## Milestones
 

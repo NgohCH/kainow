@@ -1,208 +1,292 @@
-import { useEffect, useState } from 'react';
-import { ApiError, api } from '../api.ts';
-import {
-  type PersonalDashboard,
-  type PersonalProject,
-  awaitingLabel,
-  dayLabel,
-  expandAllPatch,
-  homeQuery,
-  onTimeLabel,
-  plannedEndLabel,
-  updatedLabel,
-  visibleHomeSections,
-} from '../dashboard.ts';
-import { plural } from '../format.ts';
-import { HOME_SECTION_LABELS, openChoice, shownViews, type HomeSection, type Prefs, type Views } from '../prefs.ts';
-import { type ProjectStatus, roleLabel } from '../projects.ts';
-import { AttentionQueue } from '../ui/AttentionQueue.tsx';
-import { underParent } from '../ui/parentGrid.ts';
-import { Box } from '../ui/Box.tsx';
-import { DataTable, type Column } from '../ui/DataTable.tsx';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { api } from '../api.ts';
+import { updatedLabel } from '../dashboard.ts';
+import { GROUP_LABELS, HOME_ITEMS, itemOf, type HomeGroup, type HomeItemKey, type HomeLayout } from '../homeItems.ts';
+import { addKey, moveShown, removeKey, shownLayout, trayItems } from '../homeLayout.ts';
+import type { Prefs } from '../prefs.ts';
+import { canArrange as prefsAllowArranging, shownIndexFor } from '../ui/arrange.ts';
+import { ArrangeBand, handleId, type ArrangeItem } from '../ui/Arrange.tsx';
+import { Chart } from '../ui/Chart.tsx';
+import { HomeList } from '../ui/HomeList.tsx';
+import { HomeTile } from '../ui/HomeTile.tsx';
+import { greetingFor, homeBands, todayLabel, wantsArrange } from '../ui/home.ts';
+import type { ChartValue, HomeReply, Unavailable } from '../ui/homeValues.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
-import { ProgressBar } from '../ui/ProgressBar.tsx';
-import { StatusLabel } from '../ui/StatusLabel.tsx';
-import { TaskGroups } from '../ui/TaskGroups.tsx';
-import { attentionFlags, greetingFor, historyLink, homeEmptyCopy, homeProjects, taskRows, todayLabel } from '../ui/home.ts';
-import { projectMeaning } from '../ui/meanings.ts';
 
 type Save = (next: Prefs) => Promise<void>;
+type Band = 'tiles' | 'charts' | 'lists';
 
-function ProjectCell({ p, open, onToggle }: { p: PersonalProject; open: boolean; onToggle: () => void }) {
-  const panel = `project-${p.id}`;
-  const x = p.expanded;
-  if (p.onHold || !p.header) return <strong>{p.name}</strong>;
+const PREFS_FAILED_ID = 'home-prefs-failed';
+const ARRANGE_ID = 'home-arrange';
+const RESET_CONFIRM = 'Put back the starting page for your roles? Your arrangement will be replaced.';
+const BAND_OF = { tile: 'tiles', chart: 'charts', list: 'lists' } as const;
+const BANDS: { band: Band; id: string; heading: string; className: string; empty: string }[] = [
+  { band: 'tiles', id: 'home-figures', heading: 'Your figures', className: 'home-tiles', empty: 'No boxes here. Add one from “Add to your page” below.' },
+  { band: 'charts', id: 'home-charts', heading: 'Charts', className: 'home-charts', empty: 'No charts here. Add one from “Add to your page” below.' },
+  { band: 'lists', id: 'home-lists', heading: 'Lists', className: 'home-lists', empty: 'No lists here. Add one from “Add to your page” below.' },
+];
+
+/** A chart whose figures could not be worked out: its name, "Not available" and the reason. */
+function HomeChart({ itemKey, value }: { itemKey: HomeItemKey; value: ChartValue | Unavailable }) {
+  if (value.kind === 'chart') return <Chart value={value} />;
   return (
-    <div className="home-project-cell">
-      <button type="button" className="disclosure" aria-expanded={open} aria-controls={open && x ? panel : undefined} onClick={onToggle}>
-        {p.name}
-      </button>
-      {p.archived && <span className="meta"> (archived)</span>}
-      {open && x && (
-        <div id={panel} className="home-project-body">
-          <dl className="facts">
-            <dt>Your role</dt>
-            <dd>{x.grant ?? (x.roles.length > 0 ? x.roles.map((r) => roleLabel(r as Parameters<typeof roleLabel>[0])).join(', ') : 'None')}</dd>
-            <dt>Owning department</dt>
-            <dd>{x.owningDepartment}</dd>
-            <dt>On-time completion</dt>
-            <dd>
-              {onTimeLabel(x.onTime)}
-              {awaitingLabel(x.onTime) && <span className="meta"> · {awaitingLabel(x.onTime)}</span>}
-            </dd>
-            <dt>Planned end</dt>
-            <dd>{plannedEndLabel(x.plannedEnd)}</dd>
-            <dt>Open questions</dt>
-            <dd>{x.openQuestions}</dd>
-            <dt>Significant risks</dt>
-            <dd>{x.significantRisks}</dd>
-            <dt>Next task due</dt>
-            <dd>{x.nextTaskDue ? dayLabel(x.nextTaskDue) : 'None'}</dd>
-          </dl>
-          <p><a href={x.link}>Open the project dashboard</a></p>
-        </div>
-      )}
-    </div>
+    <figure className="chart">
+      <figcaption className="chart-head"><h3 className="chart-title">{itemOf(itemKey).label}</h3></figcaption>
+      <p className="home-list-unavailable"><strong>Not available.</strong> {value.reason}</p>
+    </figure>
   );
 }
 
-const stageText = (p: PersonalProject) => {
-  const s = p.header?.stage;
-  return s ? `${s.stage}${s.substage ? `, ${s.substage}` : ''}, ${plural(s.days, 'day')}` : 'No stage yet';
-};
-
-function projectColumns(isOpen: (id: string) => boolean, toggle: (id: string) => void): Column<PersonalProject>[] {
-  return [
-    { key: 'project', header: 'Project', sortValue: (p) => p.name.toLowerCase(), cell: (p) => <ProjectCell p={p} open={isOpen(p.id)} onToggle={() => toggle(p.id)} /> },
-    {
-      key: 'state', header: 'State', sortValue: (p) => (p.onHold ? 'on hold' : p.header?.status ?? ''),
-      cell: (p) => (p.onHold || !p.header ? <span className="warn">Your membership is on hold</span> : <StatusLabel meaning={projectMeaning(p.header.status as ProjectStatus)} />),
-    },
-    { key: 'stage', header: 'Stage', cell: (p) => (p.header ? stageText(p) : '–') },
-    {
-      key: 'progress', header: 'Progress', sortValue: (p) => (p.header?.completion.state === 'measurable' ? p.header.completion.percent : -1),
-      cell: (p) => (p.header ? <ProgressBar completion={p.header.completion} /> : '–'),
-    },
-    {
-      key: 'attention', header: 'Needs attention', sortValue: (p) => attentionFlags(p.header?.flags).length,
-      cell: (p) => {
-        const flags = attentionFlags(p.header?.flags);
-        return flags.length === 0 ? <span className="row-note">Nothing</span> : <ul className="flag-list">{flags.map((f) => <li key={f}>{f}</li>)}</ul>;
-      },
-    },
-  ];
+/**
+ * One of Home's three bands: a heading for screen readers, then "Loading" or the items in their grid. A band with
+ * nothing in it is not drawn (while arranging, ArrangeBand shows it anyway, so items can be added to it).
+ */
+function Band({ id, heading, className, loading, count, children }: { id: string; heading: string; className: string; loading: boolean; count: number; children: React.ReactNode }) {
+  if (!loading && count === 0) return null;
+  return (
+    <section className="home-band-section" aria-labelledby={id}>
+      <h2 id={id} className="visually-hidden">{heading}</h2>
+      {loading ? <p className="loading">Loading</p> : <div className={`home-band ${className}`}>{children}</div>}
+    </section>
+  );
 }
 
-/** The personal dashboard (spec section 4): Needs you, My tasks and My projects, in the saved order. */
-export function Home({ userName, prefs, ready, failed, onChange }: { userName: string; prefs: Prefs; ready: boolean; failed: boolean; onChange: Save }) {
-  const [d, setD] = useState<PersonalDashboard | null>(null);
+/** What the person has arranged: the saved layout (null is the starting page) and the lists hidden under the old setting. */
+type Arranged = { layout: HomeLayout | null; hiddenLists: HomeItemKey[] };
+type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
+
+/**
+ * The Home page (11a.5 spec section 4): the greeting, then the person's tiles, charts and lists, in the order of their
+ * saved layout or, when nothing is saved, the starting page for their roles.
+ *
+ * "Arrange my page" (spec section 8) turns on arranging: each band can be reordered by pointer or keyboard, items
+ * removed and added from the "Add to your page" tray, and the starting page put back. Every change is saved at once; the
+ * person's arrangement stays on screen even when a save fails ("Could not save: try again"), and the next change or
+ * "Try again" saves all of it. Edits always start from the SAVED layout, so items not available now stay saved (spec 9).
+ * Arranging is off when the saved preferences or the page's figures could not be loaded. `#/?arrange=1` (the person
+ * menu's "Arrange my Home page") opens the page arranging, and the address goes back to `#/`.
+ */
+export function Home({ hash, userName, prefs, ready, failed, onChange }: { hash: string; userName: string; prefs: Prefs; ready: boolean; failed: boolean; onChange: Save }) {
+  const [reply, setReply] = useState<HomeReply | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [local, setLocal] = useState<Record<string, boolean>>({});
-  const [localViews, setLocalViews] = useState<Partial<Views>>({});
-  const { includeArchived, showCompleted } = prefs.home;
+  const [arranging, setArranging] = useState(false);
+  // The arrangement being edited, once the person has changed something here; until then the saved preferences.
+  const [draft, setDraft] = useState<Arranged | null>(null);
+  const [saveState, setSaveState] = useState<SaveState>('idle');
+  const [said, setSaid] = useState('');
+  const saveSeq = useRef(0);
+  const focusId = useRef<string | null>(null);
 
   useEffect(() => {
-    // The dashboard loads with the default toggles when preferences could not be loaded, and again with the saved ones.
-    if (!ready && !failed) return;
     let stale = false;
-    setError(null);
-    api.get<PersonalDashboard>(`/dashboard/me?${homeQuery(prefs.home, ready)}`).then(
-      (r) => !stale && setD(r),
+    api.get<HomeReply>('/dashboard/home').then(
+      (r) => !stale && setReply(r),
       (e: Error) => !stale && setError(e.message),
     );
     return () => {
       stale = true;
     };
-  }, [ready, failed, includeArchived, showCompleted]);
+  }, []);
 
-  async function save(next: Prefs) {
-    setSaveError(null);
-    try {
-      await onChange(next);
-    } catch (e) {
-      setSaveError(e instanceof ApiError ? e.message : 'Could not save that choice. Try again.');
-    }
+  useEffect(() => {
+    if (!wantsArrange(hash)) return;
+    setArranging(true);
+    // Replaced, not added: a reload or Back does not open arranging again.
+    window.location.replace('#/');
+  }, [hash]);
+
+  // Focus moves to a new item's handle after Add, or to "Arrange my page" after Done, once drawn. A request is kept for
+  // one render only, so a stale one can never steal focus later.
+  useLayoutEffect(() => {
+    if (!focusId.current) return;
+    document.getElementById(focusId.current)?.focus();
+    focusId.current = null;
+  });
+
+  const arranged: Arranged = draft ?? { layout: ready ? prefs.home.layout : null, hiddenLists: ready ? prefs.home.hiddenLists : [] };
+  // The saved layout once preferences have loaded; the starting page when they could not be.
+  const layoutKnown = ready || failed;
+  const shown = reply ? shownLayout(arranged.layout, reply.groups, arranged.hiddenLists) : null;
+  const bands = reply && layoutKnown && shown ? homeBands(reply, shown) : null;
+  const loading = !bands;
+  const prefsFailed = failed && !ready;
+  const canArrange = prefsAllowArranging(ready, failed) && !error;
+  const isArranging = arranging && canArrange && !!bands;
+
+  /** Shows the change at once and saves it; a failed save keeps it on screen, and the next save carries it too. */
+  function commit(next: Arranged) {
+    setDraft(next);
+    setSaveState('saving');
+    const mine = ++saveSeq.current;
+    onChange({ ...prefs, home: { ...prefs.home, layout: next.layout, hiddenLists: next.hiddenLists } }).then(
+      () => {
+        if (mine !== saveSeq.current) return;
+        setSaveState('saved');
+        // Saved: the preferences now hold it (as the server normalised it), so they are shown again.
+        setDraft(null);
+      },
+      () => mine === saveSeq.current && setSaveState('failed'),
+    );
   }
 
-  const sections = visibleHomeSections(prefs.home.order, prefs.home.hidden);
-  // Deferred and Closed projects are under History on the Projects page (D138).
-  const { current: projects, history } = homeProjects(d?.projects ?? []);
-  const inHistory = historyLink(history);
-  const shownIds = projects.map((p) => p.id);
-  const isOpen = (id: string) => openChoice(local, prefs.expanded, projects.length, id);
-  // Open and closed always work on the page; they are saved only once the saved preferences have loaded.
-  const choose = (patch: Record<string, boolean>) => {
-    setLocal((l) => ({ ...l, ...patch }));
-    if (ready) void save({ ...prefs, expanded: { ...prefs.expanded, ...patch } });
-  };
+  function move(band: Band, key: HomeItemKey, to: number) {
+    if (!reply || !shown || !bands) return;
+    // `to` counts the items drawn; moveShown counts every shown key, including any the reply had no value for.
+    const at = shownIndexFor(bands[band].map(([k]) => k), shown[band], key, to);
+    commit({ ...arranged, layout: moveShown(arranged.layout, band, key, at, reply.groups, arranged.hiddenLists) });
+  }
 
-  // Saved per person; when preferences failed to load, chosen for this visit only.
-  const views = shownViews(prefs, ready, localViews);
-  const chooseView = (needsYou: Views['needsYou']) => (ready ? void save({ ...prefs, views: { ...views, needsYou } }) : setLocalViews((v) => ({ ...v, needsYou })));
-  const empty = d ? homeEmptyCopy(d) : null;
-  const tasks = d && taskRows(showCompleted ? d.myTasks : { ...d.myTasks, completed: undefined });
-  const columns = projectColumns(isOpen, (id) => choose({ [id]: !isOpen(id) }));
+  function done() {
+    setArranging(false);
+    focusId.current = ARRANGE_ID;
+  }
 
-  const render: Record<HomeSection, () => React.ReactNode> = {
-    needsYou: () => (
-      <Box title={HOME_SECTION_LABELS.needsYou}>
-        {d && d.needsYou.length > 0 && (
-          <div className="table-filters">
-            <label>
-              View
-              <select value={views.needsYou} disabled={!ready && !failed} onChange={(e) => chooseView(e.target.value === 'project' ? 'project' : 'board')}>
-                <option value="board">Board</option>
-                <option value="project">By project</option>
-              </select>
-            </label>
-          </div>
-        )}
-        {/* The shared leadership's sub-project items stand under their parent, named with their sub-project (D144). */}
-        {d && <AttentionQueue items={underParent(d.needsYou)} empty={empty?.needsYou ?? ''} view={views.needsYou} />}
-      </Box>
-    ),
-    myTasks: () => (
-      <Box title={HOME_SECTION_LABELS.myTasks}>
-        <p><a href="#/my-tasks">All your tasks</a></p>
-        <label className="check">
-          <input type="checkbox" checked={showCompleted} disabled={!ready} onChange={(e) => save({ ...prefs, home: { ...prefs.home, showCompleted: e.target.checked } })} />
-          Show completed (last 30 days)
-        </label>
-        {tasks && (tasks.length === 0 ? <p className="meta">No tasks are assigned to you.</p> : <TaskGroups rows={tasks} headingLevel={3} />)}
-      </Box>
-    ),
-    myProjects: () => (
-      <Box title={HOME_SECTION_LABELS.myProjects}>
-        <div className="inline-form">
-          <label className="check">
-            <input type="checkbox" checked={includeArchived} disabled={!ready} onChange={(e) => save({ ...prefs, home: { ...prefs.home, includeArchived: e.target.checked } })} />
-            Include archived
-          </label>
-          <button type="button" className="quiet" disabled={shownIds.length === 0} onClick={() => choose(expandAllPatch({}, shownIds, true))}>
-            Expand all
-          </button>
-          <button type="button" className="quiet" disabled={shownIds.length === 0} onClick={() => choose(expandAllPatch({}, shownIds, false))}>
-            Collapse all
-          </button>
-          <a href="#/projects">All projects and new project</a>
-          {inHistory && <a href={inHistory.href}>{inHistory.text}</a>}
-        </div>
-        <DataTable caption="Your current projects" columns={columns} rows={projects} rowKey={(p) => p.id} loading={!d} empty={empty?.projects ?? ''} />
-      </Box>
-    ),
+  function remove(key: HomeItemKey) {
+    if (!reply) return;
+    commit({ ...arranged, layout: removeKey(arranged.layout, key, reply.groups, arranged.hiddenLists) });
+  }
+
+  function add(key: HomeItemKey) {
+    if (!reply) return;
+    const r = addKey(arranged.layout, key, reply.groups, arranged.hiddenLists);
+    if ('refused' in r) return setSaid(r.refused);
+    commit({ ...arranged, layout: r.layout });
+    const band = BANDS.find((b) => b.band === BAND_OF[itemOf(key).kind])!;
+    setSaid(`${itemOf(key).label} added at the end of ${band.heading}.`);
+    focusId.current = handleId(key);
+  }
+
+  function putBackDefault() {
+    if (!window.confirm(RESET_CONFIRM)) return;
+    commit({ layout: null, hiddenLists: [] });
+    setSaid('The starting page for your roles is back.');
+  }
+
+  const arrange = (
+    // A toggle with a fixed name (ruling R17): "Arrange my page, toggle button, pressed" while arranging.
+    <button type="button" id={ARRANGE_ID} disabled={!canArrange} aria-pressed={arranging && canArrange} aria-describedby={prefsFailed ? PREFS_FAILED_ID : undefined} onClick={() => setArranging((a) => !a)}>
+      Arrange my page
+    </button>
+  );
+
+  const nodeFor = (band: Band, key: HomeItemKey): ArrangeItem['node'] => {
+    if (!bands) return null;
+    if (band === 'tiles') {
+      const v = bands.tiles.find(([k]) => k === key)?.[1];
+      return v ? <HomeTile itemKey={key} value={v} /> : null;
+    }
+    if (band === 'charts') {
+      const v = bands.charts.find(([k]) => k === key)?.[1];
+      return v ? <HomeChart itemKey={key} value={v} /> : null;
+    }
+    const v = bands.lists.find(([k]) => k === key)?.[1];
+    return v ? <HomeList itemKey={key} value={v} /> : null;
   };
 
   return (
     <main className="page home">
-      <PageHeader title={greetingFor(userName, new Date())} intro={`${todayLabel(new Date())}${d ? ` · ${updatedLabel(d.computedAt)}` : ''}`} />
+      <PageHeader title={greetingFor(userName, new Date())} intro={`${todayLabel(new Date())}${reply ? ` · ${updatedLabel(reply.computedAt)}` : ''}`} action={arrange} />
       {error && <p role="alert" className="error">{error}</p>}
-      {saveError && <p role="alert" className="error">{saveError}</p>}
-      {failed && !ready && <p role="alert" className="error">Your saved display choices could not be loaded, so the defaults are shown and the toggles are off. Reload the page to try again.</p>}
-      {!d && !error && <p className="loading">Loading</p>}
-      {sections.map((s) => (
-        <div key={s}>{render[s]()}</div>
-      ))}
+      {prefsFailed && (
+        <p role="alert" id={PREFS_FAILED_ID} className="error">
+          Your saved display choices could not be loaded, so the starting page is shown and arranging is off. Reload the page to try again.
+        </p>
+      )}
+      {isArranging && (
+        <div className="arrange-banner">
+          <p className="arrange-banner-text">Arranging your page. Drag a box, or select its handle and use the arrow keys. Changes save as you go.</p>
+          <div className="arrange-banner-actions">
+            <p role="status" className="arrange-save">
+              {saveState === 'saving' ? 'Saving' : saveState === 'saved' ? 'Saved' : saveState === 'failed' ? 'Could not save: try again' : ''}
+            </p>
+            {saveState === 'failed' && draft && (
+              <button type="button" onClick={() => commit(draft)}>Try again</button>
+            )}
+            <button type="button" onClick={putBackDefault}>Put back the default</button>
+            <button type="button" className="primary" onClick={done}>Done</button>
+          </div>
+          <p className="visually-hidden" aria-live="polite">{said}</p>
+        </div>
+      )}
+      {!isArranging && saveState === 'failed' && draft && (
+        <p role="alert" className="error">
+          Could not save: try again. <button type="button" onClick={() => commit(draft)}>Try again</button>
+        </p>
+      )}
+      {/* When the figures could not be loaded, the alert above is all there is. */}
+      {!error && !isArranging && (
+        <>
+          <Band id="home-figures" heading="Your figures" className="home-tiles" loading={loading} count={bands?.tiles.length ?? 0}>
+            {bands?.tiles.map(([k, v]) => <HomeTile key={k} itemKey={k} value={v} />)}
+          </Band>
+          <Band id="home-charts" heading="Charts" className="home-charts" loading={loading} count={bands?.charts.length ?? 0}>
+            {bands?.charts.map(([k, v]) => <HomeChart key={k} itemKey={k} value={v} />)}
+          </Band>
+          <Band id="home-lists" heading="Lists" className="home-lists" loading={loading} count={bands?.lists.length ?? 0}>
+            {bands?.lists.map(([k, v]) => <HomeList key={k} itemKey={k} value={v} />)}
+          </Band>
+        </>
+      )}
+      {isArranging && bands && reply && shown && (
+        <>
+          {BANDS.map((b) => (
+            <ArrangeBand
+              key={b.band}
+              id={b.id}
+              heading={b.heading}
+              className={b.className}
+              empty={b.empty}
+              items={bands[b.band].map(([k]) => ({ key: k, label: itemOf(k).label, node: nodeFor(b.band, k) }))}
+              onMove={(key, to) => move(b.band, key, to)}
+              onRemove={remove}
+            />
+          ))}
+          <Tray shown={shown} reply={reply} arranged={arranged} onAdd={add} />
+        </>
+      )}
     </main>
+  );
+}
+
+/**
+ * "Add to your page" (spec section 8): the items this person may have that are not shown, grouped as My work, My
+ * projects and Organisation, each with its description and "Add". At a band's limit, Add is off and the reason is beside it.
+ */
+function Tray({ shown, reply, arranged, onAdd }: { shown: HomeLayout; reply: HomeReply; arranged: Arranged; onAdd: (key: HomeItemKey) => void }) {
+  const keys = trayItems(shown, reply.groups);
+  const groups = (Object.keys(GROUP_LABELS) as HomeGroup[])
+    .map((g) => ({ g, items: HOME_ITEMS.filter((i) => i.group === g && keys.includes(i.key)) }))
+    .filter((x) => x.items.length > 0);
+  return (
+    <section className="arrange-tray" aria-labelledby="home-tray">
+      <h2 id="home-tray" className="arrange-band-heading">Add to your page</h2>
+      {groups.length === 0 && <p className="arrange-empty">Everything you can have is already on your page.</p>}
+      {groups.map(({ g, items }) => (
+        <section key={g} className="arrange-tray-group" aria-labelledby={`home-tray-${g}`}>
+          <h3 id={`home-tray-${g}`}>{GROUP_LABELS[g]}</h3>
+          <ul className="arrange-tray-items">
+            {items.map((i) => {
+              const r = addKey(arranged.layout, i.key, reply.groups, arranged.hiddenLists);
+              const refused = 'refused' in r ? r.refused : null;
+              const reasonId = `home-tray-why-${i.key}`;
+              return (
+                <li key={i.key}>
+                  <span className="arrange-tray-words">
+                    <strong>{i.label}</strong>
+                    <span className="meta">{i.description}</span>
+                  </span>
+                  <span className="arrange-tray-add">
+                    <button type="button" disabled={!!refused} aria-describedby={refused ? reasonId : undefined} onClick={() => onAdd(i.key)}>
+                      Add<span className="visually-hidden"> {i.label}</span>
+                    </button>
+                    {refused && <span id={reasonId} className="meta">{refused}</span>}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </section>
   );
 }
