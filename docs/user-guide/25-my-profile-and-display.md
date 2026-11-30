@@ -1,0 +1,61 @@
+# My profile and display choices
+
+*For everyone.*
+
+## What this is for
+
+**My profile** shows who you are in Kainow, the projects you take part in, and how Kainow looks for you. Open it from the person menu (your name, top right), then **My profile**.
+
+![My profile: your details, your projects and roles, and Appearance](images/my-profile.png)
+
+## At a glance
+
+- **Name**, **Email** and **Department**.
+- **Projects and roles**: each project with your role, since when, and until when ("No end date" if open-ended). A role that starts later shows "Starts …".
+- **Past roles**: projects you have left, with the day each role ended.
+
+## Your department
+
+Under **Settings**, **Department**, choose **Change…**, pick **Your department** from the organisation's list (or **None**), and choose **Save department**.
+
+Your department is for information only. It gives no access to any project. Only an Enterprise Administrator adds departments to the list, and an Administrator can also change yours. If your department is later retired, it still shows, marked "(retired)", until you choose another.
+
+> **Kainow says:** "Choose an active department from the list, or none."
+
+## Appearance
+
+These choices change only how Kainow looks for you. Each one is saved as soon as you make it.
+
+| Choice | Options | Default |
+| --- | --- | --- |
+| **Colour scheme** | **Follow the organisation**, **Red**, **Teal**, **Blue**, **Plum**, **Slate** | Follow the organisation (Red if your organisation has no colour of its own, or one Kainow cannot use) |
+| **Light or dark** | **Light**, **Dark** | Light |
+| **Tab style** | How a project's tabs look: **Boxes**, **Grey dividers**, **Tinted dividers** | Boxes |
+| **Side menu** | **Light**, or **Dark, in the scheme colour** | Light |
+| **Spacing** | **Comfortable**, or **Compact** (more rows of lists, tables and boards on the screen) | Comfortable |
+
+**Reset colour scheme, light or dark, tab style, side menu and spacing** puts all five back to the defaults.
+
+Colours that mark a state (for example overdue, blocked or done) do not change with your scheme. Each state always shows a word and a symbol too, so colour is never the only signal.
+
+Kainow does not follow your device's light or dark setting. Choose it here.
+
+## Customise: Home sections and Leadership fields
+
+The person menu's **Customise** panel sets two more things:
+
+- **Home sections**: show or hide **My tasks** and **My projects**, and use **Move up** and **Move down** to order them. **Needs you** is always first.
+- **Leadership card fields**: which summary fields the Leadership page shows. This matters only if you hold Leadership access. Project name, Attention flags and Last refreshed can be moved but not hidden.
+
+**Reset to defaults** in that panel resets these two only.
+
+## Other personal settings
+
+- **Email preferences** and **Away dates** are on the Notifications page (the bell). See [Reminders, notifications and emails](21-reminders-and-emails.md).
+- **My AI use** in the side menu shows how much AI you have used this month, by project. It shows counts and amounts only, never what was asked.
+
+> **Kainow says:** "Your saved preferences have not loaded, so they cannot be changed now. Reload the page to try again."
+
+## Related
+
+[Home and Needs you](03-home.md) · [Signing in](02-signing-in.md)
