@@ -79,6 +79,8 @@ export type Prefs = {
   leadership: { fields: { order: string[]; hidden: string[] } };
   expanded: Record<string, boolean>;
   timeline: { hiddenKinds: TimelineKind[] };
+  /** Notices already seen (spec 6.5): the second-check notice an outside member sees once. */
+  notices: { secondCheck: boolean };
 };
 
 export const DEFAULT_PREFS: Prefs = {
@@ -93,6 +95,7 @@ export const DEFAULT_PREFS: Prefs = {
   leadership: { fields: { order: LEADERSHIP_FIELDS.map((f) => f.key), hidden: [] } },
   expanded: {},
   timeline: { hiddenKinds: [] },
+  notices: { secondCheck: false },
 };
 
 /** A fresh copy of the defaults, so a caller can edit it without touching the constant. */

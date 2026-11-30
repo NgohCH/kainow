@@ -6,6 +6,7 @@ import { AuthService } from '../auth.service';
 import { clearedCookie, readCookie, sessionCookie } from '../cookies';
 import { TOO_MANY_REQUESTS, WindowLimiter, clientAddress } from '../request-limit';
 import { CLOCK, SESSION_COOKIE, type Clock } from '../tokens';
+import { SignInSettingsService, googleReady, microsoftReady } from '../sign-in-settings.service';
 import { BROWSER_COOKIE, LINK_COOKIE, OidcService, REQUEST_MINUTES, parseProvider, parsePurpose } from './oidc.service';
 
 interface HttpResponse {
@@ -115,5 +116,23 @@ export class OidcController {
     ]);
     const session = await this.auth.resolveSession(result.token);
     return { user: result.user, csrfToken: session ? this.auth.csrfToken(session.sessionId) : null };
+  }
+}
+
+/**
+ * Which sign-in buttons the sign-in page shows (spec 6.2). Public and open before setup and in protective read-only mode,
+ * like the other sign-in routes; it says only what is set up, never any detail of it.
+ */
+@BeforeSetup()
+@Controller('auth')
+export class SignInOptionsController {
+  constructor(private readonly settings: SignInSettingsService) {}
+
+  @Get('sign-in-options')
+  @AllowedWhenProtective()
+  @Public()
+  async options(): Promise<{ microsoft: boolean; google: boolean; emailCodes: boolean }> {
+    const s = await this.settings.current();
+    return { microsoft: microsoftReady(s), google: googleReady(s), emailCodes: s.emailCodesEveryday };
   }
 }

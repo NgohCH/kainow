@@ -473,6 +473,19 @@ describe('sign in with Microsoft or Google', { skip: SKIP_NO_DB }, () => {
     assert.equal((await rows(`SELECT count(*)::int AS n FROM users WHERE email = 'nobody@example.org'`))[0].n, 0);
   });
 
+  test('the sign-in page learns, without signing in, which buttons to show', async () => {
+    const read = async () => {
+      const res = await fetch(`${t.base}/auth/sign-in-options`);
+      assert.equal(res.status, 200);
+      return res.json();
+    };
+    assert.deepEqual(await read(), { microsoft: true, google: true, emailCodes: true });
+    await t.pool.query(`UPDATE sign_in_settings SET google_client_id = NULL, email_codes_everyday = false`);
+    assert.deepEqual(await read(), { microsoft: true, google: false, emailCodes: false });
+    await t.pool.query(`UPDATE sign_in_settings SET microsoft_secret_ciphertext = NULL`);
+    assert.deepEqual(await read(), { microsoft: false, google: false, emailCodes: false });
+  });
+
   test('an open invitation to an outside address creates an outside Invited account at first Google sign-in', async () => {
     const pm = await seedUser(t.pool, 'pm@example.org');
     const projectId = await seedProject(t.pool, { members: [{ userId: pm, role: 'pm' }] });

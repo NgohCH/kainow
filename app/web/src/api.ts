@@ -189,6 +189,8 @@ export interface User {
   email: string;
   displayName: string;
   role: string;
+  /** True for an outside member (an account made for an address outside the approved domains). */
+  outside?: boolean;
 }
 
 export interface SourceSummary {

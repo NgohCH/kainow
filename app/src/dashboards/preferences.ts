@@ -50,6 +50,8 @@ export type Prefs = {
   leadership: { fields: { order: string[]; hidden: string[] } };
   expanded: Record<string, boolean>;
   timeline: { hiddenKinds: TimelineLine['kind'][] };
+  /** Notices the person has seen (spec 6.5): the second-check notice an outside member sees once, at first sign-in. */
+  notices: { secondCheck: boolean };
 };
 
 export const DEFAULT_PREFS: Prefs = {
@@ -64,6 +66,7 @@ export const DEFAULT_PREFS: Prefs = {
   leadership: { fields: { order: [...LEADERSHIP_FIELD_KEYS], hidden: [] } },
   expanded: {},
   timeline: { hiddenKinds: [] },
+  notices: { secondCheck: false },
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -87,6 +90,7 @@ export function normalisePrefs(input: unknown): Prefs {
   const fields = isObject(src.leadership) && isObject(src.leadership.fields) ? src.leadership.fields : {};
   const timeline = isObject(src.timeline) ? src.timeline : {};
   const views = isObject(src.views) ? src.views : {};
+  const notices = isObject(src.notices) ? src.notices : {};
 
   const sections = known(home.order, HOME_SECTIONS).filter((s) => s !== 'needsYou');
   for (const s of HOME_SECTIONS) if (s !== 'needsYou' && !sections.includes(s)) sections.push(s);
@@ -129,5 +133,6 @@ export function normalisePrefs(input: unknown): Prefs {
     leadership: { fields: { order: fieldOrder, hidden: known(fields.hidden, LEADERSHIP_FIELD_KEYS).filter((k) => !LEADERSHIP_FIXED_FIELDS.includes(k)) } },
     expanded,
     timeline: { hiddenKinds: known(timeline.hiddenKinds, TIMELINE_KINDS) },
+    notices: { secondCheck: bool(notices.secondCheck, DEFAULT_PREFS.notices.secondCheck) },
   };
 }

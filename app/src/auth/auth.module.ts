@@ -11,7 +11,7 @@ import { AuthController } from './auth.controller';
 import { AuthGuard } from './auth.guard';
 import { AuthService } from './auth.service';
 import { createCodeSender } from './code-senders';
-import { OidcController } from './oidc/oidc.controller';
+import { OidcController, SignInOptionsController } from './oidc/oidc.controller';
 import { OidcService } from './oidc/oidc.service';
 import { OIDC_ISSUERS, OidcProviders, PRODUCTION_ISSUERS, loopbackIssuers, type OidcIssuers } from './oidc/providers';
 import { SignInSettingsController } from './sign-in-settings.controller';
@@ -32,7 +32,7 @@ export class AuthModule {
       module: AuthModule,
       // Global so other modules (project invitations) send email through the same sender.
       global: true,
-      controllers: [AuthController, UsersController, SignInSettingsController, OidcController],
+      controllers: [AuthController, UsersController, SignInSettingsController, OidcController, SignInOptionsController],
       providers: [
         AuthService,
         SignInSettingsService,
