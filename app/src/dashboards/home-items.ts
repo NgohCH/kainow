@@ -86,12 +86,15 @@ export function defaultLayout(groups: HomeGroups, hiddenLists: HomeItemKey[] = [
   return { tiles, charts, lists };
 }
 
-/** The known, distinct keys of one band, in the order given, cut to its limit. */
-function band(v: unknown, kind: HomeItemKind, limit: number): HomeItemKey[] {
+/**
+ * The known, distinct keys of one band, in the order given. Not cut to the 12/6/3 limits: those count only the keys
+ * available to the person now (spec section 9), which the server does not know here, so a saved band may hold more. It is
+ * bounded by the catalogue all the same (17 tiles, 10 charts, 3 lists), since keys are known and distinct.
+ */
+function band(v: unknown, kind: HomeItemKind): HomeItemKey[] {
   const out: HomeItemKey[] = [];
   if (!Array.isArray(v)) return out;
   for (const x of v) {
-    if (out.length >= limit) break;
     if (typeof x !== 'string') continue;
     const def = BY_KEY.get(x);
     if (def && def.kind === kind && !out.includes(def.key)) out.push(def.key);
@@ -100,17 +103,14 @@ function band(v: unknown, kind: HomeItemKind, limit: number): HomeItemKey[] {
 }
 
 /**
- * A saved layout made valid: known keys of the right band, no duplicates, cut to the limits, and "Needs you" always in
- * the lists. Keys that are not available to the person now are kept (they may qualify again). Not an object gives null.
+ * A saved layout made valid: known keys of the right band, no duplicates, and "Needs you" always in the lists. Keys that
+ * are not available to the person now are kept (they may qualify again), and no band is cut to its limit: the limits are
+ * an availability-aware rule applied by the web when adding (web/src/homeLayout.ts addKey). Not an object gives null.
  */
 export function normaliseLayout(input: unknown): HomeLayout | null {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) return null;
   const src = input as Record<string, unknown>;
-  const lists = band(src.lists, 'list', HOME_LIMITS.lists);
+  const lists = band(src.lists, 'list');
   if (!lists.includes('list.needsYou')) lists.unshift('list.needsYou');
-  return {
-    tiles: band(src.tiles, 'tile', HOME_LIMITS.tiles),
-    charts: band(src.charts, 'chart', HOME_LIMITS.charts),
-    lists: lists.slice(0, HOME_LIMITS.lists),
-  };
+  return { tiles: band(src.tiles, 'tile'), charts: band(src.charts, 'chart'), lists };
 }

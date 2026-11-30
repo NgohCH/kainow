@@ -31,19 +31,20 @@ const ALL = ALL_STATUSES.map((s) => s.status).join(',');
 
 /**
  * Where each number opens (spec 5.3): the Leadership page for leaders, the Analytics panels for Administrators. Every
- * link names the statuses it counts (ruling R8), as both pages default to Planned, Active and Deferred.
+ * link names exactly the statuses it counts (ruling R8), as both pages default to Planned, Active and Deferred: the
+ * Active projects tile opens Active only; the task figures count every status.
  */
 function links(source: OrgSource) {
   if (source === 'leadership') {
     return {
-      active: `#/leadership?status=${ALL}`,
+      active: '#/leadership?status=active',
       problems: `#/leadership?sort=overdue&status=${ALL}`,
       status: (s: ProjectStatus) => `#/leadership?status=${s}`,
       department: (id: string) => `#/leadership?status=${ALL}&department=${id}`,
     };
   }
   return {
-    active: `#/analytics?panel=progress&status=${ALL}`,
+    active: '#/analytics?panel=progress&status=active',
     problems: `#/analytics?panel=problems&status=${ALL}`,
     status: (s: ProjectStatus) => `#/analytics?panel=progress&status=${s}`,
     // Owned only: each project counts under its owning department, as the bars do.

@@ -57,6 +57,8 @@ test('currentMenuHref: the other menu items and pages without one', () => {
   assert.equal(currentMenuHref('#/my-ai-usage'), '#/my-ai-usage');
   assert.equal(currentMenuHref('#/'), '#/');
   assert.equal(currentMenuHref(''), '#/');
+  assert.equal(currentMenuHref('#/needs-you'), '#/', 'Needs you belongs to Home');
+  assert.equal(currentMenuHref('#/needs-you?kind=question'), '#/', 'with a filter too');
   assert.equal(currentMenuHref('#/my-tasks'), '#/my-tasks');
   assert.equal(currentMenuHref('#/reviews'), '#/reviews');
   assert.equal(currentMenuHref('#/admin/analytics/definitions'), '#/admin/analytics');

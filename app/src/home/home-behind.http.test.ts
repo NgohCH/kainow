@@ -197,6 +197,35 @@ describe('the projects behind a project figure', { skip: SKIP_NO_DB }, () => {
     for (const secret of [harbour, quay, 'Harbour works']) assert.ok(!json.includes(secret));
   });
 
+  test('a suspended, revoked or expired grant lists nothing of the project behind has=overdue', async () => {
+    const grant = async (expiresOn: string, extra: string) => {
+      const id = uuidv7();
+      await t.pool.query(
+        `INSERT INTO access_grants (id, project_id, user_id, kind, purpose, scope, starts_on, expires_on, requested_by, requested_at, decision, decided_by, decided_at)
+         VALUES ($1, $2, $3, 'audit', 'Annual audit', 'Everything', '2026-11-01', $4, $5, now(), 'approved', $5, now())`,
+        [id, harbour, ids.loner, expiresOn, ids.lead],
+      );
+      if (extra) await t.pool.query(`UPDATE access_grants SET ${extra} WHERE id = $1`, [id, ids.lead]);
+    };
+    // The approved grant is the positive control: the project and its overdue tasks are listed.
+    await grant('2026-12-31', '');
+    const ok = await behind(people.loner, '#/projects?has=overdue');
+    assert.deepEqual(ok.rows.map((x) => [x.id, x.count]), [[harbour, 3]]);
+    await t.pool.query(`DELETE FROM access_grants`);
+    for (const [label, expiresOn, extra] of [
+      ['suspended', '2026-12-31', 'suspended_at = now(), suspended_by = $2'],
+      ['revoked', '2026-12-31', 'revoked_at = now(), revoked_by = $2'],
+      ['expired', '2026-11-08', ''],
+    ] as const) {
+      await grant(expiresOn, extra);
+      const b = await behind(people.loner, '#/projects?has=overdue');
+      assert.equal(b.total, 0, label);
+      const json = JSON.stringify(b);
+      for (const secret of [harbour, 'Harbour works']) assert.ok(!json.includes(secret), `${label}: no ${secret}`);
+      await t.pool.query(`DELETE FROM access_grants`);
+    }
+  });
+
   test('bad has is refused', async () => {
     for (const q of ['', '?has=', '?has=nonsense', '?has=due%20soon', '?has=sort']) {
       const r = await people.mem.request('GET', `/dashboard/home/projects${q}`);

@@ -45,10 +45,12 @@ describe('orgItems (pure)', () => {
     assert.deepEqual((c['org.onTimeByDept'] as ChartValue).rows[0].cells[0], { value: null, text: 'Nothing due yet', link: `#/analytics?panel=progress&status=${ALL}&department=a&ownership=owned` });
   });
 
-  test('every tile link names the statuses it counts', () => {
+  test('every tile link names exactly the statuses it counts', () => {
+    assert.equal((orgItems('admin', units, null)['org.active'] as { link: string }).link, '#/analytics?panel=progress&status=active');
+    assert.equal((orgItems('leadership', units, null)['org.active'] as { link: string }).link, '#/leadership?status=active');
     for (const source of ['admin', 'leadership'] as const) {
       const items = orgItems(source, units, null);
-      for (const k of ['org.active', 'org.overdue', 'org.blocked', 'org.risks'] as const) {
+      for (const k of ['org.overdue', 'org.blocked', 'org.risks'] as const) {
         assert.match((items[k] as { link: string }).link, new RegExp(`status=${ALL}$`), `${source} ${k}`);
       }
     }

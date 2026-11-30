@@ -124,7 +124,7 @@ describe('home dashboard: organisation items', { skip: SKIP_NO_DB }, () => {
     assert.equal(r.groups.org, 'admin');
     for (const k of [...ORG_KEYS, 'org.trend']) assert.ok(r.items[k], k);
 
-    assert.deepEqual(tile(r, 'org.active'), { kind: 'tile', value: 2, note: '1 Planned, 1 Deferred', link: `#/analytics?panel=progress&status=${ALL}`, tone: 'none' });
+    assert.deepEqual(tile(r, 'org.active'), { kind: 'tile', value: 2, note: '1 Planned, 1 Deferred', link: '#/analytics?panel=progress&status=active', tone: 'none' });
     assert.equal(tile(r, 'org.overdue').value, 4, 'Alpha, Beta and the two sub-projects; not the parent or the archived one');
     assert.equal(tile(r, 'org.overdue').link, `#/analytics?panel=problems&status=${ALL}`);
     assert.equal(tile(r, 'org.overdue').tone, 'overdue');
@@ -171,7 +171,7 @@ describe('home dashboard: organisation items', { skip: SKIP_NO_DB }, () => {
     const r = await home(leader);
     assert.equal(r.groups.org, 'leadership');
     for (const k of ORG_KEYS) assert.ok(r.items[k], k);
-    assert.deepEqual(tile(r, 'org.active'), { kind: 'tile', value: 1, note: '0 Planned, 1 Deferred', link: `#/leadership?status=${ALL}`, tone: 'none' });
+    assert.deepEqual(tile(r, 'org.active'), { kind: 'tile', value: 1, note: '0 Planned, 1 Deferred', link: '#/leadership?status=active', tone: 'none' });
     assert.equal(tile(r, 'org.overdue').value, 1);
     assert.equal(tile(r, 'org.overdue').link, `#/leadership?sort=overdue&status=${ALL}`);
     assert.equal(tile(r, 'org.blocked').link, `#/leadership?sort=overdue&status=${ALL}`);

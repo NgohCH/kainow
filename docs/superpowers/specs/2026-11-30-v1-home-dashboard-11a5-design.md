@@ -124,7 +124,7 @@ The project measures follow the parent rules of D144. A parent's figures are its
 
 | Key | Kind | Shows | Opens |
 |---|---|---|---|
-| `org.active` | tile | Active projects; note "n Planned, n Deferred" | leaders `#/leadership`, Administrators `#/analytics?panel=progress` |
+| `org.active` | tile | Active projects; note "n Planned, n Deferred" | leaders `#/leadership?status=active`, Administrators `#/analytics?panel=progress&status=active` (the link names exactly the statuses it counts) |
 | `org.overdue` | tile | Overdue tasks across the organisation (or scope) | leaders `#/leadership?sort=overdue`, Administrators `#/analytics?panel=problems` |
 | `org.blocked` | tile | Blocked tasks across it | as above |
 | `org.risks` | tile | Significant risks across it | as above |
@@ -197,7 +197,7 @@ home: {
 ```
 
 - `null` (the default) means "use the starting page for my roles", worked out on each visit. A person who gains a role later then gets the matching items until they arrange the page themselves.
-- `normalisePrefs` keeps only known keys of the right kind, with no duplicates, cut to the limits, and always with `list.needsYou` in `lists`. The stored jsonb stays NO_USER_TEXT: keys come from the fixed catalogue.
+- `normalisePrefs` keeps every known key of the right kind, with no duplicates, and always with `list.needsYou` in `lists`. It does not cut a band to the limits, since the limits count only keys available to the person now (below): a saved band may hold more, and is bounded by the catalogue (17 tiles, 10 charts, 3 lists). The 12/6/3 limits are applied by the web when adding. The stored jsonb stays NO_USER_TEXT: keys come from the fixed catalogue.
 - **Unavailable keys.** A saved key that is not available now (a role ended, a grant expired) is kept in the saved layout but not shown, so it returns if the role does. The tray does not offer it, and it does not count towards the limits.
 - **Migration.** The old `home.order` and `home.hidden` are read once into `layout: null` plus the hidden lists: "myTasks" maps to `list.myTasks` and "myProjects" to `list.myProjects`. Hidden lists are then dropped from the computed starting page. No database migration is needed, since preferences are already jsonb. If the builder prefers a one-off SQL rewrite, it takes migration 0051.
 
@@ -256,7 +256,7 @@ C116's `needsYou` view moves to `#/needs-you`.
 - The catalogue has 30 items: 12 My work, 10 My projects and 8 Organisation.
 - A team member starts with "Waiting for my review", since the Reviews page now includes questions.
 - Parents hold no tasks, so a parent's project row is the parent with its readable sub-projects folded in ("all items"), each record counted once; a sub-project read only directly stands alone.
-- Every project figure uses the same record rule as the project Figures, counted at every task level, so tiles, charts and Task 4 lists agree.
+- Every project figure uses the same record rule as the project Figures, counted at every task level, so tiles, charts and the lists behind each number (`#/projects?has=`) agree.
 - Projects read only through an Audit or Oversight grant are in My projects.
 - Every organisation link names the statuses it counts (all five) and the department or ownership where it filters; Leadership and Analytics read them from the address. "On time" sorts the lowest first.
 - Chart mark links are positioned links over the drawing; the "Show as a table" toggle keeps its fixed name with `aria-pressed`.

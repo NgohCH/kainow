@@ -125,7 +125,8 @@ const OWN_ITEMS = new Set(['my-tasks', 'reviews', 'projects', 'leadership', 'my-
  */
 export function currentMenuHref(hash: string, projectHrefs: readonly string[] = []): string {
   const path = (hash.startsWith('#') ? hash.slice(1) : hash).split('?')[0].replace(/^\/+|\/+$/g, '');
-  if (path === '') return '#/';
+  // Needs you is opened from Home (its list and tiles), so Home stays marked while it is shown.
+  if (path === '' || path === 'needs-you') return '#/';
   if (SETTINGS_PAGES.has(path)) return '#/settings';
   if (OWN_ITEMS.has(path)) return `#/${path}`;
   const first = path.split('/')[0];

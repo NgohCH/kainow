@@ -52,8 +52,9 @@ export function PersonMenu({
         <span className="person-initial" aria-hidden="true">{initial}</span>
         <span className="person-name">{name}</span>
       </button>
-      {/* Drawn below 900 px only (styles.css); inside the menu, so the document's outside-click check leaves it to close. */}
-      {open && <div className="person-scrim" aria-hidden="true" onMouseDown={() => setOpen(false)} />}
+      {/* Drawn below 900 px only (styles.css); inside the menu, so the document's outside-click check leaves it to close.
+          It closes on click, not mousedown, so a whole tap lands on the scrim and the click does not reach what lay under it. */}
+      {open && <div className="person-scrim" aria-hidden="true" onClick={() => setOpen(false)} />}
       {open && (
         <div id="person-menu-panel" className="person-panel">
           {extra}

@@ -79,6 +79,19 @@ describe('home dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     );
   }
 
+  /** An Audit or Oversight grant for `user` on `project`, approved by default, running 1 Nov to 31 Dec 2026. */
+  async function grant(project: string, user: string, over: { kind?: 'audit' | 'oversight'; expiresOn?: string; suspended?: boolean; revoked?: boolean } = {}): Promise<string> {
+    const id = uuidv7();
+    await t.pool.query(
+      `INSERT INTO access_grants (id, project_id, user_id, kind, purpose, scope, starts_on, expires_on, requested_by, requested_at, decision, decided_by, decided_at,
+                                  suspended_at, suspended_by, revoked_at, revoked_by)
+       VALUES ($1, $2, $3, $4, 'Annual audit', 'Everything', '2026-11-01', $5, $6, now(), 'approved', $6, now(),
+               CASE WHEN $7 THEN now() END, CASE WHEN $7 THEN $6::uuid END, CASE WHEN $8 THEN now() END, CASE WHEN $8 THEN $6::uuid END)`,
+      [id, project, user, over.kind ?? 'audit', over.expiresOn ?? '2026-12-31', ids.lead, over.suspended ?? false, over.revoked ?? false],
+    );
+    return id;
+  }
+
   beforeEach(async () => {
     t = await startTestApp();
     const adminId = await seedUser(t.pool, 'root@example.com', 'enterprise_administrator');
@@ -317,5 +330,58 @@ describe('home dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(chart(a, 'proj.progress').rows.map((x) => x.label), [f.a.name]);
     const json = JSON.stringify(a);
     assert.ok(!json.includes(f.b.id) && !json.includes(f.b.name), 'nothing of the sibling');
+  });
+  test('an approved Audit or Oversight grant puts the project in My projects with its figures (ruling R7)', async () => {
+    for (const kind of ['audit', 'oversight'] as const) {
+      const id = await grant(harbour, ids.loner, { kind });
+      const r = await home(people.loner);
+      assert.deepEqual(r.groups, { my: true, projects: true, lead: false, org: null }, kind);
+      assert.equal(tile(r, 'proj.count').value, 1, kind);
+      assert.equal(tile(r, 'proj.overdue').value, 2, `${kind}: mem's 5 Nov task and the PM's 2 Nov task`);
+      assert.equal(tile(r, 'proj.blocked').value, 1, kind);
+      assert.deepEqual(chart(r, 'proj.progress').rows.map((x) => x.label), ['Harbour works'], kind);
+      assert.equal(tile(r, 'my.overdue').value, 0, `${kind}: none of the tasks are the auditor's`);
+      const json = JSON.stringify(r);
+      assert.ok(!json.includes(quay) && !json.includes('Quay lights'), `${kind}: nothing of the project the grant does not cover`);
+      await t.pool.query(`DELETE FROM access_grants WHERE id = $1`, [id]);
+    }
+  });
+
+  test('a suspended, revoked, expired, declined or pending grant shows nothing of the project', async () => {
+    const cases: Array<[string, () => Promise<void>]> = [
+      ['suspended', async () => void (await grant(harbour, ids.loner, { suspended: true }))],
+      ['revoked', async () => void (await grant(harbour, ids.loner, { revoked: true }))],
+      ['expired', async () => void (await grant(harbour, ids.loner, { expiresOn: '2026-11-08' }))],
+      ['declined', async () => void (await t.pool.query(`UPDATE access_grants SET decision = 'declined' WHERE id = $1`, [await grant(harbour, ids.loner)]))],
+      ['pending', async () => void (await t.pool.query(`UPDATE access_grants SET decision = NULL, decided_by = NULL, decided_at = NULL WHERE id = $1`, [await grant(harbour, ids.loner)]))],
+    ];
+    for (const [label, make] of cases) {
+      await make();
+      const r = await home(people.loner);
+      assert.equal(r.groups.projects, false, label);
+      const json = JSON.stringify(r);
+      for (const secret of [harbour, 'Harbour works']) assert.ok(!json.includes(secret), `${label}: no ${secret}`);
+      await t.pool.query(`DELETE FROM access_grants WHERE project_id = $1`, [harbour]);
+    }
+  });
+
+  test('a grant on a parent folds its readable sub-projects into one row, each record counted once', async () => {
+    const f = await seedSiblings(t);
+    await task({ project: f.a.id, assignee: f.a.memberId, dueOn: '2026-11-02' });
+    await task({ project: f.a.id, assignee: f.a.memberId, dueOn: '2026-11-03', status: 'completed', completedAt: '2026-11-03T02:00:00Z' });
+    await task({ project: f.b.id, assignee: f.b.memberId, dueOn: '2026-11-04', status: 'blocked' });
+    await grant(f.parent.id, ids.loner);
+    const r = await home(people.loner);
+    assert.equal(r.groups.lead, false);
+    assert.equal(tile(r, 'proj.count').value, 1, 'the family is one project');
+    assert.equal(tile(r, 'proj.overdue').value, 2, 'each sub-project task once');
+    assert.equal(tile(r, 'proj.blocked').value, 1);
+    assert.equal(tile(r, 'proj.onTime').note, '1 of 3 tasks due so far are done');
+    assert.deepEqual(cellValues(chart(r, 'proj.byState')), [[1, 0, 1, 1]]);
+    const progress = chart(r, 'proj.progress');
+    assert.deepEqual(progress.rows.map((x) => x.label), [`${f.parent.name} (all items)`]);
+    assert.deepEqual(progress.rows[0].cells[0], { value: 33, link: `#/projects/${f.parent.id}` });
+    // The My projects list mirrors the Projects table, which lists each readable sub-project by itself as well.
+    assert.deepEqual(list(r, 'list.myProjects').rows.map((x) => x.id).sort(), [f.parent.id, f.a.id, f.b.id].sort());
   });
 });

@@ -10,10 +10,13 @@ import { projectMeaning } from './meanings.ts';
 import { ProgressBar } from './ProgressBar.tsx';
 import { meaningVar, StatusLabel } from './StatusLabel.tsx';
 
-/** Where each list's "All n ›" goes, and what the n are, for screen readers. */
-const ALL: Partial<Record<HomeItemKey, { href: string; what: string; empty: string }>> = {
+/**
+ * Where each list's "All n ›" goes, and what the n are, for screen readers. My tasks also shows tasks completed in the
+ * last 30 days, so its link does not claim the page holds exactly n: it reads "All your tasks (n open)" (`own`).
+ */
+const ALL: Partial<Record<HomeItemKey, { href: string; what: string; empty: string; own?: (n: number) => string }>> = {
   'list.needsYou': { href: '#/needs-you', what: 'items that need you', empty: 'Nothing needs you.' },
-  'list.myTasks': { href: '#/my-tasks', what: 'of your open tasks', empty: 'No open tasks are assigned to you.' },
+  'list.myTasks': { href: '#/my-tasks', what: 'on My tasks, with those completed in the last 30 days', empty: 'No open tasks are assigned to you.', own: (n) => `All your tasks (${n} open)` },
   'list.myProjects': { href: '#/projects', what: 'of your current projects', empty: 'You have no current projects.' },
 };
 
@@ -107,7 +110,9 @@ export function HomeList({ itemKey, value, today = todayUtc8() }: { itemKey: Hom
               <span aria-hidden="true"> · </span>
             </>
           ) : null}
-          <a href={all.href}>All {value.total}<span className="visually-hidden"> {all.what}</span> <span aria-hidden="true">›</span></a>
+          <a href={all.href}>
+            {all.own ? all.own(value.total) : `All ${value.total}`}<span className="visually-hidden"> {all.what}</span> <span aria-hidden="true">›</span>
+          </a>
         </p>
       )}
     </Box>

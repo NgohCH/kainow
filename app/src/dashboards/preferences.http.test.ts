@@ -43,6 +43,19 @@ describe('preferences endpoints', { skip: SKIP_NO_DB }, () => {
     assert.ok(!('order' in get.body.home) && !('hidden' in get.body.home));
   });
 
+  test('a saved band over the limit round-trips unchanged (unavailable keys do not count towards 12/6/3)', async () => {
+    // Ann holds no leadership grant and no project, so the org.* and proj.* tiles are unavailable to her. The web
+    // allowed the 13th (the last, just added) because only available keys count. The server must not drop it.
+    const tiles = ['org.active', 'org.overdue', 'org.blocked', 'my.overdue', 'my.dueSoon', 'my.reviews', 'my.questions', 'my.riskReviews', 'my.blocked', 'my.done30', 'proj.count', 'proj.overdue', 'proj.blocked'];
+    const layout = { tiles, charts: ['my.byState'], lists: ['list.needsYou', 'list.myTasks'] };
+    const put = await ann.request('PUT', '/me/preferences', { home: { layout } });
+    assert.equal(put.status, 200);
+    assert.deepEqual(put.body.home.layout, layout);
+    const get = await ann.request('GET', '/me/preferences');
+    assert.deepEqual(get.body.home.layout, layout);
+    assert.equal(get.body.home.layout.tiles.length, 13);
+  });
+
   test('bad theme falls back to light', async () => {
     const put = await ann.request('PUT', '/me/preferences', { theme: 'purple' });
     assert.equal(put.body.theme, 'light');

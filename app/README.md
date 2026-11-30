@@ -230,6 +230,7 @@ Design: [`docs/superpowers/specs/2026-11-24-v1-interface-redesign-11a-design.md`
 | Address | Page |
 | --- | --- |
 | `#/my-tasks` | My tasks: the person's tasks across projects, overdue first, with filters |
+| `#/needs-you` | Needs you (11a.5): the full queue of what needs the person, as a list, a board or by project; `?kind=` filters it to one kind with a removable chip. Home's Needs you list and tiles open it |
 | `#/reviews` | Reviews: everything waiting for the person's review or decision; the side menu's badge counts them |
 | `#/projects` | Projects: counts by state, then the projects table and New project (with Type of project) |
 | `#/settings` | Settings hub (Enterprise Administrator): four groups of setting boxes with their state; each opens the setting's own page at its existing address |
@@ -344,7 +345,7 @@ Design: [`docs/superpowers/specs/2026-11-30-v1-home-dashboard-11a5-design.md`](.
 - **Charts have a text equivalent.** Each chart writes its values on or beside the marks, and "Show as a table" swaps it for a table of the same numbers.
 - **What you get depends on your roles.** Everyone has My work (overdue, due soon, waiting for my review, blocked, finished in 30 days, tasks by state, due week by week). Anyone with a current project also has My projects figures, counting in each project only what their role there lets them read; significant risks, open questions and on time by project count only the projects they lead (PM, Deputy, Owner or Sponsor). A leadership-access holder or an Administrator also has the Organisation tiles and charts (active projects, overdue, blocked, significant risks, projects by state, by department; the Administrator also has the weekly "became overdue" trend).
 - **A starting page** for each kind of person (team member, project lead, leadership or Administrator), until you arrange your own.
-- **Lists.** Needs you, My tasks and My projects show their first 5 rows with an "All n ›" link: Needs you opens its own page, `#/needs-you` (Board or By project), My tasks opens `#/my-tasks` and My projects opens `#/projects`. My projects keeps the "n in History" link (D138).
+- **Lists.** Needs you, My tasks and My projects show their first 5 rows with an "All n ›" link: Needs you opens its own page, `#/needs-you` (Board or By project), My tasks reads "All your tasks (n open)" and opens `#/my-tasks` (which also shows tasks completed in the last 30 days), and My projects opens `#/projects`. My projects keeps the "n in History" link (D138).
 
 **Arranging your page.**
 

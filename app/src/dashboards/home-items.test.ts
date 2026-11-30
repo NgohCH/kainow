@@ -102,13 +102,13 @@ describe('normaliseLayout', () => {
     assert.deepEqual(l, { tiles: ['my.overdue', 'proj.count'], charts: ['my.byState'], lists: ['list.myTasks', 'list.needsYou'] });
   });
 
-  test('cuts to the limits', () => {
+  test('keeps every known distinct key, beyond the 12/6/3 limits (unavailable keys do not count towards them)', () => {
     const tiles = HOME_ITEMS.filter((i) => i.kind === 'tile').map((i) => i.key);
     const charts = HOME_ITEMS.filter((i) => i.kind === 'chart').map((i) => i.key);
-    const l = normaliseLayout({ tiles, charts, lists: [] })!;
-    assert.equal(l.tiles.length, 12);
-    assert.equal(l.charts.length, 6);
-    assert.deepEqual(l.tiles, tiles.slice(0, 12));
+    const lists = HOME_ITEMS.filter((i) => i.kind === 'list').map((i) => i.key);
+    const l = normaliseLayout({ tiles: [...tiles, ...tiles], charts: [...charts, ...charts], lists: [...lists, ...lists] })!;
+    assert.deepEqual([l.tiles.length, l.charts.length, l.lists.length], [17, 10, 3]);
+    assert.deepEqual(l, { tiles, charts, lists });
   });
 
   test('always puts Needs you in the lists', () => {
