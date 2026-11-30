@@ -356,7 +356,7 @@ describe('review, mark more and release', { skip: SKIP_NO_DB }, () => {
       [task, project, `Rotate the osprey vault code ${SECRET}`, ids.ben, ids.own, t.clock.now()],
     );
     const material = async () => {
-      const ctx = (await t.app.get(ProjectAccess).load(project, { id: ids.ben, email: 'ben@example.org', displayName: 'ben', role: 'member' }))!;
+      const ctx = (await t.app.get(ProjectAccess).load(project, { id: ids.ben, email: 'ben@example.org', displayName: 'ben', role: 'member', outside: false }))!;
       return findMaterial(t.pool, { kind: 'personal', ctx }, ['osprey']);
     };
     const searched = async () => {

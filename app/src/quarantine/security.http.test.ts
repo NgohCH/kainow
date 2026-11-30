@@ -449,7 +449,7 @@ describe('security reviewers, grants, reveal and release unchanged', { skip: SKI
     // The case is not released unchanged: the original stays out of every path that feeds AI, search, email or export.
     // Ask material (the input of every new AI request), as the project's people and the reviewer would get it.
     for (const user of [ids.ben, ids.pm, ids.rev]) {
-      const ctx = await t.app.get(ProjectAccess).load(project, { id: user, email: 'x@example.org', displayName: 'x', role: 'member' });
+      const ctx = await t.app.get(ProjectAccess).load(project, { id: user, email: 'x@example.org', displayName: 'x', role: 'member', outside: false });
       if (ctx) assert.ok(!json(await findMaterial(t.pool, { kind: 'personal', ctx }, ['vault', 'kestrel', SECRET])).includes(SECRET));
     }
     assert.ok(!json((await t.pool.query(`SELECT * FROM ai_request_material`)).rows).includes(SECRET));

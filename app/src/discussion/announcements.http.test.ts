@@ -109,7 +109,7 @@ describe('announcements space on a parent (D144)', { skip: SKIP_NO_DB }, () => {
     return (r.body.items as ListItem[]).find((i) => i.id === thread) as ListItem;
   };
   const ctxOf = async (projectId: string, userId: string) =>
-    (await t.app.get(ProjectAccess).load(projectId, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member' }))!;
+    (await t.app.get(ProjectAccess).load(projectId, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member', outside: false }))!;
   const material = async (projectId: string, userId: string, words: string[]) =>
     text((await findMaterial(t.pool, { kind: 'personal', ctx: await ctxOf(projectId, userId) }, words)).map((m) => m.text));
 

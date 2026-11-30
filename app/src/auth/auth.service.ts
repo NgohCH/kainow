@@ -6,6 +6,7 @@ import { uuidv7 } from '../common/uuid7';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { PG_POOL } from '../db/database.module';
 import { RECOVERY_NO_LONGER_USABLE, acceptSetupOnSignIn, setupLapsed } from '../organisation/setup-accept';
+import { outsideForNewAccount } from '../people/outside';
 import { AuditSampler } from './request-limit';
 import { CODE_SENDER, CLOCK, type AuthContext, type AuthUser, type Clock, type CodeSender } from './tokens';
 
@@ -15,6 +16,7 @@ interface UserRow {
   display_name: string;
   role: string;
   status: string;
+  outside: boolean;
   locked_until: Date | null;
   failed_code_attempts: number;
 }
@@ -197,7 +199,7 @@ export class AuthService {
   /** Finds the signed-in person for a session token, or null if it is unknown, expired, revoked or the account is disabled. */
   async resolveSession(token: string): Promise<AuthContext | null> {
     const { rows } = await this.pool.query<UserRow & { session_id: string }>(
-      `SELECT s.id AS session_id, u.id, u.email, u.display_name, u.role, u.status, u.locked_until, u.failed_code_attempts
+      `SELECT s.id AS session_id, u.id, u.email, u.display_name, u.role, u.status, u.outside, u.locked_until, u.failed_code_attempts
          FROM sessions s JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > $2 AND u.status = 'active'`,
       [sha256(token), this.clock()],
@@ -245,9 +247,9 @@ export class AuthService {
     const id = uuidv7(now.getTime());
     const displayName = rows[0].display_name?.trim() || email.split('@')[0];
     await this.pool.query(
-      `INSERT INTO users (id, email, display_name, role, status, created_at, updated_at) VALUES ($1, $2, $3, 'member', 'invited', $4, $4)
+      `INSERT INTO users (id, email, display_name, role, status, outside, created_at, updated_at) VALUES ($1, $2, $3, 'member', 'invited', $5, $4, $4)
        ON CONFLICT DO NOTHING`,
-      [id, email, displayName, now],
+      [id, email, displayName, now, await outsideForNewAccount(this.pool, email)],
     );
     await writeAudit(this.pool, { at: now, action: 'user.created_for_invitation', subjectType: 'user', subjectId: id });
     return this.findUser(this.pool, email);
@@ -255,7 +257,7 @@ export class AuthService {
 
   private async findUser(db: Pool | PoolClient, email: string, forUpdate = false): Promise<UserRow | null> {
     const { rows } = await db.query<UserRow>(
-      `SELECT id, email, display_name, role, status, locked_until, failed_code_attempts
+      `SELECT id, email, display_name, role, status, outside, locked_until, failed_code_attempts
          FROM users WHERE email = $1${forUpdate ? ' FOR UPDATE' : ''}`,
       [email],
     );
@@ -297,5 +299,5 @@ export class AuthService {
 }
 
 function toAuthUser(row: UserRow): AuthUser {
-  return { id: row.id, email: row.email, displayName: row.display_name, role: row.role };
+  return { id: row.id, email: row.email, displayName: row.display_name, role: row.role, outside: row.outside };
 }

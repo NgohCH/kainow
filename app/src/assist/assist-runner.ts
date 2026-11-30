@@ -201,8 +201,8 @@ async function mayStillPost(db: PoolClient, request: AssistRequest, at: Date): P
   ).rows[0];
   if (!thread || thread.state === 'ended') return false;
   const user = (
-    await db.query<{ id: string; email: string; displayName: string; role: string; status: string }>(
-      `SELECT id, email, display_name AS "displayName", role, status FROM users WHERE id = $1`,
+    await db.query<{ id: string; email: string; displayName: string; role: string; status: string; outside: boolean }>(
+      `SELECT id, email, display_name AS "displayName", role, status, outside FROM users WHERE id = $1`,
       [request.requestedBy],
     )
   ).rows[0];
@@ -374,8 +374,8 @@ export class AssistRunner {
     }
     const refused: Refusal = { code: 'requester_not_allowed', detail: 'The person who asked can no longer read this project, so the AI request did not run.' };
     const user = (
-      await pool.query<{ id: string; email: string; displayName: string; role: string; status: string }>(
-        `SELECT id, email, display_name AS "displayName", role, status FROM users WHERE id = $1`,
+      await pool.query<{ id: string; email: string; displayName: string; role: string; status: string; outside: boolean }>(
+        `SELECT id, email, display_name AS "displayName", role, status, outside FROM users WHERE id = $1`,
         [request.requestedBy],
       )
     ).rows[0];

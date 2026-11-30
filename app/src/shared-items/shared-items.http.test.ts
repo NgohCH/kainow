@@ -457,7 +457,7 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
       assert.ok(!text.includes(SECRET) && text.includes(VARIANT), text);
     }
     // The parent's Project Manager marks the missed variant: the further cleaning reaches both, the finished one too.
-    await cases.markMore({ id: f.ids.pm, email: 'pm@example.org', displayName: 'pm', role: 'member' }, caseId, [VARIANT]);
+    await cases.markMore({ id: f.ids.pm, email: 'pm@example.org', displayName: 'pm', role: 'member', outside: false }, caseId, [VARIANT]);
     await fanOut();
     for (const sub of [f.a.id, f.b.id]) {
       const text = (await copyIn(sub, item))[0].description as string;
@@ -547,7 +547,7 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
     const { caseId } = await cases.report('kainow', { projectId: f.a.id, kind: 'task', id: copyA.id, marked: [SECRET], reason: null });
     const place = (await t.pool.query(`SELECT item_kind AS kind, item_id AS id FROM quarantine_possible_copies WHERE case_id = $1`, [caseId])).rows;
     assert.deepEqual(place.map((p) => p.kind), ['human_proposal']);
-    await cases.decideCopies({ id: f.ids.pm, email: 'pm@example.org', displayName: 'pm', role: 'member' }, caseId, [{ ...place[0], decision: 'dismissed' }]);
+    await cases.decideCopies({ id: f.ids.pm, email: 'pm@example.org', displayName: 'pm', role: 'member', outside: false }, caseId, [{ ...place[0], decision: 'dismissed' }]);
     assert.ok(JSON.stringify(await items()).includes(SECRET));
     const cleaned = (await copyIn(f.a.id, item))[0].description as string;
     assert.ok(cleaned.includes(MARKER) && !cleaned.includes(SECRET), cleaned);
@@ -999,7 +999,7 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
     // An AI proposal of an action is not made into a task on a parent either: it becomes a shared item (D144, spec §10),
     // which takes no assignee.
     const records = t.app.get(RecordsService);
-    const ctx = await t.app.get(ProjectAccess).load(f.parent.id, { id: f.ids.own, email: 'own@example.org', displayName: 'own', role: 'member' });
+    const ctx = await t.app.get(ProjectAccess).load(f.parent.id, { id: f.ids.own, email: 'own@example.org', displayName: 'own', role: 'member', outside: false });
     assert.ok(ctx);
     const c = await t.pool.connect();
     try {

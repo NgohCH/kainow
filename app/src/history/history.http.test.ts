@@ -77,7 +77,7 @@ describe('project history and Inspect Deleted Content', { skip: SKIP_NO_DB }, ()
   const message = async (threadId: string, body: string, c: Client = ada) => (await ok(c.request('POST', `/threads/${threadId}/messages`, { body }), 201)).id as string;
   const personal = async (userId: string) => ({
     kind: 'personal' as const,
-    ctx: (await t.app.get(ProjectAccess).load(project, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member' }))!,
+    ctx: (await t.app.get(ProjectAccess).load(project, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member', outside: false }))!,
   });
 
   beforeEach(async () => {

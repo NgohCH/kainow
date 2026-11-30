@@ -69,7 +69,7 @@ export class UsersService {
     } finally {
       client.release();
     }
-    return { id, email, displayName, role: 'enterprise_administrator' };
+    return { id, email, displayName, role: 'enterprise_administrator', outside: false };
   }
 
   private async domainAllowed(email: string): Promise<boolean> {

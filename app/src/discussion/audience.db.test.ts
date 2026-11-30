@@ -17,7 +17,7 @@ const migrationsDir = loadDatabaseConfig({ DATABASE_URL: 'x' }).migrationsDir;
 const NOW = new Date('2026-11-11T04:00:00Z');
 const TODAY = '2026-11-11';
 
-const asUser = (id: string, email: string): AuthUser => ({ id, email, displayName: email.split('@')[0], role: 'member' });
+const asUser = (id: string, email: string): AuthUser => ({ id, email, displayName: email.split('@')[0], role: 'member', outside: false });
 
 describe('audiences (database)', { skip: SKIP_NO_DB }, () => {
   let pool: Pool;

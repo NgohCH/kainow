@@ -28,7 +28,7 @@ CREATE TABLE oidc_requests (
   state_hash     text        NOT NULL UNIQUE,
   nonce          text        NOT NULL,
   code_verifier  text        NOT NULL,
-  provider       text        NOT NULL,
+  provider       text        NOT NULL CHECK (provider IN ('microsoft', 'google')),
   purpose        text        NOT NULL CHECK (purpose IN ('sign_in', 'link', 'test')),
   return_to      text        NOT NULL,
   user_id        uuid        REFERENCES users (id),
@@ -61,7 +61,7 @@ INSERT INTO sign_in_settings (id) VALUES (true);
 CREATE TABLE sign_ins (
   id                     uuid PRIMARY KEY,
   user_id                uuid        NOT NULL REFERENCES users (id),
-  method                 text        NOT NULL,
+  method                 text        NOT NULL CHECK (method IN ('email_code', 'microsoft', 'google')),
   second_check_reported  boolean,
   at                     timestamptz NOT NULL DEFAULT now()
 );

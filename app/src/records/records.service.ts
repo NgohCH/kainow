@@ -4,6 +4,7 @@ import { readReason, refuseSecretsIn } from '../common/reason';
 import type { Pool, PoolClient } from 'pg';
 import { writeAudit } from '../audit/audit';
 import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
+import { outsideForNewAccount } from '../people/outside';
 import { UUID, uuidv7 } from '../common/uuid7';
 import { type RequestView, ChangesService } from '../changes/changes.service';
 import { AlreadyAuthorised, authoriseProposalHandler } from '../changes/handlers';
@@ -269,8 +270,8 @@ export class RecordsService {
       // The assignee needs an account to be named on the task; it stays Invited until their first sign-in.
       userId = uuidv7(at.getTime());
       await c.query(
-        `INSERT INTO users (id, email, display_name, role, status, created_at, updated_at) VALUES ($1, $2, $3, 'member', 'invited', $4, $4)`,
-        [userId, email, email.split('@')[0], at],
+        `INSERT INTO users (id, email, display_name, role, status, outside, created_at, updated_at) VALUES ($1, $2, $3, 'member', 'invited', $5, $4, $4)`,
+        [userId, email, email.split('@')[0], at, await outsideForNewAccount(c, email)],
       );
       await writeAudit(c, { at, action: 'user.created_for_task', actorUserId: user.id, subjectType: 'user', subjectId: userId });
     }

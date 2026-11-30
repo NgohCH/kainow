@@ -28,7 +28,7 @@ describe('removal hook', { skip: SKIP_NO_DB }, () => {
     }
   };
   const material = async (question: string): Promise<MaterialItem[]> => {
-    const ctx = await t.app.get(ProjectAccess).load(project, { id: ids.ada, email: 'ada@example.org', displayName: 'ada', role: 'member' });
+    const ctx = await t.app.get(ProjectAccess).load(project, { id: ids.ada, email: 'ada@example.org', displayName: 'ada', role: 'member', outside: false });
     assert.ok(ctx);
     return findMaterial(t.pool, { kind: 'personal', ctx }, buildTerms(question));
   };

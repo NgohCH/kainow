@@ -196,14 +196,14 @@ describe('project exports (D106)', { skip: SKIP_NO_DB }, () => {
   });
 
   test('mayExport is the one rule: switch, content reader and a chosen role', async () => {
-    const ctx = await new ProjectAccess(t.pool, t.clock.now).context({ id: ids.pm, email: 'pm@example.org', displayName: 'pm', role: 'member' }, project);
+    const ctx = await new ProjectAccess(t.pool, t.clock.now).context({ id: ids.pm, email: 'pm@example.org', displayName: 'pm', role: 'member', outside: false }, project);
     assert.equal(mayExport(ctx, { allowed: false, roles: ['pm'] }), false);
     assert.equal(mayExport(ctx, { allowed: true, roles: ['deputy'] }), false);
     assert.equal(mayExport(ctx, { allowed: true, roles: ['pm'] }), true);
-    const deputy = await new ProjectAccess(t.pool, t.clock.now).context({ id: ids.deputy, email: 'd@example.org', displayName: 'd', role: 'member' }, project);
+    const deputy = await new ProjectAccess(t.pool, t.clock.now).context({ id: ids.deputy, email: 'd@example.org', displayName: 'd', role: 'member', outside: false }, project);
     assert.equal(mayExport(deputy, { allowed: true, roles: ['deputy'] }), true, 'Deputy is stored as "deputy", not "deputy_pm"');
     assert.equal(mayExport(deputy, { allowed: true, roles: ['deputy_pm'] }), false);
-    const admin = await new ProjectAccess(t.pool, t.clock.now).context({ id: ids.admin, email: 'a@example.org', displayName: 'a', role: 'enterprise_administrator' }, project);
+    const admin = await new ProjectAccess(t.pool, t.clock.now).context({ id: ids.admin, email: 'a@example.org', displayName: 'a', role: 'enterprise_administrator', outside: false }, project);
     assert.equal(mayExport(admin, { allowed: true, roles: ['pm', 'member', 'audit'] }), false);
   });
 
@@ -298,7 +298,7 @@ describe('project exports (D106)', { skip: SKIP_NO_DB }, () => {
     const row = out.rows.find((r) => r[0] === kept) as string[];
     assert.deepEqual(row.slice(1), ['Kept report', 'Status reports', 'Other', '2026-11-08', 'pm', '1', 'Draft', 'Not filed', '']);
     // Deleted outputs are excluded at the query itself, not only by what the reader may see.
-    const viewer = await new ProjectAccess(t.pool, t.clock.now).context({ id: ids.pm, email: 'pm@example.org', displayName: 'pm', role: 'member' }, project);
+    const viewer = await new ProjectAccess(t.pool, t.clock.now).context({ id: ids.pm, email: 'pm@example.org', displayName: 'pm', role: 'member', outside: false }, project);
     const built = await buildExport(t.pool, project, 'outputs', {}, viewer, t.clock.now());
     assert.ok(!built.csv.toString('utf8').includes(gone) && !built.csv.toString('utf8').includes(withdrawn) && !built.csv.toString('utf8').includes(held));
     await roles(['pm', 'member']);
@@ -392,7 +392,7 @@ describe('project exports (D106)', { skip: SKIP_NO_DB }, () => {
     await task({ title: 'Ahmad, "Siti" Nurul' });
     await task({ title: `${'é'.repeat(2_100)}` });
     await decision('+1 and @someone', { rationale: '-flagged' });
-    const viewer = await new ProjectAccess(t.pool, t.clock.now).context({ id: ids.pm, email: 'pm@example.org', displayName: 'pm', role: 'member' }, project);
+    const viewer = await new ProjectAccess(t.pool, t.clock.now).context({ id: ids.pm, email: 'pm@example.org', displayName: 'pm', role: 'member', outside: false }, project);
     const built = await buildExport(t.pool, project, 'tasks', {}, viewer, t.clock.now());
     assert.deepEqual([...built.csv.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'UTF-8 byte order mark');
     const text = built.csv.toString('utf8').slice(1);

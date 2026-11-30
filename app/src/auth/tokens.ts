@@ -19,6 +19,8 @@ export interface AuthUser {
   email: string;
   displayName: string;
   role: string;
+  /** True for an outside member: an account made for an address that was not on an approved domain (spec 4.1). */
+  outside: boolean;
 }
 
 /** Set on the request by the guard once a valid session is found. */

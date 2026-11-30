@@ -72,7 +72,7 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
 
   const sweep = () => new Sweep({ pool: t.pool, clock: t.clock.now, appUrl: APP_URL, nudge: { nudge: async () => undefined }, log: { warn: () => undefined } });
   const ctxOf = async (projectId: string, userId: string) =>
-    t.app.get(ProjectAccess).load(projectId, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member' });
+    t.app.get(ProjectAccess).load(projectId, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member', outside: false });
 
   beforeEach(async () => {
     t = await startTestApp();
@@ -395,7 +395,7 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(ctx.childMemberOf, [f.a.id]);
     assert.equal(canReadContent(ctx), false);
     const access = t.app.get(ProjectAccess);
-    const user = { id: f.a.memberId, email: 'mem-a@example.org', displayName: 'mem-a', role: 'member' as const };
+    const user = { id: f.a.memberId, email: 'mem-a@example.org', displayName: 'mem-a', role: 'member' as const, outside: false };
     assert.deepEqual(CHILD_MEMBER_ACTIONS, ['parent.view', 'announcement.read', 'announcement.reply']);
     for (const a of CHILD_MEMBER_ACTIONS) assert.ok(await access.authorize(user, a, f.parent.id), a);
     for (const a of ['project.view', 'note.view', 'discussion.post', 'proposal.submit', 'assist.ask', 'resource.view'] as const) {

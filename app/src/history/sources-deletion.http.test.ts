@@ -141,7 +141,7 @@ describe('deleting and restoring sources', { skip: SKIP_NO_DB }, () => {
   };
   const personal = async (userId: string) => ({
     kind: 'personal' as const,
-    ctx: (await t.app.get(ProjectAccess).load(project, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member' }))!,
+    ctx: (await t.app.get(ProjectAccess).load(project, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member', outside: false }))!,
   });
 
   beforeEach(async () => {

@@ -100,8 +100,8 @@ export async function recheckRun(pool: Pool, access: ProjectAccess, run: RunRow,
     detail: expect === 'meeting' ? 'The person who asked can no longer ask for minutes of this meeting.' : 'The person who asked can no longer ask for analysis of this discussion.',
   };
   const user = (
-    await pool.query<{ id: string; email: string; displayName: string; role: string; status: string }>(
-      `SELECT id, email, display_name AS "displayName", role, status FROM users WHERE id = $1`,
+    await pool.query<{ id: string; email: string; displayName: string; role: string; status: string; outside: boolean }>(
+      `SELECT id, email, display_name AS "displayName", role, status, outside FROM users WHERE id = $1`,
       [run.requestedBy],
     )
   ).rows[0];
