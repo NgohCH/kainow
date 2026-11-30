@@ -75,7 +75,7 @@ describe('project dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     t.pool.query(
       `INSERT INTO invitations (id, project_id, email, display_name, role, starts_on, invited_by, token_hash, issued_at, expires_at, status)
        VALUES ($1, $2, $3, $4, 'member', '2026-11-10', $5, $6, '2026-11-09T00:00:00Z', $7, 'invited')`,
-      [uuidv7(), projectId, `${uuidv7().slice(-8)}@example.org`, name, ids.pm, uuidv7(), expiresAt],
+      [uuidv7(), projectId, `${uuidv7().slice(-8)}@example.com`, name, ids.pm, uuidv7(), expiresAt],
     );
 
   async function resourceLine(project: string, o: { item?: string; kind?: string; description?: string; status?: string; neededBy?: string | null; startsOn?: string | null; endsOn?: string | null; by: string }): Promise<string> {
@@ -117,7 +117,7 @@ describe('project dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     );
 
     const pm = await get('pm');
-    assert.deepEqual(pm.body.invitations, { count: 1, names: ['Ada Invitee'] });
+    assert.deepEqual(pm.body.invitations, { count: 1, names: ['Ada Invitee'], people: [{ name: 'Ada Invitee', outside: false, outsideDomain: null }] });
   });
 
   test('lists keep to five, newest decisions and oldest questions first', async () => {
