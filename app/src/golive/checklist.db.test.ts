@@ -30,7 +30,7 @@ describe('go-live step: Schedule the updater', { skip: SKIP_NO_DB }, () => {
   const tick = (when: Date, runningTag: string | null) =>
     pool.query(`INSERT INTO updater_ticks (id, at, did, running_tag, key_fingerprint) VALUES ($1, $2, 'nothing', $3, NULL)`, [uuidv7(), when, runningTag]);
 
-  test('the step is the 13th, automatic, and points at INSTALL.md', async () => {
+  test('the step is the 14th, automatic, and points at INSTALL.md', async () => {
     const def = STEPS.find((s) => s.key === 'updates');
     assert.deepEqual(def, {
       key: 'updates',
@@ -39,8 +39,8 @@ describe('go-live step: Schedule the updater', { skip: SKIP_NO_DB }, () => {
       text: 'Schedule the updater',
       explanation: 'Kainow ticks this once the updater has run in the last 24 hours on a release.',
     });
-    assert.equal(STEPS.indexOf(def!), 12);
-    assert.equal((await step()).position, 13);
+    assert.equal(STEPS.indexOf(def!), 13);
+    assert.equal((await step()).position, 14);
   });
 
   test('go-live step updates ticks with a recent tick on a release and unticks after 24 h', async () => {

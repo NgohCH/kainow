@@ -115,7 +115,9 @@ export class HoldsService {
       if (state !== 'on_hold') throw new ConflictException('This membership is not On Hold.');
       const account = (await c.query(`SELECT status FROM users WHERE id = $1`, [row.userId])).rows[0];
       if (account.status === 'disabled') throw new ConflictException('The account is disabled; an Administrator must enable it first.');
-      if (!(await this.org.isEligible(row.email))) throw new ConflictException('That address is not in an eligible organisation domain.');
+      // An outside member's hold is restored whatever the switch says; the approved domains apply to the organisation's own people (spec 5.1).
+      const outside = (await c.query(`SELECT outside FROM users WHERE id = $1`, [row.userId])).rows[0]?.outside === true;
+      if (!outside && !(await this.org.isEligible(row.email))) throw new ConflictException('That address is not in an eligible organisation domain.');
       const after = ctx.rows.map((r) => (r.id === row.id ? { ...r, restoredAt: at } : r));
       checkMembershipsAfter(ctx, after);
       await checkSubProjectsAfter(c, ctx, after);

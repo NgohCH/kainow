@@ -84,3 +84,14 @@ CREATE TABLE link_codes (
   created_at   timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX link_codes_open_idx ON link_codes (user_id, created_at DESC) WHERE consumed_at IS NULL;
+
+-- The go-live step "signin" goes in at position 2, after the organisation step; later steps move down one place.
+-- One row at a time, highest first, so the unique position is never held twice.
+DO $$
+DECLARE p smallint;
+BEGIN
+  FOR p IN SELECT position FROM golive_steps WHERE position >= 2 ORDER BY position DESC LOOP
+    UPDATE golive_steps SET position = position + 1 WHERE position = p;
+  END LOOP;
+END $$;
+INSERT INTO golive_steps (key, position) VALUES ('signin', 2);

@@ -31,7 +31,7 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
   test('an invitation goes only to an eligible domain, and its link reaches the invitee', async () => {
     const bad = await invite({ email: 'someone@outside.example.net' });
     assert.equal(bad.status, 400);
-    assert.equal(bad.body.message, 'That address is not in an eligible organisation domain.');
+    assert.equal(bad.body.message, 'That address is not in an eligible organisation domain. Outside members are not allowed in this organisation.');
     assert.deepEqual(await t.outbox('someone@outside.example.net'), [], 'a refused invitation leaves no outbox row');
     const made = await invite({ email: 'Lee@EXAMPLE.com' });
     assert.equal(made.status, 201);
@@ -139,7 +139,7 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
     await t.pool.query(`UPDATE eligible_domains SET removed_at = now(), removed_by = $1`, [pm.userId]);
     const removed = await sam.request('POST', `/invitations/by-token/${token}/accept`);
     assert.equal(removed.status, 409);
-    assert.equal(removed.body.message, 'That address is not in an eligible organisation domain.');
+    assert.equal(removed.body.message, 'This invitation link is no longer valid.', 'the address is now outside, and outside members are not allowed');
   });
 
   test('a Member cannot invite, and nobody can invite while the project is Deferred', async () => {
@@ -149,5 +149,91 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
     assert.equal((await mem.request('POST', `/projects/${projectId}/invitations`, { email: 'x@example.com', role: 'member', startsOn: '2026-11-09' })).status, 403);
     await t.pool.query(`UPDATE projects SET status = 'deferred' WHERE id = $1`, [projectId]);
     assert.equal((await invite({ email: 'y@example.com' })).status, 403);
+  });
+
+  describe('outside members (spec 5)', () => {
+    const allow = (on: boolean) => t.pool.query(`UPDATE sign_in_settings SET outside_members_allowed = $1`, [on]);
+    // Outside accounts have no emailed code, so the session is made while the account is briefly marked as an organisation one.
+    const signInOutsider = async (email: string) => {
+      await t.pool.query(`UPDATE users SET outside = false WHERE email = $1`, [email]);
+      const c = await t.signIn(email);
+      await t.pool.query(`UPDATE users SET outside = true WHERE email = $1`, [email]);
+      return c;
+    };
+    const accept = (c: Client, token: string) => c.request('POST', `/invitations/by-token/${token}/accept`);
+
+    test('inviting partnerco.example as Member is refused with the switch Off and accepted with it On', async () => {
+      const off = await invite({ email: 'lee@partnerco.example' });
+      assert.deepEqual([off.status, off.body.message], [400, 'That address is not in an eligible organisation domain. Outside members are not allowed in this organisation.']);
+      assert.deepEqual(await t.outbox('lee@partnerco.example'), []);
+      await allow(true);
+      const on = await invite({ email: 'lee@partnerco.example' });
+      assert.equal(on.status, 201, JSON.stringify(on.body));
+      assert.equal((await t.outbox('lee@partnerco.example')).length, 1);
+    });
+
+    test('inviting an outsider as deputy_pm is refused with "Outside members can only be Members."', async () => {
+      await allow(true);
+      const r = await invite({ email: 'lee@partnerco.example', role: 'deputy_pm' });
+      assert.deepEqual([r.status, r.body.message], [400, 'Outside members can only be Members.']);
+      assert.deepEqual(await t.outbox('lee@partnerco.example'), []);
+    });
+
+    test('the invitation email to an outside address says "Sign in with a Microsoft or Google account that uses this email address."', async () => {
+      await allow(true);
+      await invite({ email: 'lee@partnerco.example' });
+      await invite({ email: 'kim@example.com' });
+      const outside = (await t.outbox('lee@partnerco.example'))[0];
+      assert.match(outside.text_body, /Sign in with a Microsoft or Google account that uses this email address\./);
+      assert.match(outside.text_body, /has invited you to the project "Project"/);
+      assert.match(outside.text_body, /http:\/\/localhost:3000\n/, 'it links to the sign-in page');
+      assert.doesNotMatch(outside.text_body, /code Kainow emails you/);
+      const inside = (await t.outbox('kim@example.com'))[0];
+      assert.match(inside.text_body, /sign in with the code Kainow emails you/, 'the organisation wording is unchanged');
+    });
+
+    test('resending an outside invitation after the switch is turned Off is refused', async () => {
+      await allow(true);
+      const made = await invite({ email: 'lee@partnerco.example' });
+      await allow(false);
+      const r = await pm.request('POST', `/invitations/${made.body.invitation.id}/resend`);
+      assert.deepEqual([r.status, r.body.message], [400, 'That address is not in an eligible organisation domain. Outside members are not allowed in this organisation.']);
+      assert.equal((await t.outbox('lee@partnerco.example')).length, 1, 'nothing more was sent');
+    });
+
+    test('an open outside invitation cannot be accepted after the switch is turned Off', async () => {
+      await allow(true);
+      await invite({ email: 'lee@partnerco.example' });
+      const token = await tokenFor('lee@partnerco.example');
+      await t.pool.query(`INSERT INTO users (id, email, display_name, role, status, outside, created_at, updated_at) VALUES ($1, 'lee@partnerco.example', 'Lee', 'member', 'invited', true, now(), now())`, [uuidv7()]);
+      const lee = await signInOutsider('lee@partnerco.example');
+      await allow(false);
+      const r = await accept(lee, token);
+      assert.deepEqual([r.status, r.body.message], [409, 'This invitation link is no longer valid.']);
+      await allow(true);
+      assert.equal((await accept(lee, token)).status, 200, 'and works again with the switch On');
+    });
+
+    test('accept by an outsider checks the switch, the account and the role, not the domain', async () => {
+      await allow(true);
+      await invite({ email: 'lee@partnerco.example' });
+      const token = await tokenFor('lee@partnerco.example');
+      await t.pool.query(`INSERT INTO users (id, email, display_name, role, status, outside, created_at, updated_at) VALUES ($1, 'lee@partnerco.example', 'Lee', 'member', 'invited', true, now(), now())`, [uuidv7()]);
+      const lee = await signInOutsider('lee@partnerco.example');
+      // The role is no longer Member.
+      await t.pool.query(`UPDATE invitations SET role = 'deputy_pm' WHERE email = 'lee@partnerco.example'`);
+      const wrongRole = await accept(lee, token);
+      assert.deepEqual([wrongRole.status, wrongRole.body.message], [409, 'Outside members can only be Members.']);
+      await t.pool.query(`UPDATE invitations SET role = 'member' WHERE email = 'lee@partnerco.example'`);
+      // A disabled account.
+      await t.pool.query(`UPDATE users SET status = 'disabled' WHERE email = 'lee@partnerco.example'`);
+      const disabled = await accept(lee, token);
+      assert.notEqual(disabled.status, 200);
+      await t.pool.query(`UPDATE users SET status = 'active' WHERE email = 'lee@partnerco.example'`);
+      // No approved domain covers the address, and it is accepted.
+      const ok = await accept(lee, token);
+      assert.equal(ok.status, 200, JSON.stringify(ok.body));
+      assert.equal(ok.body.membership.role, 'member');
+    });
   });
 });

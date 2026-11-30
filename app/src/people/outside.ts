@@ -1,7 +1,8 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 
 export const OUTSIDE_MEMBERS_ONLY_MEMBERS = 'Outside members can only be Members.';
+export const OUTSIDE_NOT_ALLOWED = 'That address is not in an eligible organisation domain. Outside members are not allowed in this organisation.';
 
 /** True when the address's domain is a live (not removed) approved domain of the organisation. */
 export async function isOrganisationAddress(db: Pool | PoolClient, email: string): Promise<boolean> {
@@ -19,4 +20,22 @@ export async function outsideForNewAccount(db: Pool | PoolClient, email: string)
 export async function assertNotOutside(db: Pool | PoolClient, userId: string): Promise<void> {
   const { rows } = await db.query<{ outside: boolean }>(`SELECT outside FROM users WHERE id = $1`, [userId]);
   if (rows[0]?.outside) throw new ForbiddenException(OUTSIDE_MEMBERS_ONLY_MEMBERS);
+}
+
+/** True while the organisation allows new outside members (spec 5.1). Read on the caller's connection, so it joins its transaction. */
+export async function outsideMembersAllowed(db: Pool | PoolClient): Promise<boolean> {
+  const { rows } = await db.query<{ outside_members_allowed: boolean }>(`SELECT outside_members_allowed FROM sign_in_settings`);
+  return rows[0]?.outside_members_allowed === true;
+}
+
+/**
+ * Whether this address may be admitted to a project in this role now (spec 5.2): an address on an approved domain always;
+ * any other address only while the switch is On, and only as a Member. Admission is new (an invitation, its resending or
+ * its acceptance); restoring or extending a membership never calls this.
+ */
+export async function admissionCheck(db: Pool | PoolClient, email: string, role: string): Promise<'organisation' | 'outside'> {
+  if (await isOrganisationAddress(db, email)) return 'organisation';
+  if (!(await outsideMembersAllowed(db))) throw new BadRequestException(OUTSIDE_NOT_ALLOWED);
+  if (role !== 'member') throw new BadRequestException(OUTSIDE_MEMBERS_ONLY_MEMBERS);
+  return 'outside';
 }

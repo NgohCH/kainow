@@ -481,6 +481,10 @@ describe('sign in with Microsoft or Google', { skip: SKIP_NO_DB }, () => {
        VALUES ($1, $2, 'gina@gmail.example', 'Gina', 'member', '2026-11-09', $3, $4, '2026-11-08T00:00:00Z', '2026-11-20T00:00:00Z', 'invited')`,
       [uuidv7(), projectId, pm, uuidv7()],
     );
+    // While the switch is Off the outside invitation cannot be accepted, so it opens no account either (spec 5.2).
+    assert.equal((await signIn('google', hint('g-gina', 'gina@gmail.example', '', 'pwd', 'true'))).location, failed('account'));
+    assert.deepEqual(await rows(`SELECT 1 FROM users WHERE email = 'gina@gmail.example'`), []);
+    await t.pool.query(`UPDATE sign_in_settings SET outside_members_allowed = true`);
     // Without a verified address nothing is linked (but the invitee's account exists, as for an emailed code).
     assert.equal((await signIn('google', hint('g-gina', 'gina@gmail.example', '', 'pwd', 'false'))).location, failed('account'));
     const made = await rows(`SELECT id, status, outside, role, display_name FROM users WHERE email = 'gina@gmail.example'`);

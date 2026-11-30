@@ -14,6 +14,27 @@ export function invitationEmail(projectName: string, role: string, link: string,
   };
 }
 
+/** An invitation to an address outside the organisation: names who invited them and how to sign in (spec 5.2). */
+export function outsideInvitationEmail(organisationName: string, projectName: string, role: string, link: string, signInLink: string, expiresAt: Date): EmailText {
+  return {
+    subject: `You are invited to ${projectName} in Kainow`,
+    body:
+      `${organisationName} has invited you to the project "${projectName}" in Kainow as ${role}.
+
+` +
+      `Sign in with a Microsoft or Google account that uses this email address.
+` +
+      `Sign-in page: ${signInLink}
+
+` +
+      `Then open this link to accept or decline:
+${link}
+
+` +
+      `The invitation expires on ${expiresAt.toISOString().slice(0, 16).replace('T', ' ')} UTC.`,
+  };
+}
+
 export function holdAlertEmail(projectName: string, link: string): EmailText {
   return {
     subject: `Kainow: action needed in ${projectName}`,

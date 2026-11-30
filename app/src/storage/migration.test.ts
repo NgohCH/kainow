@@ -330,10 +330,10 @@ describe('migration 0031 (external outputs)', { skip: SKIP_NO_DB }, () => {
     assert.equal(await sqlState(pool, `UPDATE storage_connection_secrets SET superseded_at = NULL WHERE id = $1`, [id]), RESTRICT);
   });
 
-  test('go-live has the storage step at position 12', async () => {
+  test('go-live has the storage step at position 13', async () => {
     const r = await pool.query(`SELECT position FROM golive_steps WHERE key = 'storage'`);
     assert.equal(r.rowCount, 1);
-    assert.equal(r.rows[0].position, 12);
+    assert.equal(r.rows[0].position, 13);
   });
 
   test('storage outbox rows are normal priority unless marked urgent', async () => {

@@ -67,7 +67,8 @@ export class AuthService {
     const now = this.clock();
     const email = normaliseEmail(rawEmail);
     const user = email ? ((await this.findUser(this.pool, email)) ?? (await this.accountForInvitee(email, now))) : null;
-    if (!user || !SIGN_IN_STATUSES.includes(user.status)) {
+    // An outside member never uses an emailed code (spec 6.4): to this endpoint such an account is unknown.
+    if (!user || !SIGN_IN_STATUSES.includes(user.status) || user.outside) {
       await this.ignored(now, 'unknown_or_disabled');
       return;
     }
@@ -77,6 +78,11 @@ export class AuthService {
     }
     if (await setupLapsed(this.pool, user.id, user.status, now)) {
       await this.ignored(now, 'setup_lapsed', user.id);
+      return;
+    }
+    // While everyday codes are Off, only a person holding an open setup or recovery link is sent one (spec 6.4).
+    if (!(await this.everydayCodesOn()) && !(await this.holdsOpenSetupLink(user.id, now))) {
+      await this.ignored(now, 'codes_off', user.id);
       return;
     }
     const since = new Date(now.getTime() - this.config.auth.codeResendSeconds * 1000);
@@ -108,6 +114,18 @@ export class AuthService {
       console.error('A sign-in code could not be delivered');
       await writeAudit(this.pool, { at: now, action: 'auth.code_send_failed', actorUserId: user.id, subjectType: 'user', subjectId: user.id });
     }
+  }
+
+  private async everydayCodesOn(): Promise<boolean> {
+    return (await this.pool.query(`SELECT email_codes_everyday FROM sign_in_settings`)).rows[0]?.email_codes_everyday !== false;
+  }
+
+  private async holdsOpenSetupLink(userId: string, now: Date): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      `SELECT 1 FROM setup_invitations WHERE user_id = $1 AND accepted_at IS NULL AND superseded_at IS NULL AND expires_at > $2 LIMIT 1`,
+      [userId, now],
+    );
+    return (rowCount ?? 0) > 0;
   }
 
   /** Checks a code. Returns a session on success and null on any failure, for the same reason as above. */
@@ -301,7 +319,9 @@ export async function accountForInvitation(
   const { rows } = await db.query<{ display_name: string | null }>(
     `SELECT i.display_name FROM invitations i
       WHERE i.email = $1 AND i.status = 'invited' AND i.expires_at > $2
-        AND ($3::boolean IS FALSE OR EXISTS (SELECT 1 FROM eligible_domains d WHERE d.domain = split_part(i.email, '@', 2) AND d.removed_at IS NULL))
+        AND (EXISTS (SELECT 1 FROM eligible_domains d WHERE d.domain = split_part(i.email, '@', 2) AND d.removed_at IS NULL)
+             -- An outside invitation (a Member one, while the switch is On) is acceptable, so its invitee may sign in through a provider (spec 5.2).
+             OR ($3::boolean IS FALSE AND i.role = 'member' AND i.kind = 'role' AND (SELECT outside_members_allowed FROM sign_in_settings)))
       ORDER BY i.issued_at DESC LIMIT 1`,
     [email, now, opts.organisationDomainsOnly],
   );

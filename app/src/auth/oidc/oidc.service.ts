@@ -7,6 +7,7 @@ import { uuidv7 } from '../../common/uuid7';
 import { APP_CONFIG, type AppConfig } from '../../config';
 import { PG_POOL } from '../../db/database.module';
 import { setupLapsed } from '../../organisation/setup-accept';
+import { outsideMembersAllowed } from '../../people/outside';
 import {
   AuthService, SIGN_IN_STATUSES, accountForInvitation, findUserByEmail, findUserById, normaliseEmail, toAuthUser,
   type SignInResult, type UserRow,
@@ -454,6 +455,8 @@ export class OidcService {
       (await findUserByEmail(c, identity.email, true)) ??
       ((await accountForInvitation(c, identity.email, now, { organisationDomainsOnly: false })) && (await findUserByEmail(c, identity.email, true)));
     if (!user) throw new Refused('account', 'unknown', null);
+    // An outsider who was only invited (never signed in) may sign in while an outside invitation is acceptable (spec 5.2).
+    if (user.outside && user.status === 'invited' && !(await outsideMembersAllowed(c))) throw new Refused('account', 'unknown', null);
     // Only the linked provider account signs in to an account (spec 7): another one claiming the address is refused.
     const other = await c.query(`SELECT 1 FROM user_identities WHERE user_id = $1 AND provider = $2 AND unlinked_at IS NULL`, [user.id, identity.provider]);
     if (other.rowCount) throw new Refused('account', 'other_account_linked', user.id);
