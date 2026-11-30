@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { ModelsService } from '../ai/models.service';
+import { SignInSettingsService } from '../auth/sign-in-settings.service';
 import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
 import { PolicyService } from '../changes/policy.service';
 import { APP_CONFIG, type AppConfig } from '../config';
@@ -22,7 +23,7 @@ import { UsersService } from '../users/users.service';
 import {
   type OperationsInput, type SettingSummary, accessRule, administratorsRule, aiRule, approvalsRule, departmentsRule, domainsRule,
   emailDeliveryRule, escalatedFeedbackRule, goLiveRule, leadershipRule, operationsRule, organisationRule, remindersRule, reportTypesRule,
-  resourcesRule, securityReviewRule, settle, stageTemplatesRule, storageRule,
+  resourcesRule, securityReviewRule, settle, signInRule, stageTemplatesRule, storageRule,
 } from './rules';
 
 const DAY_MS = 86_400_000;
@@ -51,6 +52,7 @@ export class SettingsSummaryService {
     private readonly feedback: FeedbackService,
     private readonly security: SecurityService,
     private readonly stageTemplates: StageTemplatesService,
+    private readonly signIn: SignInSettingsService,
   ) {}
 
   async summary(user: AuthUser): Promise<{ settings: SettingSummary[]; computedAt: string }> {
@@ -95,6 +97,10 @@ export class SettingsSummaryService {
         return remindersRule({ leadDays: n.leadDays, escalationDays: n.escalationDays, dayCounting: n.dayCounting });
       }),
       settle('access', async () => accessRule((await this.access.get()).settings)),
+      settle('signIn', async () => {
+        const [states, current] = await Promise.all([this.signIn.connectionStates(), this.signIn.current()]);
+        return signInRule({ ...states, outsideMembersAllowed: current.outsideMembersAllowed });
+      }),
       settle('resources', async () => {
         const s = (await this.resources.get()).settings;
         return resourcesRule({ defaultCurrency: s.defaultCurrency, enabledCurrencies: s.enabledCurrencies.length, projectsMayManageFinance: s.projectsMayManageFinance });
