@@ -59,7 +59,7 @@ function RedirectAddress({ address }: { address: string }) {
     <div className="stack">
       <span>Redirect address to paste into the app registration</span>
       <div className="inline-form">
-        <code>{address}</code>
+        <code className="redirect-address">{address}</code>
         <button type="button" onClick={() => void copy()}>
           Copy<span className="visually-hidden"> the redirect address</span>
         </button>

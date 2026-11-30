@@ -521,6 +521,8 @@ details.archived summary { cursor: pointer; font-weight: 600; }
 .provider-button { display: flex; align-items: center; justify-content: center; gap: 0.75rem; width: 100%; box-sizing: border-box; min-height: 2.75rem; background: var(--surface); color: var(--ink); border: 1px solid var(--control-border); border-radius: 4px; padding: 0.5rem 1rem; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
 .provider-button:hover { background: var(--muted-wash); }
 .provider-mark { width: 1.25rem; height: 1.25rem; flex: none; }
+/* The redirect address on Sign-in settings is one long word: it breaks anywhere rather than widening the page at 375 px. */
+.redirect-address { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .second-check-notice { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .second-check-notice p { margin: 0; }
 .logo-upload { border-top: 1px solid var(--rule); padding: 0.75rem 0; }
