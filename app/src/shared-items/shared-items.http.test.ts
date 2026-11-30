@@ -791,7 +791,7 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
     type View = { id: string; assignee: { id: string | null; displayName: string }; notAssigned: boolean; mayAct: string[]; mayAssign: boolean; awaitingMembership: boolean; sharedItemId: string };
     const listed = (who: Client) => who.request('GET', `/projects/${f.a.id}/records`).then((r) => (ok(r).tasks as View[]).find((x) => x.id === copy.id) as View);
     const byMember = await listed(f.a.member);
-    assert.deepEqual(byMember.assignee, { id: null, displayName: 'Not assigned' });
+    assert.deepEqual(byMember.assignee, { id: null, displayName: 'Not assigned', outside: false, outsideDomain: null });
     assert.deepEqual([byMember.notAssigned, byMember.mayAct, byMember.mayAssign, byMember.awaitingMembership, byMember.sharedItemId], [true, [], false, false, item]);
     assert.equal((await listed(f.pm)).mayAssign, true);
 
