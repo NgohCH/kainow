@@ -270,6 +270,7 @@ const CHECK_NAMES: Record<string, string> = {
   restore: 'Restore',
   row_counts: 'Row counts',
   source_files: 'Source files',
+  sealed_signin_secret: 'Sealed sign-in secret',
   duration: 'Duration against 4 hours',
 };
 export const checkNameWords = (n: string): string => CHECK_NAMES[n] ?? n.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
