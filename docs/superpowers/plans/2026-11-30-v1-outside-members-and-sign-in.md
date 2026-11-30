@@ -353,6 +353,7 @@
   - audience pickers (`discussion/audiences*`)
   - output contributors
   - project `GET /projects/:id` gains `includesOutsideMembers: boolean`: Scheduled or Active outside membership, or an open outside invitation.
+- Also (spec §8.4): wherever Analytics counts people (`app/src/analytics/*`), outside members are a separate count `outsideMembers`, never mixed into staff counts. If Analytics counts no people today, record that in the commit message and change nothing.
 - Also: the People tab's member rows gain `secondCheck: 'confirmed' | 'not_reported' | null` (from the latest `sign_ins` row with method ≠ `email_code`).
 - Test: `app/src/people/person-fields.http.test.ts`
 
