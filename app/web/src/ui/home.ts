@@ -115,8 +115,8 @@ export type HomeBands = {
 
 /**
  * What each of Home's three bands draws (11a.5 spec section 4), in the layout's order. A key the reply has no value for
- * (or a value of another band) is skipped; a figure that could not be worked out is kept, to say so. "Needs you" always
- * leads the lists.
+ * (or a value of another band) is skipped; a figure that could not be worked out is kept, to say so. "Needs you" is drawn
+ * where it is saved: it can be moved, never removed (ruling R16); the starting page puts it first.
  */
 export function homeBands(reply: HomeReply, layout: HomeLayout): HomeBands {
   const pick = <V extends HomeValue>(keys: readonly HomeItemKey[], kind: V['kind']) =>
@@ -124,10 +124,7 @@ export function homeBands(reply: HomeReply, layout: HomeLayout): HomeBands {
       const v = reply.items[k];
       return v && (v.kind === kind || v.kind === 'unavailable') ? [[k, v as V | Unavailable]] : [];
     });
-  const lists = pick<ListValue>(layout.lists, 'list');
-  const needs = lists.findIndex(([k]) => k === 'list.needsYou');
-  if (needs > 0) lists.unshift(...lists.splice(needs, 1));
-  return { tiles: pick<TileValue>(layout.tiles, 'tile'), charts: pick<ChartValue>(layout.charts, 'chart'), lists };
+  return { tiles: pick<TileValue>(layout.tiles, 'tile'), charts: pick<ChartValue>(layout.charts, 'chart'), lists: pick<ListValue>(layout.lists, 'list') };
 }
 
 /** True for Home's address asking to start arranging (`#/?arrange=1`, from the person menu). */

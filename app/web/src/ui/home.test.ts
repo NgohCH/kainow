@@ -103,7 +103,7 @@ test('homeBands follows the layout order in each band', async () => {
   const b = homeBands(reply, { tiles: ['proj.count', 'my.overdue', 'my.dueSoon'], charts: [], lists: ['list.myProjects', 'list.myTasks', 'list.needsYou'] });
   assert.deepEqual(b.tiles.map(([k]) => k), ['proj.count', 'my.overdue', 'my.dueSoon']);
   assert.deepEqual(b.tiles.map(([, v]) => (v.kind === 'tile' ? v.value : null)), [3, 1, 2]);
-  assert.deepEqual(b.lists.map(([k]) => k), ['list.needsYou', 'list.myProjects', 'list.myTasks'], 'Needs you is always first');
+  assert.deepEqual(b.lists.map(([k]) => k), ['list.myProjects', 'list.myTasks', 'list.needsYou'], 'Needs you can be moved: it is drawn where it is saved');
   assert.deepEqual(b.charts, []);
 });
 

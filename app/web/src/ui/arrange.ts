@@ -53,6 +53,23 @@ export const pickedUp = (label: string, at: number, length: number) =>
 export const dropped = (label: string, at: number, length: number) => `${label} dropped at position ${at + 1} of ${length}`;
 export const putBack = (label: string, at: number, length: number) => `${label} put back at position ${at + 1} of ${length}`;
 
+/**
+ * Turns "put `key` at place `to` among the items drawn" into a place among the band's shown keys, which can include an
+ * available key the page could not draw (no value in the reply). The key goes just before the drawn item that will
+ * follow it, or just after the last drawn item when it goes last.
+ */
+export function shownIndexFor(drawn: readonly HomeItemKey[], shown: readonly HomeItemKey[], key: HomeItemKey, to: number): number {
+  const drawnRest = drawn.filter((k) => k !== key);
+  const shownRest = shown.filter((k) => k !== key);
+  if (drawnRest.length === 0) return shownRest.length;
+  if (to < drawnRest.length) {
+    const at = shownRest.indexOf(drawnRest[Math.max(0, to)]);
+    return at < 0 ? shownRest.length : at;
+  }
+  const after = shownRest.indexOf(drawnRest[drawnRest.length - 1]);
+  return after < 0 ? shownRest.length : after + 1;
+}
+
 /** Arranging needs the saved preferences: it is off while they load and when they could not be loaded. */
 export function canArrange(ready: boolean, failed: boolean): boolean {
   return ready && !failed;

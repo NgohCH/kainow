@@ -4,7 +4,7 @@ import { updatedLabel } from '../dashboard.ts';
 import { GROUP_LABELS, HOME_ITEMS, itemOf, type HomeGroup, type HomeItemKey, type HomeLayout } from '../homeItems.ts';
 import { addKey, moveShown, removeKey, shownLayout, trayItems } from '../homeLayout.ts';
 import type { Prefs } from '../prefs.ts';
-import { canArrange as prefsAllowArranging } from '../ui/arrange.ts';
+import { canArrange as prefsAllowArranging, shownIndexFor } from '../ui/arrange.ts';
 import { ArrangeBand, handleId, type ArrangeItem } from '../ui/Arrange.tsx';
 import { Chart } from '../ui/Chart.tsx';
 import { HomeList } from '../ui/HomeList.tsx';
@@ -17,6 +17,7 @@ type Save = (next: Prefs) => Promise<void>;
 type Band = 'tiles' | 'charts' | 'lists';
 
 const PREFS_FAILED_ID = 'home-prefs-failed';
+const ARRANGE_ID = 'home-arrange';
 const RESET_CONFIRM = 'Put back the starting page for your roles? Your arrangement will be replaced.';
 const BAND_OF = { tile: 'tiles', chart: 'charts', list: 'lists' } as const;
 const BANDS: { band: Band; id: string; heading: string; className: string; empty: string }[] = [
@@ -94,14 +95,12 @@ export function Home({ hash, userName, prefs, ready, failed, onChange }: { hash:
     window.location.replace('#/');
   }, [hash]);
 
-  // Focus moves to a new item's handle after Add, once it is drawn.
+  // Focus moves to a new item's handle after Add, or to "Arrange my page" after Done, once drawn. A request is kept for
+  // one render only, so a stale one can never steal focus later.
   useLayoutEffect(() => {
     if (!focusId.current) return;
-    const el = document.getElementById(focusId.current);
-    if (el) {
-      el.focus();
-      focusId.current = null;
-    }
+    document.getElementById(focusId.current)?.focus();
+    focusId.current = null;
   });
 
   const arranged: Arranged = draft ?? { layout: ready ? prefs.home.layout : null, hiddenLists: ready ? prefs.home.hiddenLists : [] };
@@ -131,8 +130,15 @@ export function Home({ hash, userName, prefs, ready, failed, onChange }: { hash:
   }
 
   function move(band: Band, key: HomeItemKey, to: number) {
-    if (!reply) return;
-    commit({ ...arranged, layout: moveShown(arranged.layout, band, key, to, reply.groups, arranged.hiddenLists) });
+    if (!reply || !shown || !bands) return;
+    // `to` counts the items drawn; moveShown counts every shown key, including any the reply had no value for.
+    const at = shownIndexFor(bands[band].map(([k]) => k), shown[band], key, to);
+    commit({ ...arranged, layout: moveShown(arranged.layout, band, key, at, reply.groups, arranged.hiddenLists) });
+  }
+
+  function done() {
+    setArranging(false);
+    focusId.current = ARRANGE_ID;
   }
 
   function remove(key: HomeItemKey) {
@@ -157,8 +163,9 @@ export function Home({ hash, userName, prefs, ready, failed, onChange }: { hash:
   }
 
   const arrange = (
-    <button type="button" disabled={!canArrange} aria-pressed={arranging && canArrange} aria-describedby={prefsFailed ? PREFS_FAILED_ID : undefined} onClick={() => setArranging((a) => !a)}>
-      {arranging && canArrange ? 'Done' : 'Arrange my page'}
+    // A toggle with a fixed name (ruling R17): "Arrange my page, toggle button, pressed" while arranging.
+    <button type="button" id={ARRANGE_ID} disabled={!canArrange} aria-pressed={arranging && canArrange} aria-describedby={prefsFailed ? PREFS_FAILED_ID : undefined} onClick={() => setArranging((a) => !a)}>
+      Arrange my page
     </button>
   );
 
@@ -196,7 +203,7 @@ export function Home({ hash, userName, prefs, ready, failed, onChange }: { hash:
               <button type="button" onClick={() => commit(draft)}>Try again</button>
             )}
             <button type="button" onClick={putBackDefault}>Put back the default</button>
-            <button type="button" className="primary" onClick={() => setArranging(false)}>Done</button>
+            <button type="button" className="primary" onClick={done}>Done</button>
           </div>
           <p className="visually-hidden" aria-live="polite">{said}</p>
         </div>

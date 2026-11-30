@@ -68,3 +68,31 @@ test('arranging is off while preferences are loading or after they failed to loa
   assert.equal(canArrange(false, false), false);
   assert.equal(canArrange(true, false), true);
 });
+
+test('shownIndexFor maps a place among the drawn items to a place among the shown keys', async () => {
+  const { shownIndexFor } = await import('./arrange.ts');
+  // my.blocked is shown (available) but has no value in the reply, so it is not drawn.
+  const shown = ['my.overdue', 'my.blocked', 'my.dueSoon', 'my.reviews'] as const;
+  const drawn = ['my.overdue', 'my.dueSoon', 'my.reviews'] as const;
+  // my.reviews to drawn place 1 (before my.dueSoon): among shown keys that is before my.dueSoon, index 2.
+  assert.equal(shownIndexFor([...drawn], [...shown], 'my.reviews', 1), 2);
+  // my.overdue to the last drawn place: after my.reviews, the end.
+  assert.equal(shownIndexFor([...drawn], [...shown], 'my.overdue', 2), 3);
+  // my.reviews to drawn place 0: before my.overdue.
+  assert.equal(shownIndexFor([...drawn], [...shown], 'my.reviews', 0), 0);
+  // With everything drawn, the index is the same.
+  assert.equal(shownIndexFor(['my.overdue', 'my.dueSoon'], ['my.overdue', 'my.dueSoon'], 'my.overdue', 1), 1);
+});
+
+test('moving My tasks before Needs you is saved, drawn and announced at that place', async () => {
+  const { moveShown } = await import('../homeLayout.ts');
+  const { homeBands } = await import('./home.ts');
+  const groups = { my: true as const, projects: true, lead: false, org: null };
+  const l = { kind: 'list' as const, total: 0, rows: [] };
+  const reply = { computedAt: '2026-11-30T00:00:00Z', groups, items: { 'list.needsYou': l, 'list.myTasks': l, 'list.myProjects': l } };
+  const saved = moveShown(null, 'lists', 'list.myTasks', 0, groups, []);
+  assert.deepEqual(saved.lists, ['list.myTasks', 'list.needsYou', 'list.myProjects']);
+  const drawn = homeBands(reply, saved).lists.map(([k]) => k);
+  assert.deepEqual(drawn, ['list.myTasks', 'list.needsYou', 'list.myProjects']);
+  assert.equal(announce('My tasks', drawn.indexOf('list.myTasks'), drawn.length), 'My tasks moved to position 1 of 3');
+});

@@ -70,6 +70,7 @@ export function ArrangeBand({ id, heading, className, items, onMove, onRemove, e
   }, [keys.join(), picked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function cancelDrag() {
+    dragLive.current = false;
     if (!drag) return;
     if (drag.started) setMessage(putBack(labelOf(drag.key), drag.from, keys.length));
     setDrag(null);
@@ -99,8 +100,17 @@ export function ArrangeBand({ id, heading, className, items, onMove, onRemove, e
     setPicked(null);
     setPreview(null);
   }
-  const dropRef = useRef(drop);
-  dropRef.current = drop;
+  /** Ends a keyboard pick-up without saving: the item goes back where it was. */
+  function cancelPick(say: string, only?: HomeItemKey) {
+    if (!picked || (only && picked.key !== only)) return;
+    setMessage(say);
+    setPicked(null);
+    setPreview(null);
+  }
+  const cancelRef = useRef(cancelPick);
+  cancelRef.current = cancelPick;
+  // True from a drag's first move until it is let go or cancelled; a lost capture after that is the normal end.
+  const dragLive = useRef(false);
 
   function onHandleClick(key: HomeItemKey) {
     if (suppressClick.current) {
@@ -122,10 +132,8 @@ export function ArrangeBand({ id, heading, className, items, onMove, onRemove, e
     if (step.action === 'none' || step.action === 'pick' || step.action === 'drop') return;
     e.preventDefault();
     if (step.action === 'cancel' && picked) {
-      setMessage(putBack(labelOf(key), picked.from, keys.length));
       refocus.current = handleId(key);
-      setPicked(null);
-      setPreview(null);
+      cancelPick(putBack(labelOf(key), picked.from, keys.length));
     } else if (step.action === 'move' && step.to !== undefined) {
       setPreview(moveKey(order, key, step.to));
       setMessage(announce(labelOf(key), step.to, order.length));
@@ -135,9 +143,10 @@ export function ArrangeBand({ id, heading, className, items, onMove, onRemove, e
 
   function onHandleBlur(key: HomeItemKey) {
     if (picked?.key !== key) return;
-    // Moving the item in the page can blur its handle for a moment; only a real move of focus elsewhere drops it.
+    // Moving the item in the page can blur its handle for a moment; only a real move of focus elsewhere (Tab away) counts,
+    // and it cancels the pick-up without saving (ruling R17).
     window.setTimeout(() => {
-      if (document.activeElement?.id !== handleId(key)) dropRef.current();
+      if (document.activeElement?.id !== handleId(key)) cancelRef.current('Move cancelled', key);
     }, 0);
   }
 
@@ -181,6 +190,7 @@ export function ArrangeBand({ id, heading, className, items, onMove, onRemove, e
     // Captured only once it is a drag, so a plain click still reaches the handle it was made on.
     if (!drag.started) {
       e.currentTarget.setPointerCapture(e.pointerId);
+      dragLive.current = true;
       setPreview(keys);
     }
     setDrag({ ...drag, x: e.clientX, y: e.clientY, started: true });
@@ -193,6 +203,7 @@ export function ArrangeBand({ id, heading, className, items, onMove, onRemove, e
 
   function onPointerUp(e: PointerEvent<HTMLDivElement>) {
     if (!drag || e.pointerId !== drag.pointerId) return;
+    dragLive.current = false;
     if (drag.started) {
       suppressClick.current = true;
       // The click that follows a drag lands where the pointer was let go; it is not a press of the handle.
@@ -235,6 +246,7 @@ export function ArrangeBand({ id, heading, className, items, onMove, onRemove, e
                   onPointerMove={onPointerMove}
                   onPointerUp={onPointerUp}
                   onPointerCancel={cancelDrag}
+                  onLostPointerCapture={() => dragLive.current && cancelDrag()}
                 >
                   <div className="arrange-bar">
                     <button type="button" id={handleId(key)} className="arrange-handle" aria-describedby={helpId} onClick={() => onHandleClick(key)} onKeyDown={(e) => onHandleKey(e, key)} onBlur={() => onHandleBlur(key)}>
