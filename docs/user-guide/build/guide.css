@@ -1,0 +1,50 @@
+@page { size: A4; }
+:root {
+  --ink: #1b1b1b;
+  --muted: #5c5c5c;
+  --line: #d9d6d2;
+  --accent: #a3172d;
+  --rule-bg: #fbf3e4;
+  --rule-edge: #b7791f;
+  --note-bg: #eef3f8;
+  --note-edge: #2f6497;
+}
+html { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 10.5pt; line-height: 1.55; color: var(--ink); }
+body { margin: 0; }
+h1, h2, h3, h4 { font-family: Georgia, "Times New Roman", serif; font-weight: 600; line-height: 1.25; break-after: avoid; }
+h1 { font-size: 22pt; margin: 0 0 4pt; color: var(--ink); }
+h2 { font-size: 14.5pt; margin: 20pt 0 6pt; padding-top: 6pt; border-top: 0.5pt solid var(--line); }
+h3 { font-size: 12pt; margin: 14pt 0 4pt; }
+h1 + p em, h1 + p > em:only-child { color: var(--muted); }
+p, li { orphans: 3; widows: 3; }
+a { color: var(--accent); text-decoration: none; }
+strong { font-weight: 600; }
+code { font-family: Consolas, monospace; font-size: 9.5pt; background: #f3f1ee; padding: 0 2pt; border-radius: 2pt; }
+
+.page { break-before: page; }
+
+.cover { height: 250mm; display: flex; flex-direction: column; justify-content: center; border-left: 4pt solid var(--accent); padding-left: 14mm; }
+.cover .eyebrow { font-size: 12pt; letter-spacing: 0.2em; text-transform: uppercase; color: var(--accent); margin: 0; }
+.cover-title { font-size: 40pt; margin: 4pt 0 8pt; }
+.cover-sub { font-size: 13pt; color: var(--muted); margin: 0 0 24pt; max-width: 130mm; }
+.cover-meta { font-size: 10pt; color: var(--muted); margin: 0; }
+
+.contents { break-before: page; }
+.contents h2 { border-top: 0; font-size: 20pt; }
+.contents ol { padding-left: 16pt; font-size: 12pt; line-height: 2; }
+
+table { width: 100%; border-collapse: collapse; margin: 8pt 0 12pt; font-size: 9.5pt; break-inside: auto; }
+th, td { text-align: left; vertical-align: top; padding: 4pt 6pt; border-bottom: 0.5pt solid var(--line); }
+th { font-weight: 600; border-bottom: 1pt solid #b9b5af; }
+tr { break-inside: avoid; }
+
+blockquote { margin: 8pt 0; padding: 6pt 10pt; border-left: 3pt solid var(--line); break-inside: avoid; }
+blockquote p { margin: 0; }
+blockquote.rule { background: var(--rule-bg); border-left-color: var(--rule-edge); }
+blockquote.note { background: var(--note-bg); border-left-color: var(--note-edge); }
+
+figure { margin: 10pt 0 14pt; break-inside: avoid; }
+figure img { width: 100%; border: 0.5pt solid var(--line); }
+figcaption { font-size: 9pt; color: var(--muted); margin-top: 3pt; }
+ol, ul { padding-left: 18pt; }
+li { margin: 2pt 0; }

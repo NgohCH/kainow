@@ -1,0 +1,17 @@
+{
+  "name": "kainow-user-guide-build",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node check-guide.mjs",
+    "test": "node --test check-guide.test.mjs",
+    "seed": "node seed.mjs",
+    "shots": "node screenshots.mjs",
+    "pdf": "node build-pdf.mjs"
+  },
+  "dependencies": {
+    "marked": "15.0.12",
+    "pg": "8.16.3",
+    "playwright": "1.65.1"
+  }
+}
