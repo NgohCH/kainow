@@ -263,7 +263,8 @@ C116's `needsYou` view moves to `#/needs-you`.
 - The person menu's "Customise" became "Arrange my Home page" (opens Home arranging); the leadership card fields stay on the Leadership page's own Customise.
 - Needs you can be moved but never removed; the header button keeps the name "Arrange my page" (a toggle); Done returns focus to it; Tab-away or Escape cancels a keyboard move; after Move earlier or later, focus stays on the pressed button while it is enabled, else moves to the handle.
 - Put back the default also clears the old hidden-list choice.
-- Below 900 px, the open person menu has a clear layer behind it, so a tap outside only closes the menu.
+- Below 900 px, the open person menu is a sheet: a clear layer sits behind it, so a tap outside only closes the menu, and the page behind it (Skip to content, the side menu and the content, never the top bar) is inert until the menu closes. Found by the accessibility audit: the open menu partly covered "Arrange my page" on phones.
+- Saved items return with the role that allows them, even past 12 boxes or 6 charts in a band, since saved keys are kept (§9); the limits apply when adding.
 - Home's My projects list keeps the "n in History" link (D138).
 - The full server suite runs once after the final fix wave; focused tests run per task.
-- Results: `GET /dashboard/home` p95 113.6 ms (Administrator in 10 projects; aim 500 ms); accessibility audit 0 violations across 575 screen states; browser smoke 12 journeys, 37 of 37 checks.
+- Results: `GET /dashboard/home` p95 113.6 ms (Administrator in 10 projects; aim 500 ms); accessibility audit 0 violations across 575 screen states; browser smoke 12 journeys, 37 of 37 checks (both re-run in full after the final fixes, same results).
