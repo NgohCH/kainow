@@ -28,7 +28,9 @@ Next time, open Kainow, enter your **Work email**, choose **Email me a sign-in c
 
 ## 2. Start each day on Home
 
-**Home** starts with **Needs you**: your overdue tasks, anything you must review, your blocked tasks and what is due soon, grouped by project. Below it, **My tasks** and **My projects**.
+**Home** shows your numbers first: overdue, due soon, blocked, finished in the last 30 days and waiting for your review. Choose a number to see the tasks behind it. Below are two charts of your tasks, then the lists **Needs you** (what is waiting on you), **My tasks** and **My projects**.
+
+To change what Home shows, choose **Arrange my page**. See [Home and Needs you](03-home.md).
 
 For all your tasks in one place, open **My tasks** in the side menu. Choose the **View**: **Board** (columns by status), **By project** or **Due date**. You can filter by status or project.
 

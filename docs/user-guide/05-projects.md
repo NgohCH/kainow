@@ -21,6 +21,8 @@ The **Projects** page lists every project you take part in, by state. It is wher
   - **Closed**, with the day each closed and its outcome (**Delivered**, **Partially Delivered** or **Abandoned**).
 - **Include archived (…)**, with a count, shown when you have archived projects. A Closed project is archived automatically after 12 months by default, and can be archived earlier by its Project Manager, Owner or a Sponsor. Tick it to see archived projects too.
 
+When you come from a number on Home, the page shows one table of the projects behind that number, labelled for example "Showing: projects with overdue tasks", with a column **Behind this number** giving each project's count and a line above it such as "3 projects have overdue tasks (12 tasks)". The counts add up to Home's number. Choose **✕** on the label to see every project again.
+
 A parent project's row has **Show its sub-projects**, which opens the list of its sub-projects under it.
 
 Enterprise Administrators also see a **Project Manager** column and a box **All projects**, which lists every project with its role holders. An Administrator manages the Owner, Sponsor and Project Manager appointments from there, but sees a project's content only if they hold a role in it.

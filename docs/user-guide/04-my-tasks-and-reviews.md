@@ -25,6 +25,8 @@ Both are in the side menu under **Work**.
 | **Status** | **All statuses**, or one status. |
 | **Project** | **All projects**, or one project. |
 
+When you come from a number or a chart on Home, the page shows only the tasks behind it, for example "Showing: overdue". Choose **✕** on that label to see all your tasks again.
+
 Kainow remembers your choice of view. The status and project filters reset when you leave the page.
 
 Tasks you completed in the last 30 days are included. On the board, the **Completed** column starts folded; choose it to open it.
@@ -43,7 +45,7 @@ Open the task, then use its buttons (**Start**, **Block**, **Unblock**, **Comple
 
 "Proposals, minutes, questions and deadline reviews waiting for you."
 
-The table **Waiting for your review or decision** has the columns **Project**, **What**, **Since** and **Open**. It holds exactly the items in the **Review and decisions** column of Home's Needs you. These include:
+The table **Waiting for your review or decision** has the columns **Project**, **What**, **Since** and **Open**. It holds exactly the items in the **Review and decisions** column of the **Needs you** page. These include:
 
 - proposals that already have one approval and need yours, when a project needs more than one (new proposals wait on each project's **Proposals** tab instead);
 - changes to approve:
