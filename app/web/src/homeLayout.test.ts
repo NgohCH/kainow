@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HOME_ITEMS, defaultLayout, type HomeGroups, type HomeLayout } from './homeItems.ts';
-import { addKey, moveKey, removeKey, shownLayout, trayItems } from './homeLayout.ts';
+import { addKey, moveKey, moveShown, removeKey, shownLayout, trayItems } from './homeLayout.ts';
 
 const member: HomeGroups = { my: true, projects: false, lead: false, org: null };
 const admin: HomeGroups = { my: true, projects: true, lead: true, org: 'admin' };
@@ -28,24 +28,57 @@ const sixCharts = HOME_ITEMS.filter((i) => i.kind === 'chart').slice(0, 6).map((
 
 test('add puts a key at the end of its band', () => {
   const l: HomeLayout = { tiles: ['my.overdue'], charts: [], lists: ['list.needsYou'] };
-  assert.deepEqual(addKey(l, 'my.dueSoon'), { layout: { tiles: ['my.overdue', 'my.dueSoon'], charts: [], lists: ['list.needsYou'] } });
-  assert.deepEqual(addKey(l, 'my.byState'), { layout: { tiles: ['my.overdue'], charts: ['my.byState'], lists: ['list.needsYou'] } });
-  assert.deepEqual(addKey(l, 'my.overdue'), { layout: l }, 'already there: unchanged');
+  assert.deepEqual(addKey(l, 'my.dueSoon', member), { layout: { tiles: ['my.overdue', 'my.dueSoon'], charts: [], lists: ['list.needsYou'] } });
+  assert.deepEqual(addKey(l, 'my.byState', member), { layout: { tiles: ['my.overdue'], charts: ['my.byState'], lists: ['list.needsYou'] } });
+  assert.deepEqual(addKey(l, 'my.overdue', member), { layout: l }, 'already there: unchanged');
 });
 
-test('addKey at 12 tiles is refused', () => {
-  assert.deepEqual(addKey({ tiles: twelve, charts: [], lists: ['list.needsYou'] }, 'org.active'), { refused: 'Up to 12 boxes: remove one first' });
+test('add with nothing saved starts from the starting page', () => {
+  const r = addKey(null, 'my.questions', member) as { layout: HomeLayout };
+  assert.deepEqual(r.layout.tiles, [...defaultLayout(member).tiles, 'my.questions']);
 });
 
-test('addKey at 6 charts is refused', () => {
-  assert.deepEqual(addKey({ tiles: [], charts: sixCharts, lists: ['list.needsYou'] }, 'org.trend'), { refused: 'Up to 6 charts: remove one first' });
+test('addKey at 12 shown tiles is refused', () => {
+  assert.deepEqual(addKey({ tiles: twelve, charts: [], lists: ['list.needsYou'] }, 'org.active', admin), { refused: 'Up to 12 boxes: remove one first' });
 });
 
-test('removeKey takes a key out but leaves Needs you', () => {
-  const l: HomeLayout = { tiles: ['my.overdue', 'my.dueSoon'], charts: ['my.byState'], lists: ['list.needsYou', 'list.myTasks'] };
-  assert.deepEqual(removeKey(l, 'my.overdue'), { ...l, tiles: ['my.dueSoon'] });
+test('addKey at 6 shown charts is refused', () => {
+  assert.deepEqual(addKey({ tiles: [], charts: sixCharts, lists: ['list.needsYou'] }, 'org.trend', admin), { refused: 'Up to 6 charts: remove one first' });
+});
+
+test('unavailable saved keys do not count towards the limit', () => {
+  // 12 saved tiles, 3 of them (org.*) not available to a team member: 9 are shown, so there is room.
+  const saved: HomeLayout = {
+    tiles: ['org.active', 'org.overdue', 'org.blocked', 'my.overdue', 'my.dueSoon', 'my.reviews', 'my.questions', 'my.riskReviews', 'my.blocked', 'proj.count', 'proj.overdue', 'proj.blocked'],
+    charts: [],
+    lists: ['list.needsYou'],
+  };
+  assert.equal(saved.tiles.length, 12);
+  const r = addKey(saved, 'my.done30', member);
+  assert.ok('layout' in r, 'allowed');
+  assert.equal((r as { layout: HomeLayout }).layout.tiles.length, 13, 'the saved layout keeps the unavailable keys and gains the new one');
+  assert.deepEqual(addKey(saved, 'my.done30', admin), { refused: 'Up to 12 boxes: remove one first' }, 'for someone who can use all 12 it is full');
+});
+
+test('removeKey takes a key out but leaves Needs you and unavailable keys', () => {
+  const l: HomeLayout = { tiles: ['org.active', 'my.overdue', 'my.dueSoon'], charts: ['my.byState'], lists: ['list.needsYou', 'list.myTasks'] };
+  assert.deepEqual(removeKey(l, 'my.overdue'), { ...l, tiles: ['org.active', 'my.dueSoon'] });
   assert.deepEqual(removeKey(l, 'list.needsYou'), l);
   assert.deepEqual(removeKey(l, 'list.myTasks').lists, ['list.needsYou']);
+});
+
+test('moveShown puts the key at the shown position and keeps unavailable keys', () => {
+  const l: HomeLayout = { tiles: ['org.active', 'my.overdue', 'org.risks', 'my.dueSoon', 'my.reviews'], charts: [], lists: ['list.needsYou'] };
+  // shown for a member: my.overdue, my.dueSoon, my.reviews
+  const first = moveShown(l, 'tiles', 'my.reviews', 0, member);
+  assert.deepEqual(shownLayout(first, member, []).tiles, ['my.reviews', 'my.overdue', 'my.dueSoon']);
+  assert.deepEqual(first.tiles, ['org.active', 'my.reviews', 'my.overdue', 'org.risks', 'my.dueSoon']);
+  const last = moveShown(l, 'tiles', 'my.overdue', 2, member);
+  assert.deepEqual(shownLayout(last, member, []).tiles, ['my.dueSoon', 'my.reviews', 'my.overdue']);
+  assert.deepEqual(last.tiles, ['org.active', 'org.risks', 'my.dueSoon', 'my.reviews', 'my.overdue']);
+  const mid = moveShown(l, 'tiles', 'my.reviews', 1, member);
+  assert.deepEqual(shownLayout(mid, member, []).tiles, ['my.overdue', 'my.reviews', 'my.dueSoon']);
+  assert.equal(moveShown(l, 'tiles', 'my.byState', 0, member), l, 'a key not in the band changes nothing');
 });
 
 test('moveKey keeps the order of the others', () => {
