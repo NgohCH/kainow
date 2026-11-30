@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Req } from '@nestjs/common';
-import { AnySignedInUser } from '../auth/access';
+import { AnySignedInUser, NotForOutside } from '../auth/access';
 import type { HttpRequest } from '../auth/auth.guard';
 import type { AuthUser } from '../auth/tokens';
 import { DuplicateService } from './duplicate.service';
@@ -33,6 +33,7 @@ export class DuplicateController {
    */
   @Post()
   @AnySignedInUser()
+  @NotForOutside()
   @HttpCode(201)
   duplicate(@Param('id') id: string, @Body() b: unknown, @Req() req: HttpRequest) {
     return this.duplicates.duplicate(who(req), id, b);

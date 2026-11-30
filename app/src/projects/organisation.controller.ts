@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
-import { AnySignedInUser, RequireAction, BeforeSetup } from '../auth/access';
+import { AnySignedInUser, NotForOutside, RequireAction, BeforeSetup } from '../auth/access';
 import type { HttpRequest } from '../auth/auth.guard';
 import { can } from '../auth/permissions';
 import { OrganisationService } from './organisation.service';
@@ -24,6 +24,7 @@ export class OrganisationController {
   /** Active departments, for choosing an owning department. Administrators may also list retired ones. */
   @Get('departments')
   @AnySignedInUser()
+  @NotForOutside()
   async departments(@Query('all') all: string | undefined, @Req() req: HttpRequest) {
     const includeRetired = all === '1' && can(req.auth?.user.role, 'organisation.manage');
     return { departments: await this.org.listDepartments(includeRetired) };

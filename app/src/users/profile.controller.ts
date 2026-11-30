@@ -1,5 +1,5 @@
 import { Body, Controller, Get, NotFoundException, Put, Req } from '@nestjs/common';
-import { AnySignedInUser } from '../auth/access';
+import { AnySignedInUser, NotForOutside } from '../auth/access';
 import type { HttpRequest } from '../auth/auth.guard';
 import type { AuthUser } from '../auth/tokens';
 import { ProfileService } from './profile.service';
@@ -29,6 +29,7 @@ export class ProfileController {
   /** { departmentId | null } → { department }; information only, it gives no access. */
   @Put('department')
   @AnySignedInUser()
+  @NotForOutside()
   async department(@Body() body: unknown, @Req() req: HttpRequest) {
     const user = who(req);
     return { department: await this.users.setDepartment(user.id, (body as { departmentId?: unknown } | null | undefined)?.departmentId, user.id) };

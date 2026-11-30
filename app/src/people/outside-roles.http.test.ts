@@ -137,7 +137,8 @@ describe('outside members hold only the Member role', { skip: SKIP_NO_DB }, () =
     const c = await t.signIn('insider@example.org');
     // Marked outside after signing in, so the session is still live; the guard must hold whatever got them this far.
     await t.pool.query(`UPDATE users SET outside = true WHERE id = $1`, [o]);
-    refused(await c.request('POST', '/projects', { name: 'New', purpose: 'p', owningDepartmentId: dept }));
+    const r = await c.request('POST', '/projects', { name: 'New', purpose: 'p', owningDepartmentId: dept });
+    assert.deepEqual([r.status, r.body.message], [403, 'Outside members cannot use this.'], JSON.stringify(r.body));
     assert.equal((await t.pool.query(`SELECT 1 FROM memberships WHERE user_id = $1`, [o])).rowCount, 0);
   });
 });

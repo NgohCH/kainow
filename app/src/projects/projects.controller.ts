@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Put, Req } from '@nestjs/common';
-import { AnySignedInUser } from '../auth/access';
+import { AnySignedInUser, NotForOutside } from '../auth/access';
 import type { HttpRequest } from '../auth/auth.guard';
 import type { AuthUser } from '../auth/tokens';
 import { DepartmentTransferService } from './department-transfer.service';
@@ -28,6 +28,7 @@ export class ProjectsController {
 
   @Post()
   @AnySignedInUser()
+  @NotForOutside()
   @HttpCode(201)
   create(@Body() b: unknown, @Req() req: HttpRequest) {
     return this.projects.create(who(req), body(b));
