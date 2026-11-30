@@ -7,6 +7,7 @@ import { TASK_STATUS_MEANING, type TaskStatus } from '../records.ts';
 import { type AttentionGroup, groupAttention } from './attention.ts';
 import { attentionByProject, byUrgency, type ProjectBox } from './byProject.ts';
 import type { Meaning } from './meanings.ts';
+import type { PersonMark } from '../person.ts';
 
 export type BoardTask = {
   id: string;
@@ -19,7 +20,7 @@ export type BoardTask = {
   dueSoon: boolean;
   completedOn: string | null;
   /** id null: a shared copy with no assignee yet ("Not assigned"). */
-  assignee: { id: string | null; displayName: string };
+  assignee: { id: string | null; displayName: string } & PersonMark;
   projectId: string;
   projectName: string;
   /** Subtask progress the caller already knows (the server's count); it replaces the one worked out from the list. */

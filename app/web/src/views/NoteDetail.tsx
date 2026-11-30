@@ -183,7 +183,7 @@ export function NoteDetail({ sourceId, versionNo, place }: { sourceId: string; v
         </Box>
       )}
       {src.publication === 'submitted' && isReviewer && (
-        <SubmissionReview sourceId={sourceId} kind={src.kind} intendedMode={src.intendedMode} memberships={memberships} onDone={() => void load()} />
+        <SubmissionReview sourceId={sourceId} projectId={src.projectId} kind={src.kind} intendedMode={src.intendedMode} memberships={memberships} onDone={() => void load()} />
       )}
       {published && src.kind !== 'discussion' && (
         <AudiencePanel

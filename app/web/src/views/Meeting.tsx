@@ -6,6 +6,8 @@ import { endMeeting, meetingStartConfirmation, presentCandidates, setPresent, st
 import { AudienceChoice, AudiencePanel, namablePeople } from './AudiencePanel.tsx';
 import { Box } from '../ui/Box.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
+import { PersonName } from '../ui/PersonName.tsx';
+import { SharingNotice } from '../ui/SharingNotice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -69,7 +71,7 @@ export function MeetingControls({
         <div className="present-list">
           {candidates.map((p) => (
             <label key={p.id} className="check">
-              <input type="checkbox" checked={present.includes(p.id)} onChange={(e) => void toggle(p.id, e.target.checked)} /> {p.displayName}
+              <input type="checkbox" checked={present.includes(p.id)} onChange={(e) => void toggle(p.id, e.target.checked)} /> <PersonName person={p} />
             </label>
           ))}
         </div>
@@ -136,6 +138,7 @@ export function StartMeetingForm({ projectId, memberships, canRestrict }: { proj
         />
         <p role="status" className="meta">{meetingStartConfirmation(memberships, mode, named)}</p>
         {error && <p role="alert" className="error">{error}</p>}
+        <SharingNotice projectId={projectId} />
         <button className="primary" disabled={busy || title.trim() === ''}>Start meeting</button>
       </form>
     </section>

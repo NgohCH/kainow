@@ -5,12 +5,13 @@
  */
 import { formatWhen, plural } from './format.ts';
 import type { Meaning } from './ui/meanings.ts';
+import type { PersonMark } from './person.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Types (as the server sends them)
 // ---------------------------------------------------------------------------------------------------------------
 
-export interface Person {
+export interface Person extends PersonMark {
   id: string;
   displayName: string;
 }

@@ -53,7 +53,7 @@ export interface ProjectMeasures {
 export interface ProjectDashboard {
   /** `forecastFinish` (11a.4): the project's forecast finish; null when there is none (and on a parent). */
   measures: ProjectMeasures & { forecastFinish?: string | null };
-  invitations: { count: number; names?: string[] };
+  invitations: { count: number; names?: string[]; people?: Array<{ name: string; outside?: boolean; outsideDomain?: string | null }> };
   decisions: { active: number; recent: { id: string; title: string; at: string }[] };
   questions: { oldestOpen: { id: string; text: string; at: string }[] };
   risks: { significant: { id: string; description: string; severity: string; reviewOn: string | null }[] };

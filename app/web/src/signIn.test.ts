@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SECOND_CHECK_NOTICE, failureMessage, hashFailure, mustShowSecondCheckNotice, providerUrl, safeReturnTo, signInChoices, signedInTarget } from './signIn.ts';
+import { NO_METHOD_MESSAGE, SECOND_CHECK_NOTICE, failureMessage, hashFailure, mustShowSecondCheckNotice, providerUrl, safeReturnTo, signInChoices, signedInTarget } from './signIn.ts';
 
 const all = { microsoft: true, google: true, emailCodes: true };
 
@@ -79,4 +79,9 @@ test('an outside member is told about 2-step verification once', () => {
     SECOND_CHECK_NOTICE,
     "Please make sure your Microsoft or Google account has 2-step verification turned on. It protects this project's information.",
   );
+});
+
+test('with every method Off for a page, the page says who to ask', () => {
+  assert.deepEqual(signInChoices({ microsoft: false, google: false, emailCodes: false }, 'normal'), []);
+  assert.equal(NO_METHOD_MESSAGE, 'Ask your Administrator how to sign in.');
 });

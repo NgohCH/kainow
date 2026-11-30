@@ -20,7 +20,8 @@ export function personSpokenName(p: NamedPerson): string {
 }
 
 /** A name sent as a plain string with sibling `<field>Outside` / `<field>OutsideDomain` keys, read as one person. */
-export function markOfField(row: Record<string, unknown>, field: string): { displayName: string; outside: boolean; outsideDomain: string | null } {
+export function markOfField(source: object, field: string): { displayName: string; outside: boolean; outsideDomain: string | null } {
+  const row = source as Record<string, unknown>;
   return {
     displayName: String(row[field] ?? ''),
     outside: row[`${field}Outside`] === true,
@@ -35,3 +36,24 @@ export const SHARING_NOTICE = {
 
 /** The notice shows only while the project's response says it includes outside members (spec 4.6). */
 export const showSharingNotice = (project: { includesOutsideMembers?: boolean } | null | undefined): boolean => project?.includesOutsideMembers === true;
+
+/** The People tab's phone-check line (spec 6.5). "Not reported" means the provider did not say, not that there is no phone check. */
+export const secondCheckText = (c: 'confirmed' | 'not_reported'): string =>
+  c === 'confirmed' ? 'Phone check: confirmed at last sign-in' : 'Phone check: not reported';
+
+/** What the invite form says before sending, for an address that is not on an approved domain (spec 5.2). */
+export const OUTSIDE_INVITE_NOTICE = {
+  lead: 'This person is outside your organisation.',
+  body: 'They will join as an outside Member: they see this project like any Member and nothing else in Kainow.',
+} as const;
+export const OUTSIDE_NOT_ALLOWED = 'That address is not in an eligible organisation domain. Outside members are not allowed in this organisation.';
+
+export interface AddressCheck { outside: boolean; allowed: boolean }
+
+/** Only Member is offered for an outside address. */
+export const rolesFor = <R extends string>(roles: readonly R[], check: AddressCheck | null): R[] =>
+  check?.outside ? roles.filter((r) => r === 'member') : [...roles];
+
+const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Whether the typed text is worth asking the server about. */
+export const askableAddress = (email: string): boolean => ADDRESS.test(email.trim());

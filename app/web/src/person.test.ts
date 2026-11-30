@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SHARING_NOTICE, personLabel, personSpokenName, markOfField, showSharingNotice } from './person.ts';
+import { OUTSIDE_INVITE_NOTICE, askableAddress, rolesFor, SHARING_NOTICE, secondCheckText, personLabel, personSpokenName, markOfField, showSharingNotice } from './person.ts';
 
 const jane = { displayName: 'Jane Tan', outside: true, outsideDomain: 'partnerco.example' };
 
@@ -30,4 +30,21 @@ test('the sharing notice states the fact, and shows only when the project includ
   assert.equal(showSharingNotice({ includesOutsideMembers: false }), false);
   assert.equal(showSharingNotice({}), false);
   assert.equal(showSharingNotice(null), false);
+});
+
+test('the phone check reads as the provider reported it', () => {
+  assert.equal(secondCheckText('confirmed'), 'Phone check: confirmed at last sign-in');
+  assert.equal(secondCheckText('not_reported'), 'Phone check: not reported');
+});
+
+test('the invite form offers only Member for an outside address, and says so before sending', () => {
+  assert.equal(OUTSIDE_INVITE_NOTICE.lead, 'This person is outside your organisation.');
+  assert.equal(OUTSIDE_INVITE_NOTICE.body, 'They will join as an outside Member: they see this project like any Member and nothing else in Kainow.');
+  const roles = ['member', 'deputy_pm', 'sponsor'] as const;
+  assert.deepEqual(rolesFor(roles, { outside: true, allowed: true }), ['member']);
+  assert.deepEqual(rolesFor(roles, { outside: false, allowed: true }), ['member', 'deputy_pm', 'sponsor']);
+  assert.deepEqual(rolesFor(roles, null), ['member', 'deputy_pm', 'sponsor']);
+  assert.equal(askableAddress('jane@partnerco.example'), true);
+  assert.equal(askableAddress('jane@partnerco'), false);
+  assert.equal(askableAddress(''), false);
 });

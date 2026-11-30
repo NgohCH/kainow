@@ -23,6 +23,7 @@ import { AnswerBody } from './AiAnswer.tsx';
 import { AiSettingsLink } from './AiLink.tsx';
 import { QuarantineNote, ReportSecret } from './ReportSecret.tsx';
 import { FeedbackButton } from './Feedback.tsx';
+import { SharingNotice } from '../ui/SharingNotice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -248,6 +249,7 @@ function AskCard({ a, projectId, threads, onNew, onChanged }: { a: AnswerView; p
           {a.hidden ? ' (hidden by a moderator)' : ''}
         </p>
       )}
+      {done && !sharedTo && <SharingNotice projectId={projectId} />}
       {done && !sharedTo && (
         <form className="inline-form" onSubmit={share}>
           <label>

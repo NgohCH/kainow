@@ -6,6 +6,7 @@
 import { api } from './api.ts';
 import { formatDay } from './format.ts';
 import type { ProjectRole, ProjectStatus } from './projects.ts';
+import { markOfField, personLabel } from './person.ts';
 
 export type DeletedKind = 'message' | 'note' | 'minutes' | 'summary' | 'task' | 'decision' | 'question' | 'risk';
 export type RecordKind = 'task' | 'decision' | 'question' | 'risk';
@@ -17,6 +18,8 @@ export interface HistoryLine {
   /** For an output line, the output event's kind (see OUTPUT_EVENT_TEXT). */
   action: 'deleted' | 'restored' | 'reported' | 'key_rejected' | 'transferred' | string;
   actor: string | null;
+  actorOutside?: boolean;
+  actorOutsideDomain?: string | null;
   reason: string | null;
   /** For a credential report, the kind of item it was reported in. */
   itemKind?: string;
@@ -112,23 +115,23 @@ export const OUTPUT_EVENT_TEXT: Record<string, string> = {
 export function historyLineText(l: HistoryLine): string {
   const day = formatDay(l.at);
   if (l.kind === 'credential_report') {
-    return `${day} — A suspected credential was reported in a ${itemKindNoun(l.itemKind)}${l.actor ? ` by ${l.actor}` : ''}`;
+    return `${day} — A suspected credential was reported in a ${itemKindNoun(l.itemKind)}${l.actor ? ` by ${personLabel(markOfField(l, 'actor'))}` : ''}`;
   }
   if (l.kind === 'ai_connection') {
     // A null actor is Kainow itself, which marked the key rejected after the provider refused it.
-    return `${day} — The key for AI connection "${l.label ?? ''}" was refused; AI requests skip this connection until the key is replaced (recorded by ${l.actor ?? 'Kainow'})`;
+    return `${day} — The key for AI connection "${l.label ?? ''}" was refused; AI requests skip this connection until the key is replaced (recorded by ${l.actor ? personLabel(markOfField(l, 'actor')) : 'Kainow'})`;
   }
   if (l.kind === 'department_transfer') {
     const choice = l.folderChoice === 'move' ? '; its filed outputs were moved to the new department' : l.folderChoice === 'keep' ? '; its filed outputs stayed where they were' : '';
-    return `${day} — The owning department changed from ${l.fromDepartment ?? 'a department'} to ${l.toDepartment ?? 'another department'}${l.actor ? ` by ${l.actor}` : ''}${choice}${l.reason ? ` — "${l.reason}"` : ''}`;
+    return `${day} — The owning department changed from ${l.fromDepartment ?? 'a department'} to ${l.toDepartment ?? 'another department'}${l.actor ? ` by ${personLabel(markOfField(l, 'actor'))}` : ''}${choice}${l.reason ? ` — "${l.reason}"` : ''}`;
   }
   if (l.kind === 'output') {
     const what = OUTPUT_EVENT_TEXT[l.action] ?? `had an event (${l.action.replace(/_/g, ' ')})`;
     const subject = l.output?.title ? `The output "${l.output.title}"` : 'An output';
-    return `${day} — ${subject} ${what}${l.actor ? ` by ${l.actor}` : ''}${l.reason ? ` — "${l.reason}"` : ''}`;
+    return `${day} — ${subject} ${what}${l.actor ? ` by ${personLabel(markOfField(l, 'actor'))}` : ''}${l.reason ? ` — "${l.reason}"` : ''}`;
   }
   const noun = KIND_NOUN[l.kind as DeletedKind];
-  return `${day} — A ${noun} was ${l.action}${l.actor ? ` by ${l.actor}` : ''}${l.reason ? ` — "${l.reason}"` : ''}`;
+  return `${day} — A ${noun} was ${l.action}${l.actor ? ` by ${personLabel(markOfField(l, 'actor'))}` : ''}${l.reason ? ` — "${l.reason}"` : ''}`;
 }
 
 /** The title and link of a line, which the server sends only to a holder of Inspect Deleted Content. */

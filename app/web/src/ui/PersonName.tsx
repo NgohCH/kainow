@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { personLabel, personSpokenName, type NamedPerson } from '../person.ts';
 
 /**
@@ -10,6 +11,21 @@ export function PersonName({ person }: { person: NamedPerson }) {
     <>
       <span aria-hidden="true">{personLabel(person)}</span>
       <span className="visually-hidden">{personSpokenName(person)}</span>
+    </>
+  );
+}
+
+/** Names joined by commas, each carrying its mark; `empty` when there are none. */
+export function PersonList({ people, empty }: { people: readonly NamedPerson[]; empty: string }) {
+  if (people.length === 0) return <>{empty}</>;
+  return (
+    <>
+      {people.map((p, i) => (
+        <Fragment key={i}>
+          {i > 0 && ', '}
+          <PersonName person={p} />
+        </Fragment>
+      ))}
     </>
   );
 }

@@ -320,6 +320,7 @@ export interface Correction {
 // --- Projects (V1.0 sub-project 1) ---
 import type { ClosureOutcome, GrantKind, GrantState, MembershipState, ProjectRole, ProjectStatus } from './projects.ts';
 import type { ProjectStage, StageChange } from './ui/stages.ts';
+import type { PersonMark } from './person.ts';
 
 export interface Department {
   id: string;
@@ -358,11 +359,13 @@ export interface AdminProjectRow {
   name: string;
   status: ProjectStatus;
   owningDepartment: string;
-  roleHolders: Array<{ displayName: string; role: ProjectRole; state: MembershipState }>;
+  roleHolders: Array<{ displayName: string; role: ProjectRole; state: MembershipState } & PersonMark>;
 }
 
-export interface Membership {
+export interface Membership extends PersonMark {
   id: string;
+  /** The latest sign-in's phone check (spec 6.5). Null, or absent: not for this reader, or the person has not signed in through Microsoft or Google. */
+  secondCheck?: 'confirmed' | 'not_reported' | null;
   userId: string;
   displayName: string;
   email: string;
@@ -386,7 +389,7 @@ export interface Grant {
   startsOn: string;
   expiresOn: string;
   state: GrantState;
-  user: { id: string; displayName: string; email: string };
+  user: { id: string; displayName: string; email: string } & PersonMark;
   requestedBy: string;
   decidedBy: string | null;
   decisionReason: string | null;
@@ -408,7 +411,7 @@ export interface Finding {
   at: string;
 }
 
-export interface InvitationRow {
+export interface InvitationRow extends PersonMark {
   id: string;
   email: string;
   role: ProjectRole;
@@ -442,6 +445,8 @@ export interface Transition {
 }
 
 export interface Project {
+  /** At least one outside member is Scheduled or Active, or an invitation to one is open (spec 4.6). */
+  includesOutsideMembers?: boolean;
   /** Where it was copied from (D140): named only to someone who may open the original. */
   copiedFrom?: { id: string; name: string } | { hidden: true } | null;
   id: string;
@@ -484,7 +489,7 @@ export interface Project {
   /** On a parent: how many sub-projects it has. */
   subProjectCount?: number;
   /** On a sub-project: its lead, or the parent's Project Manager standing in (`marked` false). */
-  lead?: { userId: string; displayName: string; marked: boolean } | null;
+  lead?: ({ userId: string; displayName: string; marked: boolean } & PersonMark) | null;
 }
 
 /** A shared item's common part, as a sub-project's people read it on the parent (D144). */

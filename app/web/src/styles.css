@@ -1366,3 +1366,4 @@ button.stat-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow:
 .sub-project-fold { margin-top: 0.3rem; }
 .sub-project-fold ul { margin: 0.3rem 0 0; }
 .task-evidence li { margin: 0.25rem 0; }
+.sharing-notice { background: var(--muted-wash); color: var(--ink); border-left: 4px solid var(--accent); padding: 0.5rem 0.75rem; border-radius: 4px; font-size: 0.9rem; margin: 0.5rem 0; }

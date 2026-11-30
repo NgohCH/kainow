@@ -5,6 +5,7 @@ import { DescriptionField, INVITE, type Person, who } from './AuthoriseForm.tsx'
 import { NonWorkingDayNote } from './ProjectCalendar.tsx';
 import { amendDescription } from '../taskPage.ts';
 import { useTaskDescription } from './useTaskDescription.ts';
+import { personLabel } from '../person.ts';
 
 export interface WorkTask {
   id: string;
@@ -162,7 +163,7 @@ function PersonField({ label, people, value, email, onChange, onEmail, keepLabel
         <select required={keepLabel === undefined} value={value} onChange={(e) => onChange(e.target.value)}>
           <option value="">{keepLabel ?? 'Choose a person'}</option>
           {people.map((p) => (
-            <option key={p.userId} value={p.userId}>{p.displayName} ({p.email})</option>
+            <option key={p.userId} value={p.userId}>{personLabel(p)} ({p.email})</option>
           ))}
           <option value={INVITE}>Invite by email…</option>
         </select>

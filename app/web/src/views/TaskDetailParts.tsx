@@ -17,6 +17,7 @@ import { ModeLabel } from './ProjectCalendar.tsx';
 import type { Act, Propose } from './useRecordChanges.ts';
 import type { TaskDetail } from './useTaskDetail.ts';
 import { Evidence, ProposalLink, TaskActions } from './Work.tsx';
+import { PersonName } from '../ui/PersonName.tsx';
 
 export interface TaskDetailProps {
   projectId: string; people: Person[]; canPropose: boolean; canClear: boolean;
@@ -61,7 +62,7 @@ export function TaskDetailParts({
         <dl className="facts">
           <dt>Assignee</dt>
           <dd>
-            {t.notAssigned ? <StatusLabel meaning="attention" word="Not assigned" /> : t.assignee.displayName}
+            {t.notAssigned ? <StatusLabel meaning="attention" word="Not assigned" /> : <PersonName person={t.assignee} />}
             {t.notAssigned && <span className="meta work-parent">It cannot be started until the sub-project&apos;s lead or Project Manager assigns it.</span>}
             {t.ownerAsWritten && <span className="meta work-parent">The notes say: {t.ownerAsWritten}</span>}
           </dd>

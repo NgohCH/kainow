@@ -67,3 +67,8 @@ export const SECOND_CHECK_NOTICE = "Please make sure your Microsoft or Google ac
 /** The first-sign-in notice of an outside member, until they have seen it. */
 export const mustShowSecondCheckNotice = (user: { outside?: boolean }, prefs: { notices?: { secondCheck?: boolean } }): boolean =>
   user.outside === true && prefs.notices?.secondCheck !== true;
+
+/** Said when no way to sign in is offered here (every method Off for this page). */
+export const NO_METHOD_MESSAGE = 'Ask your Administrator how to sign in.';
+/** Said when saving "I have seen the notice" failed: the notice stays closed for this visit. */
+export const NOTICE_NOT_SAVED = 'We could not save that you have seen this, so it may appear again the next time you sign in.';

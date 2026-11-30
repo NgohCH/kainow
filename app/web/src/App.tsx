@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, api, setCsrfToken, type User } from './api.ts';
 import { type Branding, memberOf } from './branding.ts';
-import { SECOND_CHECK_NOTICE, failureMessage, hashFailure, mustShowSecondCheckNotice, providerUrl, signInChoices, signedInTarget, type Provider, type SignInContext, type SignInOptions } from './signIn.ts';
+import { NOTICE_NOT_SAVED, NO_METHOD_MESSAGE, SECOND_CHECK_NOTICE, failureMessage, hashFailure, mustShowSecondCheckNotice, providerUrl, signInChoices, signedInTarget, type Provider, type SignInContext, type SignInOptions } from './signIn.ts';
 import { Invitation } from './views/Invitation.tsx';
 import { Letterhead, LogoImage } from './views/Letterhead.tsx';
 import { DeletedItemPage } from './views/DeletedItems.tsx';
@@ -126,15 +126,27 @@ export function SignIn({
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A new error is announced and, as it is the thing to act on, takes focus; after a wrong code the field is selected to retype over.
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
+  const [wrongCode, setWrongCode] = useState(0);
+  useEffect(() => {
+    if (!error) return;
+    if (wrongCode > 0 && codeRef.current) {
+      codeRef.current.focus();
+      codeRef.current.select();
+    } else errorRef.current?.focus();
+  }, [error, wrongCode]);
   // With nothing but the emailed code to offer the form shows at once; until the options are read, nothing is guessed.
-  const current: 'wait' | 'link' | 'choose' | 'email' | 'code' =
-    failed === 'link_code' ? 'link' : !optionsRead ? 'wait' : step === 'choose' && providers.length === 0 ? 'email' : step;
+  const current: 'wait' | 'none' | 'link' | 'choose' | 'email' | 'code' =
+    failed === 'link_code' ? 'link' : !optionsRead ? 'wait' : choices.length === 0 ? 'none' : step === 'choose' && providers.length === 0 ? 'email' : step;
   const refused = failed && failed !== 'link_code' ? failureMessage(failed) : null;
 
   async function requestCode(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
+    setWrongCode(0);
     try {
       await api.post('/auth/request-code', { email });
       setStep('code');
@@ -154,6 +166,7 @@ export function SignIn({
       setCsrfToken(r.csrfToken);
       onSignedIn(r.user);
     } catch (err) {
+      setWrongCode((n) => n + 1);
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.');
     } finally {
       setBusy(false);
@@ -171,6 +184,7 @@ export function SignIn({
       go('#/');
       onSignedIn(r.user);
     } catch (err) {
+      setWrongCode((n) => n + 1);
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.');
     } finally {
       setBusy(false);
@@ -181,6 +195,7 @@ export function SignIn({
     <label>
       Sign-in code
       <input
+        ref={codeRef}
         className="code"
         required
         autoFocus
@@ -208,7 +223,8 @@ export function SignIn({
       <p className="lede">{intro ?? 'Turn meeting notes into decisions and actions you have checked against the page.'}</p>
       {!embedded && <ProtectiveLine />}
       {refused && <p role="alert" className="warn">{refused}</p>}
-      {current === 'wait' && <p className="loading">Loading</p>}
+      {current === 'wait' && <p className="loading" role="status">Loading</p>}
+      {current === 'none' && <p role="status">{NO_METHOD_MESSAGE}</p>}
       {current === 'choose' && (
         <div className="stack sign-in-choices">
           {providers.map((c) => (
@@ -228,7 +244,7 @@ export function SignIn({
         <form onSubmit={verifyLink} className="stack">
           <p role="status">{failureMessage('link_code')} It works once and expires in 10 minutes.</p>
           {codeField}
-          {error && <p role="alert" className="error">{error}</p>}
+          {error && <p role="alert" className="error" tabIndex={-1} ref={errorRef}>{error}</p>}
           <button className="primary" disabled={busy}>Sign in</button>
           <a href="#/">Start again</a>
         </form>
@@ -239,7 +255,7 @@ export function SignIn({
             Work email
             <input type="email" required autoFocus={!refused} autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
           </label>
-          {error && <p role="alert" className="error">{error}</p>}
+          {error && <p role="alert" className="error" tabIndex={-1} ref={errorRef}>{error}</p>}
           <button className="primary" disabled={busy}>Email me a sign-in code</button>
           {providers.length > 0 && (
             <button type="button" className="quiet" onClick={() => { setStep('choose'); setError(null); }}>
@@ -252,7 +268,7 @@ export function SignIn({
         <form onSubmit={verify} className="stack">
           <p>If {email} has an account, a 6-digit code is on its way. It works once and expires in 10 minutes.</p>
           {codeField}
-          {error && <p role="alert" className="error">{error}</p>}
+          {error && <p role="alert" className="error" tabIndex={-1} ref={errorRef}>{error}</p>}
           <button className="primary" disabled={busy}>Sign in</button>
           <button type="button" className="quiet" onClick={() => { setStep('email'); setCode(''); setError(null); }}>
             Use a different email
@@ -338,6 +354,8 @@ export function App() {
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
   const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [prefsFailed, setPrefsFailed] = useState(false);
+  // The first-sign-in notice: closed for this visit once dismissed, whether or not saving that succeeded.
+  const [noticeSeen, setNoticeSeen] = useState<'no' | 'seen' | 'unsaved'>('no');
   const saver = useRef(createPrefsSaver((next) => api.put<Prefs>('/me/preferences', next), setPrefs)).current;
   useEffect(() => {
     setPrefsLoaded(false);
@@ -406,7 +424,7 @@ export function App() {
     go('#/');
   }, []);
 
-  if (user === undefined || (user !== null && !brandingRead)) return <p className="loading">Loading</p>;
+  if (user === undefined || (user !== null && !brandingRead)) return <p className="loading" role="status">Loading</p>;
   // An invitation link works before sign-in: it shows the invitation and then asks the person to sign in.
   const invitation = /^#\/invitations\/([A-Za-z0-9_-]{20,})$/.exec(hash);
   const setupLink = /^#\/setup\/([A-Za-z0-9_-]{20,})$/.exec(hash);
@@ -496,7 +514,18 @@ export function App() {
   else if (hash === '#/reviews') page = <Reviews />;
   else page = <Home userName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onChange={savePrefs} />;
 
-  const secondCheck = prefsLoaded && mustShowSecondCheckNotice(user, prefs);
+  const secondCheck = noticeSeen === 'no' && prefsLoaded && mustShowSecondCheckNotice(user, prefs);
+  const dismissNotice = () => {
+    setNoticeSeen('seen');
+    // The notice is gone: focus goes to the page's main heading, not back to the top of the page.
+    setTimeout(() => {
+      const heading = document.querySelector<HTMLElement>('#main h1');
+      heading?.setAttribute('tabindex', '-1');
+      heading?.focus();
+    }, 0);
+    // Not saved: it stays closed for this visit and says so; the reason is not logged.
+    void savePrefs({ ...prefs, notices: { ...prefs.notices, secondCheck: true } }).catch(() => setNoticeSeen('unsaved'));
+  };
   return (
     <AppShell
       hash={hash}
@@ -510,7 +539,8 @@ export function App() {
       onSignOut={signOut}
       onSignOutEverywhere={signOutEverywhere}
     >
-      {secondCheck && <SecondCheckNotice onDismiss={() => void savePrefs({ ...prefs, notices: { ...prefs.notices, secondCheck: true } }).catch(() => undefined)} />}
+      {secondCheck && <SecondCheckNotice onDismiss={dismissNotice} />}
+      {noticeSeen === 'unsaved' && <p role="status" className="meta">{NOTICE_NOT_SAVED}</p>}
       {page}
     </AppShell>
   );

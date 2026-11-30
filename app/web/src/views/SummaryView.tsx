@@ -40,9 +40,11 @@ import { AudienceChoice, namablePeople } from './AudiencePanel.tsx';
 import { ReasonForm } from './AssistReview.tsx';
 import { Box } from '../ui/Box.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
+import { personLabel } from '../person.ts';
+import { SharingNotice } from '../ui/SharingNotice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
-const names = (people: Person[]) => people.map((p) => p.displayName).join(', ') || 'no one';
+const names = (people: Person[]) => people.map(personLabel).join(', ') || 'no one';
 
 /** "Draft shareable summary" on a Restricted source or meeting: the audience it is meant for, and what to leave out. */
 export function SummaryRequest({
@@ -458,6 +460,7 @@ export function SummaryPage({ summaryId }: { summaryId: string }) {
             {approvalLines(v.approval).map((l, i) => <p key={i}>{l}</p>)}
             <p className="hint">Approving does not take back anything people have already read. Once approved, the summary can be read and used as a source by the audience above, and it is never treated as evidence.</p>
           </div>
+          {v.intendedAudience.mode === 'project' && <SharingNotice projectId={v.projectId} />}
           <ReasonForm
             legend="Approve version"
             submitLabel="Approve"
