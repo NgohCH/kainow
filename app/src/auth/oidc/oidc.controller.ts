@@ -43,9 +43,10 @@ export class OidcController {
   ) {
     const l = config.signInLimits;
     this.startLimit = new WindowLimiter({ perAddress: l.providerStartPerAddress, overall: l.providerStartOverall }, clock);
-    // The callback needs a live one-time request and the browser's binding cookie, so it is not limited per address:
-    // a whole office behind one address may come back at once (review I2). Only the overall ceiling holds.
-    this.callbackLimit = new WindowLimiter({ perAddress: l.providerCallbackOverall, overall: l.providerCallbackOverall }, clock);
+    // The callback needs a live one-time request and the browser's binding cookie, so its per-address limit is generous:
+    // a whole office behind one address may come back at once (review I2). It stays below the overall ceiling, so one
+    // address cannot fill that ceiling and make everyone else's sign-in "busy".
+    this.callbackLimit = new WindowLimiter({ perAddress: l.providerCallbackPerAddress, overall: l.providerCallbackOverall }, clock);
     this.codeLimit = new WindowLimiter({ perAddress: l.verifyPerAddress, overall: l.verifyOverall }, clock);
   }
 
@@ -68,9 +69,13 @@ export class OidcController {
     return true;
   }
 
-  /** A browser sent here by a link or by the provider is told on the sign-in page, not with a bare 429. */
-  private busy(res: HttpResponse): void {
-    res.redirect(302, `${this.config.appUrl.replace(/\/+$/, '')}/#/sign-in?failed=busy`);
+  /**
+   * A browser sent here by a link or by the provider is told on the sign-in page, not with a bare 429; an Administrator's
+   * Test is told on the Sign-in settings page.
+   */
+  private busy(res: HttpResponse, test = false): void {
+    const base = this.config.appUrl.replace(/\/+$/, '');
+    res.redirect(302, test ? `${base}/#/settings/sign-in?test=failed&reason=busy` : `${base}/#/sign-in?failed=busy`);
   }
 
   @Get(':provider/start')
@@ -83,7 +88,7 @@ export class OidcController {
     @Req() req: HttpRequest,
     @Res() res: HttpResponse,
   ): Promise<void> {
-    if (this.refused(this.startLimit, 'oidc-start', req)) return this.busy(res);
+    if (this.refused(this.startLimit, 'oidc-start', req)) return this.busy(res, rawPurpose === 'test');
     const provider = parseProvider(rawProvider);
     const purpose = parsePurpose(rawPurpose);
     // A test is for the signed-in Administrator; this route is public, so the session is read here.

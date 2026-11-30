@@ -22,9 +22,10 @@ export interface SignInLimits {
   providerStartPerAddress: number;
   providerStartOverall: number;
   /**
-   * The provider's callback: no per-address limit (it needs a live one-time request and the browser's binding cookie), only
-   * an overall ceiling.
+   * The provider's callback. It needs a live one-time request and the browser's binding cookie, so the per-address limit is
+   * generous (a whole office may come back at once), but below the overall ceiling, so one address cannot fill it alone.
    */
+  providerCallbackPerAddress: number;
   providerCallbackOverall: number;
 }
 
@@ -36,6 +37,7 @@ export const DEFAULT_SIGN_IN_LIMITS: SignInLimits = {
   ignoredAuditPerMinute: 20,
   providerStartPerAddress: 30,
   providerStartOverall: 300,
+  providerCallbackPerAddress: 200,
   providerCallbackOverall: 600,
 };
 

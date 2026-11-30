@@ -28,6 +28,7 @@ test('testReturn reads the result a test sign-in left in the address', () => {
   assert.match(testReturn('#/settings/sign-in?test=failed&reason=rejected')!.text, /rejected/i);
   assert.match(testReturn('#/settings/sign-in?test=failed&reason=token')!.text, /could not be checked|not valid/i);
   assert.match(testReturn('#/settings/sign-in?test=failed&reason=whatever')!.text, /did not work/i);
+  assert.equal(testReturn('#/settings/sign-in?test=failed&reason=busy')!.text, 'Too many sign-ins at once. Wait a minute and try again.');
 });
 
 test("a Microsoft Test refused for the account says why (review I3)", () => {

@@ -224,8 +224,10 @@ export class OidcService {
     const verifier = client.randomPKCECodeVerifier();
     const challenge = await client.calculatePKCECodeChallenge(verifier);
     const browser = randomBytes(32).toString('base64url');
-    // Used and lapsed requests are removed as new ones come (spec 9.1).
+    // Used and lapsed requests are removed as new ones come (spec 9.1); so is the page address (it may hold an
+    // invitation token) of every link code that is used, replaced, dead of wrong tries or expired.
     await this.pool.query(`DELETE FROM oidc_requests WHERE used_at IS NOT NULL OR created_at < $1`, [new Date(now.getTime() - REQUEST_MINUTES * 60_000)]);
+    await this.pool.query(`UPDATE link_codes SET return_to = NULL WHERE return_to IS NOT NULL AND (consumed_at IS NOT NULL OR expires_at <= $1)`, [now]);
     await this.pool.query(
       `INSERT INTO oidc_requests (id, state_hash, browser_hash, nonce, code_verifier, provider, purpose, return_to, user_id, created_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
@@ -381,10 +383,14 @@ export class OidcService {
       if (row.consumed_at || row.expires_at <= now) return fail('no_valid_code');
       if (!safeEqual(row.code_hash, this.hashLinkCode(row.id, code))) {
         const attempts = row.attempts + 1;
-        await c.query(`UPDATE link_codes SET attempts = $2, consumed_at = $3 WHERE id = $1`, [row.id, attempts, attempts >= this.config.auth.maxCodeAttempts ? now : null]);
+        const dies = attempts >= this.config.auth.maxCodeAttempts;
+        await c.query(`UPDATE link_codes SET attempts = $2, consumed_at = $3, return_to = CASE WHEN $4 THEN NULL ELSE return_to END WHERE id = $1`, [
+          row.id, attempts, dies ? now : null, dies,
+        ]);
         return fail('wrong_code');
       }
-      await c.query(`UPDATE link_codes SET consumed_at = $2 WHERE id = $1`, [row.id, now]);
+      // Used once; the page address it kept (row.return_to, read above) is not kept any longer.
+      await c.query(`UPDATE link_codes SET consumed_at = $2, return_to = NULL WHERE id = $1`, [row.id, now]);
       const user = await findUserById(c, row.user_id, true);
       try {
         if (!user) throw new Refused('account', 'unknown', null);
@@ -571,7 +577,7 @@ export class OidcService {
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const id = uuidv7(now.getTime());
     // One live link code per person: a new one ends every other open one, whichever provider account it was for.
-    await c.query(`UPDATE link_codes SET consumed_at = $2 WHERE user_id = $1 AND consumed_at IS NULL`, [user.id, now]);
+    await c.query(`UPDATE link_codes SET consumed_at = $2, return_to = NULL WHERE user_id = $1 AND consumed_at IS NULL`, [user.id, now]);
     await c.query(
       `INSERT INTO link_codes (id, user_id, provider, issuer, subject, tenant_id, code_hash, second_check_reported, expires_at, created_at, return_to)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
@@ -593,9 +599,14 @@ export class OidcService {
   /** Tells the Enterprise Administrators that a provider is failing sign-ins, at most once an hour per provider. Never a secret or an address. */
   private async noticeProviderFailing(provider: SignInProvider, now: Date): Promise<void> {
     const kind = PROVIDER_FAILING_KIND[provider];
-    const recent = await this.pool.query(`SELECT 1 FROM notifications WHERE kind = $1 AND created_at > $2 LIMIT 1`, [kind, new Date(now.getTime() - 3_600_000)]);
-    if (recent.rowCount) return;
-    await notifyAdmins(this.pool, { kind, summary: PROVIDER_FAILING_TEXT[provider], link: '#/settings/sign-in', now, urgent: true });
+    try {
+      const recent = await this.pool.query(`SELECT 1 FROM notifications WHERE kind = $1 AND created_at > $2 LIMIT 1`, [kind, new Date(now.getTime() - 3_600_000)]);
+      if (recent.rowCount) return;
+      await notifyAdmins(this.pool, { kind, summary: PROVIDER_FAILING_TEXT[provider], link: '#/settings/sign-in', now, urgent: true });
+    } catch (err) {
+      // The person is still told the provider failed: a notice that cannot be queued never turns that into an error page.
+      this.log.error(`the notice that ${provider} sign-in is failing could not be queued (${(err as Error)?.name ?? typeof err})`);
+    }
   }
 
   private hashLinkCode(id: string, code: string): string {

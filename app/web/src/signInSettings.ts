@@ -42,6 +42,7 @@ const TEST_FAILURES: Record<string, string> = {
   tenant: "The test did not work: that Microsoft account is not from your organisation's tenant, or its address is not on an approved domain. Check the tenant ID, and sign in with your work account.",
   other_user: 'The test did not work: you signed in at Microsoft as someone else. Sign in at Microsoft as yourself, then try again.',
   expired: 'The test took too long. Start it again.',
+  busy: 'Too many sign-ins at once. Wait a minute and try again.',
 };
 
 /** The plain result line a test sign-in leaves in the address (`?test=failed&reason=` or `?googleTest=ok&address=`), or null. */

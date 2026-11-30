@@ -698,6 +698,79 @@ describe('sign in with Microsoft or Google', { skip: SKIP_NO_DB }, () => {
     assert.ok(reasons.includes('link_refused'));
   });
 
+  test('one address is refused at the 201st callback in a minute, while another address still gets through (final round)', async () => {
+    await t.close();
+    t = await startTestApp(undefined, { protectedKeyFile: keyFile(dir), oidcIssuers: fake.issuers(), trustProxy: 1 });
+    const from = async (ip: string) =>
+      (await fetch(`${t.base}/auth/oidc/microsoft/callback?state=none&code=x`, { redirect: 'manual', headers: { 'X-Forwarded-For': ip } })).headers.get('location');
+    for (let i = 0; i < 200; i++) assert.equal(await from('203.0.113.1'), failed('expired'), `callback ${i + 1}`);
+    assert.equal(await from('203.0.113.1'), failed('busy'), 'the 201st from one address is refused');
+    assert.equal(await from('203.0.113.2'), failed('expired'), 'another address is not affected');
+    t.clock.advanceSeconds(60);
+    assert.equal(await from('203.0.113.1'), failed('expired'), 'a minute later the address is let through again');
+  });
+
+  test("a busy refusal of a Test start returns to the Sign-in settings page (final round)", async () => {
+    const start = async (purpose: string) =>
+      (await fetch(`${t.base}/auth/oidc/microsoft/start?purpose=${purpose}`, { redirect: 'manual' })).headers.get('location');
+    for (let i = 0; i < 30; i++) assert.notEqual(await start('sign_in'), failed('busy'));
+    assert.equal(await start('test'), `${APP}/#/settings/sign-in?test=failed&reason=busy`);
+    assert.equal(await start('sign_in'), failed('busy'));
+  });
+
+  test('a notice that cannot be queued never turns a failing provider into an error page (final round)', async () => {
+    await seedUser(t.pool, 'sam@example.org');
+    await t.pool.query(`ALTER TABLE notifications RENAME TO notifications_away`);
+    try {
+      fake.failNextToken('drop');
+      const a = await signIn('microsoft', hint('sam-oid', 'sam@example.org', ORG));
+      assert.equal(a.status, 302);
+      assert.equal(a.location, failed('provider'));
+    } finally {
+      await t.pool.query(`ALTER TABLE notifications_away RENAME TO notifications`);
+    }
+  });
+
+  test('a link code keeps no page address once used, replaced, dead or expired; lapsed requests are removed (final round)', async () => {
+    await microsoft(true);
+    const pat = await seedUser(t.pool, 'pat@partnerco.example');
+    const kim = await seedUser(t.pool, 'kim@partnerco.example');
+    await t.pool.query(`UPDATE users SET outside = true WHERE id = ANY($1)`, [[pat, kim]]);
+    const returnTos = async () => (await rows(`SELECT return_to FROM link_codes ORDER BY created_at, id`)).map((r) => r.return_to);
+    const linkCode = (a: Answer, code: string) =>
+      fetch(`${t.base}/auth/oidc/link-code`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookieNamed(a, 'kainow_link')! },
+        body: JSON.stringify({ code }),
+      });
+    // Replaced: a new code for the same person ends the old one, and the old one's page address goes.
+    assert.equal((await signIn('microsoft', hint('pat-oid', 'pat@partnerco.example', OTHER), { returnTo: '#/invitations/tok1' })).location, failed('link_code'));
+    t.clock.advanceSeconds(61);
+    const second = await signIn('microsoft', hint('pat-oid', 'pat@partnerco.example', OTHER), { returnTo: '#/invitations/tok2' });
+    assert.equal(second.location, failed('link_code'));
+    assert.deepEqual(await returnTos(), [null, '#/invitations/tok2']);
+    // Dead of wrong tries.
+    const wrong = differentCode(t.sender.lastLinkCode('pat@partnerco.example'));
+    for (let i = 0; i < 5; i++) assert.equal((await linkCode(second, wrong)).status, 401);
+    assert.deepEqual(await returnTos(), [null, null]);
+    // Used: the page is still returned to, but not kept.
+    t.clock.advanceSeconds(61);
+    const third = await signIn('microsoft', hint('pat-oid-2', 'pat@partnerco.example', OTHER), { returnTo: '#/invitations/tok3' });
+    assert.equal(third.location, failed('link_code'));
+    const used = await linkCode(third, t.sender.lastLinkCode('pat@partnerco.example'));
+    assert.equal(used.status, 200);
+    assert.equal(((await used.json()) as { returnTo: string }).returnTo, '#/invitations/tok3');
+    assert.deepEqual(await returnTos(), [null, null, null]);
+    // Expired: swept at the next start. A started but never answered request is removed once lapsed.
+    assert.equal((await signIn('microsoft', hint('kim-oid', 'kim@partnerco.example', OTHER), { returnTo: '#/invitations/tok4' })).location, failed('link_code'));
+    assert.equal((await fetch(`${t.base}/auth/oidc/google/start`, { redirect: 'manual' })).status, 302);
+    assert.deepEqual(await rows(`SELECT return_to FROM link_codes WHERE user_id = $1`, [kim]), [{ return_to: '#/invitations/tok4' }]);
+    t.clock.advanceMinutes(11);
+    assert.equal((await fetch(`${t.base}/auth/oidc/google/start`, { redirect: 'manual' })).status, 302);
+    assert.deepEqual(await returnTos(), [null, null, null, null]);
+    assert.equal((await rows(`SELECT count(*)::int AS n FROM oidc_requests`))[0].n, 1, 'only the request just started is kept');
+  });
+
   /** A fresh emailed-code session cookie for an existing person. */
   async function sessionCookieOf(email: string): Promise<string> {
     await fetch(`${t.base}/auth/request-code`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
