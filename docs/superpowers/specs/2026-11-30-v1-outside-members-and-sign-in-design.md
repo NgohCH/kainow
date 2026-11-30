@@ -1,6 +1,6 @@
 # Outside members, and sign-in with Microsoft or Google
 
-Status: Draft for the Product Owner, 30 November 2026. Decisions D147 to D151; settings C123 to C125.
+Status: Approved by the Product Owner, 30 November 2026. Decisions D147 to D151; settings C123 to C125.
 
 ## 1. Why
 
