@@ -5,6 +5,9 @@ import { uuidv7 } from '../common/uuid7';
 
 export type SignInMethod = 'email_code' | 'microsoft' | 'google';
 
+/** The one way a secret token (a session token, a sign-in request's state) is kept: its SHA-256, in hex. */
+export const tokenHash = (token: string): string => createHash('sha256').update(token).digest('hex');
+
 /**
  * The one place a session begins, for every way of signing in. The caller has already decided the person may
  * come in (and, for codes, consumed the code); this makes an invited account Active, clears its failed-code
@@ -26,7 +29,7 @@ export async function startSession(
   await c.query('INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at, method) VALUES ($1, $2, $3, $4, $5, $6)', [
     sessionId,
     user.id,
-    createHash('sha256').update(token).digest('hex'),
+    tokenHash(token),
     now,
     expiresAt,
     method,

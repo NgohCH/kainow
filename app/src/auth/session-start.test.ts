@@ -7,7 +7,7 @@ import { SKIP_NO_DB, resetPublicSchema, testDatabaseUrl } from '../testing/db';
 import { CaptureSender, FakeClock, testEnv } from '../testing/fakes';
 import { UsersService } from '../users/users.service';
 import { AuthService } from './auth.service';
-import { startSession } from './session-start';
+import { startSession, tokenHash } from './session-start';
 
 const EMAIL = 'ada@example.org';
 
@@ -63,5 +63,22 @@ describe('one session start for every sign-in method', { skip: SKIP_NO_DB }, () 
     assert.deepEqual(u, { status: 'active', failed_code_attempts: 0 });
     const s = (await pool.query('SELECT method, second_check_reported FROM sign_ins WHERE user_id = $1', [id])).rows;
     assert.deepEqual(s, [{ method: 'microsoft', second_check_reported: true }]);
+  });
+
+  test('a token from startSession resolves through resolveSession, and its hash is what is stored', async () => {
+    const id = (await pool.query('SELECT id FROM users WHERE email = $1', [EMAIL])).rows[0].id;
+    const c = await pool.connect();
+    let out: { token: string; sessionId: string };
+    try {
+      out = await startSession(c, { id, status: 'active' }, 'google', null, clock.now(), 12);
+    } finally {
+      c.release();
+    }
+    const resolved = await service.resolveSession(out.token);
+    assert.equal(resolved?.sessionId, out.sessionId);
+    assert.equal(resolved?.user.id, id);
+    const stored = (await pool.query('SELECT token_hash FROM sessions WHERE id = $1', [out.sessionId])).rows[0].token_hash;
+    assert.equal(stored, tokenHash(out.token));
+    assert.notEqual(stored, out.token);
   });
 });

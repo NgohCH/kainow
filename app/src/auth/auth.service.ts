@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import { writeAudit } from '../audit/audit';
@@ -8,7 +8,7 @@ import { PG_POOL } from '../db/database.module';
 import { RECOVERY_NO_LONGER_USABLE, acceptSetupOnSignIn, setupLapsed } from '../organisation/setup-accept';
 import { outsideForNewAccount } from '../people/outside';
 import { AuditSampler } from './request-limit';
-import { startSession } from './session-start';
+import { startSession, tokenHash } from './session-start';
 import { CODE_SENDER, CLOCK, type AuthContext, type AuthUser, type Clock, type CodeSender } from './tokens';
 
 interface UserRow {
@@ -41,8 +41,6 @@ export function normaliseEmail(raw: unknown): string | null {
   const email = raw.trim().toLowerCase();
   return email.length <= 254 && EMAIL_PATTERN.test(email) ? email : null;
 }
-
-const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
 
 function safeEqual(a: string, b: string): boolean {
   const left = Buffer.from(a);
@@ -191,7 +189,7 @@ export class AuthService {
       `SELECT s.id AS session_id, u.id, u.email, u.display_name, u.role, u.status, u.outside, u.locked_until, u.failed_code_attempts
          FROM sessions s JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > $2 AND u.status = 'active'`,
-      [sha256(token), this.clock()],
+      [tokenHash(token), this.clock()],
     );
     const row = rows[0];
     return row ? { user: toAuthUser(row), sessionId: row.session_id } : null;
