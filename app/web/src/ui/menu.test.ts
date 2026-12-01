@@ -189,3 +189,11 @@ test('currentMenuHref: a list opened from a Home number marks its own item, quer
   assert.equal(currentMenuHref('#/leadership?sort=overdue&status=draft,planned'), '#/leadership');
   assert.equal(currentMenuHref('#/analytics?panel=problems'), '#/admin/analytics');
 });
+
+test('at 375 px the person button keeps its size, so the top bar does not scroll sideways', () => {
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  // Shrinking it squeezed the button below its initial, which then stuck out past the right edge of the page.
+  const rule = /(?:^|\})\s*(?:\/\*[^*]*\*\/\s*)?\.person-menu \{([^}]*)\}/.exec(css);
+  assert.ok(rule, 'styles.css has a .person-menu rule');
+  assert.match(rule[1], /flex: none/);
+});

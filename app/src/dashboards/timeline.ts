@@ -16,9 +16,9 @@ export const MAX_SPAN_DAYS = 731;
 const DAY_MS = 86_400_000;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** True for a real calendar date written YYYY-MM-DD. */
+/** True for a real calendar date written YYYY-MM-DD. Year 0000 is refused: there is no year zero. */
 export function isDay(s: string): boolean {
-  if (!DAY_RE.test(s)) return false;
+  if (!DAY_RE.test(s) || s.startsWith('0000')) return false;
   const d = new Date(`${s}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
