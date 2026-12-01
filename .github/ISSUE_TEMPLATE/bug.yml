@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         **Do not paste meeting content, keys, passwords or personal data.**
-        Describe the problem in your own words instead.
+        Describe it in your own words.
   - type: textarea
     id: steps
     attributes:

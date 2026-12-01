@@ -8,7 +8,7 @@
  * tag whose message is the CHANGELOG.md section, verifies it exactly as an
  * installation will, then (without --dry-run) asks before pushing and creating the
  * GitHub release (a pre-release for a candidate X.Y.Z-rc.N; a final release also needs the
- * feedback email in app/web/src/release-info.ts). --dry-run does the work in a throwaway clone and pushes nothing.
+ * feedback email in app/web/src/release-info.ts and in SECURITY.md). --dry-run does the work in a throwaway clone and pushes nothing.
  * No dependencies. Exit 0 ok, 1 refused or failed, 2 usage.
  */
 import { spawnSync } from 'node:child_process';
@@ -22,6 +22,8 @@ const NAMESPACE = 'git';
 const SIGNERS = 'release/release-signers';
 const GOOD = new RegExp(`^Good "${NAMESPACE}" signature for ${PRINCIPAL} with \\S+ key \\S+`, 'm');
 const KEY_RE = /(ssh-[a-z0-9-]+|ecdsa-sha2-[a-z0-9]+|sk-[a-z0-9@.-]+)\s+([A-Za-z0-9+/=]+)/;
+
+const SECURITY_PLACEHOLDER = '<feedback email: to be added before v0.1.0>';
 
 class Refusal extends Error {}
 const refuse = (m) => {
@@ -165,6 +167,13 @@ function checks(repo, version) {
   if (!signerKeys(signers).includes(pub)) refuse(`The signing key is not listed in ${SIGNERS}.`);
   if (!isRc(version) && !feedbackEmail(repo)) {
     refuse('Set the feedback email in app/web/src/release-info.ts before a final release.');
+  }
+  if (!isRc(version)) {
+    const file = join(repo, 'SECURITY.md');
+    const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+    if (text.includes(SECURITY_PLACEHOLDER) || !text.includes(feedbackEmail(repo))) {
+      refuse('Put the feedback email in SECURITY.md before a final release (the same address as in app/web/src/release-info.ts).');
+    }
   }
   const log = join(repo, 'CHANGELOG.md');
   const section = existsSync(log) ? changelogSection(readFileSync(log, 'utf8'), version) : null;

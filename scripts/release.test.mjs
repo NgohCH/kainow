@@ -83,7 +83,7 @@ describe('scripts/release.mjs', { skip }, () => {
   }
 
   /** A bare origin plus a work clone on main with a signed-release-ready layout. */
-  function setup({ signers, key, changelog = CHANGELOG, tags = [], email = 'feedback@example.org' }) {
+  function setup({ signers, key, changelog = CHANGELOG, tags = [], email = 'feedback@example.org', security }) {
     const id = ++n;
     const origin = join(root, `origin${id}.git`);
     const work = join(root, `work${id}`);
@@ -109,6 +109,7 @@ describe('scripts/release.mjs', { skip }, () => {
     put('CHANGELOG.md', changelog);
     put('app/web/src/release-info.ts', `export const RELEASE_FEEDBACK = { issuesUrl: 'https://example.org/issues', email: '${email}' } as const;
 `);
+    put('SECURITY.md', security ?? `Email ${email || 'x'}\n`);
     put('release/release-signers', signers.map((k) => k.line).join('\n') + '\n');
     git(work, 'add', '-A');
     git(work, 'commit', '-q', '-m', 'initial');
@@ -295,6 +296,19 @@ describe('scripts/release.mjs', { skip }, () => {
     assert.match(r.stderr, /Set the feedback email in app\/web\/src\/release-info\.ts before a final release/);
     const withEmail = setup({ signers: [key], key, changelog: RC_LOG });
     assert.equal(release(withEmail.work, '0.1.0', '--dry-run').code, 0);
+  });
+
+  it('a final release is refused while SECURITY.md has the placeholder or another address; a candidate is not', () => {
+    const key = newKey('k11b');
+    const marker = 'Email <feedback email: to be added before v0.1.0>\n';
+    const a = setup({ signers: [key], key, changelog: RC_LOG, security: marker });
+    const r = release(a.work, '0.1.0', '--dry-run');
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /Put the feedback email in SECURITY\.md before a final release/);
+    const b = setup({ signers: [key], key, changelog: RC_LOG, security: 'Email other@example.org\n' });
+    assert.match(release(b.work, '0.1.0', '--dry-run').stderr, /Put the feedback email in SECURITY\.md/);
+    const c = setup({ signers: [key], key, changelog: RC_LOG, security: marker });
+    assert.equal(release(c.work, '0.1.0-rc.1', '--dry-run').code, 0);
   });
 
   it('orders candidates numerically and a final after its candidates', () => {
