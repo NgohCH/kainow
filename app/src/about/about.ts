@@ -36,7 +36,7 @@ const RELEASE_RE = /^\d+\.\d+\.\d+$/;
  * Where the source code of the running version is:
  * - KAINOW_SOURCE_URL when set (an http or https address): whoever runs a modified Kainow sets it to where their
  *   modified source is published;
- * - otherwise the GitHub repository the release check reads (KAINOW_RELEASE_REPO, default NgohCH/kainow), at the tag of
+ * - otherwise the GitHub repository the release check reads (KAINOW_RELEASE_REPO, default NgohCH/sawitclean), at the tag of
  *   the running release (v1.2.3) when the version is a release, or the repository itself for an unreleased build (0.0.0);
  * - otherwise (a release source that is not GitHub, or a malformed setting) the public repository.
  */

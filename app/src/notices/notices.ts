@@ -113,7 +113,7 @@ export function renderNotices(sections: Array<{ title: string; packages: Package
     '================================',
     '',
     'Kainow, Copyright (C) 2026 Ngoh Chee Hung, is licensed under the GNU Affero General Public License,',
-    'version 3 only (AGPL-3.0-only). Source code: https://github.com/NgohCH/kainow',
+    'version 3 only (AGPL-3.0-only). Source code: https://github.com/NgohCH/sawitclean',
     'It includes the components below, each under its own licence, with the notice that licence requires.',
   ];
   for (const s of sections) {
