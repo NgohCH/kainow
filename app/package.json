@@ -67,7 +67,7 @@
     "@types/node": "22.20.5",
     "@types/nodemailer": "8.0.2",
     "@types/pdfkit": "0.17.7",
-    "@types/pg": "8.15.5",
+    "@types/pg": "8.23.1",
     "typescript": "5.9.3"
   }
 }
