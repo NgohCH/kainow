@@ -207,7 +207,7 @@ export async function approveUpdate(pool: Pool, actorId: string, input: ApproveI
   await requireManager(pool, actorId);
   const reason = readReason(input.reason);
   const tag = typeof input.tag === 'string' ? input.tag.trim() : '';
-  if (!parseTag(tag)) throw new BadRequestException({ code: 'tag', message: 'Choose a release tag such as v1.2.3.' });
+  if (!parseTag(tag)) throw new BadRequestException({ code: 'tag', message: 'Choose a release tag such as v1.2.3 or v1.2.3-rc.1.' });
   const startsAt = readStart(input.startsAt);
   const minutes = readMinutes(input.expectedMinutes);
   windowOrThrow(startsAt, now, minutes);

@@ -163,6 +163,18 @@ describe('approving, rescheduling and cancelling updates', { skip: SKIP_NO_DB },
     assert.equal(n.body.code, 'not_newest_available');
   });
 
+  test('approve accepts a release-candidate tag on a release-candidate installation (D153)', async () => {
+    await pool.query(`INSERT INTO releases_seen (tag, commit, first_seen_at, notified_at) VALUES ('v0.1.0-rc.2', $1, $2, $2)`, ['c'.repeat(40), at(-HOUR)]);
+    await pool.query(`DELETE FROM releases_seen WHERE tag = 'v1.1.0'`);
+    const v = await approveUpdate(pool, admin, { tag: 'v0.1.0-rc.2', startsAt: at(3 * DAY).toISOString(), expectedMinutes: 45, reason: 'Next candidate' }, NOW, '0.1.0-rc.1');
+    assert.equal(v.state, 'approved');
+    assert.equal(v.tag, 'v0.1.0-rc.2');
+    assert.equal(v.fromVersion, '0.1.0-rc.1');
+    assert.equal(v.toVersion, '0.1.0-rc.2');
+    const row = (await pool.query(`SELECT tag FROM updates WHERE id = $1`, [v.id])).rows[0];
+    assert.equal(row.tag, 'v0.1.0-rc.2');
+  });
+
   test('approve: a window too close, too far or with a bad length is 400; an empty reason is 400', async () => {
     assert.equal((await refused(approve({ startsAt: at(10 * MIN).toISOString() }))).status, 400);
     assert.equal((await refused(approve({ startsAt: at(31 * DAY).toISOString() }))).status, 400);
