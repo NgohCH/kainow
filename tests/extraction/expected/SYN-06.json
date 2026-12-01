@@ -12,7 +12,7 @@
   { "id": "A9", "kind": "action", "key": "Timbalan Dekan akan tanya Dekan", "owner": "Timbalan Dekan" },
   { "id": "A10", "kind": "action", "key": "Setiausaha akan e-mel Wakil Unit ICT", "owner": "Setiausaha Jawatankuasa", "due": "hari ini" },
   { "id": "Q1", "kind": "question", "key": "adakah Dewan B cukup besar pada waktu puncak" },
-  { "id": "Q2", "kind": "question", "key": "will only approve it if the printing cost is reduced", "alsoKeys": ["Bajet ini belum diluluskan"] },
+  { "id": "Q2", "kind": "question", "key": "will only approve it if the printing cost is reduced", "draftAlsoKeys": ["Bajet ini belum diluluskan"] },
   { "id": "Q3", "kind": "question", "key": "final say on the poster design" },
   { "id": "R1", "kind": "risk", "key": "terpaksa datang sendiri" },
   { "id": "R2", "kind": "risk", "key": "fall back to paper forms" }

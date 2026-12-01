@@ -39,6 +39,8 @@ The prompt also requires one contiguous passage per quote. Quotes built from sep
 ## What the score means
 
 - An expected item may list `alsoKeys`: other phrases that count as capturing it, for an item the notes state in more than one place (in the discussion and again in the action list). Add one only after a person has confirmed the model's output captured the item by meaning.
+- A drafted alternative phrase goes in `draftAlsoKeys`, which the scorer ignores. `make-review.mjs` lists each one on the review sheet, with whether a model quote contains it. When both reviewers confirm that quote captured the item by meaning, move the phrase by hand from `draftAlsoKeys` to `alsoKeys`; remove the ones they reject.
+- Each `key` must appear exactly once in its input, so a match points at one passage. `score.test.mjs` checks this, and that every `alsoKeys` and `draftAlsoKeys` phrase is in the input.
 - The key-phrase match is an automated proxy. It doesn't judge meaning. A human reviewer must still adjudicate the expected items (R19) before a pass counts.
 - `expected/*.json` files are DRAFTS and are not adjudicated. `SET.md` lists the inputs (language, words, items, what each tests) and the passages written as deliberate non-items.
 - Real meeting notes must stay outside the repo. Point `KAINOW_TEST_INPUTS` at a folder on your computer. `out/` is git-ignored.

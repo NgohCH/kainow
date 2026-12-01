@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { scoreSupported, scoreCaptured, passes } from "./score.mjs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { scoreSupported, scoreCaptured, passes, normalise } from "./score.mjs";
+import { scoreRunDir, renderReport, sizeBucket, storedForm } from "./report.mjs";
 
 const input = "Orang B akan menyemak senarai pelajar.\nNo one should announce the new date.";
 
@@ -51,10 +56,6 @@ test("passes only when both thresholds are met", () => {
 });
 
 // ---- Scoring saved assessment outputs (run.mjs --from <dir>) ----
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { scoreRunDir, renderReport, sizeBucket } from "./report.mjs";
 
 const thresholds = { supportedProposals: 0.95, expectedItemsCaptured: 0.9 };
 
@@ -221,11 +222,6 @@ test("a cost.js that exists but fails to load is not reported as not found", () 
 });
 
 // ---- The assessment set (SET.md): draft references match their inputs ----
-import { readdirSync } from "node:fs";
-import { dirname } from "node:path";
-import { fileURLToPath } from "node:url";
-import { normalise } from "./score.mjs";
-import { storedForm } from "./report.mjs";
 
 const setDir = dirname(fileURLToPath(import.meta.url));
 const setInputs = join(setDir, "inputs", "synthetic");
@@ -241,7 +237,7 @@ function readMatrix() {
   return rows;
 }
 
-test("assessment set: every expected key and alsoKeys phrase is found verbatim in its input", () => {
+test("assessment set: every key is found exactly once in its input, every alsoKeys and draftAlsoKeys phrase at least once", () => {
   const files = readdirSync(setExpected).filter((f) => f.endsWith(".json"));
   assert.ok(files.length >= 12, `at least 12 expected files, found ${files.length}`);
   for (const f of files) {
@@ -254,10 +250,12 @@ test("assessment set: every expected key and alsoKeys phrase is found verbatim i
       assert.ok(!ids.has(item.id), `${f}: duplicate id ${item.id}`);
       ids.add(item.id);
       assert.ok(["decision", "action", "question", "risk"].includes(item.kind), `${f} ${item.id}: kind ${item.kind}`);
-      for (const k of [item.key, ...(item.alsoKeys ?? [])]) {
+      for (const k of [item.key, ...(item.alsoKeys ?? []), ...(item.draftAlsoKeys ?? [])]) {
         assert.ok(typeof k === "string" && k.trim(), `${f} ${item.id}: empty key`);
         assert.ok(text.includes(normalise(k)), `${f} ${item.id}: "${k}" is not in ${exp.input}`);
       }
+      const times = text.split(normalise(item.key)).length - 1;
+      assert.equal(times, 1, `${f} ${item.id}: key "${item.key}" appears ${times} times; a key must be distinctive`);
     }
   }
 });
@@ -284,5 +282,15 @@ test("assessment set: coverage rules hold (languages, long inputs, size buckets,
   assert.ok(rows.filter((r) => r.longInput).length >= 3, "at least 3 inputs of 5,000-8,000 words");
   assert.ok(rows.filter((r) => r.items < 5).length >= 2, "at least 2 short meetings under 5 items");
   assert.ok(rows.filter((r) => r.bucket === "21-40 items").length >= 1, "at least one input with 21-40 items");
-  assert.ok(rows.filter((r) => /non-commitment/i.test(r.line)).length >= 2, "at least 2 inputs with non-commitments");
+  // A row that claims non-commitments quotes them: "non-commitments ("phrase", "phrase")". Each phrase must be in that input.
+  const withNonCommitments = rows.filter((r) => /non-commitments \(/i.test(r.line));
+  assert.ok(withNonCommitments.length >= 2, "at least 2 inputs with non-commitments");
+  for (const r of withNonCommitments) {
+    const list = r.line.match(/non-commitments \(([^)]*)\)/i)[1];
+    const phrases = [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    assert.ok(phrases.length >= 1, `${r.file}: no non-commitment phrase quoted in SET.md`);
+    const text = normalise(storedForm(readFileSync(join(setInputs, r.file), "utf8")));
+    for (const p of phrases) assert.ok(text.includes(normalise(p)), `${r.file}: non-commitment "${p}" is not in the input`);
+  }
 });
+
