@@ -35,6 +35,15 @@ describe('ops common', () => {
     assert.equal(d.protectedKeyFile, '/run/k');
   });
 
+  test('KAINOW_REQUIRE_PROTECTED_KEY reaches ops: unset or false is optional, true required, anything else refused', () => {
+    const base = { DATABASE_URL: 'postgres://u:p@db/x', KAINOW_BACKUP_DIR: '/backups' };
+    assert.equal(loadOpsConfig(base).requireProtectedKey, false);
+    assert.equal(loadOpsConfig({ ...base, KAINOW_REQUIRE_PROTECTED_KEY: '' }).requireProtectedKey, false);
+    assert.equal(loadOpsConfig({ ...base, KAINOW_REQUIRE_PROTECTED_KEY: 'false' }).requireProtectedKey, false);
+    assert.equal(loadOpsConfig({ ...base, KAINOW_REQUIRE_PROTECTED_KEY: ' true ' }).requireProtectedKey, true);
+    assert.throws(() => loadOpsConfig({ ...base, KAINOW_REQUIRE_PROTECTED_KEY: 'yes' }), /KAINOW_REQUIRE_PROTECTED_KEY must be true or false/);
+  });
+
   test('the code migration level is the highest file', () => {
     const dir = mkdtempSync(join(tmpdir(), 'kainow-mig-'));
     try {

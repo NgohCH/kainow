@@ -58,6 +58,9 @@ export const SOURCE_TEXT = {
   failed: (ids: string[]) =>
     `${OPS_FAILURES.source_files_failed} Not copied (${ids.length}): stored file ${ids.slice(0, 10).join(', ')}${ids.length > 10 ? ` and ${ids.length - 10} more` : ''}.`,
   failedFile: (id: string) => `Not copied: stored file ${id}`,
+  /** M6: the run still succeeded (degraded): its database part is whole. */
+  degraded: (ids: string[]) =>
+    `The backup succeeded without ${ids.length} source file${ids.length === 1 ? '' : 's'}: the database part is complete and can be restored; the next backup tries ${ids.length === 1 ? 'it' : 'them'} again.`,
 } as const;
 
 const sha256 = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
@@ -490,7 +493,7 @@ async function restoreLocked(deps: RestoreSourceFilesDeps, key: BackupKey): Prom
     if (!gone) continue;
     missing++;
     const sha = f.sha256;
-    const plain = sha ? await readStoreFile(filesDir, sha, key) : null;
+    const plain = sha ? await readStoreFile(filesDir, sha, key, f.size_bytes === null ? null : Number(f.size_bytes)) : null;
     if (!plain) {
       notInStore.push(f.id);
       continue;
@@ -522,18 +525,26 @@ async function restoreLocked(deps: RestoreSourceFilesDeps, key: BackupKey): Prom
   return notInStore.length + notPut.length + unchecked === 0 ? 0 : 1;
 }
 
-/** The decrypted store file, only when it is there under this key and its content has the recorded SHA-256. */
-async function readStoreFile(filesDir: string, sha: string, key: BackupKey): Promise<Buffer | null> {
+/**
+ * The decrypted store file, only when it is there under this key and its content has the recorded SHA-256 (and size,
+ * when recorded). M6: the check is made on a stream first, so a file that is wrong is never held in memory; only a file
+ * that checks out is read once more into a single buffer of its size, hashed again as it is read, because the storage
+ * connector's upload takes the bytes whole.
+ */
+async function readStoreFile(filesDir: string, sha: string, key: BackupKey, size: number | null): Promise<Buffer | null> {
   const path = storePath(filesDir, key.id, sha);
   if (!existsSync(path) || storeFileKeyId(path) !== key.id) return null;
-  const parts: Buffer[] = [];
+  const first = sha256Stream();
+  let length = 0;
   try {
     await pipeline(
       createReadStream(path),
       decryptStream(key),
+      first,
       new Writable({
         write(chunk: Buffer, _e, cb) {
-          parts.push(chunk);
+          length += chunk.length;
+          chunk.fill(0);
           cb();
         },
       }),
@@ -541,9 +552,30 @@ async function readStoreFile(filesDir: string, sha: string, key: BackupKey): Pro
   } catch {
     return null;
   }
-  const plain = Buffer.concat(parts);
-  for (const p of parts) p.fill(0);
-  if (sha256(plain) !== sha) {
+  if (first.digest() !== sha || (size !== null && length !== size)) return null;
+  const plain = Buffer.alloc(length);
+  let at = 0;
+  const second = sha256Stream();
+  try {
+    await pipeline(
+      createReadStream(path),
+      decryptStream(key),
+      second,
+      new Writable({
+        write(chunk: Buffer, _e, cb) {
+          if (at + chunk.length > length) return cb(new Error('longer than checked'));
+          chunk.copy(plain, at);
+          at += chunk.length;
+          chunk.fill(0);
+          cb();
+        },
+      }),
+    );
+  } catch {
+    plain.fill(0);
+    return null;
+  }
+  if (at !== length || second.digest() !== sha) {
     plain.fill(0);
     return null;
   }

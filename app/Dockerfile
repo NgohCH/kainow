@@ -19,16 +19,42 @@ COPY src ./src
 # Tests and their helpers are not shipped.
 RUN npx tsc -p tsconfig.json && find dist -name '*.test.js' -delete && rm -rf dist/testing
 
+# --- the server's production dependencies: what the image runs, and what the third-party notices list ---
+FROM node:22.23.4-bookworm-slim AS deps
+WORKDIR /build
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+
+# --- THIRD-PARTY-NOTICES.txt: every production dependency of the server and of the web app, and the PDF fonts ---
+# npm ls --omit=dev lists the web app's production dependencies only (what its bundle ships), not its build tools.
+FROM node:22.23.4-bookworm-slim AS notices
+WORKDIR /n
+COPY --from=deps /build/package.json /build/package-lock.json ./server/
+COPY --from=deps /build/node_modules ./server/node_modules
+COPY --from=web /build/web/package.json /build/web/package-lock.json ./web/
+COPY --from=web /build/web/node_modules ./web/node_modules
+COPY --from=api /build/dist/notices ./notices
+COPY assets/fonts/OFL.txt ./fonts/OFL.txt
+RUN node notices/notices-cli.js "Server=/n/server" "Web app=/n/web" "file:Noto Sans fonts (PDF outputs)|OFL-1.1=/n/fonts/OFL.txt" > THIRD-PARTY-NOTICES.txt   && grep -q '^== Web app' THIRD-PARTY-NOTICES.txt
+
 # --- what actually runs: production dependencies only, no compiler, no tests, not root ---
 FROM node:22.23.4-bookworm-slim AS runtime
 ENV NODE_ENV=production
+# Debian security fixes released since the base image was built, and no npm/npx/corepack: nothing here runs them (every
+# command is `node dist/...`), and npm's own bundled packages carry known vulnerabilities (the CI image scan, review M10).
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+COPY --from=deps /build/node_modules ./node_modules
 COPY --from=api /build/dist ./dist
 COPY migrations ./migrations
 COPY assets ./assets
 COPY --from=web /build/web/dist ./web/dist
+# The licence, the copyright notice and the third-party notices travel with the image (AGPL-3.0-only; see NOTICE). The
+# server answers them at /LICENSE.txt, /NOTICE.txt and /THIRD-PARTY-NOTICES.txt, linked from the web app's About page.
+# app/LICENSE and app/NOTICE are copies of the repository root's (the build context is app/); a test keeps them equal.
+COPY LICENSE NOTICE ./
+COPY --from=notices /n/THIRD-PARTY-NOTICES.txt ./
 USER node
 EXPOSE 3000
 CMD ["node", "dist/main.js"]

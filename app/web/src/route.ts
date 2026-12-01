@@ -19,9 +19,9 @@ export function parseRoute(hash: string): { path: string; query: URLSearchParams
 }
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-/** A real calendar day written YYYY-MM-DD (not 2026-02-30). */
+/** A real calendar day written YYYY-MM-DD (not 2026-02-30, and not year 0000: there is no year zero). */
 export const isDay = (d: string | null | undefined): d is string =>
-  !!d && DAY_RE.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+  !!d && DAY_RE.test(d) && !d.startsWith('0000') && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const pick = <T extends string>(allowed: readonly T[], v: string | null): T | undefined => (v !== null && (allowed as readonly string[]).includes(v) ? (v as T) : undefined);
 const STATUSES = Object.keys(STATUS_LABEL) as ProjectStatus[];

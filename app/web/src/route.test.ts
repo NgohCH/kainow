@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULT_FILTERS } from './analytics.ts';
-import { analyticsFilter, filterChip, leadershipFilter, myTasksFilter, myTasksChip, needsYouFilter, parseRoute, projectsChip, projectsFilter } from './route.ts';
+import { analyticsFilter, isDay, filterChip, leadershipFilter, myTasksFilter, myTasksChip, needsYouFilter, parseRoute, projectsChip, projectsFilter } from './route.ts';
 
 const P = '0b7a6c1e-2f4d-4a8b-9c3e-5d6f7a8b9c0d';
 const q = (s: string) => parseRoute(`#/x?${s}`).query;
@@ -91,4 +91,12 @@ test('a chip names the filter and clears back to the bare page', () => {
   assert.equal(projectsChip({ has: 'due', from: '2026-12-07', to: '2026-12-13' })?.text, 'Showing: projects with tasks due 7 Dec 2026 to 13 Dec 2026');
   assert.equal(projectsChip({ sort: 'onTime' })?.text, 'Showing: current projects by on-time completion');
   assert.equal(projectsChip({ has: 'risks' })?.clearHref, '#/projects');
+});
+
+test('isDay rejects year 0000 but accepts real days', () => {
+  assert.equal(isDay('0000-01-01'), false);
+  assert.equal(isDay('0001-01-01'), true);
+  assert.equal(isDay('2026-02-28'), true);
+  assert.equal(isDay('2026-02-30'), false);
+  assert.equal(isDay(null), false);
 });

@@ -4,7 +4,7 @@ import { DbStorageConnectorFactory } from '../storage/connector-factory';
 import { makeStorageNotify } from '../storage/notices';
 import { flagStoredFile } from '../storage/source-files';
 import { runBackup } from './backup';
-import { loadOpsConfig } from './config';
+import { PROTECTED_KEY_REQUIRED_BACKUP, loadOpsConfig } from './config';
 import { PgTools } from './pg-tools';
 import { StoredSourceFiles } from './source-files';
 
@@ -26,6 +26,7 @@ async function main(): Promise<number> {
   let keyProblem = false;
   const protectedKey = loadProtectedKey(config.protectedKeyFile, () => (keyProblem = true));
   if (keyProblem) console.error('The protected key file could not be read; a backup of the source area will fail.');
+  if (config.requireProtectedKey && !protectedKey) console.error(PROTECTED_KEY_REQUIRED_BACKUP);
   const pool = new Pool({ connectionString: config.databaseUrl });
   pool.on('error', () => undefined); // an idle client dropping must not crash the run; the next query reports it
   const clock = () => new Date();

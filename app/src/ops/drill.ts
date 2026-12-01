@@ -9,7 +9,7 @@
  * The drill database's connection string is built here and never printed. The last output line of a drill is
  * `run <id> <outcome>`.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -23,7 +23,7 @@ import type { OpsConfig } from './config';
 import { type BackupKey, BackupCryptoError, decryptStream, loadBackupKey } from './crypto';
 import { type BackupSummary, type Manifest, SET_FILES, readSet } from './manifest';
 import { notifyAdmins } from './notify';
-import type { PgTools } from './pg-tools';
+import type { PgLogin, PgTools } from './pg-tools';
 import { type Check, type CheckName, sealedChecks } from './sealed-checks';
 import { loadOpsSettings } from './settings';
 import { checkSourceFiles } from './source-files';
@@ -66,6 +66,9 @@ export const DRILL_TEXT = {
   overTarget: 'Passed — over the 4-hour target.',
   recordFailed: 'The drill result could not be recorded in the database.',
   unexpected: 'The restore drill stopped unexpectedly.',
+  /** M6: shown (and kept in the restore check) when the drill could not make its own role. */
+  noDrillRole:
+    "The drill restored as the database's own user, because Kainow could not create a separate drill role (the database user needs the CREATEROLE right). A tampered backup set would then run with that user's rights.",
 } as const;
 
 const CHECK_ORDER: readonly CheckName[] = [
@@ -132,11 +135,40 @@ function parseArgs(argv: string[]): Args | null {
   return { kind: 'drill', set, keep, sample };
 }
 
-/** The drill database's connection string: the live one with another database name. Never printed. */
-function drillUrl(databaseUrl: string, name: string): string {
+/** The drill database's connection string: the live one with another database name (and the drill role). Never printed. */
+function drillUrl(databaseUrl: string, name: string, as: PgLogin | null): string {
   const u = new URL(databaseUrl);
   u.pathname = `/${name}`;
+  if (as) {
+    u.username = encodeURIComponent(as.user);
+    u.password = encodeURIComponent(as.password);
+  }
   return u.toString();
+}
+
+/**
+ * M6 (review defect 6): the drill restores, counts and opens sealed values as a login role made for this drill alone,
+ * named as its database: no superuser, no CREATEDB or CREATEROLE, owner of the drill database only, with no rights in the
+ * live database. A tampered set then runs with that role's rights, not the live superuser's. Null when the role cannot be
+ * made (the database user lacks CREATEROLE): the drill then runs as before, as DATABASE_URL's user, and says so.
+ */
+async function makeDrillRole(pool: Pool, name: string): Promise<PgLogin | null> {
+  if (!DRILL_DB.test(name)) return null;
+  const password = randomBytes(24).toString('hex'); // hex: safe inside the quoted literal, never printed or stored
+  try {
+    await pool.query(
+      `CREATE ROLE ${quoteIdent(name)} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT CONNECTION LIMIT 4 PASSWORD '${password}'`,
+    );
+  } catch {
+    return null;
+  }
+  return { user: name, password };
+}
+
+/** Drops the drill role of that name if there is one (after its database is gone); best effort. */
+async function dropDrillRole(pool: Pool, name: string): Promise<void> {
+  if (!DRILL_DB.test(name)) return;
+  await pool.query(`DROP ROLE IF EXISTS ${quoteIdent(name)}`).catch(() => undefined);
 }
 
 export const quoteIdent = (s: string) => `"${s.replace(/"/g, '""')}"`;
@@ -144,6 +176,7 @@ export const quoteIdent = (s: string) => `"${s.replace(/"/g, '""')}"`;
 async function dropDatabase(pool: Pool, name: string): Promise<void> {
   if (!DRILL_DB.test(name)) throw new Error('refused');
   await pool.query(`DROP DATABASE IF EXISTS ${quoteIdent(name)} WITH (FORCE)`);
+  await dropDrillRole(pool, name);
 }
 
 async function fileSha256(path: string): Promise<string | null> {
@@ -383,10 +416,13 @@ async function steps(
   }
   st.set({ name: 'space', result: 'passed' });
 
-  // 3. The temporary database.
+  // 3. The temporary database, owned by the drill's own role when one can be made (M6).
+  const role = await makeDrillRole(pool, dbName);
+  if (!role) deps.err(DRILL_TEXT.noDrillRole);
   try {
-    await pool.query(`CREATE DATABASE ${quoteIdent(dbName)}`);
+    await pool.query(`CREATE DATABASE ${quoteIdent(dbName)}${role ? ` OWNER ${quoteIdent(role.user)}` : ''}`);
   } catch {
+    if (role) await dropDrillRole(pool, dbName);
     st.failed('restore', DETAIL.restoreBad, 'drill_database_failed');
     return;
   }
@@ -394,7 +430,7 @@ async function steps(
 
   // 4. Restore; the clock starts here.
   const clockStart = deps.now();
-  const restored = await restoreDump(deps, dbName, dumpFile, key, floor);
+  const restored = await restoreDump(deps, dbName, dumpFile, key, floor, { as: role ?? undefined });
   if (restored === 'crypto') {
     st.failed('decrypt', DETAIL.decryptBad);
     return;
@@ -412,9 +448,9 @@ async function steps(
     st.failed('restore', DETAIL.restoreBad, 'drill_database_failed');
     return;
   }
-  st.set({ name: 'restore', result: 'passed' });
+  st.set({ name: 'restore', result: 'passed', ...(role ? {} : { detail: DRILL_TEXT.noDrillRole }) });
 
-  const drillPool = new Pool({ connectionString: drillUrl(config.databaseUrl, dbName), max: 2 });
+  const drillPool = new Pool({ connectionString: drillUrl(config.databaseUrl, dbName, role), max: 2 });
   drillPool.on('error', () => undefined);
   try {
     // 5. Row counts.
@@ -481,11 +517,11 @@ export async function restoreDump(
   dumpFile: string,
   key: BackupKey,
   floor: number,
-  options: { singleTransaction?: boolean } = {},
+  options: { singleTransaction?: boolean; as?: PgLogin } = {},
 ): Promise<'ok' | 'crypto' | 'space_low' | 'timeout' | 'failed'> {
   // A real restore runs as one transaction, so a failure or a killed run leaves the target empty; the drill does not need to.
   const args = ['--no-owner', '--exit-on-error', ...(options.singleTransaction ? ['--single-transaction'] : []), '-d', dbName];
-  const child = deps.tools.restore(args);
+  const child = options.as ? deps.tools.restore(args, options.as) : deps.tools.restore(args);
   const exited = exitOf(child);
   child.stdout?.resume();
   child.stderr?.resume(); // never printed: it can name hosts and databases

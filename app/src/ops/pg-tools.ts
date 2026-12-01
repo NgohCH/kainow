@@ -9,6 +9,12 @@ import { join } from 'node:path';
 
 type Tool = 'pg_dump' | 'pg_restore';
 
+/** Another login for one run (the drill's own least-privilege role); the password goes in PGPASSWORD like the other. */
+export interface PgLogin {
+  user: string;
+  password: string;
+}
+
 export class PgTools {
   constructor(
     private readonly connectionString: string,
@@ -19,8 +25,9 @@ export class PgTools {
     return this.run('pg_dump', args, true);
   }
 
-  restore(args: string[]): ChildProcess {
-    return this.run('pg_restore', args, true);
+  /** With `as`, pg_restore logs in as that role instead of DATABASE_URL's user (the drill, review M6). */
+  restore(args: string[], as?: PgLogin): ChildProcess {
+    return this.run('pg_restore', args, true, as);
   }
 
   /** `pg_restore --list` reading the archive from stdin. */
@@ -44,7 +51,7 @@ export class PgTools {
     return Number(m[1]);
   }
 
-  private connection(): Record<string, string> {
+  private connection(as?: PgLogin): Record<string, string> {
     let u: URL;
     try {
       u = new URL(this.connectionString);
@@ -56,15 +63,15 @@ export class PgTools {
     return {
       PGHOST: docker ? '127.0.0.1' : u.hostname,
       PGPORT: docker ? '5432' : u.port || '5432',
-      PGUSER: decodeURIComponent(u.username),
+      PGUSER: as ? as.user : decodeURIComponent(u.username),
       PGDATABASE: decodeURIComponent(u.pathname.replace(/^\//, '')),
-      PGPASSWORD: decodeURIComponent(u.password),
+      PGPASSWORD: as ? as.password : decodeURIComponent(u.password),
     };
   }
 
-  private run(tool: Tool, args: string[], connect: boolean): ChildProcess {
+  private run(tool: Tool, args: string[], connect: boolean, as?: PgLogin): ChildProcess {
     const docker = this.env.KAINOW_TEST_PG_DOCKER;
-    const conn = connect ? this.connection() : {};
+    const conn = connect ? this.connection(as) : {};
     if (docker) {
       const flags: string[] = [];
       const childEnv: NodeJS.ProcessEnv = { ...this.env };

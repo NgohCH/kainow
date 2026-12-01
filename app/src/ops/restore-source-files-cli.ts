@@ -2,7 +2,7 @@ import { Pool } from 'pg';
 import { loadProtectedKey } from '../quarantine/protected-key';
 import { DbStorageConnectorFactory } from '../storage/connector-factory';
 import { makeStorageNotify } from '../storage/notices';
-import { loadOpsConfig } from './config';
+import { PROTECTED_KEY_REQUIRED, loadOpsConfig } from './config';
 import { runRestoreSourceFiles } from './source-files';
 
 /**
@@ -24,6 +24,10 @@ async function main(): Promise<number> {
   let keyProblem = false;
   const protectedKey = loadProtectedKey(config.protectedKeyFile, () => (keyProblem = true));
   if (keyProblem) console.error('The protected key file could not be read; the source area cannot be reached without it.');
+  if (config.requireProtectedKey && !protectedKey) {
+    console.error(PROTECTED_KEY_REQUIRED);
+    return 2;
+  }
   const pool = new Pool({ connectionString: config.databaseUrl });
   pool.on('error', () => undefined);
   const clock = () => new Date();

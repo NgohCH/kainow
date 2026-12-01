@@ -21,7 +21,7 @@ import { OPS_FAILURES, withBackupLock } from './common';
 import type { OpsConfig } from './config';
 import { loadBackupKey } from './crypto';
 import { checkSet, chooseSet, quoteIdent, restoreDump, safeStat } from './drill';
-import { SET_FILES } from './manifest';
+import { type BackupSummary, type Manifest, SET_FILES } from './manifest';
 import type { PgTools } from './pg-tools';
 import { OPS_DEFAULTS } from './settings';
 import type { StatFs } from './storage-check';
@@ -80,6 +80,20 @@ export const RESTORE_TEXT = {
 
 const GB = 1024 ** 3;
 const MAX_REASON = 1_000;
+/** A set made before 0052 records only its encrypted dump: a custom-format dump is compressed, so assume this much more. */
+export const OLD_SET_EXPANSION = 5;
+
+/**
+ * The free space a restore of this set needs on the database disk (M6): the database's size when the set was made
+ * (`liveDatabaseBytes`, from the manifest, else backup.json) x 1.2, plus the floor, plus 2 GB, as the drill sizes itself
+ * from the live database. A set made before 0052 has no live size: its encrypted dump x OLD_SET_EXPANSION stands in.
+ */
+export function restoreSpaceNeeded(summary: Pick<BackupSummary, 'databaseBytes' | 'liveDatabaseBytes'>, manifest: Pick<Manifest, 'liveDatabaseBytes'>, floor: number): number {
+  const ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+  const live = ok(manifest.liveDatabaseBytes) ? manifest.liveDatabaseBytes : ok(summary.liveDatabaseBytes) ? summary.liveDatabaseBytes : null;
+  const size = live ?? (ok(summary.databaseBytes) ? summary.databaseBytes : 0) * OLD_SET_EXPANSION;
+  return size * 1.2 + floor + 2 * GB;
+}
 
 type Args = { set: string; reason: string };
 
@@ -185,11 +199,12 @@ async function restoreLocked(args: Args, deps: RestoreDeps): Promise<number> {
   }
   const manifest = checked.manifest;
 
-  // Space (spec 8.1 step 2a). There is no live database to measure, so the set's database size stands in for it, and the
-  // safe floor is the default (the target has no settings yet). The poll during pg_restore is the guard that matters.
+  // Space (spec 8.1 step 2a). There is no live database to measure, so the size the database had when the set was made
+  // stands in for it (M6: never the compressed, encrypted dump), and the safe floor is the default (the target has no
+  // settings yet). The poll during pg_restore is the guard that matters.
   const floor = OPS_DEFAULTS.safeFloorGb * GB;
   const stat = safeStat(deps.statfs, config.dbDataDir);
-  if (!stat || stat.free < chosen.summary.databaseBytes * 1.2 + floor + 2 * GB) {
+  if (!stat || stat.free < restoreSpaceNeeded(chosen.summary, manifest, floor)) {
     deps.err(RESTORE_TEXT.noSpace);
     return 1;
   }

@@ -8,6 +8,7 @@ import { StatTile } from '../ui/StatTile.tsx';
 import { orgSettingsProblem, settingsChangeText } from '../resourceScreens.ts';
 import { ResourceCatalogue } from './ResourceCatalogue.tsx';
 import { useReturnFocus } from './useReturnFocus.ts';
+import { byDisplayName } from '../person.ts';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -43,7 +44,7 @@ function Maintainers({ bare = false, onChanged }: { bare?: boolean; onChanged?: 
   }, []);
   useEffect(load, [load]);
   useEffect(() => {
-    api.get<{ users: Person[] }>('/users').then((r) => setPeople(r.users.filter((u) => u.status === 'active' && u.role !== 'enterprise_administrator')), () => setPeople([]));
+    api.get<{ users: Person[] }>('/users').then((r) => setPeople(r.users.filter((u) => u.status === 'active' && u.role !== 'enterprise_administrator').sort(byDisplayName)), () => setPeople([]));
   }, []);
 
   async function add(e: FormEvent) {

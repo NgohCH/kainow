@@ -4,7 +4,9 @@ import { join, resolve } from 'node:path';
 import type { LoggerService, LogLevel } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { aboutInfo, aboutMiddleware, defaultNoticesDir, sourceUrlFor } from './about/about';
 import { AppModule, type AppOptions } from './app.module';
+import { runningVersion } from './common/version';
 import type { AppConfig } from './config';
 
 /** Largest JSON body. Pasted notes can be up to 500,000 characters, which is about 2 MB in UTF-8. */
@@ -16,9 +18,9 @@ export const LOGO_BODY_LIMIT = '600kb';
 /** One place builds the application, so the real server and the tests share the same limits. */
 export async function createApp(
   config: AppConfig,
-  options: AppOptions & { logger?: false | LoggerService | LogLevel[]; webDir?: string } = {},
+  options: AppOptions & { logger?: false | LoggerService | LogLevel[]; webDir?: string; noticesDir?: string } = {},
 ): Promise<NestExpressApplication> {
-  const { logger, webDir: webDirOverride, ...appOptions } = options;
+  const { logger, webDir: webDirOverride, noticesDir: noticesDirOverride, ...appOptions } = options;
   const app = await NestFactory.create<NestExpressApplication>(AppModule.register(config, appOptions), {
     logger: logger ?? ['error', 'warn', 'log'],
     bodyParser: false,
@@ -45,6 +47,12 @@ export async function createApp(
     if (req.url.startsWith('/api/auth/oidc/')) req.url = req.url.slice('/api'.length);
     next();
   });
+
+  // The version, the licence and the source code's address (AGPL-3.0 section 13) at GET /about, and the licence, NOTICE and
+  // third-party notices the image carries at /LICENSE.txt, /NOTICE.txt and /THIRD-PARTY-NOTICES.txt: public, like the page.
+  const noticesDir = noticesDirOverride ?? defaultNoticesDir();
+  const version = runningVersion();
+  app.use(aboutMiddleware(aboutInfo(version, sourceUrlFor(process.env, config.release, version), noticesDir), noticesDir));
 
   // The review screen, built by `npm run build:web`. Served before the API routes, so it needs no sign-in;
   // it contains no data, and every API route still checks who is asking.

@@ -2,7 +2,8 @@
  * Resume from protective read-only mode (spec 7.3, D114, D116). Only an Enterprise Administrator (`operations.manage`),
  * with a reason, and only when every check passes:
  *   reading_fresh      the latest database_disk reading is younger than 10 minutes;
- *   space_above_floor  its free space is at or above the safe floor (1 GB = 1024^3 bytes, as storage-check);
+ *   space_above_floor  its free space is at least the safe floor plus 2 GB (1 GB = 1024^3 bytes, as storage-check): the
+ *                      margin keeps a disk sitting at the floor from switching the mode on and off every check (M6);
  *   database           the database answers;
  *   migrations_current the applied migration level matches the code;
  *   no_backup_running  no backup run is 'running'.
@@ -32,6 +33,8 @@ export interface ResumeCheck {
 /** A reading must be strictly younger than this for Resume (D114). */
 export const RESUME_READING_MAX_AGE_MS = 10 * 60_000;
 const GB = 1024 ** 3;
+/** Resume needs this much free space above the safe floor (hysteresis, review M6): the mode starts below the floor. */
+export const RESUME_MARGIN_BYTES = 2 * GB;
 const LINK = '#/admin/operations';
 
 export const RESUME_TEXT = {
@@ -61,7 +64,7 @@ export async function resumeChecks(db: Db, now: Date, settings: OpsSettings, cod
     .catch(() => undefined);
   return [
     await check('reading_fresh', async () => reading !== undefined && now.getTime() - reading.at.getTime() < RESUME_READING_MAX_AGE_MS),
-    await check('space_above_floor', async () => reading !== undefined && !reading.unavailable && reading.free !== null && Number(reading.free) >= settings.safeFloorGb * GB),
+    await check('space_above_floor', async () => reading !== undefined && !reading.unavailable && reading.free !== null && Number(reading.free) >= settings.safeFloorGb * GB + RESUME_MARGIN_BYTES),
     await check('database', async () => (await db.query('SELECT 1 AS ok')).rows[0]?.ok === 1),
     await check('migrations_current', async () => (await currentMigrationLevel(db)) === codeLevel),
     await check('no_backup_running', async () => (await db.query(`SELECT 1 FROM backup_runs WHERE outcome = 'running' LIMIT 1`)).rows.length === 0),

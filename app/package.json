@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "description": "Kainow MVP application: NestJS API and pg-boss worker on PostgreSQL.",
   "license": "AGPL-3.0-only",
+  "author": "Ngoh Chee Hung",
   "engines": {
     "node": ">=22.12.0"
   },

@@ -81,6 +81,16 @@ test('a hidden kind gives no marker', () => {
   assert.doesNotMatch(l.summary, /tasks due/);
 });
 
+test('hiding Stages hides the stage bars too, and the summary does not claim there are none', () => {
+  const lines = [tasksDue('2026-12-02', 3)];
+  const l = barsLayout({ ...WINDOW, periods: GENERAL_PERIODS, lines, hiddenKinds: ['stage'] });
+  assert.deepEqual(l.bars, []);
+  assert.equal(l.stagesHidden, true);
+  assert.deepEqual(l.markers.map((m) => m.kind), ['tasks_due']);
+  assert.doesNotMatch(l.summary, /Execution|No stages recorded/);
+  assert.equal(barsLayout({ ...WINDOW, periods: GENERAL_PERIODS, lines, hiddenKinds: [] }).stagesHidden, false);
+});
+
 test('an empty project gives no bars and says so', () => {
   const l = barsLayout({ ...WINDOW, periods: [], lines: [], hiddenKinds: [] });
   assert.deepEqual(l.bars, []);

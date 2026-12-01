@@ -109,6 +109,8 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
     ['ops.update_succeeded', 'An update was installed and Kainow passed its health checks; versions only.'],
     ['ops.update_failed', 'An update failed, before or after the migration; a fixed failure code.'],
     ['ops.update_recovered', 'The server operator recovered from a failed update by restoring its pre-update backup (operator command); no secrets.'],
+    ['ops.update_gate_refused', 'The migrate step refused new migrations: no fresh pre-update backup, or no approval of this update; the levels and what was missing only.'],
+    ['ops.update_gate_passed', 'The migrate step applied new migrations after a fresh pre-update backup and an approval (KAINOW_APPROVE_UPDATE or the updater); the levels and backup run id only.'],
   ]),
   ...audit('Projects', PERSON, 'project', [
     ['project.created', 'A project was created as a draft (saying so when it is a parent of sub-projects, or a sub-project with its parent’s id).'],

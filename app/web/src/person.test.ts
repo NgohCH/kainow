@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { OUTSIDE_INVITE_NOTICE, askableAddress, rolesFor, SHARING_NOTICE, secondCheckText, personLabel, personSpokenName, markOfField, showSharingNotice } from './person.ts';
+import { OUTSIDE_INVITE_NOTICE, askableAddress, byDisplayName, rolesFor, SHARING_NOTICE, secondCheckText, personLabel, personSpokenName, markOfField, showSharingNotice } from './person.ts';
 
 const jane = { displayName: 'Jane Tan', outside: true, outsideDomain: 'partnerco.example' };
 
@@ -47,4 +47,16 @@ test('the invite form offers only Member for an outside address, and says so bef
   assert.equal(askableAddress('jane@partnerco.example'), true);
   assert.equal(askableAddress('jane@partnerco'), false);
   assert.equal(askableAddress(''), false);
+});
+
+test('people in a picker go by display name: locale-aware, case ignored, numbers in order, then by id', () => {
+  const people = [
+    { id: '5', displayName: 'zara Lim' },
+    { id: '4', displayName: 'Ánh Pham' },
+    { id: '3', displayName: 'Ben 10' },
+    { id: '2', displayName: 'Ben 2' },
+    { id: '9', displayName: 'amy Ong' },
+    { id: '1', displayName: 'Amy Ong' },
+  ];
+  assert.deepEqual([...people].sort(byDisplayName).map((p) => p.id), ['1', '9', '4', '2', '3', '5']);
 });

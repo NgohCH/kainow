@@ -1,6 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api, type AdminProjectRow, type Department } from '../api.ts';
 import { formatWhen } from '../format.ts';
+import { byDisplayName } from '../person.ts';
 import { dayLabel } from '../dashboard.ts';
 import { type Grant, type ScopeKind, grantStateLabel, reasonProblem, scopeLabel } from '../leadership.ts';
 import { todayUtc8 } from '../changes.ts';
@@ -34,7 +35,7 @@ function GrantForm({ meId, onDone }: { meId: string; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api.get<{ users: Person[] }>('/users').then((r) => setPeople(r.users.filter((u) => u.status === 'active' && u.id !== meId)), () => setPeople([]));
+    api.get<{ users: Person[] }>('/users').then((r) => setPeople(r.users.filter((u) => u.status === 'active' && u.id !== meId).sort(byDisplayName)), () => setPeople([]));
     api.get<{ departments: Department[] }>('/departments').then((r) => setDepartments(r.departments), () => setDepartments([]));
     api.get<{ all?: AdminProjectRow[] }>('/projects').then((r) => setProjects(r.all ?? []), () => setProjects([]));
   }, [meId]);

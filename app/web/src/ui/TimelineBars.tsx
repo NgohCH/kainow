@@ -30,7 +30,7 @@ export function TimelineBars({ layout }: { layout: BarsLayout }) {
               {layout.todayPct !== null && <span className="tl-today" style={at(layout.todayPct)}>Today</span>}
             </div>
           </div>
-          {layout.bars.length === 0 && (
+          {layout.bars.length === 0 && !layout.stagesHidden && (
             <div className="tl-row">
               <span className="tl-label meta">No stages recorded in this window.</span>
               <div className="tl-track" />
