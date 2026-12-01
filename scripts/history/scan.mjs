@@ -63,16 +63,30 @@ function unzip(buf) {
   return entries;
 }
 
-const xmlText = (s) =>
-  s
-    .replace(/<[^>]*>/g, '')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&amp;/g, '&');
+const XML_ENTITIES = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' };
+
+/** The text of an XML document: what lies between tags, joined (so a word split across runs stays whole), entities decoded once. */
+const xmlText = (s) => {
+  let out = '';
+  let i = 0;
+  while (i < s.length) {
+    const open = s.indexOf('<', i);
+    if (open === -1) {
+      out += s.slice(i);
+      break;
+    }
+    out += s.slice(i, open);
+    const close = s.indexOf('>', open);
+    if (close === -1) {
+      out += s.slice(open); // an unclosed '<': keep the rest, so nothing goes unscanned
+      break;
+    }
+    i = close + 1;
+  }
+  return out.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(lt|gt|quot|apos|amp));/gi, (m, d, h, name) =>
+    d ? String.fromCodePoint(Number(d)) : h ? String.fromCodePoint(parseInt(h, 16)) : (XML_ENTITIES[name.toLowerCase()] ?? m),
+  );
+};
 
 class Scanner {
   constructor(terms, tmpDir) {
