@@ -4,6 +4,7 @@ import type { Branding } from '../branding.ts';
 import type { PersonalDashboard } from '../dashboard.ts';
 import { homeQuery } from '../dashboard.ts';
 import { DEFAULT_PREFS } from '../prefs.ts';
+import { TEST_RELEASE_HREF } from '../release-info.ts';
 import { OpsBanner } from '../views/OpsBanner.tsx';
 import { reviewItems } from './home.ts';
 import { PROJECTS_CHANGED, SHEET_MEDIA, currentMenuHref, menuProjects, pageInert, sideMenuGroups, type MenuContext, type MenuItem, type ProjectFamily } from './menu.ts';
@@ -144,7 +145,7 @@ export function AppShell({
       <div className="shell-body" inert={behind}>
         <OpsBanner hash={hash} isAdmin={access.isAdmin} />
         <div id="main" tabIndex={-1}>{children}</div>
-        <footer className="foot">Times are shown in UTC+8.</footer>
+        <footer className="foot">Times are shown in UTC+8. <a href={TEST_RELEASE_HREF}>About this test release</a></footer>
       </div>
     </div>
   );

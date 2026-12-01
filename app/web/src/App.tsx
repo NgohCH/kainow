@@ -29,6 +29,8 @@ import { Reviews } from './views/Reviews.tsx';
 import { isSearchHash, Search } from './views/Search.tsx';
 import { AiAdmin } from './views/AiAdmin.tsx';
 import { MyProfile } from './views/MyProfile.tsx';
+import { TEST_RELEASE_HREF } from './release-info.ts';
+import { TestRelease } from './views/TestRelease.tsx';
 import { MyAiUsage } from './views/AiUsage.tsx';
 import { SummaryPage } from './views/SummaryView.tsx';
 import { Thread } from './views/Thread.tsx';
@@ -513,6 +515,7 @@ export function App() {
   else if (hash === '#/notifications') page = <Notifications />;
   else if (hash === '#/my-ai-usage' && user.outside !== true) page = <MyAiUsage />;
   else if (hash === PROFILE_HREF) page = <MyProfile prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} orgColour={branding?.colour ?? null} outside={user.outside === true} />;
+  else if (hash === TEST_RELEASE_HREF) page = <TestRelease />;
   else if (searching) page = <Search hash={hash} />;
   else if (summary) page = <SummaryPage key={summary[1]} summaryId={summary[1]} />;
   else if (thread) page = <Thread key={thread.threadId} projectId={thread.projectId} threadId={thread.threadId} meId={user.id} messageNo={thread.messageNo} answerId={answerIdFromHash(hash)} />;

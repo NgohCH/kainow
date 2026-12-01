@@ -537,6 +537,15 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
   await both('security review, a quarantine case of a copied project', '#/security/cases');
   await sees(wide, 'This project was copied to');
 
+  // --- D155: About this test release, from the person menu and the footer ------------------------------------------------------
+  await open(wide, '#/');
+  await wide.click('#person-menu-button');
+  await wait(200);
+  await press(wide, 'About this test release', '#person-menu-panel');
+  say((await hashOf(wide)) === '#/test-release', 'About this test release in the person menu does not open #/test-release');
+  await both('about this test release', '#/test-release');
+  await sees(wide, 'This installation sends nothing anywhere by itself.');
+
   // --- D135: the three tab styles, Light and Dark, on a project whose tabs carry a count ---------------------------------------------
   await api('POST', `/projects/${walkId}/proposals`, { kind: 'question', text: 'Who keeps the spare cables?' });
   for (const tabStyle of ['grey', 'tinted', 'boxes']) {
@@ -549,6 +558,7 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
   for (const [label, hash] of [
     ['task page', taskHash(kiosks.taskId)],
     ['my profile', '#/me'],
+    ['about this test release', '#/test-release'],
     ['projects with History', '#/projects'],
     ['home', '#/'],
     ['needs you page by project', '#/needs-you'],

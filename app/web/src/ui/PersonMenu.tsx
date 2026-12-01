@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
+import { TEST_RELEASE_HREF } from '../release-info.ts';
 import { ARRANGE_HREF, PROFILE_HREF } from './menu.ts';
 
 export const PERSON_BUTTON_ID = 'person-menu-button';
@@ -93,6 +94,19 @@ export function PersonMenu({
                 }}
               >
                 Arrange my Home page
+              </a>
+            </li>
+            <li>
+              <a
+                className="person-action"
+                href={TEST_RELEASE_HREF}
+                aria-current={hash === TEST_RELEASE_HREF ? 'page' : undefined}
+                onClick={() => {
+                  flushSync(() => setOpen(false));
+                  document.getElementById('main')?.focus();
+                }}
+              >
+                About this test release
               </a>
             </li>
             <li className="person-signout">
