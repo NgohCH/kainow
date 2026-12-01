@@ -1,0 +1,16 @@
+{ "input": "SYN-10-english-office-move-working-group.md", "status": "DRAFT, not adjudicated", "items": [
+  { "id": "D1", "kind": "decision", "key": "the move will happen over a weekend, within two weeks after handover" },
+  { "id": "D2", "kind": "decision", "key": "desks on Level 5 will be hot desks" },
+  { "id": "A1", "kind": "action", "key": "put both options to the Director", "owner": "Team Leader (Service Desk)" },
+  { "id": "A2", "kind": "action", "key": "confirm the list of staff who need a fixed desk", "owner": "HR Officer", "due": "8 Jan" },
+  { "id": "A3", "kind": "action", "key": "review the files against the retention schedule", "owner": "Records Officer", "due": "between 4 and 15 Jan (range)" },
+  { "id": "A4", "kind": "action", "key": "ask for two quotes", "owner": "Facilities Manager", "due": "before the next meeting" },
+  { "id": "A5", "kind": "action", "key": "test all network points and the two printers", "owner": "IT Support Lead", "due": "within three working days after handover (event)" },
+  { "id": "A6", "kind": "action", "key": "raise this with the network team", "owner": "IT Support Lead", "due": "ASAP" },
+  { "id": "A7", "kind": "action", "key": "send a first notice to all affected staff", "owner": "HR Officer", "due": "this week" },
+  { "id": "A8", "kind": "action", "key": "A second notice with the exact date", "owner": "HR Officer (implied)", "due": "once the weekend is fixed (event)" },
+  { "id": "Q1", "kind": "question", "key": "Whether the Service Desk closes for a day or runs a reduced service" },
+  { "id": "Q2", "kind": "question", "key": "under legal hold can be moved off-site" },
+  { "id": "R1", "kind": "risk", "key": "no space for visitors or temporary staff" },
+  { "id": "R2", "kind": "risk", "key": "staff will drop off calls during busy hours" }
+] }

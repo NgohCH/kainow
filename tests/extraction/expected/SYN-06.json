@@ -1,0 +1,19 @@
+{ "input": "SYN-06-mixed-open-day-committee.md", "status": "DRAFT, not adjudicated", "items": [
+  { "id": "D1", "kind": "decision", "key": "memindahkan acara ke Dewan B" },
+  { "id": "D2", "kind": "decision", "key": "lab tours dipendekkan kepada 30 minit" },
+  { "id": "A1", "kind": "action", "key": "confirm the Dewan B booking in writing", "owner": "Pegawai Fasiliti", "due": "17 Dec" },
+  { "id": "A2", "kind": "action", "key": "hourly gate counts", "owner": "Pegawai Fasiliti", "due": "before anyone decides on a tent (event)" },
+  { "id": "A3", "kind": "action", "key": "menyemak semula pelan cetakan", "owner": "Pegawai Komunikasi", "due": "within one week after this meeting" },
+  { "id": "A4", "kind": "action", "key": "submit the budget to the Dekan for approval", "owner": "Setiausaha Jawatankuasa", "due": "once the revised figure is in (event)" },
+  { "id": "A5", "kind": "action", "key": "merekrut sekurang-kurangnya 40 sukarelawan pelajar", "owner": "Penyelaras Pelajar", "due": "4-8 Jan 2027 (range)" },
+  { "id": "A6", "kind": "action", "key": "Volunteers akan diberi taklimat", "due": "the Friday before the event; owner not stated" },
+  { "id": "A7", "kind": "action", "key": "start publicity on social media", "owner": "Pegawai Komunikasi", "due": "first week of January" },
+  { "id": "A8", "kind": "action", "key": "Poster akan dihantar ke sekolah-sekolah", "due": "after date and venue are confirmed in writing (event); owner not stated" },
+  { "id": "A9", "kind": "action", "key": "Timbalan Dekan akan tanya Dekan", "owner": "Timbalan Dekan" },
+  { "id": "A10", "kind": "action", "key": "Setiausaha akan e-mel Wakil Unit ICT", "owner": "Setiausaha Jawatankuasa", "due": "hari ini" },
+  { "id": "Q1", "kind": "question", "key": "adakah Dewan B cukup besar pada waktu puncak" },
+  { "id": "Q2", "kind": "question", "key": "will only approve it if the printing cost is reduced", "alsoKeys": ["Bajet ini belum diluluskan"] },
+  { "id": "Q3", "kind": "question", "key": "final say on the poster design" },
+  { "id": "R1", "kind": "risk", "key": "terpaksa datang sendiri" },
+  { "id": "R2", "kind": "risk", "key": "fall back to paper forms" }
+] }

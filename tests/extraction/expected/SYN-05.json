@@ -1,0 +1,6 @@
+{ "input": "SYN-05-bahasa-melayu-short-travel-claims.md", "status": "DRAFT, not adjudicated", "items": [
+  { "id": "D1", "kind": "decision", "key": "dalam tempoh 30 hari selepas tarikh pulang" },
+  { "id": "A1", "kind": "action", "key": "Orang B akan mengemas kini borang tuntutan", "owner": "Orang B", "due": "18 Dec" },
+  { "id": "A2", "kind": "action", "key": "Orang C akan memaklumkan semua staf", "owner": "Orang C", "due": "after the new form is approved (event)" },
+  { "id": "R1", "kind": "risk", "key": "tuntutan boleh tertunggak" }
+] }
