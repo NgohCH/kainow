@@ -4,7 +4,7 @@
 
 Meetings produce notes. Notes produce good intentions. Weeks later nobody is sure what was decided, who agreed to do what, or by when. Kainow closes that gap: you give it the notes, AI proposes the decisions, actions, open questions and risks it finds, and **people review and approve each one** before it becomes a record anyone relies on. Every proposal points back to the exact words in the notes that support it.
 
-> **Status.** Kainow is being built as a **December 2026 MVP**: one working path from notes to reviewed proposals. The full product described in `docs/` (V1.0) is a design baseline, not something that has been built or accepted. This README says clearly which is which. The MVP has been installed with Docker on one Windows computer, and the AI step has been checked against the real model only with synthetic notes. See [Where things stand](#where-things-stand).
+> **Status.** The V1.0 design in `docs/` is built (sub-projects 1–10, 11a and the v0.1 hardening are merged) and is being prepared as the **v0.1.0 test release**. Built is not the same as accepted: acceptance (sub-project 11b) is still to do, and several checks need a real tenant, real models or a real server. See [Where things stand](#where-things-stand).
 
 ## The idea
 
@@ -24,7 +24,7 @@ Four rules shape everything:
 3. **No invented owners or dates.** If the notes do not say who or when, the field stays empty.
 4. **History is kept.** Notes are stored as immutable versions, edits are recorded beside the original, and every change is written to an append-only audit trail.
 
-## What the MVP does today
+## What Kainow does (from the MVP onwards)
 
 | Area | What works |
 | --- | --- |
@@ -48,17 +48,6 @@ Four rules shape everything:
 | **Install** | A Docker Compose package for a single computer (built and run on Windows with Docker Desktop on 8 November 2026). |
 
 Dates and times are shown in UTC+8.
-
-## Where Kainow is going (V1.0, not built yet)
-
-The V1.0 design in [`docs/`](docs/) goes much further than the MVP. In summary, it adds:
-
-- **The rest of accountable work (sub-project 2b):** amendments and cancellation of authorised records, replacing or withdrawing decisions, accounting for unfinished work at closure, and new due dates before a paused project resumes.
-- **Reminders and escalation:** reminders before a deadline, and escalation to the right person when work is overdue.
-- **Dashboards:** personal, project and leadership views of progress, deadlines, risks and resource use.
-- **Reporting and outputs:** consolidated action-item emails and exports to Markdown, DOCX, PDF and CSV, with managed storage on SharePoint or OneDrive.
-
-The MVP and the deferrals are recorded in [`docs/MVP-DECISIONS.md`](docs/MVP-DECISIONS.md).
 
 ## Who it is for, and how it gets used
 
@@ -91,21 +80,29 @@ One TypeScript application and one worker, one PostgreSQL 16 database, one organ
 
 ## Where things stand
 
-| Item | State |
-| --- | --- |
-| Sign-in, people, notes intake, spend cap, review screen | Built and tested against PostgreSQL 16; the review screen has been checked in a real browser, not yet used by a person on a real installation |
-| AI extraction | Built, tested with a stand-in model, and run against the real `gpt-6.1-sol` inside the Docker install on synthetic and real notes. The standalone check has run against the real `gpt-6.1-sol` on three synthetic notes, with all quotes verbatim ([review record](docs/MVP-EXTRACTION-REVIEW-2026-11-07.md)). The application's own AI adapter reached the real model on 8 November 2026 (`probe-ai` in the Docker worker, one small request). One full extraction inside the Docker install (synthetic note SYN-02) returned 11 proposals, all quotes found, for MYR 0.06 |
-| Docker Compose install | Built and run on Windows 11 with Docker Desktop (8 November 2026): the install steps, sign-in in a browser, a Word upload, the backup, and extraction and review of one synthetic note with the real model all work |
-| Real meeting notes | Seven sets of real minutes run in the Docker install (8 November 2026), three times: all quotes found each time. Sub-actions listed in one row now become one proposal each. Due dates are now read as a day, a range or an event, and an action without one cannot be approved ([record](docs/MVP-EXTRACTION-REVIEW-2026-11-08-DUE-DATES.md)). A provisional review of the third run is recorded ([counts](docs/MVP-EXTRACTION-REVIEW-2026-11-08-DUE-DATES.md#provisional-review-of-the-third-run-8-november-2026)): checked against the extracted quotes only, not the original minutes, and not a final acceptance. 193 of 205 show no sign of invention; owners are the main problem (46 marked); missed items were not counted |
-| Authorised records (2a) | Built and tested against PostgreSQL 16 (9 November 2026), walked through in the Docker install (a split action, an approved-before-records action, a question and a risk authorised; the task lifecycle with a refused parent completion and a reopen; question resolved; risk accepted); the accessibility pass is clean on 58 screen states |
-| Onboarding | Built and tested against PostgreSQL 16 (9 November 2026); see the walk-through note in the plan ledger |
-| Changes, closure and approvals (2b) | Built and tested against PostgreSQL 16 (9 November 2026); walked through on a scratch database with an approval count of 2 (a date amended, a task cancelled, a decision replaced and a flag cleared, a deferral, a partial deadline review, a reconciliation, a resumption, and a closure keeping a task, leaving a question unresolved and handing a risk over); the accessibility pass is clean on 102 screen states |
-| Cross-project search | Built on branch `v1/search` and tested against PostgreSQL 16 (10 November 2026); not yet merged to `main` or used by a person on a real installation |
-| Accounts, holds and access (1b) | Built and tested against PostgreSQL 16 (8 November 2026), walked through in the Docker install (disable and restore, a finding, an Audit grant, a handover to a new address, department move, archive, sign out everywhere); the accessibility pass is clean on 46 screen states |
-| Projects and roles | Built and tested against PostgreSQL 16 (8 November 2026), and walked through in the Docker install with four test accounts: organisation set-up, first project, invitations, the lifecycle including deferral and resumption, notes and review inside a project. The automated accessibility pass is clean on every screen at desktop and phone widths |
-| One administrator | The MVP names two administrators, but there is no separate recovery custodian yet; that must be fixed before production |
+V1.0 was built in sub-projects (SP). This table separates what is **implemented** (merged into `main`) from what is **verified**, and lists the checks still open. "Automated" means the server suite against PostgreSQL 16 and the web tests, which CI runs on every pull request. "Real" means a person, a real model, a real Microsoft tenant or a real server. Updated 1 December 2026, for the v0.1.0 test release.
 
-The accuracy target is 95% of proposals supported by a real quote and 90% of expected items captured. A good score on synthetic notes does not show the rate on real ones.
+| SP | Implemented | Verified | Still open |
+| --- | --- | --- | --- |
+| MVP (sign-in, notes, AI extraction, review screen, spend cap) | Yes | Automated; run in the Docker install on Windows with the real model on synthetic and real notes (8 Nov 2026) | Accuracy target (95% quotes real, 90% items captured) shown only on synthetic notes |
+| 1, 1b Projects, roles, accounts, holds, access | Yes | Automated; walked through in the Docker install; accessibility pass clean | — |
+| 2a, 2b Authorised records, changes, closure, approvals | Yes | Automated; walked through on a scratch database; accessibility pass clean | — |
+| Search across projects | Yes | Automated | Under-1-second aim for very common words not met in every case |
+| 3 Reminders, escalation, email, go-live checklist, admin recovery | Yes | Automated; recovery `--dry-run` | Sending through a real Microsoft 365 mailbox (SMTP XOAUTH2) |
+| 4a, 4b Discussion, minutes, AI questions, drafts, summaries | Yes | Automated with a stand-in model | Real-model probes (`npm run probe-minutes`, `probe-assist`); see the known issue on the analysis tick |
+| 5 History, deletion, credential quarantine | Yes | Automated | — |
+| 6 AI configuration (OpenAI, Anthropic, per-project keys, fallback, limits) | Yes | Automated with stand-in providers | Real-provider probe (`npm run probe-ai`, OpenAI and Anthropic); reservation speed (known issue) |
+| 7 Dashboards and analytics | Yes | Automated; browser check | Leadership dashboard speed (known issue) |
+| 8 Shared resources and optional budget | Yes | Automated; browser smoke | — |
+| 9 External outputs (exports, SharePoint/OneDrive) | Yes | Automated against a mock Graph; browser check | Real-tenant probe (`npm run probe-storage`); share-sync time against the 5 s aim on a real tenant |
+| 10a Operations (backups, restore drill, storage check, protective mode) | Yes | Automated | Restore rehearsal on a fresh host (the drill uses the same database server) |
+| 10b Updater, release signing, load test, browsers | Yes | Automated; host-Node load test | Load test repeated in containers on the recommended VM size (SP11b); browser matrix for the release |
+| 11a Interface redesign, boards, Gantt, Home dashboard | Yes | Automated; accessibility pass; browser smoke | Newcomer test and WCAG 2.2 AA audit (SP11b) |
+| Outside-organisation members, Microsoft/Google sign-in | Yes | Automated | Sign-in against real Microsoft and Google apps |
+| v0.1 hardening (licence notices, review M5–M8, M10–M12) | Yes | Automated; image and secret scans in CI | See [`docs/reviews/2026-11-22-independent-review-SP01-SP10.md`](docs/reviews/2026-11-22-independent-review-SP01-SP10.md) |
+| 11b Acceptance and release | No | — | Assessment set, newcomer test, WCAG 2.2 AA audit, container load test, v0.1.0 release |
+
+Open for operations, whatever the code does: the firewall and network design (the optional `proxy` profile gives HTTPS and a sign-in rate limit, nothing more), external scans, protection of the `main` branch, and an independent reviewer for each release. Known speed misses are listed in [`docs/release/v0.1-known-issues.md`](docs/release/v0.1-known-issues.md).
 
 ## Repository layout
 
