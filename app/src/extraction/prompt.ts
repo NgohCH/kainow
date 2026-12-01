@@ -1,6 +1,6 @@
 /**
- * The extraction instructions. Kept word for word the same as tests/extraction/run.mjs, which is the
- * check that the model quotes accurately. Change both together and re-run that check.
+ * The extraction instructions. The assessment runs (`npm run assess-extraction`, see tests/extraction/README.md)
+ * send exactly this prompt. After changing it, re-run the assessment set; the set is then no longer unseen, so say so in the report.
  */
 export const EXTRACTION_SYSTEM_PROMPT =
   'Extract decisions, actions, open questions and risks from meeting notes. ' +
@@ -33,7 +33,7 @@ export const EXTRACTION_SYSTEM_PROMPT =
 
 /**
  * Put before EXTRACTION_SYSTEM_PROMPT when the input is a stored project discussion (spec 7.4). The extraction instructions
- * themselves stay untouched, so tests/extraction/run.mjs keeps matching them.
+ * themselves stay untouched, so the assessment runs keep using them unchanged.
  */
 export const DISCUSSION_PREAMBLE =
   'The input is a project discussion between named people. Each message starts with a bracketed header line ' +

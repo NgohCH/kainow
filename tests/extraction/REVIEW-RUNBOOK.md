@@ -13,7 +13,8 @@ Purpose: close O16 (supported proposals) and R19 (expected items captured) with 
 
 ```
 node --test tests/extraction/score.test.mjs
-node tests/extraction/run.mjs                                  # gpt-6.1-sol (default)
+(cd app && npm run build && npm run assess-extraction -- ../tests/extraction/inputs/synthetic ../tests/extraction/out/<run> [model id])   # gpt-6.1-sol (default)
+node tests/extraction/run.mjs --from tests/extraction/out/<run>
 ```
 
 Each run writes `tests/extraction/out/run-<timestamp>.json`. Keep the runner's console output with each file.
