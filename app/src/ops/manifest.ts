@@ -20,6 +20,8 @@ export type Manifest = {
   tables: { schema: string; table: string; rows: number }[];
   sourceFiles: { sha256: string; size: number; storedFileId: string; copied: boolean; reason?: string }[];
   sourceArea: 'included' | 'not_in_use';
+  /** pg_database_size when the backup was taken (M6); restore sizes its free-space check from it. Absent in older sets. */
+  liveDatabaseBytes?: number;
 };
 
 /** backup.json: nothing sensitive, so an operator can see what a set is without the key. */
@@ -32,8 +34,13 @@ export type BackupSummary = {
   keyId: string;
   kainowVersion: string;
   migrationLevel: string;
+  /** The size of the ENCRYPTED dump (compressed); not the size the database needs once restored. */
   databaseBytes: number;
+  /** pg_database_size when the backup was taken (M6). Absent in sets made before 0052. */
+  liveDatabaseBytes?: number;
   fileCount: number;
+  /** Source files that could not be copied; the run succeeded degraded (M6). Absent when none failed. */
+  filesFailed?: number;
   sourceArea: Manifest['sourceArea'];
   /** SHA-256 of each encrypted file as written; the dump's plain SHA-256 is recorded too (spec 5.2). */
   files: {

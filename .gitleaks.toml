@@ -1,0 +1,9 @@
+# Secret scanning (gitleaks, run by .github/workflows/security.yml). Kainow's own rules on top of gitleaks' defaults.
+title = "Kainow gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Test files carry made-up keys on purpose: they prove the quarantine and leak checks catch secret-shaped text."
+paths = ['''^app/src/.*\.test\.ts$''']

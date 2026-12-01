@@ -59,6 +59,8 @@ import { StageTemplates } from './views/StageTemplates.tsx';
 import { ResourceAdmin } from './views/ResourceAdmin.tsx';
 import { ResourceCatalogue } from './views/ResourceCatalogue.tsx';
 import { DEFAULT_PREFS, applyAppearance, createPrefsSaver, type Prefs } from './prefs.ts';
+import { ABOUT_HREF } from './about.ts';
+import { About, AboutSignedOut } from './views/About.tsx';
 
 function useHash(): string {
   const [hash, setHash] = useState(window.location.hash || '#/');
@@ -306,11 +308,17 @@ function SecondCheckNotice({ onDismiss }: { onDismiss: () => void }) {
  * The frame of the pages seen before sign-in (sign-in, the setup link, an invitation): no side menu, a band in the
  * installation's scheme colour (Red, or the organisation's colour) and the page in one box on it (spec 7.10).
  */
-export function AuthFrame({ children }: { children: ReactNode }) {
+export function AuthFrame({ children, about = true }: { children: ReactNode; about?: boolean }) {
   return (
     <div className="auth-frame">
       <div className="auth-band" aria-hidden="true" />
       {children}
+      {/* The licence and the offer of source code (AGPL-3.0 section 13) are reachable before sign-in too. */}
+      {about && (
+        <footer className="foot auth-foot">
+          <a href={ABOUT_HREF}>About Kainow, its licence and source code</a>
+        </footer>
+      )}
     </div>
   );
 }
@@ -442,6 +450,7 @@ export function App() {
   const invitation = /^#\/invitations\/([A-Za-z0-9_-]{20,})$/.exec(hash);
   const setupLink = /^#\/setup\/([A-Za-z0-9_-]{20,})$/.exec(hash);
   if (user === null) {
+    if (path === ABOUT_HREF) return <AboutSignedOut />;
     if (setupLink) return <Setup token={setupLink[1]} branding={branding} onSignedIn={setUser} />;
     if (invitation) return <Invitation token={invitation[1]} user={null} onSignedIn={setUser} />;
     return <SignIn onSignedIn={setUser} branding={branding} />;
@@ -450,6 +459,7 @@ export function App() {
   const isAdmin = user.role === 'enterprise_administrator';
   // Until the organisation is set up, an Administrator sees only onboarding and anyone else a short notice.
   if (branding && !branding.registered) {
+    if (path === ABOUT_HREF) return <AboutSignedOut />;
     if (!isAdmin) return <BeingSetUp onSignOut={signOut} />;
     return (
       <>
@@ -528,6 +538,7 @@ export function App() {
   else if (path === '#/my-tasks') page = <MyTasks hash={hash} meId={user.id} meName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} />;
   else if (path === '#/needs-you') page = <NeedsYou hash={hash} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} />;
   else if (path === '#/reviews') page = <Reviews />;
+  else if (path === ABOUT_HREF) page = <About />;
   else page = <Home hash={hash} userName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onChange={savePrefs} />;
 
   const secondCheck = noticeSeen === 'no' && prefsLoaded && mustShowSecondCheckNotice(user, prefs);

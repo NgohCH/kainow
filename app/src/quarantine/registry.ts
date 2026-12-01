@@ -956,6 +956,9 @@ export const NO_USER_TEXT: Readonly<Record<string, string>> = {
   'backup_runs.key_id': 'a key identifier, never key material',
   'backup_runs.kainow_version': 'a version number from the build',
   'backup_runs.migration_level': 'a migration file name from the build',
+  // The worker's heartbeat (0052, review M8): one row per worker process.
+  'worker_heartbeats.id': 'the worker process key (host name and process id) made by Kainow, not typed text',
+  'worker_heartbeats.version': 'a version number from the build',
   'backup_runs.manifest_sha256': HASH,
   'restore_drills.outcome': ENUM,
   'restore_drills.failure_code': ENUM,

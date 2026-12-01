@@ -190,6 +190,41 @@ describe('restore drill', { skip: SKIP_NO_DB }, () => {
     assert.equal((await pool.query('SELECT kept_database FROM restore_drills WHERE id = $1', [row.id])).rows[0].kept_database, null);
   });
 
+  test('M6: the drill restores as its own least-privilege role, owner of the drill database only; the role goes with the database', async (t) => {
+    if (!needTools(t)) return;
+    await backup();
+    const drillRoles = async () => (await pool.query(`SELECT rolname FROM pg_roles WHERE rolname LIKE 'kainow\\_drill\\_%' ORDER BY rolname`)).rows.map((r) => r.rolname);
+    const { code, out, err, row } = await drill(['--keep']);
+    assert.equal(code, 0, [...out, ...err].join('\n'));
+    assert.ok(!err.includes(DRILL_TEXT.noDrillRole), err.join('\n'));
+    assert.equal(check(row, 'restore')?.detail, undefined);
+    const name = row.kept_database as string;
+    const role = (
+      await pool.query(
+        `SELECT r.rolname, r.rolsuper, r.rolcreatedb, r.rolcreaterole, r.rolbypassrls, pg_get_userbyid(d.datdba) AS owner
+           FROM pg_database d JOIN pg_roles r ON r.rolname = d.datname WHERE d.datname = $1`,
+        [name],
+      )
+    ).rows[0];
+    assert.deepEqual(role, { rolname: name, rolsuper: false, rolcreatedb: false, rolcreaterole: false, rolbypassrls: false, owner: name });
+    // What the set held was created by that role, not by the live superuser.
+    const kept = new Pool({ connectionString: testDatabaseUrl()!.replace(/\/[^/?]+(\?.*)?$/, `/${name}`), max: 1 });
+    try {
+      const owners = (await kept.query(`SELECT DISTINCT tableowner FROM pg_tables WHERE schemaname IN ('public', 'pgboss')`)).rows.map((r) => r.tableowner);
+      assert.deepEqual(owners, [name]);
+    } finally {
+      await kept.end();
+    }
+    // It has no right on the live database's tables.
+    assert.equal((await pool.query(`SELECT has_table_privilege($1, 'public.users', 'SELECT') AS ok`, [name])).rows[0].ok, false);
+    const dropped = await drill(['--drop', name]);
+    assert.equal(dropped.code, 0, dropped.err.join('\n'));
+    assert.deepEqual(await drillRoles(), []);
+    // A drill without --keep leaves neither a database nor a role.
+    assert.equal((await drill()).code, 0);
+    assert.deepEqual([await drillDatabases(), await drillRoles()], [[], []]);
+  });
+
   test('a row missing in the drill database fails row_counts, naming the table', async (t) => {
     if (!needTools(t)) return;
     await backup();

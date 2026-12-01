@@ -288,7 +288,7 @@ Cross-project search adds migration 0019, which creates the `pg_trgm` extension.
 
 Out of the box only the VM itself reaches Kainow, at `http://localhost:3000`. For other people to use it, put HTTPS in front of it, with an address such as `https://kainow.example.org` (use your own). Two ways are documented; choose one.
 
-- **Caddy**, a web server in the Compose stack that gets and renews a certificate by itself. It needs the VM reachable from the internet (or your network) on ports 80 and 443. See "Caddy HTTPS profile" in this guide (added with the hardening release).
+- **Caddy**, a web server in the Compose stack that gets and renews a certificate by itself. It needs the VM reachable from the internet (or your network) on ports 80 and 443. See "HTTPS with the proxy profile" later in this guide.
 - **Cloudflare Tunnel**, below. It opens **no inbound port** on the VM: a small program, `cloudflared`, connects out to Cloudflare, and Cloudflare serves the HTTPS address. This suits a VM behind a firewall or NAT, such as a Windows VM on a desk PC.
 
 **What Cloudflare sees.** Cloudflare ends the HTTPS connection at its own servers and passes the traffic on through the tunnel, so it can read everything that passes: sign-in codes, notes, proposals and records. Decide whether your organisation accepts that before choosing it; Caddy keeps the certificate on your own VM.
@@ -423,11 +423,13 @@ The three commands, with their other options:
 | `storage-check-cli.js` | One storage reading for the database disk, the backup disk and (once in use) the source area | none |
 | `restore-drill-cli.js` | A restore drill (below) | `--set <name>\|latest`, `--keep`, `--sample <n>`, `--drop <kainow_drill_name>` |
 
-Failures say which of these happened, never a raw error: `folder_missing` (the folder is not mounted), `folder_not_writable` (check the `chown` above), `key_missing`, `key_invalid` (the key file is not exactly 32 bytes), `key_changed`, `no_space` (the backup folder's disk is full, or the folder is on the database disk and free space there fell to the safe floor plus 2 GB), `dump_failed` (also when the database copy is still running after 6 hours: it is stopped then), `verify_failed` (the files written did not read back correctly), `source_files_failed` (some source files could not be downloaded from the source area: changed since Kainow stored them, access refused, or the provider unreachable; the output and the Operations page name them by stored-file id). A source file that is simply gone from the library does not fail a backup: Kainow flags it Missing (the Administrators and storage Administrators get a notice) and the run succeeds, saying "n source files already flagged in storage were not copied". For `source_files_failed`: if the provider was unreachable or refused access, check the storage connection on **Settings › Storage** and run the backup again; if a file was changed in the library, put the original back (from the library's version history, or with `restore-source-files` after it is flagged), or have a storage Administrator remove the changed file so it is flagged Missing. Until then each backup fails and the 24-hour warning shows, `protected_key_missing` (the source area is in use and no protected key is mounted in `ops`), `database_unreachable`, `interrupted` (set by Kainow when a run is still unfinished after 6 hours). A restore drill whose restore is still running after 6 hours is stopped and fails with `drill_database_failed`.
+Failures say which of these happened, never a raw error: `folder_missing` (the folder is not mounted), `folder_not_writable` (check the `chown` above), `key_missing`, `key_invalid` (the key file is not exactly 32 bytes), `key_changed`, `no_space` (the backup folder's disk is full, or the folder is on the database disk and free space there fell to the safe floor plus 2 GB), `dump_failed` (also when the database copy is still running after 6 hours: it is stopped then), `verify_failed` (the files written did not read back correctly), `protected_key_missing` (the source area is in use and no protected key is mounted in `ops`), `database_unreachable`, `interrupted` (set by Kainow when a run is still unfinished after 6 hours). A restore drill whose restore is still running after 6 hours is stopped and fails with `drill_database_failed`.
+
+**Source files that cannot be copied do not fail the backup.** When some source files cannot be downloaded from the source area (changed since Kainow stored them, access refused, or the provider unreachable), the database part is still dumped, read back and checked, so the run **succeeds without those files** (degraded): the set is kept, it can be restored and drilled, and it counts for the 24-hour target. The output and the Operations page say "Succeeded without n source files" and name them by stored-file id, every Enterprise Administrator gets one urgent notice for that run, and the next backup tries them again. A source file that is simply gone from the library is not counted here: Kainow flags it Missing (the Administrators and storage Administrators get a notice), saying "n source files already flagged in storage were not copied". To clear the others: if the provider was unreachable or refused access, check the storage connection on **Settings › Storage**; if a file was changed in the library, put the original back (from the library's version history, or with `restore-source-files` after it is flagged), or have a storage Administrator remove the changed file so it is flagged Missing.
 
 ### 5. See the status in Kainow
 
-Enterprise Administrators open **Operations** in the side menu, or **Settings** › **Operations** (`#/admin/operations`). It shows the last successful backup, the last attempt, whether the 24-hour target is met (Healthy, Last backup failed, Target exceeded, or No backup yet), the retention, the folder and the key id of the latest backup, the last 30 runs ("Backup size (encrypted)" is the size of the encrypted dump), the restore drills and the storage readings. A warning shows on every Administrator page until a fresh backup succeeds, and when a run fails or no backup is younger than 24 hours every Enterprise Administrator gets one urgent notice, by email and in Kainow, per episode. A new installation stays quiet for its first 24 hours. Existing work continues; updates are refused until a successful backup younger than 24 hours exists.
+Enterprise Administrators open **Operations** in the side menu, or **Settings** › **Operations** (`#/admin/operations`). It shows the last successful backup, the last attempt, whether the 24-hour target is met (Healthy, Last backup failed, Target exceeded, or No backup yet), the retention, the folder and the key id of the latest backup, the last 30 runs ("Backup size (encrypted)" is the size of the encrypted dump), the restore drills and the storage readings. A warning shows on every Administrator page until a fresh backup succeeds, and when a run fails or no backup is younger than 24 hours every Enterprise Administrator gets one urgent notice, by email and in Kainow, per episode. A new installation stays quiet for its first 24 hours. Existing work continues. Updates are refused until a successful backup younger than 24 hours exists: Kainow will not approve one, and the `migrate` step will not change an existing database without a successful pre-update backup from the last 6 hours and an approval (see "Updates" and "Updating by hand").
 
 Retention is set on that page by an Enterprise Administrator, with a reason: 30 days by default, 7 to 365. After each successful backup the same command removes backup copies older than that, except the newest successful backup and the newest pre-update backup, which are always kept. It never removes live data or history, and it never runs after a failed backup.
 
@@ -447,7 +449,7 @@ It then removes the temporary database and records the result in Kainow. A full 
 docker compose --profile ops run --rm ops node dist/ops/restore-drill-cli.js
 ```
 
-The drill needs free space on the database disk for its temporary database: about the live database's size × 1.2, plus the safe floor, plus 2 GB, and it stops and drops its database if space falls too low. It refuses to run while protective mode is on. `--keep` leaves the temporary database for inspection; drop it with `--drop <name>`. A drill that is refused before it starts records nothing in Kainow (the log has the reason).
+The drill needs free space on the database disk for its temporary database: about the live database's size × 1.2, plus the safe floor, plus 2 GB, and it stops and drops its database if space falls too low. It restores, counts and opens sealed values as a database role made for that drill alone (named like its temporary database, `kainow_drill_…`): not a superuser, unable to create databases or roles, owner of the temporary database only and with no rights on the live one, so a tampered backup set cannot act as the live database's user. The role is removed with the temporary database (also by `--drop`). Under the provided Compose setup the database user can create it; if yours cannot (it lacks `CREATEROLE`), the drill still runs as that user and says so in its output and in its Restore check. It refuses to run while protective mode is on. `--keep` leaves the temporary database for inspection; drop it with `--drop <name>`. A drill that is refused before it starts records nothing in Kainow (the log has the reason).
 
 **What the drill does not prove.** It does not start Kainow on the restored copy, test email or AI connections, or cover files filed outside Kainow (see below). Its monthly timing on a small database says little about a large one: watch the duration it records.
 
@@ -459,9 +461,9 @@ Source files are kept once per backup key in the backup folder (`kainow/files/<k
 
 ### Disk space and protective read-only mode
 
-`storage-check` records free space for the database disk and the backup disk every five minutes, and, once the source area is in use, its size and the provider's quota as the Storage page shows them ("Unavailable" when the provider reports none). An Enterprise Administrator sets, with a reason, the warning level (default 80%, 50 to 95), the critical level (default 90%, above the warning level, up to 99) and the safe floor (default 5 GB free on the database disk, 1 to 1,000 GB). Reaching a level sends one urgent notice per episode, and no reading for 30 minutes shows as a warning.
+`storage-check` records free space for the database disk and the backup disk every five minutes (the `worker` also reads the database disk itself every five minutes, through the same read-only volume mount as `ops`, so protective mode does not depend on the crontab alone), and, once the source area is in use, its size and the provider's quota as the Storage page shows them ("Unavailable" when the provider reports none). An Enterprise Administrator sets, with a reason, the warning level (default 80%, 50 to 95), the critical level (default 90%, above the warning level, up to 99) and the safe floor (default 5 GB free on the database disk, 1 to 1,000 GB). Reaching a level sends one urgent notice per episode, and no reading for 30 minutes shows as a warning.
 
-When free space on the database disk falls below the safe floor, Kainow enters **protective read-only mode** at once: people can still sign in and read everything, every change is refused with "Kainow is read-only for now to protect your data. Nothing you have saved is affected.", background work waits with its queue kept, and backups still run. Nothing is ever deleted to free space. The mode never ends by itself: after you free space, an Enterprise Administrator chooses **Resume normal use** on the Operations page, with a reason, and Kainow accepts it only when a reading from the last 10 minutes shows free space at or above the floor and the health checks pass. **The safe floor has not yet been verified on a real disk**: the check is in `docs/operations/verify-low-space.md` and needs a Linux VM. Until it has been run, treat 5 GB as a proposal, and leave plenty of headroom on the database disk.
+When free space on the database disk falls below the safe floor, Kainow enters **protective read-only mode** at once: people can still sign in and read everything, every change is refused with "Kainow is read-only for now to protect your data. Nothing you have saved is affected.", background work waits with its queue kept, and backups still run. Nothing is ever deleted to free space. The mode never ends by itself: after you free space, an Enterprise Administrator chooses **Resume normal use** on the Operations page, with a reason, and Kainow accepts it only when a reading from the last 10 minutes shows free space at least 2 GB above the floor and the health checks pass. The 2 GB margin keeps a disk that hovers at the floor from switching the mode on and off at every check. **The safe floor has not yet been verified on a real disk**: the check is in `docs/operations/verify-low-space.md` and needs a Linux VM. Until it has been run, treat 5 GB as a proposal, and leave plenty of headroom on the database disk.
 
 The safe floor must stay below the database disk's free space: a change to a floor at or above the free space in the latest reading (from the last 30 minutes) is refused, because it would make Kainow read-only at once.
 
@@ -490,6 +492,21 @@ SQL
 It changes the floor and writes the change, with its reason, to the settings history in one step; if the address is not an Enterprise Administrator's, nothing changes. Wait for the next storage check (up to five minutes), then choose **Resume normal use**.
 
 Routine diagnostics retention (default 30 days, 7 to 365, set on the same page) covers the storage readings. The job-queue archive is not governed by it: the job queue removes its own archive after a fixed 7 days. The backup log `/var/log/kainow-ops.log` is the server's own file, which Kainow never rotates: rotate it with `logrotate` (see "Schedule it"). Container logs are rotated by Docker: three files of 10 MB per service.
+
+### Monitoring: is Kainow's background work running?
+
+The `worker` records a heartbeat every minute. The Operations page's **Health** box shows, and every Enterprise Administrator gets one urgent notice (in Kainow and by email) when one of these starts, and again only after it has cleared and come back:
+
+| Sign | Needs attention when |
+| --- | --- |
+| Background worker | no heartbeat for over 5 minutes (none at all 10 minutes after the organisation was registered) |
+| Emails waiting to be sent | the oldest unsent email has waited over 30 minutes |
+| Emails that may not have been sent | any in the last 24 hours (uncertain: check before sending again) |
+| Failed storage calls to Microsoft 365 | 10 or more in the last 24 hours |
+| Removals of folder access not confirmed | any still unconfirmed 15 minutes after they were last tried |
+| Background jobs waiting | the oldest queued job has been due for over 30 minutes |
+
+A stopped worker cannot report itself, so `api` checks these every minute (and the worker checks them too, for when `api` is down). While the worker is stopped the email of that notice waits with the other emails; the notice in Kainow and the Health box show at once. The public `/health` (used by the container health check) still says only whether the database answers; the detail above is at `/admin/health`, for signed-in Enterprise Administrators only. Nothing here needs a setting.
 
 ### What a backup does not cover
 
@@ -550,7 +567,7 @@ For a real disaster: the server or the database is lost and you need Kainow back
    docker compose up -d --build
    ```
 
-   `migrate` brings an older backup up to the current version while the mode is on, and the worker starts with nothing to replay.
+   The worker starts with nothing to replay. If the backup is from an older version of Kainow, `migrate` brings it up to the current version only once you approve it: it stops with a message naming the level (for example `0052_monitoring`). The restored database counts as backed up (it is still read-only, so the backup set it came from holds exactly what it holds); add `KAINOW_APPROVE_UPDATE=<that level>` to `.env`, run `docker compose up -d` again, then remove the line.
 5. **Install the crontab, then sign in and resume.** On a new server, first put the crontab lines from "Backups" (step 4, "Schedule it") in place: Resume needs a storage check from the last 10 minutes, and nothing runs one until the crontab does. Wait for the first check (up to five minutes). Everyone is signed out (sessions and unused sign-in codes are gone, and setup and recovery links are expired). An Enterprise Administrator signs in (sign-in works in protective mode), reviews People, grants and Administrators, and chooses **Resume normal use** on the Operations page, with a reason. Every Enterprise Administrator has an urgent notice about the restore.
 
 **What the restore does not repeat.** Emails that were queued show "Not sent — restored from backup" in the delivery history. An email that was being sent when the backup was taken shows as uncertain, marked as a possible duplicate: the old installation very probably sent it, so resend it only if you know it was not. Notices still waiting for their email (a daily email, someone away) stay in Kainow but are not emailed, and the day's scheduled digest is not sent on the day of the restore: the old installation may have sent them after the backup. Queued AI, analysis, extraction and storage work ends with "Not run — restored from backup", and AI spend reserved for it stays counted as uncertain. An output that was being filed shows "Filing failed — Not run — restored from backup" (use Try again); source files that were waiting to be stored are stored by Kainow's daily storage task after you resume. Quarantine cleaning waits until you resume, then runs. Nothing else is sent or filed again on its own: decide what to repeat once you have resumed.
@@ -690,10 +707,24 @@ docker compose --profile ops run --rm ops node dist/ops/backup-cli.js --kind pre
 git -c advice.detachedHead=false checkout --detach vX.Y.Z
 cp release/release-signers release-signers
 docker compose --profile ops --profile updater build
+docker compose run --rm migrate
+```
+
+**The update gate.** On an existing database `migrate` applies new migrations only when (1) a `pre_update` backup succeeded in the last 6 hours, taken of the database as it is now (the backup above), and (2) you approve this exact update in `.env`. Without them it changes nothing, prints what is missing with the exact commands, records the refusal in the audit trail and exits with an error, so `api` and `worker` do not start. The `docker compose run --rm migrate` line above shows the level it needs, for example:
+
+```
+Missing: the approval. Add this line to .env: KAINOW_APPROVE_UPDATE=0052_monitoring
+```
+
+Add that line to `.env` (the level is the newest migration of the new release), then:
+
+```
 docker compose up -d
 ```
 
-Stop if `verify-tag` does not say `Good "git" signature for kainow-release`, or if the backup does not print `succeeded`: start the previous version again with `docker compose up -d`. If the release has a file `release/requirements.json` (`git show vX.Y.Z:release/requirements.json`), follow its note first. Stopping `api` before the backup means nothing can be saved after it. `docker compose up -d` runs `migrate` before `api` starts; if `migrate` fails, **do not start the previous version on that database**: the database must go back to the backup you just took. In this order: `docker compose stop api worker`; check out the previous tag again (`git -c advice.detachedHead=false checkout --detach <previous tag>`, and put its `release/release-signers` back as `release-signers`), so the restore runs on the previous version's images; keep the failed database under another name and create an empty `kainow` (as `recover` does: `docker compose exec -T db psql -U kainow -d postgres -c "ALTER DATABASE kainow RENAME TO kainow_failed_YYYYMMDD_manual" -c "CREATE DATABASE kainow"`); then restore the set the pre-update backup printed into that empty database, as in "Restore from a backup" step 3, and start Kainow with `docker compose up -d`.
+Once Kainow is up, **remove the `KAINOW_APPROVE_UPDATE` line from `.env`**: each update needs its own approval, and a stale one never matches the next level. A first installation (an empty database) is migrated without any of this, and a start with nothing new to migrate needs nothing. The updater's own install (see "How an update goes") needs no `.env` line: `migrate` accepts it because the update is installing, its pre-update backup is recorded and its migration step has started.
+
+Stop if `verify-tag` does not say `Good "git" signature for kainow-release`, or if the backup does not print `succeeded`: start the previous version again with `docker compose up -d`. If the release has a file `release/requirements.json` (`git show vX.Y.Z:release/requirements.json`), follow its note first. Stopping `api` before the backup means nothing can be saved after it. `docker compose up -d` runs `migrate` before `api` starts; if `migrate` fails while applying a migration (not a gate refusal, which changes nothing), **do not start the previous version on that database**: the database must go back to the backup you just took. In this order: `docker compose stop api worker`; check out the previous tag again (`git -c advice.detachedHead=false checkout --detach <previous tag>`, and put its `release/release-signers` back as `release-signers`), so the restore runs on the previous version's images; keep the failed database under another name and create an empty `kainow` (as `recover` does: `docker compose exec -T db psql -U kainow -d postgres -c "ALTER DATABASE kainow RENAME TO kainow_failed_YYYYMMDD_manual" -c "CREATE DATABASE kainow"`); then restore the set the pre-update backup printed into that empty database, as in "Restore from a backup" step 3, and start Kainow with `docker compose up -d`.
 
 ## After a failed update
 
@@ -778,7 +809,7 @@ When someone reports a pasted password or key, Kainow removes it from every copy
 2. Mount it read-only for `api`, `worker` and `ops` and set `KAINOW_PROTECTED_KEY_FILE` to its path inside the container, in `compose.override.yaml` (never in `compose.yaml`): `compose.override.example.yaml` has both lines for each of the three services (see "Local changes"). Then run `docker compose up -d` again.
 3. **Keep a recovery copy apart from the database backups** (for example on a locked USB drive or in your password manager's secure files). A backup of the database alone cannot give the originals back, and the key alone gives nothing; losing the key means quarantined originals can never be restored. Never email the key or put it in the repository.
 
-**In production with AI, require the key.** Add `KAINOW_REQUIRE_PROTECTED_KEY=true` to `.env`. Then `api` and `worker` refuse to start when the key file is not set, missing, unreadable or the wrong length, instead of starting without it. Before go-live, prove the recovery copy works: on a separate, fresh installation, restore the latest database backup, mount the recovery copy of the key, and check that a project's AI connection opens and a quarantined original can be restored.
+**In production with AI, require the key.** Add `KAINOW_REQUIRE_PROTECTED_KEY=true` to `.env`. Then `api` and `worker` refuse to start when the key file is not set, missing, unreadable or the wrong length, instead of starting without it. `ops` reads the same setting: the restore drill, `restore` and `restore-source-files` refuse to run without the key (exit code 2), and a backup still runs (the database is always copied) but prints a warning. Before go-live, prove the recovery copy works: on a separate, fresh installation, restore the latest database backup, mount the recovery copy of the key, and check that a project's AI connection opens and a quarantined original can be restored.
 
 **Go-live waits for the key.** `api` and `worker` each record, when they start, which protected key they hold (only its short id). The go-live checklist does not close until both hold the same key; until then it lists "Install the protected key on both api and worker" under **Also needed before the checklist closes**. After mounting the key, restart both (`docker compose restart api worker`).
 
@@ -789,6 +820,17 @@ Without the key (and without `KAINOW_REQUIRE_PROTECTED_KEY=true`), nothing break
 **Do not log SQL statements with their parameters on the database server.** The reported text travels to the database as bound parameters of the cleaning statements, so statement logging or slow-query logging that includes parameters would write it to the database server's log. Leave `log_statement` at `none` (or `ddl`), and set `log_parameter_max_length = 0` and `log_parameter_max_length_on_error = 0` on the database server.
 
 **What "removed from future backups" means.** Cleaning replaces the stored values, but PostgreSQL keeps the old row versions on disk (dead tuples) and in its write-ahead log until vacuum and log recycling remove them. A logical backup (`pg_dump`, as in "Backups" above) taken after the report is clean. A physical backup (a copy of the database files or of the write-ahead log) taken soon after a report can still hold the old values. If you take physical backups, run `VACUUM` on the affected tables after a report (`docker compose exec -T db psql -U kainow -d kainow -c "VACUUM"` vacuums them all) before the next one.
+
+## Licence and source code
+
+Kainow is licensed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only). The image carries the licence, the copyright notice and the notices of every component it includes, and Kainow serves them to anyone, signed in or not:
+
+- `/LICENSE.txt`, `/NOTICE.txt` and `/THIRD-PARTY-NOTICES.txt` (for example `http://localhost:3000/THIRD-PARTY-NOTICES.txt`). In the image they are `/app/LICENSE`, `/app/NOTICE` and `/app/THIRD-PARTY-NOTICES.txt`; the third-party notices are generated when the image is built, from the production dependencies of the server and the web app and the PDF fonts.
+- The **About Kainow** page (`#/about`), linked from the footer of every page and from under the sign-in box, shows the running version, the licence, a link to the source code and links to the three files.
+
+The source code link is the offer of source that AGPL-3.0 section 13 asks of anyone who lets people use Kainow over a network. By default it is the repository the release check reads (`KAINOW_RELEASE_REPO`, normally `NgohCH/kainow`) at the tag of the running release, for example `https://github.com/NgohCH/kainow/tree/v1.0.2`, or the repository itself for a build that is not a release. **If you change Kainow's code and let others use it, publish your changed source and point the link at it** with `KAINOW_SOURCE_URL` (an `http` or `https` address) in `.env`, for example `KAINOW_SOURCE_URL=https://git.example.test/your-kainow`.
+
+An unchanged installation sets nothing. Kainow refuses to start if `KAINOW_SOURCE_URL` is not a web address.
 
 ## Remove everything
 
@@ -879,9 +921,32 @@ The command refuses, and changes nothing, when the reason is missing, when Kaino
 
 **Every use is recorded.** Each recovery link is in the audit trail with its reason, its recipient, what their account was before and which Administrators were disabled; each disabled Administrator has their own entry; and so is the acceptance at sign-in. Every change to the custodian is recorded too.
 
+## HTTPS with the proxy profile
+
+Kainow's own port stays on 127.0.0.1. To let people on a network reach it, put HTTPS in front. The optional `proxy` profile does this with [Caddy](https://caddyserver.com), which gets and renews a certificate for your domain by itself. It is a starting point, not a network design: the firewall, which networks may reach the server, and external scans still need your infrastructure team's sign-off.
+
+1. Point a DNS name at the server (for example `kainow.example.org`) and allow ports 80 and 443 to reach it (80 is needed for the certificate).
+2. In `.env`, set:
+   ```
+   KAINOW_DOMAIN=kainow.example.org
+   APP_URL=https://kainow.example.org
+   COOKIE_SECURE=true
+   TRUST_PROXY=1
+   ```
+3. Start it with the rest: `docker compose --profile proxy up -d --build`. From then on, include `--profile proxy` whenever you run `up` by hand. The updater does not stop the proxy; while an update runs, the proxy answers "Kainow is restarting or being updated".
+
+What the proxy does:
+
+- **HTTPS** with an automatic certificate, and HSTS (browsers keep using HTTPS for a year).
+- **A sign-in rate limit** of 20 requests a minute per client address on the code request, code check and Microsoft/Google sign-in routes. Over it the answer is 429. Kainow's own limits (below) still apply behind it.
+- **The client's address, set by the proxy alone.** Any `X-Forwarded-For`, `Forwarded` or `X-Real-IP` header the client sent is replaced or removed, so with `TRUST_PROXY=1` Kainow sees the real address and a client cannot fake one.
+- **No access log**, because invitation links carry their code in the query string (see "Web server logs").
+
+If you already have a reverse proxy or load balancer, use it instead and do the same three things: HTTPS, a sign-in rate limit, and replacing (not appending to) a client-sent `X-Forwarded-For`; set `TRUST_PROXY` to the number of proxies in front.
+
 ## What this does and does not protect
 
-- Only this computer can reach Kainow (the port is bound to 127.0.0.1). Do not publish it to a network without putting HTTPS in front. This Compose file is a single-computer setup, not a production design for staff on a network: that needs HTTPS at a reverse proxy, a firewall, monitoring, backups and a rehearsed restore.
+- Only this computer can reach Kainow (the port is bound to 127.0.0.1). Do not publish it to a network without putting HTTPS in front (see "HTTPS with the proxy profile"). This Compose file is a single-computer setup, not a production design for staff on a network: that needs HTTPS at a reverse proxy, a firewall, monitoring, backups and a rehearsed restore.
 - Sign-in requests are limited per client address (per /64 for IPv6, which one subscriber usually holds whole) and overall (by default, per minute: 10 code requests per address and 120 in all, 30 code checks per address and 300 in all); over the limit the answer is 429. Requests for unknown addresses are recorded in the audit trail at most 20 a minute, with a count of the rest. Behind a reverse proxy set `TRUST_PROXY` to the number of proxies (usually 1) so the limit sees the real client address, and add a matching limit at the proxy itself: the limits in Kainow are per `api` process and held in memory.
 - The database has no published port and is reachable only by the other containers.
 - The server and worker run as a non-root user, on a read-only filesystem, with no extra Linux capabilities.

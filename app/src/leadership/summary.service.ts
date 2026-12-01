@@ -15,7 +15,7 @@ import { canReadContent } from '../projects/access.service';
 import { type ProjectStatus } from '../projects/matrix';
 import { membershipState, todayUtc8 } from '../projects/membership';
 import { leadershipProjectIds } from './grants';
-import { LEADERSHIP_FIELDS } from './leadership-fields';
+import { LEADERSHIP_FIELDS, byCardName } from './leadership-fields';
 
 const STATUSES: readonly ProjectStatus[] = ['draft', 'planned', 'active', 'deferred', 'closed'];
 const DEFAULT_STATUSES: readonly ProjectStatus[] = ['planned', 'active', 'deferred'];
@@ -117,10 +117,10 @@ export class LeadershipSummaryService {
     // The department filter offers only departments that own a project in scope.
     const departments = [...new Map(projects.map((p) => [p.owningDepartmentId, p.owningDepartment])).entries()]
       .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+      .sort(byCardName);
 
     const picked = await this.pick(projects, statuses, query.department, query.includeArchived === true, today);
-    picked.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    picked.sort(byCardName);
     if (picked.length === 0) return { ...empty, departments };
 
     const ids = picked.map((p) => p.id);

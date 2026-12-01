@@ -22,7 +22,8 @@ import { MAY_HAVE_BEEN_SENT, afterRestore } from './after-restore';
 import { runBackup } from './backup';
 import type { OpsConfig } from './config';
 import { PgTools } from './pg-tools';
-import { RESTORE_TEXT, type RestoreDeps, runRestore } from './restore';
+import { OPS_DEFAULTS } from './settings';
+import { RESTORE_TEXT, restoreSpaceNeeded, type RestoreDeps, runRestore } from './restore';
 
 const migrationsDir = loadDatabaseConfig({ DATABASE_URL: 'x' }).migrationsDir;
 const TB = 1024 ** 4;
@@ -198,6 +199,22 @@ describe('restore', { skip: SKIP_NO_DB }, () => {
     assert.equal(r.code, 1);
     assert.deepEqual(r.err, [RESTORE_TEXT.noSpace]);
     assert.deepEqual(await publicTables(into.db), []);
+  });
+
+  test('M6: the space check is sized from the live database size the backup recorded, not from the encrypted dump', async (t) => {
+    if (!needTools(t)) return;
+    const { name } = await backup();
+    const summary = JSON.parse(readFileSync(join(setsDir(), name, 'backup.json'), 'utf8'));
+    assert.ok(summary.liveDatabaseBytes > summary.databaseBytes * 1.2, `live ${summary.liveDatabaseBytes}, dump ${summary.databaseBytes}`);
+    const floorPlus2 = (OPS_DEFAULTS.safeFloorGb + 2) * 1024 ** 3;
+    // Enough for the dump x 1.2, not for the database it restores into: refused, nothing restored.
+    const into = await target();
+    const tight = floorPlus2 + Math.ceil(summary.databaseBytes * 1.2) + 1;
+    const r = await restore(into, ['--set', name, '--reason', 'Disaster recovery'], { statfs: () => ({ total: 10 * TB, free: tight }) });
+    assert.equal(r.code, 1);
+    assert.deepEqual(r.err, [RESTORE_TEXT.noSpace]);
+    assert.deepEqual(await publicTables(into.db), []);
+    assert.equal(restoreSpaceNeeded(summary, {}, 0), summary.liveDatabaseBytes * 1.2 + 2 * 1024 ** 3);
   });
 
   test('a successful restore into an empty database: row counts match, the post-steps ran and the operator text names the set time', async (t) => {

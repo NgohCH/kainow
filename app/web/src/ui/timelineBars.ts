@@ -38,6 +38,8 @@ export interface BarsLayout {
   bars: TimelineBar[];
   markers: TimelineMarker[];
   markerRows: MarkerRow[];
+  /** True when the viewer hid Stages: no bars are drawn and nothing is said about stages. */
+  stagesHidden: boolean;
   summary: string;
 }
 
@@ -160,7 +162,8 @@ export function barsLayout(input: {
     first = `${y}-${String(m).padStart(2, '0')}-01`;
   }
 
-  const bars: TimelineBar[] = input.periods
+  const stagesHidden = input.hiddenKinds.includes('stage');
+  const bars: TimelineBar[] = (stagesHidden ? [] : input.periods)
     .filter((p) => p.startedOn <= to && (p.endedOn ?? today) >= from)
     .map((p) => {
       const stopped = p.stopped ?? null;
@@ -202,7 +205,8 @@ export function barsLayout(input: {
     .map((r) => markerRow(r.kind, r.of));
 
   const totals = MARKER_KINDS.map((k) => windowTotal(k.kind, markers)).filter((s): s is string => s !== null);
-  const summary = [bars.length > 0 ? bars.map((b) => b.text).join(' ') : 'No stages recorded in this window.', ...totals].join(' ');
+  const stageText = stagesHidden ? [] : [bars.length > 0 ? bars.map((b) => b.text).join(' ') : 'No stages recorded in this window.'];
+  const summary = [...stageText, ...totals].join(' ') || 'Nothing to show: every kind of date is hidden.';
 
-  return { months, todayPct: inWindow(today) ? at(today) : null, bars, markers, markerRows, summary };
+  return { months, todayPct: inWindow(today) ? at(today) : null, bars, markers, markerRows, stagesHidden, summary };
 }

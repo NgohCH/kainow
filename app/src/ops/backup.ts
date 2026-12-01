@@ -379,6 +379,7 @@ async function backupLocked(kind: BackupKind, newKey: boolean, deps: BackupDeps)
     const dumpFile = join(setDir, SET_FILES.dump);
     let tables: Manifest['tables'];
     let migrationLevel: string;
+    let liveDatabaseBytes: number;
     let dump: Written;
     let sources: SourceListing = { inUse: false, files: [] };
     const snap = await pool.connect();
@@ -393,6 +394,8 @@ async function backupLocked(kind: BackupKind, newKey: boolean, deps: BackupDeps)
       await snap.query(`SELECT set_config('idle_in_transaction_session_timeout', $1, true)`, [deps.snapshotIdleTimeout ?? SNAPSHOT_IDLE_TIMEOUT]);
       tables = await countTables(snap);
       migrationLevel = await currentMigrationLevel(snap);
+      // The live size, which a restore needs free (M6): the encrypted dump is compressed and far smaller.
+      liveDatabaseBytes = Number((await snap.query('SELECT pg_database_size(current_database())::text AS n')).rows[0].n);
       // R26: the source files are read in the same snapshot, so the manifest lists exactly what the dump refers to.
       if (deps.sourceFiles) sources = await deps.sourceFiles.list(snap);
       // The connector's secret is sealed with the protected key: without it no source file can be read (design call).
@@ -427,16 +430,24 @@ async function backupLocked(kind: BackupKind, newKey: boolean, deps: BackupDeps)
       }
     }
     const notCopied = copy.files.filter((f) => !f.copied).length;
+    // M6: source files that could not be copied no longer fail the run. The database part is whole, so the set is kept,
+    // recorded succeeded with files_failed (degraded) and stays restorable and drillable; the manifest lists those files
+    // as not copied (reason `failed`), the next run tries them again, and the Administrators are told which ones.
     if (copy.failed > 0) {
       // R29: the stored files that failed are named by id (never a name, path or content), so the operator can act.
       for (const id of copy.failedIds) deps.err(SOURCE_TEXT.failedFile(id));
-      // The failed run counts only the files that failed it, the same number as its text.
-      throw new OpsFailure('source_files_failed', SOURCE_TEXT.failed(copy.failedIds), copy.failed);
     }
 
     // 6. The encrypted manifest.
     stage = 'manifest';
-    const manifest: Manifest = { formatVersion: 1, runId, tables, sourceFiles: copy.files, sourceArea: sources.inUse ? 'included' : 'not_in_use' };
+    const manifest: Manifest = {
+      formatVersion: 1,
+      runId,
+      tables,
+      sourceFiles: copy.files,
+      sourceArea: sources.inUse ? 'included' : 'not_in_use',
+      liveDatabaseBytes,
+    };
     const manifestPlain = Buffer.from(JSON.stringify(manifest), 'utf8');
     const manifestTmp = join(setDir, `${SET_FILES.manifest}.tmp`);
     const manifestFile = join(setDir, SET_FILES.manifest);
@@ -465,7 +476,9 @@ async function backupLocked(kind: BackupKind, newKey: boolean, deps: BackupDeps)
       kainowVersion: runningVersion(),
       migrationLevel,
       databaseBytes: dump.bytes,
+      liveDatabaseBytes,
       fileCount: manifest.sourceFiles.length,
+      ...(copy.failed > 0 ? { filesFailed: copy.failed } : {}),
       sourceArea: manifest.sourceArea,
       files: {
         [SET_FILES.dump]: { sha256: dump.sha256, bytes: dump.bytes, plainSha256: dump.plainSha256 },
@@ -482,11 +495,11 @@ async function backupLocked(kind: BackupKind, newKey: boolean, deps: BackupDeps)
       await c.query(
         `UPDATE backup_runs SET outcome = 'succeeded', finished_at = $2, key_id = $3, kainow_version = $4,
            migration_level = $5, database_bytes = $6, files_total = $9, files_new = $10, files_new_bytes = $11,
-           files_not_copied = $12, source_area = $7, manifest_sha256 = $8
+           files_not_copied = $12, source_area = $7, manifest_sha256 = $8, files_failed = $13, live_database_bytes = $14
          WHERE id = $1`,
         [
           runId, finishedAt, key.id, summary.kainowVersion, migrationLevel, dump.bytes, manifest.sourceArea, man.sha256,
-          manifest.sourceFiles.length, copy.newFiles, copy.newBytes, notCopied,
+          manifest.sourceFiles.length, copy.newFiles, copy.newBytes, notCopied, sources.inUse ? copy.failed : null, liveDatabaseBytes,
         ],
       );
       await writeAudit(c, {
@@ -497,8 +510,19 @@ async function backupLocked(kind: BackupKind, newKey: boolean, deps: BackupDeps)
         detail: {
           kind, setName, keyId: key.id, databaseBytes: dump.bytes, sourceArea: manifest.sourceArea,
           filesTotal: manifest.sourceFiles.length, filesNew: copy.newFiles, filesNotCopied: notCopied,
+          ...(copy.failed > 0 ? { filesFailed: copy.failed } : {}),
         },
       });
+      if (copy.failed > 0) {
+        // Degraded: the database part is safe, the files named here are not in this set (one notice per such run).
+        await notifyAdmins(c, {
+          kind: 'backup_degraded',
+          summary: `Backup made, but not complete. ${SOURCE_TEXT.failed(copy.failedIds)} The database part is safe; the next backup tries these files again.`,
+          link: OPERATIONS_LINK,
+          now: finishedAt,
+          urgent: true,
+        });
+      }
       if (keyChanged) {
         await writeAudit(c, {
           at: finishedAt,
@@ -511,6 +535,7 @@ async function backupLocked(kind: BackupKind, newKey: boolean, deps: BackupDeps)
     });
 
     deps.out(`Backup set ${setName} written.`);
+    if (copy.failed > 0) deps.err(SOURCE_TEXT.degraded(copy.failedIds));
     if (sources.inUse) deps.out(`Source files: ${manifest.sourceFiles.length} listed, ${copy.newFiles} copied this time.`);
     for (const line of notCopiedNotes(copy)) deps.out(line);
     // Expiry runs here, after a success only: a run of failures can never remove the last good copy. It never turns

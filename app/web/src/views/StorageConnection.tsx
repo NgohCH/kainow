@@ -5,6 +5,7 @@ import {
   type ConnectionState, FORMAT_LABELS, SECRET_STATE_LABEL, sameItems, onOff, permissionInstructions, reasonProblem, secretProblem, storageStateLabel,
 } from '../storage.ts';
 import { ReasonAction, type SettingsView, errText } from './storageUi.tsx';
+import { byDisplayName } from '../person.ts';
 
 function PermissionsPanel({ lookup }: { lookup: boolean }) {
   return (
@@ -310,7 +311,7 @@ export function useStorageAdmins() {
   }, []);
   useEffect(load, [load]);
   useEffect(() => {
-    api.get<{ users: Person[] }>('/users').then((r) => setPeople(r.users.filter((u) => u.status === 'active')), () => setPeople([]));
+    api.get<{ users: Person[] }>('/users').then((r) => setPeople(r.users.filter((u) => u.status === 'active').sort(byDisplayName)), () => setPeople([]));
   }, []);
   return { admins, warning, people, error, load };
 }

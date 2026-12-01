@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, type ProjectSummary } from '../api.ts';
+import { ABOUT_HREF } from '../about.ts';
 import type { Branding } from '../branding.ts';
 import type { PersonalDashboard } from '../dashboard.ts';
 import { homeQuery } from '../dashboard.ts';
@@ -145,7 +146,9 @@ export function AppShell({
       <div className="shell-body" inert={behind}>
         <OpsBanner hash={hash} isAdmin={access.isAdmin} />
         <div id="main" tabIndex={-1}>{children}</div>
-        <footer className="foot">Times are shown in UTC+8. <a href={TEST_RELEASE_HREF}>About this test release</a></footer>
+        <footer className="foot">
+          <span>Times are shown in UTC+8.</span> <a href={ABOUT_HREF}>About Kainow, its licence and source code</a> <a href={TEST_RELEASE_HREF}>About this test release</a>
+        </footer>
       </div>
     </div>
   );

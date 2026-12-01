@@ -21,3 +21,8 @@ export const LEADERSHIP_FIELDS: readonly { key: string; label: string; required?
   { key: 'attentionFlags', label: 'Attention flags', required: true },
   { key: 'refresh', label: 'Last refreshed', required: true },
 ];
+
+const NAMES = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+/** The order of leadership cards (and the department filter): by name, numbers in number order ("Phase 2" before "Phase 10"), case ignored; then by id. */
+export const byCardName = (a: { id: string; name: string }, b: { id: string; name: string }): number =>
+  NAMES.compare(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

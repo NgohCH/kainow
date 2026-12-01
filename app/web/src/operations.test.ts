@@ -24,6 +24,9 @@ import {
   levelWords,
   locationWords,
   resumeCheckWords,
+  monitorLines,
+  runOutcomeWords,
+  type Monitor,
 } from './operations.ts';
 
 test('every backup status and storage level has words', () => {
@@ -207,4 +210,50 @@ const MORE_STEPS = ['switch_code', 'migrate', 'start', 'health', 'maintenance_of
 test('every update step has words', () => {
   for (const s of [...STEP_NAMES, ...MORE_STEPS]) assert.notEqual(stepWords(s), s);
   assert.equal(stepWords('new_step'), 'New step');
+});
+
+test('the resume space check names the 2 GB margin above the floor (M6)', () => {
+  assert.match(resumeCheckWords('space_above_floor'), /at least 2 GB above the safe floor/);
+});
+
+test('a succeeded run without some source files says so; its database part is complete (M6)', () => {
+  assert.equal(runOutcomeWords({ outcome: 'succeeded', expired: false, filesFailed: 0 }), 'Succeeded');
+  assert.equal(runOutcomeWords({ outcome: 'succeeded', expired: false }), 'Succeeded');
+  assert.equal(runOutcomeWords({ outcome: 'succeeded', expired: false, filesFailed: 2 }), 'Succeeded without 2 source files (the database part is complete)');
+  assert.equal(runOutcomeWords({ outcome: 'succeeded', expired: true, filesFailed: 1 }), 'Succeeded without 1 source file (the database part is complete), removed by expiry');
+});
+
+test('monitoring lines: fixed order and words, attention only where the server says (M8)', () => {
+  const at = '2026-12-01T04:00:00.000Z';
+  const quiet: Monitor = {
+    at,
+    worker: { lastBeatAt: '2026-12-01T03:59:30.000Z', stale: false, workersBeating: 1 },
+    email: { unsent: 0, oldestUnsentAt: null, late: false, uncertain24h: 0 },
+    storage: { graphFailures24h: 0, revokeUnconfirmed: 0, oldestRevokeSince: null },
+    jobs: { queued: 0, oldestDueAt: null, late: false },
+    problems: [],
+  };
+  const ok = monitorLines(quiet);
+  assert.deepEqual(ok.map((l) => l.key), ['worker_stale', 'email_late', 'email_uncertain', 'graph_failures', 'revoke_failures', 'jobs_late']);
+  assert.ok(ok.every((l) => !l.attention));
+  assert.equal(ok[0].value, 'Running: last heartbeat less than a minute ago');
+  assert.equal(ok[1].value, 'None');
+  const bad = monitorLines({
+    ...quiet,
+    worker: { lastBeatAt: '2026-12-01T03:50:00.000Z', stale: true, workersBeating: 0 },
+    email: { unsent: 3, oldestUnsentAt: '2026-12-01T03:15:00.000Z', late: true, uncertain24h: 2 },
+    storage: { graphFailures24h: 12, revokeUnconfirmed: 1, oldestRevokeSince: '2026-12-01T03:30:00.000Z' },
+    jobs: { queued: 4, oldestDueAt: '2026-12-01T01:00:00.000Z', late: true },
+    problems: ['worker_stale', 'email_late', 'email_uncertain', 'graph_failures', 'revoke_failures', 'jobs_late'],
+  });
+  assert.ok(bad.every((l) => l.attention));
+  assert.deepEqual(bad.map((l) => l.value), [
+    'Stopped: last heartbeat 10 minutes ago',
+    '3, the oldest queued 45 minutes ago',
+    '2',
+    '12',
+    '1, the oldest tried 30 minutes ago',
+    '4, the oldest due 3 hours ago',
+  ]);
+  assert.equal(monitorLines({ ...quiet, worker: { lastBeatAt: null, stale: true, workersBeating: 0 }, problems: ['worker_stale'] })[0].value, 'Stopped: no heartbeat yet');
 });

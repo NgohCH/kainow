@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type TimelineLine, groupByMonth, timelineRange } from './timeline';
+import { type TimelineLine, groupByMonth, isDay, timelineRange } from './timeline';
 
 test('range defaults; from after to is 400; span over two years is 400', () => {
   assert.deepEqual(timelineRange({}, '2026-11-19'), { from: '2026-08-19', to: '2027-05-19' });
@@ -26,4 +26,13 @@ test('groupByMonth is oldest first, lines keep their order', () => {
     ],
   );
   assert.deepEqual(groupByMonth([]), []);
+});
+
+test('isDay rejects year 0000 (there is no year zero) but accepts real days', () => {
+  assert.equal(isDay('0000-01-01'), false);
+  assert.equal(isDay('0000-12-31'), false);
+  assert.equal(isDay('0001-01-01'), true);
+  assert.equal(isDay('2026-02-28'), true);
+  assert.equal(isDay('2026-02-30'), false);
+  assert.ok('error' in timelineRange({ from: '0000-01-01', to: '0000-06-01' }, '2026-11-19'));
 });

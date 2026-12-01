@@ -57,3 +57,8 @@ export const rolesFor = <R extends string>(roles: readonly R[], check: AddressCh
 const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Whether the typed text is worth asking the server about. */
 export const askableAddress = (email: string): boolean => ADDRESS.test(email.trim());
+
+const NAMES = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+/** The order of people in a picker: by display name (locale-aware, case and accents ignored, numbers in number order), then by id. */
+export const byDisplayName = (a: { id: string; displayName: string }, b: { id: string; displayName: string }): number =>
+  NAMES.compare(a.displayName, b.displayName) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

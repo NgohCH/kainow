@@ -163,7 +163,7 @@ describe('approving, rescheduling and cancelling updates', { skip: SKIP_NO_DB },
     assert.equal(n.body.code, 'not_newest_available');
   });
 
-  test('approve accepts a release-candidate tag on a release-candidate installation (D154)', async () => {
+  test('approve accepts a release-candidate tag on a release-candidate installation (D155)', async () => {
     await pool.query(`INSERT INTO releases_seen (tag, commit, first_seen_at, notified_at) VALUES ('v0.1.0-rc.2', $1, $2, $2)`, ['c'.repeat(40), at(-HOUR)]);
     await pool.query(`DELETE FROM releases_seen WHERE tag = 'v1.1.0'`);
     const v = await approveUpdate(pool, admin, { tag: 'v0.1.0-rc.2', startsAt: at(3 * DAY).toISOString(), expectedMinutes: 45, reason: 'Next candidate' }, NOW, '0.1.0-rc.1');

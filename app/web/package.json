@@ -1,6 +1,8 @@
 {
   "name": "kainow-web",
   "private": true,
+  "license": "AGPL-3.0-only",
+  "author": "Ngoh Chee Hung",
   "version": "0.0.0",
   "type": "module",
   "scripts": {

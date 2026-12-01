@@ -45,6 +45,10 @@ export interface BackupRun {
   durationSeconds: number | null;
   /** The size of the ENCRYPTED database dump in the set, not of the live database. */
   databaseEncryptedBytes: number | null;
+  /** The live database's size when the backup was taken (absent or null for older runs). */
+  databaseLiveBytes?: number | null;
+  /** Source files that could not be copied: a succeeded run with some is degraded (its database part is whole). */
+  filesFailed?: number | null;
   filesTotal: number | null;
   filesNew: number | null;
   filesNewBytes: number | null;
@@ -97,11 +101,84 @@ export interface Protective {
   text: string;
 }
 
+/** Monitoring (review M8), as the Operations view and GET /admin/health send it. */
+export type MonitorKey = 'worker_stale' | 'email_late' | 'email_uncertain' | 'graph_failures' | 'revoke_failures' | 'jobs_late';
+export interface Monitor {
+  at: string;
+  worker: { lastBeatAt: string | null; stale: boolean; workersBeating: number };
+  email: { unsent: number; oldestUnsentAt: string | null; late: boolean; uncertain24h: number };
+  storage: { graphFailures24h: number; revokeUnconfirmed: number; oldestRevokeSince: string | null };
+  jobs: { queued: number; oldestDueAt: string | null; late: boolean };
+  problems: MonitorKey[];
+}
+
 export interface Health {
   database: 'up';
   migrationsCurrent: boolean;
   lastSweepAt: string | null;
   queues: { name: string; queued: number; active: number; failed24h: number }[];
+  /** Absent from a server older than 0052. */
+  monitor?: Monitor;
+}
+
+/** Whole minutes since `iso` at `now`; null for none. */
+export function minutesSince(iso: string | null, now: Date): number | null {
+  if (!iso) return null;
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? Math.max(0, Math.floor((now.getTime() - t) / 60_000)) : null;
+}
+
+function ago(m: number | null): string {
+  if (m === null) return '';
+  if (m < 1) return 'less than a minute ago';
+  if (m === 1) return '1 minute ago';
+  if (m < 120) return `${m} minutes ago`;
+  return `${Math.floor(m / 60)} hours ago`;
+}
+
+/**
+ * The monitoring lines of the Health box, in a fixed order: each with its words and whether it needs attention. The
+ * server decides that (`problems`); the same signs send the urgent notice.
+ */
+export function monitorLines(m: Monitor, now: Date = new Date(m.at)): Array<{ key: MonitorKey; label: string; value: string; attention: boolean }> {
+  const on = (k: MonitorKey) => m.problems.includes(k);
+  const beat = minutesSince(m.worker.lastBeatAt, now);
+  let worker: string;
+  if (m.worker.lastBeatAt) worker = `${on('worker_stale') ? 'Stopped' : 'Running'}: last heartbeat ${ago(beat)}`;
+  else worker = on('worker_stale') ? 'Stopped: no heartbeat yet' : 'No heartbeat yet';
+  return [
+    { key: 'worker_stale', label: 'Background worker', value: worker, attention: on('worker_stale') },
+    {
+      key: 'email_late',
+      label: 'Emails waiting to be sent',
+      value: m.email.unsent === 0 ? 'None' : `${m.email.unsent}, the oldest queued ${ago(minutesSince(m.email.oldestUnsentAt, now))}`,
+      attention: on('email_late'),
+    },
+    {
+      key: 'email_uncertain',
+      label: 'Emails that may not have been sent (last 24 hours)',
+      value: m.email.uncertain24h === 0 ? 'None' : String(m.email.uncertain24h),
+      attention: on('email_uncertain'),
+    },
+    {
+      key: 'graph_failures',
+      label: 'Failed storage calls to Microsoft 365 (last 24 hours)',
+      value: m.storage.graphFailures24h === 0 ? 'None' : String(m.storage.graphFailures24h),
+      attention: on('graph_failures'),
+    },
+    {
+      key: 'revoke_failures',
+      label: 'Removals of folder access not confirmed',
+      value: m.storage.revokeUnconfirmed === 0 ? 'None' : `${m.storage.revokeUnconfirmed}, the oldest tried ${ago(minutesSince(m.storage.oldestRevokeSince, now))}`,
+      attention: on('revoke_failures'),
+    },
+    {
+      key: 'jobs_late',
+      label: 'Background jobs waiting',
+      value: m.jobs.queued === 0 ? 'None' : `${m.jobs.queued}, the oldest due ${ago(minutesSince(m.jobs.oldestDueAt, now))}`,
+      attention: on('jobs_late'),
+    },
+  ];
 }
 
 export interface OperationsView {
@@ -203,7 +280,7 @@ export const locationWords = (l: StorageLocation): string => LOCATION_WORDS[l] ?
 
 const RESUME_WORDS: Record<string, string> = {
   reading_fresh: 'The database disk was measured in the last 10 minutes',
-  space_above_floor: 'Free space on the database disk is at or above the safe floor',
+  space_above_floor: 'Free space on the database disk is at least 2 GB above the safe floor',
   database: 'The database answers',
   migrations_current: 'The database is at the migration level this version of Kainow expects',
   no_backup_running: 'No backup is running',
@@ -302,8 +379,11 @@ export function durationWords(seconds: number | null): string {
   return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-export function runOutcomeWords(r: Pick<BackupRun, 'outcome' | 'expired'>): string {
-  const base = r.outcome === 'succeeded' ? 'Succeeded' : r.outcome === 'failed' ? 'Failed' : 'Running';
+export function runOutcomeWords(r: Pick<BackupRun, 'outcome' | 'expired'> & Partial<Pick<BackupRun, 'filesFailed'>>): string {
+  const degraded = r.outcome === 'succeeded' && !!r.filesFailed && r.filesFailed > 0;
+  const base = degraded
+    ? `Succeeded without ${r.filesFailed} source file${r.filesFailed === 1 ? '' : 's'} (the database part is complete)`
+    : r.outcome === 'succeeded' ? 'Succeeded' : r.outcome === 'failed' ? 'Failed' : 'Running';
   return r.expired ? `${base}, removed by expiry` : base;
 }
 

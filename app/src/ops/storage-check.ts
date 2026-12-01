@@ -232,6 +232,24 @@ async function checkSourceArea(pool: Pool, r: SourceAreaReading, now: Date): Pro
   });
 }
 
+/**
+ * The worker's own reading of the database disk (review M6, defect 7), so protective mode does not depend on the host's
+ * cron alone. The worker sees the database volume read-only at `dbDataDir` (compose.yaml mounts it as for ops). When the
+ * folder cannot be measured there (not mounted), nothing is recorded: an "unavailable" reading would only hide the
+ * cron's real ones. Returns whether a reading was recorded; a database failure throws (the caller logs fixed text).
+ */
+export async function checkDatabaseDisk(pool: Pool, dbDataDir: string, now: Date, statfs: StatFs = defaultStatfs): Promise<boolean> {
+  let stat: { total: number; free: number } | null = null;
+  try {
+    stat = statfs(dbDataDir);
+  } catch {
+    stat = null;
+  }
+  if (!stat || !(stat.total > 0) || !Number.isFinite(stat.free)) return false;
+  await checkLocation(pool, LOCATIONS[0], stat, now);
+  return true;
+}
+
 /** Exit 0 all locations recorded, 1 a location failed (fixed text, never the cause), 2 usage. */
 export async function runStorageCheck(argv: string[], deps: StorageCheckDeps): Promise<number> {
   const err = deps.err ?? ((l: string) => console.error(l));
