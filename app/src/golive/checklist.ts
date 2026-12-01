@@ -158,7 +158,7 @@ export async function refreshChecklist(db: Pool, now: Date): Promise<void> {
     const done = (await c.query(`SELECT count(*)::int AS n FROM golive_steps WHERE key = ANY($1::text[]) AND ticked_at IS NOT NULL`, [[...CLOSING_KEYS]])).rows[0].n;
     if (done === CLOSING_KEYS.length && CLOSING_REQUIREMENTS.every((r) => holds[r.key])) {
       await c.query(`UPDATE golive_checklist SET closed_at = $1 WHERE id = 1`, [now]);
-      // D152: going live happens in place, so reminders count from the moment the checklist closes (not from golive-init).
+      // D153: going live happens in place, so reminders count from the moment the checklist closes (not from golive-init).
       await c.query(`UPDATE notification_settings SET notices_from = $1 WHERE id = 1`, [now]);
       await c.query(`INSERT INTO golive_events (id, step_key, action, actor_id, note, at) VALUES ($1, NULL, 'closed', NULL, NULL, $2)`, [uuidv7(), now]);
     }

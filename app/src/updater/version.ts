@@ -1,6 +1,6 @@
 /**
  * Release versions: tags are `vMAJOR.MINOR.PATCH`, or `vMAJOR.MINOR.PATCH-rc.N` for a release candidate
- * (D153; 10b spec 4 had said "no pre-releases"). No leading zeros anywhere; N >= 1.
+ * (D154; 10b spec 4 had said "no pre-releases"). No leading zeros anywhere; N >= 1.
  */
 export type Version = { major: number; minor: number; patch: number; rc: number | null };
 

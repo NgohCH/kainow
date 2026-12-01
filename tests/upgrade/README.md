@@ -1,4 +1,4 @@
-# Upgrade reference database (D153)
+# Upgrade reference database (D154)
 
 From v0.1.0 on, every later version of Kainow must upgrade a v0.1 database in place. `reference.sql.gz` is that database:
 a plain-SQL dump (`pg_dump --inserts --no-owner --no-acl`, gzipped) of a small installation, and
@@ -26,7 +26,7 @@ test has something to run on. When v0.1.0 is released it is replaced by a refere
 
 ## The rule it enforces
 
-D153: a migration that the reference has applied must never be changed or removed. The migration runner refuses a database
+D154: a migration that the reference has applied must never be changed or removed. The migration runner refuses a database
 whose applied migration has a different checksum or is missing from disk, so changing one fails this test. Migrations are
 forward-only: a schema change is a new migration file.
 

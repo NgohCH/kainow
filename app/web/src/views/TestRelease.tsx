@@ -4,7 +4,7 @@ import { RELEASE_FEEDBACK, testReleaseContent } from '../release-info.ts';
 import knownIssues from '../release/v0.1-known-issues.md?raw';
 import { Markdown } from './Markdown.tsx';
 
-/** About this test release (D155): what v0.1 is, its known issues, what to try, and how to send feedback. Open to every signed-in person. */
+/** About this test release (D156): what v0.1 is, its known issues, what to try, and how to send feedback. Open to every signed-in person. */
 export function TestRelease() {
   const c = testReleaseContent({ version: __APP_VERSION__, feedback: RELEASE_FEEDBACK, knownIssuesMarkdown: knownIssues });
   return (

@@ -1,5 +1,5 @@
 /**
- * The "About this test release" page (D155, 11b spec 5.3): its words and links, as plain data, so a test can read them
+ * The "About this test release" page (D156, 11b spec 5.3): its words and links, as plain data, so a test can read them
  * and the page only draws them. The Issues address and the feedback email live here, in one place.
  */
 

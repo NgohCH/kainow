@@ -17,7 +17,7 @@ import { startTestApp } from '../testing/http';
 import { REFERENCE_FILE, referenceSql, restoreReference } from './reference';
 
 /**
- * D153: from v0.1.0 on, every version upgrades a v0.1 database in place. The reference (tests/upgrade/README.md) is
+ * D154: from v0.1.0 on, every version upgrades a v0.1 database in place. The reference (tests/upgrade/README.md) is
  * restored, the current migrations are applied to it, and the app and one worker tick must still work on that data.
  */
 const SKIP_NO_REFERENCE = existsSync(REFERENCE_FILE) ? false : `the upgrade reference ${REFERENCE_FILE} is missing (npm run make-upgrade-reference, tests/upgrade/README.md)`;
@@ -36,7 +36,7 @@ test('the reference database upgrades to the current migrations and still works'
     await restoreReference(url, referenceSql(readFileSync(REFERENCE_FILE)));
     const before = (await pool.query(`SELECT count(*)::int AS n FROM schema_migrations`)).rows[0].n as number;
     assert.ok(before > 0, 'the reference holds its applied migrations');
-    // Throws when a migration the reference has applied was changed since (D153 forbids it) or is missing.
+    // Throws when a migration the reference has applied was changed since (D154 forbids it) or is missing.
     const result = await runMigrations(pool, config.migrationsDir);
     assert.equal(result.skipped.length, before);
   } finally {

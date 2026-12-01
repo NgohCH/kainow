@@ -7,7 +7,7 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 // In development the API runs on port 3000 and the page is served by Vite.
 export default defineConfig({
   plugins: [react()],
-  // The version shown on "About this test release" (D155).
+  // The version shown on "About this test release" (D156).
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   build: { outDir: 'dist', sourcemap: false },
   server: { proxy: { '/api': { target: 'http://localhost:3000', rewrite: (p) => p.replace(/^\/api/, '') } } },

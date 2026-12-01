@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { Client } from 'pg';
 
 /**
- * The upgrade reference database (D153): a plain-SQL `pg_dump --inserts --no-owner --no-acl` of an installation, gzipped,
+ * The upgrade reference database (D154): a plain-SQL `pg_dump --inserts --no-owner --no-acl` of an installation, gzipped,
  * kept at tests/upgrade/reference.sql.gz. Every later version must upgrade it in place (upgrade.db.test.ts).
  */
 export const REFERENCE_FILE = join(__dirname, '..', '..', '..', 'tests', 'upgrade', 'reference.sql.gz');

@@ -8,7 +8,7 @@ import { runMigrations } from '../db/migrate';
 import { seedReference } from './reference-seed';
 
 /**
- * npm run make-upgrade-reference -- <out.sql.gz>   (D153, tests/upgrade/README.md)
+ * npm run make-upgrade-reference -- <out.sql.gz>   (D154, tests/upgrade/README.md)
  *
  * On an EMPTY database named by DATABASE_URL (it refuses one with an organisation or people): applies the migrations, seeds
  * the small reference organisation, then writes `pg_dump --inserts --no-owner --no-acl` of it, gzipped, to <out.sql.gz>.

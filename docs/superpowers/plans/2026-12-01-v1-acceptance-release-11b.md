@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - No real organisation name or domain anywhere: code, tests, docs, commit messages, script arguments saved to disk. Dummy names only (`example.org`, "Orang A").
-- Decisions D152–D156 as in the spec; renumber to the next free D numbers on `main` when committing if the hardening session took them. Migrations take the next free number after checking `origin/main` and open branches.
+- Decisions D153–D157 as in the spec (first drafted as D152–D156; renumbered because D152 was taken on `main`). Migrations take the next free number after checking `origin/main` and open branches.
 - Licence AGPL-3.0-only; the About page's source link comes from the hardening session's R20 work.
 - Full server suite once per branch near the end (it takes 2.5–3 h); one test process per test database; tests need `KAINOW_TEST_DATABASE_URL`.
 - No telemetry: nothing in Kainow contacts anything to report usage or feedback.
@@ -32,7 +32,7 @@
 
 ## Part A: code and documents
 
-### Task 1: Go live in place (D152)
+### Task 1: Go live in place (D153)
 
 **Files:**
 - Modify: `app/src/golive/checklist.ts` (`refreshChecklist`, the close branch near line 159)
@@ -50,9 +50,9 @@
 - [ ] **Step 3: Implement**: in the same transaction and branch that sets `closed_at`, `UPDATE notification_settings SET notices_from = $1 WHERE id = 1`.
 - [ ] **Step 4: Run** the same command. Expected: PASS, and the existing golive tests still PASS (`dist/golive/*.test.js`).
 - [ ] **Step 5: Update `INSTALL.md`**: going live is done on the installation you already have (work through Settings › Go-live checklist); data from before go-live stays; reminders count from the moment the checklist closes; `golive-init` is described as optional, for a clean start on a new empty database.
-- [ ] **Step 6: Commit** `feat(golive): go live in place; notices start when the checklist closes (D152)`.
+- [ ] **Step 6: Commit** `feat(golive): go live in place; notices start when the checklist closes (D153)`.
 
-### Task 2: Release-candidate versions in the updater (D153)
+### Task 2: Release-candidate versions in the updater (D154)
 
 **Files:**
 - Modify: `app/src/updater/version.ts`
@@ -67,9 +67,9 @@
   - `versionString` round-trips both forms.
   - `isNewer`: (`v0.1.0-rc.2`, `0.1.0-rc.1`) true; (`v0.1.0-rc.10`, `0.1.0-rc.9`) true; (`v0.1.0-rc.9`, `0.1.0-rc.10`) false; (`v0.1.0`, `0.1.0-rc.3`) true; (`v0.1.0-rc.2`, `0.1.0`) false; (`v0.1.1-rc.1`, `0.1.0`) false (finals never see candidates); (`v0.1.1-rc.1`, `0.1.0-rc.2`) false (candidates only of the same X.Y.Z); (`v0.1.1`, `0.1.0-rc.2`) true; (`v0.2.0`, `0.1.0`) true; existing cases unchanged.
 - [ ] **Step 2: Run** `node --test dist/updater/version.test.js`. Expected: FAIL.
-- [ ] **Step 3: Implement** in `version.ts`. Rule for `isNewer`: a candidate that is an rc is newer only when the running version is an rc of the same X.Y.Z with a smaller N; a final candidate is newer when `compareVersions(candidate, running) === 1`. Update the file's doc comment (10b spec 4 said "no pre-releases"; cite D153).
+- [ ] **Step 3: Implement** in `version.ts`. Rule for `isNewer`: a candidate that is an rc is newer only when the running version is an rc of the same X.Y.Z with a smaller N; a final candidate is newer when `compareVersions(candidate, running) === 1`. Update the file's doc comment (10b spec 4 said "no pre-releases"; cite D154).
 - [ ] **Step 4: Run** `node --test dist/updater/*.test.js` (unit) and the updater db tests `dist/updater/*.db.test.js`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(updater): release candidates vX.Y.Z-rc.N, offered only to candidate installations (D153)`.
+- [ ] **Step 5: Commit** `feat(updater): release candidates vX.Y.Z-rc.N, offered only to candidate installations (D154)`.
 
 ### Task 3: Release script for `sawitclean` and candidates
 
@@ -88,7 +88,7 @@
 - [ ] **Step 4: Run** the tests and `node scripts/release.mjs 0.1.0-rc.1 --dry-run` (works in a throwaway clone, pushes nothing; it may refuse only for the missing signing key, which Task 11 supplies). Expected: tests PASS; dry run reaches the signing step.
 - [ ] **Step 5: Commit** `feat(release): release candidates, pre-release flag, sawitclean as the update source`.
 
-### Task 4: About this test release page (D155)
+### Task 4: About this test release page (D156)
 
 **Files:**
 - Create: `app/web/src/release-info.ts`, `app/web/src/views/TestRelease.tsx`, `app/web/src/release-info.test.ts`
@@ -103,7 +103,7 @@
 - [ ] **Step 3: Implement** the page in the 11a page pattern (summary box first; boxes for each heading); version from the existing app version source (if the web has none, inject `package.json` version through Vite `define` as `__APP_VERSION__`). Render the Markdown known issues with the Markdown renderer the app already uses, else as preformatted text.
 - [ ] **Step 4: Run** web tests and `npm run build` in `app/web`. Expected: PASS; build succeeds.
 - [ ] **Step 5: Add the page to `tests/a11y/audit.mjs`** at 1200 px and 375 px, Light and Dark. Run the audit locally if the stack is up; expected 0 violations for the new states.
-- [ ] **Step 6: Commit** `feat(web): About this test release page with known issues and feedback (D155)`.
+- [ ] **Step 6: Commit** `feat(web): About this test release page with known issues and feedback (D156)`.
 
 ### Task 5: GitHub files for `sawitclean`
 
@@ -112,9 +112,9 @@
 
 - [ ] **Step 1: Write the templates**: each asks for the version shown on the About this test release page and the installation target (Linux VM, Windows VM with WSL, other); each starts with "Do not paste meeting content, keys, passwords or personal data." Bug: steps, expected, what happened. Install problem: which `INSTALL.md` step, the command and its error text. Suggestion: what you were trying to do. `SECURITY.md`: report vulnerabilities by email to the feedback address shown on the About this test release page, not in public issues.
 - [ ] **Step 2: Check** they parse: `python -c "import yaml,sys;[yaml.safe_load(open(f)) for f in sys.argv[1:]]" .github/ISSUE_TEMPLATE/*.yml`. Expected: no errors.
-- [ ] **Step 3: Commit** `docs(github): issue templates and security policy for the test release (D155)`.
+- [ ] **Step 3: Commit** `docs(github): issue templates and security policy for the test release (D156)`.
 
-### Task 6: Upgrade reference database and test (D153)
+### Task 6: Upgrade reference database and test (D154)
 
 **Files:**
 - Create: `app/src/upgrade/make-reference-cli.ts` (npm script `make-upgrade-reference`), `app/src/upgrade/upgrade.db.test.ts`, `tests/upgrade/README.md`; modify or create `CONTRIBUTING.md`
@@ -126,9 +126,9 @@
 
 - [ ] **Step 1: Write the failing test** `upgrade.db.test.ts` › `the reference database upgrades to the current migrations and still works`: restore `tests/upgrade/reference.sql.gz` into a fresh schema of the test database (`--no-owner --no-acl` dump, so plain `psql`); run `runMigrations`; start the app with the existing `startTestApp` helper on that database; sign in as `admin@example.org` with the test code helper; `GET /projects` returns 3 projects; run one worker tick (the helper the worker tests use) without error. Skip with a clear message when the reference file is missing.
 - [ ] **Step 2: Run** it. Expected: SKIP (no reference yet).
-- [ ] **Step 3: Implement** `make-reference-cli.ts`; generate the stand-in from the current build into `tests/upgrade/reference.sql.gz`; `tests/upgrade/README.md` says what it holds, that it is a stand-in until v0.1.0, and that D153 forbids changing a migration the reference has applied. Add a short "Upgrade promise" section to `CONTRIBUTING.md` (create it if absent): from v0.1.0 every version upgrades a v0.1 database in place, migrations are forward-only, and `upgrade.db.test.ts` must pass.
+- [ ] **Step 3: Implement** `make-reference-cli.ts`; generate the stand-in from the current build into `tests/upgrade/reference.sql.gz`; `tests/upgrade/README.md` says what it holds, that it is a stand-in until v0.1.0, and that D154 forbids changing a migration the reference has applied. Add a short "Upgrade promise" section to `CONTRIBUTING.md` (create it if absent): from v0.1.0 every version upgrades a v0.1 database in place, migrations are forward-only, and `upgrade.db.test.ts` must pass.
 - [ ] **Step 4: Run** the test. Expected: PASS. Then check the file is small (< 1 MB) and holds no real names (`zcat | grep -i` for anything not example data).
-- [ ] **Step 5: Commit** `test(upgrade): a reference database every later version must upgrade (D153)`.
+- [ ] **Step 5: Commit** `test(upgrade): a reference database every later version must upgrade (D154)`.
 
 ### Task 7: Assessment runs through the product's extraction code
 

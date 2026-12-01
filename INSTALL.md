@@ -10,7 +10,7 @@ The PowerShell lines in this guide were run in Windows PowerShell 5.1 on 8 Novem
 
 ## Where to install
 
-Kainow v0.1 is supported on two kinds of computer (decision D156). Both run the same Compose stack; only the preparation differs.
+Kainow v0.1 is supported on two kinds of computer (decision D157). Both run the same Compose stack; only the preparation differs.
 
 - **A Linux VM**: Ubuntu Server 24.04 LTS with Docker Engine and its Compose plugin.
 - **A Windows VM**: Windows Server 2025 or Windows 11, with WSL 2 and Docker Engine **inside** its Ubuntu 24.04 distribution (not Docker Desktop). This is the setup the release checks use for Windows.
@@ -155,7 +155,7 @@ docker compose run --rm --no-deps -v "$PWD/secrets:/out" migrate node dist/quara
 
 A real installation runs a **release**: a tag `vX.Y.Z` signed with the Product Owner's release key (decision D119; how releases are made: `docs/operations/releasing.md`). The updater (see "Updates") installs only signed releases, and refuses a folder that is not at one (`not_on_release`).
 
-Releases are published at `https://github.com/NgohCH/sawitclean/releases`. The first is the test release **`v0.1.0`**. Before it, release candidates (`v0.1.0-rc.1`, `v0.1.0-rc.2`, …) are published there as GitHub pre-releases for testing: an installation made from a release candidate is a test installation and may need reinstalling. From `v0.1.0` on, every later version upgrades your database in place, through the updater, without a reinstall (decision D153).
+Releases are published at `https://github.com/NgohCH/sawitclean/releases`. The first is the test release **`v0.1.0`**. Before it, release candidates (`v0.1.0-rc.1`, `v0.1.0-rc.2`, …) are published there as GitHub pre-releases for testing: an installation made from a release candidate is a test installation and may need reinstalling. From `v0.1.0` on, every later version upgrades your database in place, through the updater, without a reinstall (decision D154).
 
 On the server (on a Windows VM, in the Ubuntu shell), in the folder prepared in "Where to install":
 

@@ -537,7 +537,7 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
   await both('security review, a quarantine case of a copied project', '#/security/cases');
   await sees(wide, 'This project was copied to');
 
-  // --- D155: About this test release, from the person menu and the footer ------------------------------------------------------
+  // --- D156: About this test release, from the person menu and the footer ------------------------------------------------------
   await open(wide, '#/');
   await wide.click('#person-menu-button');
   await wait(200);

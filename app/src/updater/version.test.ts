@@ -38,7 +38,7 @@ test('unknown running version is never older; bad input is never newer', () => {
   assert.equal(isNewer('v1.0.0-rc.1', '0.9.0'), false);
 });
 
-test('parseTag accepts release candidates vX.Y.Z-rc.N (D153)', () => {
+test('parseTag accepts release candidates vX.Y.Z-rc.N (D154)', () => {
   assert.deepEqual(parseTag('v0.1.0-rc.1'), { major: 0, minor: 1, patch: 0, rc: 1 });
   assert.deepEqual(parseTag('v0.1.0-rc.10'), { major: 0, minor: 1, patch: 0, rc: 10 });
   for (const bad of ['v0.1.0-rc.0', 'v0.1.0-rc.01', 'v0.1.0-rc', 'v0.1.0-beta.1', 'v0.1.0-rc.1-x', 'v0.1.0-rc.', 'v0.1.0-RC.1']) {
@@ -61,7 +61,7 @@ test('compareVersions: a final is newer than its rcs; rcs compare numerically', 
   assert.equal(compareVersions(v('v0.1.1-rc.1'), v('v0.1.0')), 1);
 });
 
-test('isNewer with release candidates (D153)', () => {
+test('isNewer with release candidates (D154)', () => {
   const cases: Array<[string, string, boolean]> = [
     ['v0.1.0-rc.2', '0.1.0-rc.1', true],
     ['v0.1.0-rc.10', '0.1.0-rc.9', true],

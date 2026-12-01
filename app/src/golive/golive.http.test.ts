@@ -476,7 +476,7 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
     assert.ok(last.body.closedAt);
   });
 
-  // D152 (11b): go live in place. Reminders count from the moment the checklist closes.
+  // D153 (11b): go live in place. Reminders count from the moment the checklist closes.
   const noticesFrom = async () => (await t.pool.query(`SELECT notices_from FROM notification_settings WHERE id = 1`)).rows[0].notices_from as Date | null;
   const closedAt = async () => (await t.pool.query(`SELECT closed_at FROM golive_checklist WHERE id = 1`)).rows[0].closed_at as Date | null;
   /** Everything done, then the close undone, so the next refresh closes at a time the test chooses. */

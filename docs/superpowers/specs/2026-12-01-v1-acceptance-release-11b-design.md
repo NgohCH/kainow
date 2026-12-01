@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026 · **Status:** design, for Product Owner approval
 **Builds on:** D126 (cloud = a VM running Compose), D127 (v0.1 test release), the 10b release script and updater, the 11a interface, `tests/extraction`, `tests/a11y`, `tests/browsers`.
-**Decisions proposed here:** D152 to D156 (renumber to the next free numbers on `main` when committing; D151 is the last used on 1 Dec 2026).
+**Decisions proposed here:** D153 to D157 (first drafted as D152 to D156; renumbered on 1 Dec 2026 because D152 was taken by another change on `main`).
 
 ## 1. Why
 
@@ -19,7 +19,7 @@ So v0.1.0 has to survive a stranger installing it from the instructions alone, i
 4. v0.1.0 is published, signed, from a new public repository `sawitclean` whose history contains no organisation name or domain.
 
 **Non-goals**
-- No new product feature beyond D152 to D156.
+- No new product feature beyond D153 to D157.
 - No telemetry: an installation never reports anything back on its own.
 - Windows with Docker Desktop on a personal desk is not a release check (it remains documented for trials).
 - Managed container services and Cloudflare-hosted runtimes (Kainow is a Compose stack; D126).
@@ -32,11 +32,11 @@ So v0.1.0 has to survive a stranger installing it from the instructions alone, i
 
 ## 3. Decisions
 
-- **D152 Go live in place.** An installation goes live on the database it already has: the go-live checklist closes on it and its data stays. `golive-init` (a new empty database) remains available for anyone who wants a clean start, but is no longer the only way to go live. Amends the 11 November 2026 go-live rule.
-- **D153 Upgrade promise.** From v0.1.0 on, every later version upgrades a v0.1 database in place: migrations are forward-only, must work on real data, and no version may require a reset or reinstall. The updater carries an installation from v0.1.0 through v0.1.x to V1.0. The promise starts at the **final** v0.1.0: release-candidate installations are test installations and may need reinstalling if an rc's migration is reworked (the Product Owner's own Windows VM is installed from v0.1.0, or from an rc accepting that).
-- **D154 Release candidates first, public but unannounced.** `sawitclean` is created at `NgohCH/sawitclean` and made **public at rc.1**, once the history rewrite and its scan are clean (installs and the updater fetch from GitHub without a password, so a private repository cannot be tested the way a tester uses it). Release candidates `v0.1.0-rc.N` are signed, marked as GitHub pre-releases, and not announced. When the exit criteria (section 6) hold, `v0.1.0` is tagged and announced, and the old repository is made private.
-- **D155 Feedback and the About page.** Feedback goes to GitHub Issues on `sawitclean` (with templates) and to a feedback email address the Product Owner creates. Both are shown on the About this test release page. Nothing is sent automatically.
-- **D156 Supported installation targets for v0.1.** A Linux VM (Ubuntu LTS) with Docker Engine, and a Windows VM with WSL 2 and **Docker Engine inside WSL** (the release check, and what the Product Owner uses). Docker Desktop stays documented as an alternative, with its licence condition (paid for organisations over 250 people or USD 10M revenue). Cloudflare Tunnel is a documented, optional way to give an installation an HTTPS address without opening ports, alongside the Caddy profile (review item M11).
+- **D153 Go live in place.** An installation goes live on the database it already has: the go-live checklist closes on it and its data stays. `golive-init` (a new empty database) remains available for anyone who wants a clean start, but is no longer the only way to go live. Amends the 11 November 2026 go-live rule.
+- **D154 Upgrade promise.** From v0.1.0 on, every later version upgrades a v0.1 database in place: migrations are forward-only, must work on real data, and no version may require a reset or reinstall. The updater carries an installation from v0.1.0 through v0.1.x to V1.0. The promise starts at the **final** v0.1.0: release-candidate installations are test installations and may need reinstalling if an rc's migration is reworked (the Product Owner's own Windows VM is installed from v0.1.0, or from an rc accepting that).
+- **D155 Release candidates first, public but unannounced.** `sawitclean` is created at `NgohCH/sawitclean` and made **public at rc.1**, once the history rewrite and its scan are clean (installs and the updater fetch from GitHub without a password, so a private repository cannot be tested the way a tester uses it). Release candidates `v0.1.0-rc.N` are signed, marked as GitHub pre-releases, and not announced. When the exit criteria (section 6) hold, `v0.1.0` is tagged and announced, and the old repository is made private.
+- **D156 Feedback and the About page.** Feedback goes to GitHub Issues on `sawitclean` (with templates) and to a feedback email address the Product Owner creates. Both are shown on the About this test release page. Nothing is sent automatically.
+- **D157 Supported installation targets for v0.1.** A Linux VM (Ubuntu LTS) with Docker Engine, and a Windows VM with WSL 2 and **Docker Engine inside WSL** (the release check, and what the Product Owner uses). Docker Desktop stays documented as an alternative, with its licence condition (paid for organisations over 250 people or USD 10M revenue). Cloudflare Tunnel is a documented, optional way to give an installation an HTTPS address without opening ports, alongside the Caddy profile (review item M11).
 
 ## 4. Approaches considered
 
@@ -46,19 +46,19 @@ So v0.1.0 has to survive a stranger installing it from the instructions alone, i
 
 ## 5. The work
 
-### 5.1 Go live in place (D152)
+### 5.1 Go live in place (D153)
 - Check what the go-live checklist, onboarding and `setup-invite` assume about the database today, and make the checklist close on an installation that was set up and used before going live (trial projects, users and data present).
 - **Notices start at go-live (builder call, from the review).** `golive-init` sets `notification_settings.notices_from` to its run time so nothing from before go-live is emailed. Closing the checklist in place does the same: `notices_from` becomes the close time, so overdue reminders from trial work are not emailed to real people at go-live. No setup link is needed when going live in place (the Administrator already exists).
 - Data from before go-live stays as it is. Trial projects are the organisation's to archive or delete with the existing tools; nothing is removed automatically.
 - `INSTALL.md`: one path (install, set up, try, go live), with `golive-init` described as the optional clean start.
 
-### 5.2 Upgrade promise (D153)
+### 5.2 Upgrade promise (D154)
 - Keep a **v0.1.0 reference database**: made by installing the final v0.1.0, running the load-test seed plus a walk-through's worth of data, dumping it, and storing the dump (or the script that recreates it) in the repository. Until v0.1.0 exists, the test runs against a stand-in made the same way from the current build; the v0.1.0 dump then replaces it permanently.
 - A CI test applies the current migrations to that database and runs a short smoke check (sign in, open a project, read records, run the worker once). It fails if a migration cannot upgrade it.
 - The updater (today `app/src/updater/version.ts` refuses any version with a suffix): accept `-rc.N`; release candidates are offered only to installations already on a release candidate of the same version; a final release is offered to everyone; an rc installation moves on to the final when it comes and from then on sees finals only. Installations on v0.1.0 are not offered later candidates.
 - Write the promise into `CONTRIBUTING`/the release notes so later work keeps it.
 
-### 5.3 About this test release (D155)
+### 5.3 About this test release (D156)
 - A page reachable by every signed-in person (from the user menu and the help area), extending the About page the hardening session adds for the licence and source link (R20).
 - Content: the version and that it is a test release; what v0.1 is for; **known issues**, rendered from `docs/release/v0.1-known-issues.md` at build time; what to try (a short list pointing at the user guide); how to send feedback (the Issues link and the email address) and what not to include (meeting content, keys, personal data); a plain statement that the installation sends nothing anywhere by itself.
 - The Issues URL and the feedback email live in one constant; until the Product Owner supplies the address, the build shows only the Issues link and the release script refuses a final release without the address.

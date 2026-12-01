@@ -4,7 +4,7 @@ import { LOAD_DOMAIN, LOAD_ORGANISATION, startInProcess } from '../loadtest/seed
 import { seedProject } from '../testing/projects';
 
 /**
- * The small organisation of the upgrade reference (D153), seeded into an empty migrated database:
+ * The small organisation of the upgrade reference (D154), seeded into an empty migrated database:
  *
  * - "Example Organisation" (example.org), registered, with 2 departments.
  * - 6 people: the Administrator admin@example.org and five Members with dummy names.
