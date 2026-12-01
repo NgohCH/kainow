@@ -227,4 +227,4 @@ Each task ends by updating `docs/release/v0.1-acceptance.md` (and the named resu
 - [ ] `release.mjs 0.1.0` (refuses without the email). On the Linux VM a clean install of v0.1.0; on the Windows VM the update from rc.2 to v0.1.0.
 - [ ] Make the v0.1.0 reference dump with `make-upgrade-reference` from a v0.1.0 install; replace `tests/upgrade/reference.sql.gz`; README no longer says stand-in.
 - [ ] Complete `v0.1-acceptance.md`; check the exit criteria in spec section 6.
-- [ ] **PO yes:** announce; make `NgohCH/kainow` private; protect `main` on `sawitclean` (required PR, required CI, no force-push or deletion); turn Issues on.
+- [ ] **PO yes:** announce; make `NgohCH/kainow` private. (Issues and the protection of `main` on `sawitclean` are set at rc.1, Task 11 step 5 of the runbook, with "include administrators" off so the release script can push the release commit.)

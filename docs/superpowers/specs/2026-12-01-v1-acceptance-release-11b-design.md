@@ -66,7 +66,7 @@ So v0.1.0 has to survive a stranger installing it from the instructions alone, i
 ### 5.4 GitHub on `sawitclean`
 - Issue templates: bug, installation problem, suggestion; each warns against pasting meeting content, keys or personal data and asks for the version shown on the About page.
 - `SECURITY.md`: vulnerabilities go to the feedback email, not public issues.
-- After going public: Issues on, `main` protected (review item M9: required PR, required CI, no force-push or deletion), the CI and scans from the hardening work running there.
+- When it goes public (at rc.1): Issues on, with the labels the issue templates use (`bug`, `install`, `suggestion`); `main` protected (review item M9: required PR, required CI, no force-push or deletion) with "include administrators" off, so that `scripts/release.mjs` can still push the release commit and its tag to `main` as the Product Owner (`docs/operations/releasing.md` says why); the CI and scans from the hardening work running there.
 
 ### 5.5 Assessment set and real-model runs
 - At least **12 synthetic notes**: English, Bahasa Melayu and mixed English–Malay; short meetings and 5,000–8,000 words; 5–40 reviewable items; ambiguity and non-commitments; no real organisation, person or meeting. Claude writes them and drafts the expected items; **the Product Owner and one reviewer agree the references** before scoring, and versions are kept.
@@ -121,7 +121,7 @@ So v0.1.0 has to survive a stranger installing it from the instructions alone, i
 - One reference reviewer and one newcomer.
 - The feedback email address.
 - The release signing key (Claude gives the commands).
-- Creating `NgohCH/sawitclean` (empty) and making it public at rc.1; at v0.1.0 making the old repository private and protecting `main` on `sawitclean`.
+- Creating `NgohCH/sawitclean` (empty); at rc.1 making it public, turning Issues on with the template labels and protecting `main` (administrators not included); at v0.1.0 making the old repository private.
 - The organisation domain and short form for the history rewrite, typed by the Product Owner at the tool's hidden prompt at that time only, never in chat.
 - Permission for Claude to drive NVDA and Hyper-V on their PC; a few free hours of the PC for the load test.
 
