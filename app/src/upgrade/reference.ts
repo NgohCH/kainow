@@ -10,13 +10,14 @@ export const REFERENCE_FILE = join(__dirname, '..', '..', '..', 'tests', 'upgrad
 
 /**
  * The dump as SQL the `pg` client can run. pg_dump writes a few psql meta-commands (`\restrict` and `\unrestrict` since
- * PostgreSQL 16.10); they are psql's own, not SQL, so they are dropped. Everything else is ordinary SQL.
+ * PostgreSQL 16.10); they are psql's own, not SQL, so only those lines are dropped. Any other line starting with a
+ * backslash is kept: with `--inserts` it can be a line inside a multi-line text value.
  */
 export function referenceSql(gz: Buffer): string {
   return gunzipSync(gz)
     .toString('utf8')
     .split(/\r?\n/)
-    .filter((line) => !line.startsWith('\\'))
+    .filter((line) => !/^\\(un)?restrict(\s|$)/.test(line))
     .join('\n');
 }
 

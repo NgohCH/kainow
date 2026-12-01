@@ -7,7 +7,7 @@
  * Asks for the terms on standard input (hidden on a terminal; one per line from a pipe;
  * an empty line ends them). Looks at every file version in every commit reachable from any
  * ref (text; SVG as text; PDF through pdftotext; .docx and other zip-based files by
- * unzipping), every file path, every commit and tag message, author, committer and tagger,
+ * unzipping; .gz by gunzipping), every file path, every commit and tag message, author, committer and tagger,
  * and every ref name. Prints hits as `<commit> <path>`, `<commit> message`,
  * `<commit> author|committer`, never the term itself (a term inside a path is shown as
  * [term]). Lists images and files it cannot read for a person to check by eye.
@@ -17,12 +17,13 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { inflateRawSync } from 'node:zlib';
+import { gunzipSync, inflateRawSync } from 'node:zlib';
 import { catFile, catFileEach, git, must, parseObject, readTerms, Refusal, tempFolder, Usage } from './terms.mjs';
 
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|ico|tiff?|heic|avif|psd)$/i;
 const ZIP = /\.(docx|docm|dotx|xlsx|xlsm|pptx|pptm|odt|ods|odp|epub|zip)$/i;
 const PDF = /\.pdf$/i;
+const GZ = /\.gz$/i;
 const isBinary = (buf) => buf.subarray(0, 8192).includes(0);
 
 /** Entries of a zip archive (stored or deflated); throws on anything else (zip64, encryption). */
@@ -132,6 +133,21 @@ class Scanner {
           hit ||= inner.hit;
           for (const [sub, why] of inner.eye) eye.push([`!/${e.name}${sub}`, why]);
         }
+      }
+    } else if (GZ.test(name) && depth < 2) {
+      // e.g. tests/upgrade/reference.sql.gz: read what is inside, as the name without .gz says.
+      hit = this.rawHit(buf);
+      let data = null;
+      try {
+        data = gunzipSync(buf);
+      } catch {
+        eye.push(['', 'could not read: check by eye']);
+      }
+      if (data) {
+        const innerName = name.replace(GZ, '');
+        const inner = this.file(innerName, data, depth + 1);
+        hit ||= inner.hit;
+        for (const [sub, why] of inner.eye) eye.push([`!/${innerName.split('/').pop()}${sub}`, why]);
       }
     } else if (isBinary(buf)) {
       hit = this.rawHit(buf);

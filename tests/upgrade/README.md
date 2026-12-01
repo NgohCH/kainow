@@ -60,6 +60,7 @@ zcat tests/upgrade/reference.sql.gz | grep -oiE "[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-
 
 ## How the test reads it
 
-There is no `psql` in CI, so the test uses only the Node `pg` client: it gunzips the file, drops the psql meta-commands
-pg_dump writes (`\restrict`, `\unrestrict`), and runs the rest as one multi-statement query on its own connection (the dump
-empties `search_path` for that session).
+The test uses only the Node `pg` client, so it needs no `psql`: it gunzips the file, drops only the two psql
+meta-commands pg_dump writes (the `\restrict` and `\unrestrict` lines; any other line starting with a backslash is kept,
+as it can be part of a multi-line text value), and runs the rest as one multi-statement query on its own connection (the
+dump empties `search_path` for that session).

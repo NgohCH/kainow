@@ -25,6 +25,9 @@ const SKIP_NO_REFERENCE = existsSync(REFERENCE_FILE) ? false : `the upgrade refe
 test('the reference dump is read as SQL without psql meta-commands', () => {
   const dump = ['\\restrict abc', 'SET client_encoding = \'UTF8\';', 'CREATE TABLE public.t (a int);', '\\unrestrict abc', ''].join('\r\n');
   assert.equal(referenceSql(gzipSync(Buffer.from(dump))), "SET client_encoding = 'UTF8';\nCREATE TABLE public.t (a int);\n");
+  // Only \restrict and \unrestrict go: a line of a multi-line text value may start with a backslash.
+  const text = ['\\restrict abc', "INSERT INTO public.t VALUES ('first line", "\\second line');", '\\unrestrict abc'].join('\n');
+  assert.equal(referenceSql(gzipSync(Buffer.from(text))), "INSERT INTO public.t VALUES ('first line\n\\second line');");
 });
 
 test('the reference database upgrades to the current migrations and still works', { skip: SKIP_NO_DB || SKIP_NO_REFERENCE }, async () => {

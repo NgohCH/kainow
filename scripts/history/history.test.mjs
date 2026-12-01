@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { crc32, deflateRawSync, deflateSync } from 'node:zlib';
+import { crc32, deflateRawSync, deflateSync, gzipSync } from 'node:zlib';
 import { LineSplitter, parseInput } from './terms.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -202,6 +202,26 @@ describe('scan.mjs', { skip: noGit }, () => {
       assert.match(found.stdout, /brief\.pdf/);
       noTerm(found.stdout + found.stderr, 'scan output');
     }
+  });
+
+  it('reads a .gz by gunzipping it, and lists a .gz it cannot gunzip for checking by eye', () => {
+    const repo = join(root, 'scan-gz');
+    mkdirSync(repo);
+    git(repo, 'init', '-q', '-b', 'main');
+    writeFileSync(join(repo, 'clean.sql.gz'), gzipSync(Buffer.from('INSERT INTO t VALUES (1);\n')));
+    commit(repo, 'Add clean dump');
+    const clean = sh('node', [SCAN, repo], { input: TERMS_IN });
+    assert.equal(clean.code, 0, clean.stdout + clean.stderr);
+    assert.doesNotMatch(clean.stdout, /clean\.sql\.gz/);
+    writeFileSync(join(repo, 'reference.sql.gz'), gzipSync(Buffer.from("INSERT INTO users VALUES ('ops@examplecorp.test');\n")));
+    writeFileSync(join(repo, 'broken.gz'), Buffer.from([0x1f, 0x8b, 0x08, 0x00, 0x01, 0x02, 0x03]));
+    commit(repo, 'Add dumps');
+    const r = sh('node', [SCAN, repo], { input: TERMS_IN });
+    const out = r.stdout + r.stderr;
+    assert.equal(r.code, 1, out);
+    assert.match(out, /reference\.sql\.gz/);
+    assert.match(out, /broken\.gz.*could not read: check by eye/);
+    noTerm(out, 'scan output');
   });
 
   it('exits 2 with no terms or no directory', () => {
