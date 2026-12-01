@@ -219,3 +219,70 @@ test("a cost.js that exists but fails to load is not reported as not found", () 
   assert.match(md, /Cost: not computed \(could not load app\/dist\/spend\/cost\.js: Cannot find module 'no-such-package-for-this-test'/);
   assert.doesNotMatch(md, /build the app/);
 });
+
+// ---- The assessment set (SET.md): draft references match their inputs ----
+import { readdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { normalise } from "./score.mjs";
+import { storedForm } from "./report.mjs";
+
+const setDir = dirname(fileURLToPath(import.meta.url));
+const setInputs = join(setDir, "inputs", "synthetic");
+const setExpected = join(setDir, "expected");
+const setWords = (t) => (t.trim() ? t.trim().split(/\s+/).length : 0);
+
+function readMatrix() {
+  const rows = new Map();
+  for (const line of readFileSync(join(setDir, "SET.md"), "utf8").split(/\r?\n/)) {
+    const m = line.match(/^\| (SYN-\d\d) \| ([^|]+?) \| ([^|]+?) \| (\d+) \| (\d+) \|/);
+    if (m) rows.set(m[1], { file: m[2], language: m[3], words: Number(m[4]), items: Number(m[5]), line });
+  }
+  return rows;
+}
+
+test("assessment set: every expected key and alsoKeys phrase is found verbatim in its input", () => {
+  const files = readdirSync(setExpected).filter((f) => f.endsWith(".json"));
+  assert.ok(files.length >= 12, `at least 12 expected files, found ${files.length}`);
+  for (const f of files) {
+    const exp = JSON.parse(readFileSync(join(setExpected, f), "utf8"));
+    assert.equal(exp.status, "DRAFT, not adjudicated", `${f}: status`);
+    assert.equal(exp.input.slice(0, 6), f.slice(0, 6), `${f}: input file belongs to this id`);
+    const text = normalise(storedForm(readFileSync(join(setInputs, exp.input), "utf8")));
+    const ids = new Set();
+    for (const item of exp.items) {
+      assert.ok(!ids.has(item.id), `${f}: duplicate id ${item.id}`);
+      ids.add(item.id);
+      assert.ok(["decision", "action", "question", "risk"].includes(item.kind), `${f} ${item.id}: kind ${item.kind}`);
+      for (const k of [item.key, ...(item.alsoKeys ?? [])]) {
+        assert.ok(typeof k === "string" && k.trim(), `${f} ${item.id}: empty key`);
+        assert.ok(text.includes(normalise(k)), `${f} ${item.id}: "${k}" is not in ${exp.input}`);
+      }
+    }
+  }
+});
+
+test("assessment set: SET.md lists every input with its word count (within 5%) and item count", () => {
+  const matrix = readMatrix();
+  const files = readdirSync(setExpected).filter((f) => f.endsWith(".json"));
+  assert.deepEqual([...matrix.keys()].sort(), files.map((f) => f.slice(0, 6)).sort(), "SET.md rows match the expected files");
+  for (const f of files) {
+    const exp = JSON.parse(readFileSync(join(setExpected, f), "utf8"));
+    const row = matrix.get(f.slice(0, 6));
+    assert.equal(row.file, exp.input, `${f}: SET.md file name`);
+    const words = setWords(storedForm(readFileSync(join(setInputs, exp.input), "utf8")));
+    assert.ok(Math.abs(words - row.words) <= row.words * 0.05, `${f}: ${words} words, SET.md says ${row.words}`);
+    assert.equal(exp.items.length, row.items, `${f}: item count`);
+  }
+});
+
+test("assessment set: coverage rules hold (languages, long inputs, size buckets, non-commitments)", () => {
+  const rows = [...readMatrix().values()].map((r) => ({ ...r, ...sizeBucket(r.items, r.words) }));
+  for (const lang of ["English", "Bahasa Melayu", "Mixed"]) {
+    assert.ok(rows.filter((r) => r.language === lang).length >= 3, `${lang} at least 3 times`);
+  }
+  assert.ok(rows.filter((r) => r.longInput).length >= 3, "at least 3 inputs of 5,000-8,000 words");
+  assert.ok(rows.filter((r) => r.items < 5).length >= 2, "at least 2 short meetings under 5 items");
+  assert.ok(rows.filter((r) => r.bucket === "21-40 items").length >= 1, "at least one input with 21-40 items");
+  assert.ok(rows.filter((r) => /non-commitment/i.test(r.line)).length >= 2, "at least 2 inputs with non-commitments");
+});
