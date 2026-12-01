@@ -1,0 +1,39 @@
+name: Suggestion
+description: An idea to make Kainow better.
+labels: ["suggestion"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste meeting content, keys, passwords or personal data.**
+        Describe the problem in your own words instead.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What you were trying to do
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The version shown on the "About this test release" page (#/test-release in the app).
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: target
+    attributes:
+      label: Installation target
+      options:
+        - Linux VM
+        - Windows VM with WSL
+        - Other
+    validations:
+      required: true

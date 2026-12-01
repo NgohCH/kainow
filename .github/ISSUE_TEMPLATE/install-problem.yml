@@ -1,0 +1,49 @@
+name: Install problem
+description: Something went wrong while installing or updating.
+labels: ["install"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste meeting content, keys, passwords or personal data.**
+        Describe the problem in your own words instead.
+  - type: input
+    id: step
+    attributes:
+      label: INSTALL.md step
+      description: Which step of INSTALL.md were you on?
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command you ran
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Error text
+      description: Copy the error. Remove any keys, passwords or personal data first.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The version shown on the "About this test release" page (#/test-release in the app).
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: target
+    attributes:
+      label: Installation target
+      options:
+        - Linux VM
+        - Windows VM with WSL
+        - Other
+    validations:
+      required: true
