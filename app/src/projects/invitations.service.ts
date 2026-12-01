@@ -8,7 +8,7 @@ import { APP_CONFIG, type AppConfig } from '../config';
 import { PG_POOL } from '../db/database.module';
 import { AdmissionRefused, OUTSIDE_MEMBERS_ONLY_MEMBERS, admissionCheck, isOutsideAddress, outsideMembersAllowed } from '../people/outside';
 import { loadAccessSettings } from '../organisation/access-settings';
-import { invitationEmail, outsideInvitationEmail } from '../email/messages';
+import { invitationEmail, outsideInvitationEmail, type OutsideProviders } from '../email/messages';
 import { EMAIL_NUDGE, type EmailNudge } from '../email/nudge';
 import { writeOutbox } from '../email/outbox';
 import { ProjectAccess } from './access.service';
@@ -133,9 +133,11 @@ export class InvitationsService {
           ((await c.query(`SELECT name FROM organisation WHERE id = 1`)).rows[0]?.name as string | null) ?? 'An organisation',
           invite.projectName,
           ROLE_LABEL[invite.role],
+          invite.email,
           link,
           this.config.appUrl,
           invite.expiresAt,
+          await outsideProviders(c),
         );
     await writeOutbox(c, {
       toUserId: null,
@@ -436,4 +438,22 @@ export class InvitationsService {
     const marks = await addressMarks(c, (rows as InvitationRow[]).map((r) => r.email));
     return (rows as InvitationRow[]).map((r) => ({ ...this.view(r, now), ...(marks.get(r.email.toLowerCase()) ?? NOT_OUTSIDE) }));
   }
+}
+
+/**
+ * The providers an outside invitee can use, as set up now: Google with its client ID and secret; Microsoft with its
+ * tenant, client ID and secret and "Accepts other organisations" on (spec 6.6). With neither (the switch cannot be On
+ * then, but an old setting may be read), both are named, so the email never tells someone there is no way in.
+ */
+async function outsideProviders(c: PoolClient): Promise<OutsideProviders> {
+  const s = (
+    await c.query<{ google: boolean; microsoft: boolean }>(
+      `SELECT (google_client_id IS NOT NULL AND google_secret_ciphertext IS NOT NULL) AS google,
+              (microsoft_tenant_id IS NOT NULL AND microsoft_client_id IS NOT NULL AND microsoft_secret_ciphertext IS NOT NULL
+               AND microsoft_accepts_other_orgs) AS microsoft
+         FROM sign_in_settings`,
+    )
+  ).rows[0];
+  if (!s || (!s.google && !s.microsoft)) return { google: true, microsoft: true };
+  return { google: s.google, microsoft: s.microsoft };
 }

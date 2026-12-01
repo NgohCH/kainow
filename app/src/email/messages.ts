@@ -14,23 +14,75 @@ export function invitationEmail(projectName: string, role: string, link: string,
   };
 }
 
-/** An invitation to an address outside the organisation: names who invited them and how to sign in (spec 5.2). */
-export function outsideInvitationEmail(organisationName: string, projectName: string, role: string, link: string, signInLink: string, expiresAt: Date): EmailText {
+/** Which providers an outside member can use, as the organisation has set them up (spec 6.6). */
+export interface OutsideProviders {
+  google: boolean;
+  /** Microsoft set up and accepting accounts from other organisations. */
+  microsoft: boolean;
+}
+
+/**
+ * An invitation to an address outside the organisation: names who invited them and explains, step by step, how to
+ * sign in with a Google or Microsoft account that uses their own address, including one made for an address whose
+ * mail is not run by Google or Microsoft (spec 5.2). Only the providers the organisation offers are mentioned.
+ */
+export function outsideInvitationEmail(
+  organisationName: string,
+  projectName: string,
+  role: string,
+  email: string,
+  link: string,
+  signInLink: string,
+  expiresAt: Date,
+  providers: OutsideProviders = { google: true, microsoft: true },
+): EmailText {
+  const both = providers.google && providers.microsoft;
+  const which = both ? 'a Google or Microsoft account' : providers.google ? 'a Google account' : 'a Microsoft account';
+  const button = both ? '"Sign in with Google" or "Sign in with Microsoft"' : providers.google ? '"Sign in with Google"' : '"Sign in with Microsoft"';
+  const already = both
+    ? 'your company uses Google Workspace or Microsoft 365'
+    : providers.google
+      ? 'your company uses Google Workspace'
+      : 'your company uses Microsoft 365';
+  const create: string[] = [];
+  if (providers.google) {
+    create.push(
+      `   - Google: go to https://accounts.google.com/signup and choose the option to use your existing email address, then enter ${email}. Google emails a code to that address to confirm it.`,
+    );
+  }
+  if (providers.microsoft) {
+    create.push(
+      `   - Microsoft: go to https://signup.live.com and enter ${email} as the account name (do not make a new outlook.com address). Microsoft emails a code to that address to confirm it.`,
+    );
+  }
+  const twoStep: string[] = [];
+  if (providers.google) twoStep.push('   - Google: https://myaccount.google.com/signinoptions/twosv');
+  if (providers.microsoft) twoStep.push('   - Microsoft: https://account.microsoft.com/security');
+  const expires = expiresAt.toISOString().slice(0, 16).replace('T', ' ');
   return {
     subject: `You are invited to ${projectName} in Kainow`,
-    body:
-      `${organisationName} has invited you to the project "${projectName}" in Kainow as ${role}.
-
-` +
-      `Sign in with a Microsoft or Google account that uses this email address.
-${signInLink}
-
-` +
-      `Then open this link to accept or decline:
-${link}
-
-` +
-      `The invitation expires on ${expiresAt.toISOString().slice(0, 16).replace('T', ' ')} UTC.`,
+    body: [
+      `${organisationName} has invited you to the project "${projectName}" in Kainow as ${role}.`,
+      '',
+      'HOW TO SIGN IN',
+      `Kainow does not use passwords. You sign in with ${which} whose sign-in name is this email address: ${email}`,
+      'You do not need a Gmail or Outlook mailbox: your email stays with your own provider, and the account only proves who you are.',
+      '',
+      `1. Already have ${which} for ${email} (for example, ${already})? Go to step 3.`,
+      `2. If not, create one with this email address. It is free and takes a few minutes:`,
+      ...create,
+      '3. In that account\'s security settings, turn on 2-step verification and add an authenticator app (Google Authenticator or Microsoft Authenticator) or your phone. This protects the project\'s information.',
+      ...twoStep,
+      `4. Open Kainow and choose ${button}, signing in as ${email}:`,
+      `   ${signInLink}`,
+      ...(providers.microsoft
+        ? ['   The first time you sign in with Microsoft, Kainow emails a one-time code to this address. Type it in to confirm the address is yours.']
+        : []),
+      '5. Then open this link to accept or decline the invitation:',
+      `   ${link}`,
+      '',
+      `The invitation expires on ${expires} UTC. If you need help, contact the person who invited you (this mailbox is not read).`,
+    ].join('\n'),
   };
 }
 
