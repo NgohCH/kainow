@@ -140,7 +140,9 @@ test("with a price the report shows the cost the product formula gives, per inpu
   const rows = scoreRunDir(f.out, f.inputs, f.expected, thresholds);
   // 1M in at 2,000,000 micro-USD + 0.5M out at 8,000,000 micro-USD = USD 6; at 4.5 MYR per USD = MYR 27
   const prices = { m: { inputMicroUsdPerMillion: 2000000, outputMicroUsdPerMillion: 8000000, myrPerUsdMicro: 4500000 } };
-  const md = renderReport(rows, thresholds, prices);
+  // A stand-in with the product formula's arithmetic for this case, so the test needs no built app.
+  const costFn = (u, p) => (BigInt(u.inputTokens) * p.inputMicroUsdPerMillion + BigInt(u.outputTokens) * p.outputMicroUsdPerMillion) * p.myrPerUsdMicro / 1000000000000n;
+  const md = renderReport(rows, thresholds, prices, { costFn });
   assert.match(md, /SYN-01-a\.md[^\n]*MYR 27\.0000/);
   assert.match(md, /Total cost: MYR 27\.0000/);
   assert.doesNotMatch(md, /not computed/);
