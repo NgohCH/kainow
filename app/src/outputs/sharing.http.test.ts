@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { uuidv7 } from '../common/uuid7';
 import { M365TokenSource } from '../email/m365-token';
+import type { StorageConnector } from '../storage/connector';
 import type { StorageConnectorFactory } from '../storage/connector-factory';
 import { GraphConnector } from '../storage/connectors/graph';
 import { type StorageDeps, type StorageJob, onFinalFailure, storageHandler } from '../storage/jobs';
@@ -41,10 +42,12 @@ describe('folder sharing kept in step with readers', { skip: SKIP_NO_DB }, () =>
   const c: Record<string, Client> = {};
   /** When set, every connector request fails as the destination would when unavailable (no key, unreadable secret, withdrawn). */
   let destinationDown: StorageError | null = null;
+  /** When set, the connector the sharing jobs get (an instrumented wrapper around the Graph connector). */
+  let wrapped: StorageConnector | null = null;
   const factory: StorageConnectorFactory = {
     forDestination: async (id) => {
       if (destinationDown) throw destinationDown;
-      return { connector, dest: { id, connector: 'graph', driveId: drive.driveId, rootItemId: drive.rootItemId } };
+      return { connector: wrapped ?? connector, dest: { id, connector: 'graph', driveId: drive.driveId, rootItemId: drive.rootItemId } };
     },
     forNew: async () => connector,
   };
@@ -137,6 +140,7 @@ describe('folder sharing kept in step with readers', { skip: SKIP_NO_DB }, () =>
 
   beforeEach(async () => {
     destinationDown = null;
+    wrapped = null;
     fake = await startFakeGraph();
     connector = graphConnector(true);
     drive = fake.addDrive();
@@ -303,6 +307,109 @@ describe('folder sharing kept in step with readers', { skip: SKIP_NO_DB }, () =>
     assert.equal((await c.pm.request('POST', `/memberships/${hal}/restore`, { reason: 'Cleared' })).status, 200);
     await drain();
     assert.ok((await sharedWith(pf.item_id)).includes('hal@example.org'));
+  });
+
+  /**
+   * Wraps the Graph connector to watch a sync: what it calls in order, how many grants and revocations are in flight at
+   * once, each grant held `delayMs` first. The `throttleCall`-th grant (1-based) is answered 429 at once.
+   */
+  function instrument(opts: { delayMs: number; throttleCall?: number }) {
+    const events: string[] = [];
+    const seen = { grants: 0, grantsNow: 0, mostGrants: 0, revokesNow: 0, mostRevokes: 0 };
+    const pause = (n: number) => new Promise<void>((r) => setTimeout(r, n));
+    wrapped = new Proxy(connector, {
+      get(target, prop) {
+        const real = Reflect.get(target, prop, target);
+        if (prop === 'listPermissions') {
+          return async (...args: Parameters<StorageConnector['listPermissions']>) => {
+            events.push('list');
+            return real.apply(target, args);
+          };
+        }
+        if (prop === 'revoke') {
+          return async (...args: Parameters<StorageConnector['revoke']>) => {
+            events.push('revoke');
+            seen.mostRevokes = Math.max(seen.mostRevokes, ++seen.revokesNow);
+            try {
+              await pause(opts.delayMs);
+              return await real.apply(target, args);
+            } finally {
+              seen.revokesNow -= 1;
+              events.push('revoked');
+            }
+          };
+        }
+        if (prop === 'grant') {
+          return async (...args: Parameters<StorageConnector['grant']>) => {
+            events.push(`grant:${args[2]}`);
+            seen.grants += 1;
+            seen.mostGrants = Math.max(seen.mostGrants, ++seen.grantsNow);
+            try {
+              if (seen.grants === opts.throttleCall) throw new StorageError('throttled', { status: 429, retryAfterMs: 2_000 });
+              await pause(opts.delayMs);
+              return await real.apply(target, args);
+            } finally {
+              seen.grantsNow -= 1;
+            }
+          };
+        }
+        return typeof real === 'function' ? real.bind(target) : real;
+      },
+    });
+    return { events, seen };
+  }
+  /** Ten new project members (n0..n9), each with a Microsoft account; their share-sync is left for the test to run. */
+  async function tenNewReaders(): Promise<string[]> {
+    const emails: string[] = [];
+    for (let i = 0; i < 10; i++) {
+      const email = `n${i}@example.org`;
+      fake.addUser(email);
+      ids[`n${i}`] = await seedUser(t.pool, email);
+      await appoint(ids[`n${i}`]);
+      emails.push(email);
+    }
+    return emails;
+  }
+
+  test('a sync removes access first, one at a time, then grants at most four at once from one listing of the folder', async () => {
+    await filed(await registered('Weekly status'));
+    const pf = await projectFolder();
+    const added = await tenNewReaders();
+    await leave(ids.ada);
+    await leave(ids.deputy);
+    const { events, seen } = instrument({ delayMs: 40 });
+    await syncFolderGrants(deps(), pf.id);
+    assert.equal(seen.mostRevokes, 1, 'revocations run one at a time');
+    assert.equal(seen.mostGrants, 4, 'grants run four at a time, never more');
+    assert.equal(events.filter((e) => e === 'revoked').length, 2);
+    const lastRevoked = events.lastIndexOf('revoked');
+    const firstGrant = events.findIndex((e) => e.startsWith('grant:'));
+    assert.ok(lastRevoked < firstGrant, 'every revocation completes before any grant starts');
+    assert.equal(events.slice(lastRevoked).filter((e) => e === 'list').length, 1, 'the grants share one listing of the folder');
+    assert.deepEqual(events.filter((e) => e.startsWith('grant:')).length, 10);
+    assert.deepEqual(await granted(pf.id), [...PROJECT_READERS.filter((e) => e !== 'ada@example.org' && e !== 'deputy@example.org'), ...added].sort());
+    assert.deepEqual(await sharedWith(pf.item_id), await granted(pf.id));
+    assert.deepEqual(await granted(pf.id, 'revoking'), []);
+  });
+
+  test('a throttled invitation starts no more; those in flight finish and the rest are left to the retry', async () => {
+    await filed(await registered('Weekly status'));
+    const pf = await projectFolder();
+    const added = await tenNewReaders();
+    const { seen } = instrument({ delayMs: 60, throttleCall: 2 });
+    const err = await syncFolderGrants(deps(), pf.id).then(() => null, (e: unknown) => e);
+    assert.ok(err instanceof StorageError && err.code === 'throttled', 'the throttle is what the job fails with');
+    assert.equal(err.retryAfterMs, 2_000, "the provider's Retry-After is kept for the retry");
+    assert.equal(seen.grants, 4, 'only the four already started were sent');
+    const states = (
+      await rows(`SELECT u.email, g.state, g.none_created FROM storage_grants g JOIN users u ON u.id = g.user_id WHERE g.folder_id = $1 AND u.email LIKE 'n%' ORDER BY u.email`, [pf.id])
+    ).map((r) => `${r.state}${r.none_created ? ' (none created)' : ''}`);
+    assert.deepEqual(states.sort(), ['failed (none created)', 'granted', 'granted', 'granted'], 'three granted, the throttled one recorded refused, six untouched');
+    // The retry grants the rest, the refused one included.
+    instrument({ delayMs: 0 });
+    await syncFolderGrants(deps(), pf.id);
+    assert.deepEqual(await granted(pf.id), [...PROJECT_READERS, ...added].sort());
+    assert.deepEqual(await granted(pf.id, 'failed'), []);
   });
 
   test('the output shows sharing in SharePoint as updating until the work is done', async () => {

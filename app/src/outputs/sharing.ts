@@ -4,6 +4,7 @@ import type { StorageConnector } from '../storage/connector';
 import { type StorageDeps, registerStorageDailyTask, registerStorageFinalFailure, registerStorageHandler } from '../storage/jobs';
 import { type DestinationRef, type PermissionInfo, StorageError, type StoredRef } from '../storage/types';
 import { BOSS_SCHEMA, QUEUES } from '../worker/queues';
+import { runBounded } from './bounded';
 import { type OutputFolder, ensureOutputFolder, moveNamed } from './filing';
 import { contentReaderContexts, isWholeProject, outputReaders } from './readers';
 import { queueFolderSharing, queueOutputPlacement } from './sharing-queue';
@@ -200,8 +201,9 @@ export interface SyncOptions {
 
 /**
  * The `share-sync` job: brings one shared folder's Kainow grants in line with `desiredFolderGrants`. Revocations
- * first, then grants. Every operation is tried even when one fails; the first failure is then thrown so the job is
- * tried again.
+ * first, one at a time, then grants, up to four at once. Every operation is tried even when one fails, except that a
+ * throttle (429) starts no more grants; the first failure (the throttle, when grants were left unsent) is then thrown
+ * so the job is tried again.
  */
 export async function syncFolderGrants(deps: StorageDeps, folderId: string, opts: SyncOptions = {}): Promise<void> {
   await exclusively(deps, 'share-sync', folderId, () => syncLocked(deps, folderId, opts));
@@ -252,17 +254,33 @@ async function syncLocked(deps: StorageDeps, folderId: string, opts: SyncOptions
       failure ??= err;
     }
   }
-  let perms: PermissionInfo[] | null = null;
-  for (const [userId, email] of joining) {
+  // Every revocation above is done (or has failed) before any grant starts. The grants then share one listing of the
+  // folder and run a few at a time (K-12: a 50-reader folder in under 5 s); a throttle starts no more of them, and
+  // the job's retry (after the provider's Retry-After) picks up the rest.
+  if (joining.length > 0) {
+    let perms: PermissionInfo[] | undefined;
     try {
-      perms ??= await connector.listPermissions(dest, f.item_id);
-      await grantOne(ctx, perms, userId, email, byUser.get(userId));
+      perms = await connector.listPermissions(dest, f.item_id);
     } catch (err) {
       failure ??= err;
+    }
+    if (perms) {
+      const listed = perms;
+      const outcomes = await runBounded(joining, GRANT_CONCURRENCY, ([userId, email]) => grantOne(ctx, listed, userId, email, byUser.get(userId)), throttled);
+      // Outcomes in input order, so the failure thrown does not depend on which invitation answered first. When grants
+      // were left unsent, the throttle is thrown whatever else failed: it is always retried, and honours Retry-After.
+      const failed = outcomes.flatMap((o) => (o.status === 'failed' ? [o.error] : []));
+      const left = outcomes.some((o) => o.status === 'skipped');
+      failure = (left ? failed.find(throttled) : undefined) ?? failure ?? failed[0];
     }
   }
   if (failure) throw failure;
 }
+
+/** How many invitations one sync sends at once (Graph throttles per app; four keeps well within it). */
+const GRANT_CONCURRENCY = 4;
+/** The provider asked Kainow to slow down (HTTP 429). */
+const throttled = (err: unknown): boolean => err instanceof StorageError && err.code === 'throttled';
 
 async function emailsOf(db: Db, userIds: string[]): Promise<Map<string, string>> {
   if (userIds.length === 0) return new Map();
