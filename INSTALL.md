@@ -629,14 +629,7 @@ Kainow is licensed under the GNU Affero General Public License, version 3 only (
 - `/LICENSE.txt`, `/NOTICE.txt` and `/THIRD-PARTY-NOTICES.txt` (for example `http://localhost:3000/THIRD-PARTY-NOTICES.txt`). In the image they are `/app/LICENSE`, `/app/NOTICE` and `/app/THIRD-PARTY-NOTICES.txt`; the third-party notices are generated when the image is built, from the production dependencies of the server and the web app and the PDF fonts.
 - The **About Kainow** page (`#/about`), linked from the footer of every page and from under the sign-in box, shows the running version, the licence, a link to the source code and links to the three files.
 
-The source code link is the offer of source that AGPL-3.0 section 13 asks of anyone who lets people use Kainow over a network. By default it is the repository the release check reads (`KAINOW_RELEASE_REPO`, normally `NgohCH/kainow`) at the tag of the running release, for example `https://github.com/NgohCH/kainow/tree/v1.0.2`, or the repository itself for a build that is not a release. **If you change Kainow's code and let others use it, publish your changed source and point the link at it** with `KAINOW_SOURCE_URL` (an `http` or `https` address) on the `api` service, in `compose.override.yaml` (not in `compose.yaml`; see "Local changes"):
-
-```
-services:
-  api:
-    environment:
-      KAINOW_SOURCE_URL: https://git.example.test/your-kainow
-```
+The source code link is the offer of source that AGPL-3.0 section 13 asks of anyone who lets people use Kainow over a network. By default it is the repository the release check reads (`KAINOW_RELEASE_REPO`, normally `NgohCH/kainow`) at the tag of the running release, for example `https://github.com/NgohCH/kainow/tree/v1.0.2`, or the repository itself for a build that is not a release. **If you change Kainow's code and let others use it, publish your changed source and point the link at it** with `KAINOW_SOURCE_URL` (an `http` or `https` address) in `.env`, for example `KAINOW_SOURCE_URL=https://git.example.test/your-kainow`.
 
 An unchanged installation sets nothing. Kainow refuses to start if `KAINOW_SOURCE_URL` is not a web address.
 
@@ -723,9 +716,32 @@ The command refuses, and changes nothing, when the reason is missing, when Kaino
 
 **Every use is recorded.** Each recovery link is in the audit trail with its reason, its recipient, what their account was before and which Administrators were disabled; each disabled Administrator has their own entry; and so is the acceptance at sign-in. Every change to the custodian is recorded too.
 
+## HTTPS with the proxy profile
+
+Kainow's own port stays on 127.0.0.1. To let people on a network reach it, put HTTPS in front. The optional `proxy` profile does this with [Caddy](https://caddyserver.com), which gets and renews a certificate for your domain by itself. It is a starting point, not a network design: the firewall, which networks may reach the server, and external scans still need your infrastructure team's sign-off.
+
+1. Point a DNS name at the server (for example `kainow.example.org`) and allow ports 80 and 443 to reach it (80 is needed for the certificate).
+2. In `.env`, set:
+   ```
+   KAINOW_DOMAIN=kainow.example.org
+   APP_URL=https://kainow.example.org
+   COOKIE_SECURE=true
+   TRUST_PROXY=1
+   ```
+3. Start it with the rest: `docker compose --profile proxy up -d --build`. From then on, include `--profile proxy` whenever you run `up` by hand. The updater does not stop the proxy; while an update runs, the proxy answers "Kainow is restarting or being updated".
+
+What the proxy does:
+
+- **HTTPS** with an automatic certificate, and HSTS (browsers keep using HTTPS for a year).
+- **A sign-in rate limit** of 20 requests a minute per client address on the code request, code check and Microsoft/Google sign-in routes. Over it the answer is 429. Kainow's own limits (below) still apply behind it.
+- **The client's address, set by the proxy alone.** Any `X-Forwarded-For`, `Forwarded` or `X-Real-IP` header the client sent is replaced or removed, so with `TRUST_PROXY=1` Kainow sees the real address and a client cannot fake one.
+- **No access log**, because invitation links carry their code in the query string (see "Web server logs").
+
+If you already have a reverse proxy or load balancer, use it instead and do the same three things: HTTPS, a sign-in rate limit, and replacing (not appending to) a client-sent `X-Forwarded-For`; set `TRUST_PROXY` to the number of proxies in front.
+
 ## What this does and does not protect
 
-- Only this computer can reach Kainow (the port is bound to 127.0.0.1). Do not publish it to a network without putting HTTPS in front. This Compose file is a single-computer setup, not a production design for staff on a network: that needs HTTPS at a reverse proxy, a firewall, monitoring, backups and a rehearsed restore.
+- Only this computer can reach Kainow (the port is bound to 127.0.0.1). Do not publish it to a network without putting HTTPS in front (see "HTTPS with the proxy profile"). This Compose file is a single-computer setup, not a production design for staff on a network: that needs HTTPS at a reverse proxy, a firewall, monitoring, backups and a rehearsed restore.
 - Sign-in requests are limited per client address (per /64 for IPv6, which one subscriber usually holds whole) and overall (by default, per minute: 10 code requests per address and 120 in all, 30 code checks per address and 300 in all); over the limit the answer is 429. Requests for unknown addresses are recorded in the audit trail at most 20 a minute, with a count of the rest. Behind a reverse proxy set `TRUST_PROXY` to the number of proxies (usually 1) so the limit sees the real client address, and add a matching limit at the proxy itself: the limits in Kainow are per `api` process and held in memory.
 - The database has no published port and is reachable only by the other containers.
 - The server and worker run as a non-root user, on a read-only filesystem, with no extra Linux capabilities.

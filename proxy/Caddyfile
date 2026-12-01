@@ -1,0 +1,41 @@
+# Kainow behind Caddy (compose profile `proxy`; INSTALL.md, "HTTPS with the proxy profile").
+# KAINOW_DOMAIN is the name people use, already pointing at this computer; ports 80 and 443 must reach it.
+{
+	order rate_limit before basic_auth
+	# No access log: an invitation link carries its code in the query string (INSTALL.md, "Invitation links").
+}
+
+{$KAINOW_DOMAIN} {
+	encode zstd gzip
+
+	# Sign-in requests: 20 a minute per client address, before Kainow's own per-address limits (which stay the main guard).
+	rate_limit {
+		zone signin {
+			match {
+				method POST GET
+				path /auth/request-code /auth/verify /auth/oidc/* /api/auth/oidc/*
+			}
+			key {remote_host}
+			events 20
+			window 1m
+		}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	reverse_proxy api:3000 {
+		# Only Caddy says who the client is: anything the client sent in these headers is replaced or removed,
+		# so TRUST_PROXY=1 in Kainow reads the real address.
+		header_up X-Forwarded-For {remote_host}
+		header_up -Forwarded
+		header_up -X-Real-IP
+	}
+
+	# While the updater has stopped Kainow, or it is restarting.
+	handle_errors 502 503 504 {
+		respond "Kainow is restarting or being updated. Please try again in a few minutes." 503
+	}
+}
