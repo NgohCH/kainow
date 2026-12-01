@@ -44,6 +44,18 @@ An outside member signs in with **Microsoft** (a work, school or personal accoun
 
 If you later lose access to the linked account, ask an Enterprise Administrator to **unlink** it. Your next sign-in then links again under the same rules.
 
+### If your email is not run by Google or Microsoft
+
+You can still use your own work address. A Google account or a Microsoft account is not the same as a Gmail or Outlook mailbox: both let you make a free account whose sign-in name is the address you already have. Your email stays with your own provider; the account only proves who you are and holds your 2-step verification. The invitation email sets out these steps and names only the providers your organisation's Kainow offers.
+
+1. **Already have one?** If your company uses Google Workspace or Microsoft 365, you already have an account for your address. Go to step 3.
+2. **Make an account with your address.**
+   - Google: go to accounts.google.com/signup and choose the option to use your existing email address, then enter your work address. Google emails a code to that address to confirm it.
+   - Microsoft: go to signup.live.com and enter your work address as the account name. Do not make a new outlook.com address. Microsoft emails a code to that address to confirm it.
+3. **Turn on 2-step verification** in that account's security settings, and add an authenticator app (Google Authenticator or Microsoft Authenticator) or your phone.
+4. **Sign in to Kainow** with **Sign in with Google** or **Sign in with Microsoft**, as your work address. With Microsoft, Kainow emails you the one-time code the first time.
+5. **Accept the invitation** from its link.
+
 ## Signing in with an emailed code
 
 Emailed codes are for the first Administrator's setup and for Administrator recovery. Until an Administrator turns **everyday emailed codes** Off, people from the organisation may also use them every day; after that, a code is sent only for a setup or recovery link.
@@ -107,7 +119,7 @@ Kainow sends you back to the sign-in page with one of these messages. None of th
 
 Everyone except Administrators joins Kainow through a project invitation. People at your organisation's email domains can be invited to any role. While the Administrator allows outside members, people from other organisations can be invited too, as Members only (see [People and roles](15-people-and-roles.md)).
 
-1. Open the invitation email and follow its link. The **Invitation** page says which project, which role, from when and (if set) until when, and when the invitation expires. The invitation email to an outside address also says "Sign in with a Microsoft or Google account that uses this email address."
+1. Open the invitation email and follow its link. The **Invitation** page says which project, which role, from when and (if set) until when, and when the invitation expires. The invitation email to an outside address also explains, step by step, how to sign in with a Google or Microsoft account that uses that address, including how to make one for an address whose email is not run by Google or Microsoft (see [If your email is not run by Google or Microsoft](#if-your-email-is-not-run-by-google-or-microsoft)).
 2. If you are not signed in, Kainow asks you to sign in with the address the invitation was sent to: with Microsoft (staff), or with Microsoft or Google (outside members). A new person's account is made the first time they sign in.
 3. Choose **Accept** or **Decline**.
    - Accepted, and the role starts today: the project opens.

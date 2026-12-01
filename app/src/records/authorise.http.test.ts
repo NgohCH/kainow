@@ -140,7 +140,7 @@ describe('authorising proposals into records', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual([user.status, user.outside, user.role], ['invited', true, 'member']);
     const inv = (await t.pool.query(`SELECT role, status FROM invitations WHERE email = 'lee@partnerco.example'`)).rows;
     assert.deepEqual(inv, [{ role: 'member', status: 'invited' }]);
-    assert.match((await t.outbox('lee@partnerco.example'))[0].text_body, /Sign in with a Microsoft or Google account/);
+    assert.match((await t.outbox('lee@partnerco.example'))[0].text_body, /HOW TO SIGN IN[\s\S]*whose sign-in name is this email address: lee@partnerco\.example/);
   });
 
   test("the records list judges an invitation's expiry by the app clock, not the database's", async () => {
