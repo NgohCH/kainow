@@ -47,7 +47,7 @@
     "@anthropic-ai/sdk": "1.4.0",
     "@nestjs/common": "12.4.0",
     "@nestjs/core": "12.4.0",
-    "@nestjs/platform-express": "12.4.0",
+    "@nestjs/platform-express": "12.6.3",
     "docx": "9.15.2",
     "mammoth": "1.13.0",
     "marked": "18.1.3",
