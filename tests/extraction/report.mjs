@@ -15,11 +15,19 @@ export const storedForm = (raw) => (raw.charCodeAt(0) === 0xfeff ? raw.slice(1) 
 
 // Cost uses the product's own formula (costMicroMyr in app/src/spend/cost.ts) from the compiled app/dist.
 // Prices are in config.json under "prices", in the product's units: micro-USD per million tokens, micro-MYR per USD.
-function productCost() {
-  const require = createRequire(import.meta.url);
-  return require(join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "app", "dist", "spend", "cost.js")).costMicroMyr;
+const DEFAULT_COST_MODULE = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "app", "dist", "spend", "cost.js");
+const BUILD_HINT = "Cost: not computed (app/dist/spend/cost.js not found: build the app with `cd app && npx tsc -p tsconfig.json`)";
+// Returns the product's costMicroMyr, or null when the app is not built.
+function productCost(path) {
+  try {
+    return createRequire(import.meta.url)(path).costMicroMyr;
+  } catch (e) {
+    if (e?.code === "MODULE_NOT_FOUND") return null;
+    throw e;
+  }
 }
-function costOf(usage, price) {
+// null: nothing to price. "invalid": usage the product formula refuses. Otherwise micro-MYR.
+function costOf(usage, price, costFn) {
   if (!price || !usage) return null;
   const big = (v) => BigInt(v ?? 0);
   const prices = {
@@ -29,7 +37,12 @@ function costOf(usage, price) {
     outputMicroUsdPerMillion: big(price.outputMicroUsdPerMillion),
     myrPerUsdMicro: big(price.myrPerUsdMicro),
   };
-  return productCost()({ inputTokens: usage.inputTokens ?? 0, cachedInputTokens: usage.cachedInputTokens ?? 0, outputTokens: usage.outputTokens ?? 0 }, prices);
+  try {
+    return costFn({ inputTokens: usage.inputTokens ?? 0, cachedInputTokens: usage.cachedInputTokens ?? 0, outputTokens: usage.outputTokens ?? 0 }, prices);
+  } catch (e) {
+    if (e instanceof RangeError || e instanceof TypeError) return "invalid";
+    throw e;
+  }
 }
 const myr = (micro) => `MYR ${(Number(micro) / 1e6).toFixed(4)}`;
 
@@ -73,8 +86,9 @@ export function scoreRunDir(outDir, inputsDir, expectedDir, thresholds) {
   return rows;
 }
 
-export function renderReport(rows, thresholds, prices = {}) {
+export function renderReport(rows, thresholds, prices = {}, opts = {}) {
   const L = [];
+  const costFn = productCost(opts.costModulePath ?? DEFAULT_COST_MODULE);
   const verdict = (r) => (r.failed ? "Failed" : r.pass ? "PASS" : "FAIL");
   L.push("# Extraction assessment report", "");
   L.push(`Each input must reach ${pct(thresholds.supportedProposals)} supported proposals and ${pct(thresholds.expectedItemsCaptured)} expected items captured on its own.`, "");
@@ -88,16 +102,19 @@ export function renderReport(rows, thresholds, prices = {}) {
   for (const r of rows) {
     const cap = r.captured.total ? `${pct(r.captured.rate)} (${r.captured.captured}/${r.captured.total})` : "NOT SCORED";
     const sup = r.error ? "n/a" : `${pct(r.supported.rate)} (${r.supported.supported}/${r.supported.total})`;
-    const cost = costOf(r.usage, prices[r.model]);
+    const cost = costFn ? costOf(r.usage, prices[r.model], costFn) : null;
     totalMs += r.ms ?? 0;
     if (r.usage) { totalIn += r.usage.inputTokens ?? 0; totalOut += r.usage.outputTokens ?? 0; }
-    if (cost === null) priced = priced && !r.usage; else totalCost += cost;
-    L.push(`| ${r.input} | ${r.model ?? ""} | ${r.bucket}${r.longInput ? " + long input (5,000-8,000 words)" : ""} | ${r.words} | ${sup} | ${cap} | ${r.ms ?? "n/a"} ms | ${r.usage ? `${r.usage.inputTokens}/${r.usage.outputTokens}` : "n/a"} | ${cost === null ? "n/a" : myr(cost)} | ${verdict(r)} |`);
+    if (cost === null) priced = priced && !r.usage;
+    else if (cost === "invalid") priced = false;
+    else totalCost += cost;
+    L.push(`| ${r.input} | ${r.model ?? ""} | ${r.bucket}${r.longInput ? " + long input (5,000-8,000 words)" : ""} | ${r.words} | ${sup} | ${cap} | ${r.ms ?? "n/a"} ms | ${r.usage ? `${r.usage.inputTokens}/${r.usage.outputTokens}` : "n/a"} | ${cost === null ? "n/a" : cost === "invalid" ? "cost: invalid usage" : myr(cost)} | ${verdict(r)} |`);
   }
   L.push("", `Totals: time ${totalMs} ms, tokens ${totalIn} in / ${totalOut} out.`);
   const models = [...new Set(rows.map((r) => r.model).filter(Boolean))];
   const unpriced = models.filter((m) => !prices[m]);
-  if (unpriced.length) L.push("", ...unpriced.map((m) => `Cost: not computed (no price for ${m} in tests/extraction/config.json).`));
+  if (!costFn && models.some((m) => prices[m])) L.push("", BUILD_HINT + ".");
+  else if (unpriced.length) L.push("", ...unpriced.map((m) => `Cost: not computed (no price for ${m} in tests/extraction/config.json).`));
   else L.push("", `Total cost: ${myr(totalCost)}${priced ? "" : " (some inputs had no usage recorded)"}.`);
   L.push("");
   for (const r of rows) {

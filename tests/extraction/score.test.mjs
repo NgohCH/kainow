@@ -162,3 +162,30 @@ test("quotes are scored against the text the model saw: a BOM and CRLF in the fi
   const row2 = scoreRunDir(f.out, f.inputs, f.expected, thresholds).find((r) => r.input === "SYN-02-b.md");
   assert.equal(row2.supported.rate, 1);
 });
+
+test("an unbuilt app does not stop the report: it says cost is not computed and why", () => {
+  const f = fixture();
+  const file = join(f.out, "SYN-01-a.json");
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  saved.usage = { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 };
+  writeFileSync(file, JSON.stringify(saved));
+  const rows = scoreRunDir(f.out, f.inputs, f.expected, thresholds);
+  const prices = { m: { inputMicroUsdPerMillion: 1, outputMicroUsdPerMillion: 1, myrPerUsdMicro: 1 } };
+  const md = renderReport(rows, thresholds, prices, { costModulePath: join(f.out, "missing", "cost.js") });
+  assert.match(md, /Cost: not computed \(app\/dist\/spend\/cost\.js not found: build the app with `cd app && npx tsc -p tsconfig\.json`\)/);
+  assert.match(md, /SYN-01-a\.md/);
+  assert.match(md, /## By item type/);
+});
+
+test("malformed usage shows invalid usage for that row and the report still renders", () => {
+  const f = fixture();
+  const file = join(f.out, "SYN-01-a.json");
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  saved.usage = { inputTokens: 10, cachedInputTokens: 20, outputTokens: 5 };
+  writeFileSync(file, JSON.stringify(saved));
+  const rows = scoreRunDir(f.out, f.inputs, f.expected, thresholds);
+  const prices = { m: { inputMicroUsdPerMillion: 1, outputMicroUsdPerMillion: 1, myrPerUsdMicro: 1 } };
+  const md = renderReport(rows, thresholds, prices);
+  assert.match(md, /SYN-01-a\.md[^\n]*cost: invalid usage/);
+  assert.match(md, /## By size/);
+});
