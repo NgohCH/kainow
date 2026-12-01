@@ -49,3 +49,75 @@ test("passes only when both thresholds are met", () => {
   assert.equal(passes({ rate: 0.94 }, { rate: 1 }, t), false);
   assert.equal(passes({ rate: 1 }, { rate: 0.89 }, t), false);
 });
+
+// ---- Scoring saved assessment outputs (run.mjs --from <dir>) ----
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { scoreRunDir, renderReport, sizeBucket } from "./report.mjs";
+
+const thresholds = { supportedProposals: 0.95, expectedItemsCaptured: 0.9 };
+
+function fixture() {
+  const root = mkdtempSync(join(tmpdir(), "assess-"));
+  const inputs = join(root, "inputs");
+  const expected = join(root, "expected");
+  const out = join(root, "out");
+  for (const d of [inputs, expected, out]) mkdirSync(d);
+  writeFileSync(join(inputs, "SYN-01-a.md"), "Orang B akan menyemak senarai pelajar.\nThe pilot is approved.\n");
+  writeFileSync(join(inputs, "SYN-02-b.md"), "Sam will send the budget by Friday.\n");
+  writeFileSync(join(inputs, "SYN-03-c.md"), "Lee will book the room.\n");
+  writeFileSync(join(expected, "SYN-01.json"), JSON.stringify({ input: "SYN-01-a.md", items: [
+    { id: "A1", kind: "action", key: "menyemak" }, { id: "D1", kind: "decision", key: "pilot is approved" } ] }));
+  writeFileSync(join(expected, "SYN-02.json"), JSON.stringify({ input: "SYN-02-b.md", items: [{ id: "A1", kind: "action", key: "send the budget" }] }));
+  writeFileSync(join(expected, "SYN-03.json"), JSON.stringify({ input: "SYN-03-c.md", items: [{ id: "A1", kind: "action", key: "book the room" }] }));
+  const base = { provider: "openai", model: "m", settings: { maxOutputTokens: 1, timeoutMs: 1 }, startedAt: "t", ms: 1, usage: {}, meetingDate: null };
+  const item = (kind, q) => ({ kind, text: "t", owner: null, due: null, due_event: null, alternatives: [], source_quote: q });
+  writeFileSync(join(out, "SYN-01-a.json"), JSON.stringify({ ...base, input: "SYN-01-a.md", items: [
+    item("action", "Orang B akan menyemak senarai pelajar."), item("decision", "The pilot is approved.") ] }));
+  writeFileSync(join(out, "SYN-02-b.json"), JSON.stringify({ ...base, input: "SYN-02-b.md", items: [
+    item("action", "Sam will send the budget by Friday."), item("risk", "A quote the model invented.") ] }));
+  writeFileSync(join(out, "SYN-03-c.json"), JSON.stringify({ ...base, input: "SYN-03-c.md", items: [], error: "OpenAI returned 500" }));
+  return { inputs, expected, out };
+}
+
+test("saved outputs are scored per input: pass, invented quote, and a saved error is Failed not skipped", () => {
+  const f = fixture();
+  const rows = scoreRunDir(f.out, f.inputs, f.expected, thresholds);
+  const by = Object.fromEntries(rows.map((r) => [r.input, r]));
+  assert.equal(rows.length, 3);
+  assert.equal(by["SYN-01-a.md"].pass, true);
+  assert.equal(by["SYN-02-b.md"].pass, false);
+  assert.equal(by["SYN-02-b.md"].supported.rate, 0.5);
+  assert.equal(by["SYN-03-c.md"].pass, false);
+  assert.equal(by["SYN-03-c.md"].failed, true);
+  assert.equal(by["SYN-03-c.md"].error, "OpenAI returned 500");
+});
+
+test("the report names item types, size buckets, the verdicts and the error", () => {
+  const f = fixture();
+  const rows = scoreRunDir(f.out, f.inputs, f.expected, thresholds);
+  const md = renderReport(rows, thresholds);
+  assert.match(md, /SYN-01-a\.md[^\n]*PASS/);
+  assert.match(md, /SYN-02-b\.md[^\n]*FAIL/);
+  assert.match(md, /SYN-03-c\.md[^\n]*Failed/);
+  assert.match(md, /OpenAI returned 500/);
+  assert.match(md, /decision/);
+  assert.match(md, /action/);
+  assert.match(md, /risk/);
+  assert.match(md, /under 5 items/);
+  assert.match(md, /95%/);
+  assert.match(md, /90%/);
+});
+
+test("size buckets: under 5, 5 to 20, 21 to 40 expected items, with a flag for 5,000 to 8,000 words", () => {
+  assert.equal(sizeBucket(4, 100).bucket, "short (under 5 items)");
+  assert.equal(sizeBucket(5, 100).bucket, "5-20 items");
+  assert.equal(sizeBucket(20, 100).bucket, "5-20 items");
+  assert.equal(sizeBucket(21, 100).bucket, "21-40 items");
+  assert.equal(sizeBucket(40, 100).bucket, "21-40 items");
+  assert.equal(sizeBucket(10, 4999).longInput, false);
+  assert.equal(sizeBucket(10, 5000).longInput, true);
+  assert.equal(sizeBucket(10, 8000).longInput, true);
+  assert.equal(sizeBucket(10, 8001).longInput, false);
+});

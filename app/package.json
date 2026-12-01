@@ -12,6 +12,7 @@
     "build": "tsc -p tsconfig.json",
     "migrate": "node dist/db/migrate-cli.js",
     "probe-ai": "node dist/extraction/probe-cli.js",
+    "assess-extraction": "node dist/extraction/assess-cli.js",
     "probe-minutes": "node dist/analysis/probe-minutes-cli.js",
     "bench-analysis": "node dist/analysis/bench-cli.js",
     "bench-ai": "node dist/ai/bench-cli.js",

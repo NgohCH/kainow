@@ -7,16 +7,20 @@ Checks AI extraction against meeting notes. Two thresholds from the handover (O1
 
 ## Running
 
-Run this on a machine that can reach `api.openai.com`. The Kainow sandbox cannot.
+Two steps. The first calls the provider, so run it on a machine that can reach it. The Kainow sandbox cannot.
 
 ```
-export OPENAI_API_KEY=...            # your key, never committed
-node tests/extraction/run.mjs         # uses inputs/synthetic by default
-KAINOW_TEST_INPUTS=/path/to/notes node tests/extraction/run.mjs
-KAINOW_MODEL=<model-id> node tests/extraction/run.mjs    # try a different model
+cd app
+export OPENAI_API_KEY=...             # your key, never committed, never printed
+npm run build
+npm run assess-extraction -- ../tests/extraction/inputs/synthetic /path/to/out [model id]   # default gpt-6.1-sol
+cd ..
+node tests/extraction/run.mjs --from /path/to/out      # scores the saved outputs, writes /path/to/out/report.md
 ```
 
-Without `OPENAI_API_KEY` the script exits without testing anything.
+`assess-extraction` sends each input through the product's own extraction prompt, token limit, timeout and client (`app/src/extraction/`), so the assessment cannot drift from the product. The text is read the way the product stores an uploaded note. One `<input>.json` is saved per input; a failed call is saved with `error` and the run goes on. Scoring reports it as Failed, never skipped.
+
+`run.mjs --from` makes no AI call and needs no key. Use `--inputs <dir>` (or `KAINOW_TEST_INPUTS`) when the inputs are not the synthetic ones. `report.md` gives per-input and per-item-type results, the size bucket (under 5 items, 5-20, 21-40, plus a flag for inputs of 5,000-8,000 words) and pass or fail against 95% and 90%.
 
 ## Threshold policy
 
@@ -30,7 +34,7 @@ The prompt also requires one contiguous passage per quote. Quotes built from sep
 
 ## Human marking
 
-`make-marking.mjs` creates a CSV for each run. A reviewer marks every expected item as captured, partly captured or missed, by meaning, with a reason. The key-phrase matcher is only a rough proxy.
+`make-marking.mjs` creates a CSV for each run (the `out/run-*.json` file `run.mjs` writes). A reviewer marks every expected item as captured, partly captured or missed, by meaning, with a reason. The key-phrase matcher is only a rough proxy.
 
 ## What the score means
 
