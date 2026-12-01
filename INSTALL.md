@@ -597,7 +597,13 @@ Without the key (and without `KAINOW_REQUIRE_PROTECTED_KEY=true`), nothing break
 
 ## Going live
 
-Go live on a new, empty database so nothing from development or testing comes with you. Under the provided Compose setup the database address is fixed to the `db` service in `compose.yaml`, so the new database comes from a new Compose project with its own database volume.
+Going live is done on the installation you already have. Sign in as an Enterprise Administrator and work through **Settings** › **Go-live checklist**. Everything entered before go-live stays: users, projects, tasks and notes are kept. Reminders and notices count from the moment the checklist closes, so nothing created earlier produces a late flood of reminders.
+
+The checklist closes only once every step except the optional ones (logos, storage) is done: launching the first project does not close it while the Microsoft sign-in, second Administrator, recovery, mailbox, test email, calendar or backup step is still open, nor until `api` and `worker` both hold the protected key (see "Protected key"). When it closes, Kainow records that moment as the start of notices.
+
+### Optional: a clean start on a new, empty database
+
+`golive-init` is optional. Use it only when you want nothing from development or testing to come with you, on a new empty database. Under the provided Compose setup the database address is fixed to the `db` service in `compose.yaml`, so the new database comes from a new Compose project with its own database volume.
 
 1. **Stop the old installation**, in this folder, before changing `.env`:
 
@@ -642,7 +648,7 @@ Go live on a new, empty database so nothing from development or testing comes wi
 
 6. From now on every `docker compose` command in this folder, the backup commands included, acts on the new `kainow-live` project, because `.env` names it. Removing the line from `.env` would point them back at the old installation.
 7. Development and test databases and old backup dump files are not carried over. Delete them yourself, by hand, outside Kainow.
-8. The first Administrator opens the emailed link and follows the **Go-live checklist**. The checklist closes only once every step except the optional ones (logos, storage) is done: launching the first project does not close it while the Microsoft sign-in, second Administrator, recovery, mailbox, test email, calendar or backup step is still open, nor until `api` and `worker` both hold the protected key (see "Protected key").
+8. The first Administrator opens the emailed link and follows the **Go-live checklist** as described above. The notice start `golive-init` sets is replaced by the close time when the checklist closes.
 
 ## Recovery custodian
 
