@@ -337,7 +337,7 @@ You need a Cloudflare account with your domain (here `example.org`) on Cloudflar
 **Also:**
 
 - Add a limit for sign-in requests at Cloudflare too (**Security**, **WAF**, **Rate limiting rules**, on the paths starting `/api/auth/`): Kainow's own limits are per `api` process and held in memory (see "What this does and does not protect").
-- If you later remove the tunnel, set `APP_URL` back and remove `TRUST_PROXY`, or every sign-in request appears to come from one address.
+- If you later remove the tunnel, set `APP_URL` back and remove `TRUST_PROXY` as well: with `TRUST_PROXY=1` and no proxy in front, a client can send its own `X-Forwarded-For` header, pick any address, and get round the sign-in limits. The opposite mistake, removing `TRUST_PROXY` while the tunnel stays, makes every sign-in request appear to come from one address, so everyone shares one limit.
 
 ## Everyday use
 

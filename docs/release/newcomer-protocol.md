@@ -105,8 +105,8 @@ One sheet per journey. Copy it into `docs/release/newcomer-<date>.md`.
 | Note used (input id), words, expected items, size band (under 5 / 5–20 / 21–40) | |
 | Generation time | |
 | Proposals shown | |
-| Active review time; interruptions and waits recorded apart | |
-| Review time per proposal (active review time ÷ proposals) | |
+| Active review time (User Journeys section 6: from starting to inspect the generated set to the last decision); interruptions and waits recorded apart | |
+| Active review time for the proposal set, with the set's proposal count and size band, against about two minutes | |
 | Corrections made before authorising (owner, date, wording, type) | |
 | Proposals authorised / rejected / left | |
 | Errors the reviewer caught; errors that were authorised anyway | |
@@ -116,9 +116,11 @@ One sheet per journey. Copy it into `docs/release/newcomer-<date>.md`.
 
 **Reviewer time (the reference reviewer):**
 
-| Run (input id, size band, items) | Active review time | Per proposal | Against about two minutes for the set | Corrections | Notes |
+| Run (input id, size band, proposals in the set) | Active review time for the set | Against about two minutes for the set | Interruptions and system waits (apart) | Corrections | Notes |
 | --- | --- | --- | --- | --- | --- |
 | | | | | | |
+
+Review time is always measured **per proposal set**, as User Journeys section 6 defines active human review, and reported with the set's proposal count and size band; it is never divided into a per-proposal figure for comparison with the aim.
 
 **After the session:** what the newcomer said was easiest and hardest (in their words, without names); anything they asked to be deleted (and confirmation it was).
 
