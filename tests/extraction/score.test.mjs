@@ -177,15 +177,43 @@ test("an unbuilt app does not stop the report: it says cost is not computed and 
   assert.match(md, /## By item type/);
 });
 
-test("malformed usage shows invalid usage for that row and the report still renders", () => {
+function pricedFixture() {
   const f = fixture();
   const file = join(f.out, "SYN-01-a.json");
   const saved = JSON.parse(readFileSync(file, "utf8"));
   saved.usage = { inputTokens: 10, cachedInputTokens: 20, outputTokens: 5 };
   writeFileSync(file, JSON.stringify(saved));
-  const rows = scoreRunDir(f.out, f.inputs, f.expected, thresholds);
-  const prices = { m: { inputMicroUsdPerMillion: 1, outputMicroUsdPerMillion: 1, myrPerUsdMicro: 1 } };
-  const md = renderReport(rows, thresholds, prices);
+  return { f, rows: scoreRunDir(f.out, f.inputs, f.expected, thresholds) };
+}
+const goodPrice = { m: { inputMicroUsdPerMillion: 1, outputMicroUsdPerMillion: 1, myrPerUsdMicro: 1 } };
+
+test("usage the cost formula refuses shows invalid usage for that row and the report still renders", () => {
+  const { rows } = pricedFixture();
+  const costFn = () => { throw new RangeError("cachedInputTokens cannot be more than inputTokens"); };
+  const md = renderReport(rows, thresholds, goodPrice, { costFn });
   assert.match(md, /SYN-01-a\.md[^\n]*cost: invalid usage/);
   assert.match(md, /## By size/);
+});
+
+test("a SyntaxError from the formula is also invalid usage", () => {
+  const { rows } = pricedFixture();
+  const md = renderReport(rows, thresholds, goodPrice, { costFn: () => { throw new SyntaxError("x"); } });
+  assert.match(md, /cost: invalid usage/);
+});
+
+test("a bad price value says the price is invalid and the report still renders", () => {
+  const { rows } = pricedFixture();
+  const bad = { m: { inputMicroUsdPerMillion: "abc", outputMicroUsdPerMillion: 1, myrPerUsdMicro: 1 } };
+  const md = renderReport(rows, thresholds, bad, { costFn: () => 1n });
+  assert.match(md, /Cost: not computed \(invalid price for m in tests\/extraction\/config\.json\)/);
+  assert.match(md, /## By size/);
+});
+
+test("a cost.js that exists but fails to load is not reported as not found", () => {
+  const { f, rows } = pricedFixture();
+  const broken = join(f.out, "cost.js");
+  writeFileSync(broken, 'require("no-such-package-for-this-test");');
+  const md = renderReport(rows, thresholds, goodPrice, { costModulePath: broken });
+  assert.match(md, /Cost: not computed \(could not load app\/dist\/spend\/cost\.js: Cannot find module 'no-such-package-for-this-test'/);
+  assert.doesNotMatch(md, /build the app/);
 });

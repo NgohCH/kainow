@@ -16,31 +16,42 @@ export const storedForm = (raw) => (raw.charCodeAt(0) === 0xfeff ? raw.slice(1) 
 // Cost uses the product's own formula (costMicroMyr in app/src/spend/cost.ts) from the compiled app/dist.
 // Prices are in config.json under "prices", in the product's units: micro-USD per million tokens, micro-MYR per USD.
 const DEFAULT_COST_MODULE = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "app", "dist", "spend", "cost.js");
-const BUILD_HINT = "Cost: not computed (app/dist/spend/cost.js not found: build the app with `cd app && npx tsc -p tsconfig.json`)";
-// Returns the product's costMicroMyr, or null when the app is not built.
+const COST_JS = "app/dist/spend/cost.js";
+// Returns { fn } (the product's costMicroMyr) or { note } saying why cost cannot be computed.
 function productCost(path) {
   try {
-    return createRequire(import.meta.url)(path).costMicroMyr;
+    return { fn: createRequire(import.meta.url)(path).costMicroMyr };
   } catch (e) {
-    if (e?.code === "MODULE_NOT_FOUND") return null;
-    throw e;
+    const first = String(e?.message ?? e).split("\n")[0];
+    // Only the cost module itself being absent means "not built"; a missing dependency of it is a different fault.
+    if (e?.code === "MODULE_NOT_FOUND" && first.includes(path)) {
+      return { note: `Cost: not computed (${COST_JS} not found: build the app with \`cd app && npx tsc -p tsconfig.json\`)` };
+    }
+    return { note: `Cost: not computed (could not load ${COST_JS}: ${first})` };
+  }
+}
+// The product's price shape from a config entry; null when a value is not a whole number.
+function parsePrice(price) {
+  try {
+    const big = (v) => BigInt(v ?? 0);
+    return {
+      inputMicroUsdPerMillion: big(price.inputMicroUsdPerMillion),
+      cachedInputMicroUsdPerMillion: big(price.cachedInputMicroUsdPerMillion ?? price.inputMicroUsdPerMillion),
+      cacheWriteMicroUsdPerMillion: big(price.cacheWriteMicroUsdPerMillion),
+      outputMicroUsdPerMillion: big(price.outputMicroUsdPerMillion),
+      myrPerUsdMicro: big(price.myrPerUsdMicro),
+    };
+  } catch {
+    return null;
   }
 }
 // null: nothing to price. "invalid": usage the product formula refuses. Otherwise micro-MYR.
-function costOf(usage, price, costFn) {
-  if (!price || !usage) return null;
-  const big = (v) => BigInt(v ?? 0);
-  const prices = {
-    inputMicroUsdPerMillion: big(price.inputMicroUsdPerMillion),
-    cachedInputMicroUsdPerMillion: big(price.cachedInputMicroUsdPerMillion ?? price.inputMicroUsdPerMillion),
-    cacheWriteMicroUsdPerMillion: big(price.cacheWriteMicroUsdPerMillion),
-    outputMicroUsdPerMillion: big(price.outputMicroUsdPerMillion),
-    myrPerUsdMicro: big(price.myrPerUsdMicro),
-  };
+function costOf(usage, prices, costFn) {
+  if (!prices || !usage) return null;
   try {
     return costFn({ inputTokens: usage.inputTokens ?? 0, cachedInputTokens: usage.cachedInputTokens ?? 0, outputTokens: usage.outputTokens ?? 0 }, prices);
   } catch (e) {
-    if (e instanceof RangeError || e instanceof TypeError) return "invalid";
+    if (e instanceof RangeError || e instanceof TypeError || e instanceof SyntaxError) return "invalid";
     throw e;
   }
 }
@@ -88,7 +99,11 @@ export function scoreRunDir(outDir, inputsDir, expectedDir, thresholds) {
 
 export function renderReport(rows, thresholds, prices = {}, opts = {}) {
   const L = [];
-  const costFn = productCost(opts.costModulePath ?? DEFAULT_COST_MODULE);
+  const loaded = opts.costFn ? { fn: opts.costFn } : productCost(opts.costModulePath ?? DEFAULT_COST_MODULE);
+  const costFn = loaded.fn;
+  const parsed = {};
+  const badPrice = [];
+  for (const [m, price] of Object.entries(prices)) { parsed[m] = parsePrice(price); if (!parsed[m]) badPrice.push(m); }
   const verdict = (r) => (r.failed ? "Failed" : r.pass ? "PASS" : "FAIL");
   L.push("# Extraction assessment report", "");
   L.push(`Each input must reach ${pct(thresholds.supportedProposals)} supported proposals and ${pct(thresholds.expectedItemsCaptured)} expected items captured on its own.`, "");
@@ -102,7 +117,7 @@ export function renderReport(rows, thresholds, prices = {}, opts = {}) {
   for (const r of rows) {
     const cap = r.captured.total ? `${pct(r.captured.rate)} (${r.captured.captured}/${r.captured.total})` : "NOT SCORED";
     const sup = r.error ? "n/a" : `${pct(r.supported.rate)} (${r.supported.supported}/${r.supported.total})`;
-    const cost = costFn ? costOf(r.usage, prices[r.model], costFn) : null;
+    const cost = costFn ? costOf(r.usage, parsed[r.model], costFn) : null;
     totalMs += r.ms ?? 0;
     if (r.usage) { totalIn += r.usage.inputTokens ?? 0; totalOut += r.usage.outputTokens ?? 0; }
     if (cost === null) priced = priced && !r.usage;
@@ -113,7 +128,9 @@ export function renderReport(rows, thresholds, prices = {}, opts = {}) {
   L.push("", `Totals: time ${totalMs} ms, tokens ${totalIn} in / ${totalOut} out.`);
   const models = [...new Set(rows.map((r) => r.model).filter(Boolean))];
   const unpriced = models.filter((m) => !prices[m]);
-  if (!costFn && models.some((m) => prices[m])) L.push("", BUILD_HINT + ".");
+  const badUsed = badPrice.filter((m) => models.includes(m));
+  if (!costFn && models.some((m) => prices[m])) L.push("", loaded.note);
+  else if (badUsed.length) L.push("", ...badUsed.map((m) => `Cost: not computed (invalid price for ${m} in tests/extraction/config.json).`));
   else if (unpriced.length) L.push("", ...unpriced.map((m) => `Cost: not computed (no price for ${m} in tests/extraction/config.json).`));
   else L.push("", `Total cost: ${myr(totalCost)}${priced ? "" : " (some inputs had no usage recorded)"}.`);
   L.push("");
