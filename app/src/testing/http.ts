@@ -81,16 +81,20 @@ async function send(base: string, method: string, path: string, body: unknown, h
 /**
  * Starts the whole application on an empty migrated database, with a fake clock and a code-capturing sender.
  * The organisation is already set up unless `organisation: false` (for onboarding tests).
+ * `existingDatabase: true` starts it on the test database as it is: no reset, no migrations, no organisation seeded
+ * (the upgrade test restores a reference database and migrates it first).
  */
 /** Ending a meeting does nothing unless a test gives a hook, or an analysis queue (then the real hook requests the final draft). */
-export async function startTestApp(startAt = Date.UTC(2026, 10, 9, 2, 0, 0), opts: { organisation?: boolean; emailNudge?: { nudge(): Promise<void> }; meetingEndHook?: MeetingEndHook; automaticAnalysis?: AutomaticAnalysis; analysisQueue?: AnalysisQueue; assistQueue?: AssistQueue; protectedKeyFile?: string; storageConnectors?: StorageConnectorFactory; fanOutNudge?: { nudge(): Promise<void> }; oidcIssuers?: OidcIssuers; trustProxy?: number } = {}): Promise<TestApp> {
+export async function startTestApp(startAt = Date.UTC(2026, 10, 9, 2, 0, 0), opts: { organisation?: boolean; emailNudge?: { nudge(): Promise<void> }; meetingEndHook?: MeetingEndHook; automaticAnalysis?: AutomaticAnalysis; analysisQueue?: AnalysisQueue; assistQueue?: AssistQueue; protectedKeyFile?: string; storageConnectors?: StorageConnectorFactory; fanOutNudge?: { nudge(): Promise<void> }; oidcIssuers?: OidcIssuers; trustProxy?: number; existingDatabase?: boolean } = {}): Promise<TestApp> {
   const sender = new CaptureSender();
   const clock = new FakeClock(startAt);
   const config = loadConfig({ ...testEnv(testDatabaseUrl() as string), ...(opts.protectedKeyFile ? { KAINOW_PROTECTED_KEY_FILE: opts.protectedKeyFile } : {}), ...(opts.trustProxy ? { TRUST_PROXY: String(opts.trustProxy) } : {}) });
   const pool = new Pool({ connectionString: config.databaseUrl });
-  await resetPublicSchema(pool);
-  await runMigrations(pool, config.migrationsDir);
-  if (opts.organisation !== false) await seedOrganisation(pool);
+  if (!opts.existingDatabase) {
+    await resetPublicSchema(pool);
+    await runMigrations(pool, config.migrationsDir);
+    if (opts.organisation !== false) await seedOrganisation(pool);
+  }
   const app = await createApp(config, { codeSender: sender, clock: clock.now, logger: false, extractionQueue: { enqueue: async () => undefined }, emailNudge: opts.emailNudge ?? { nudge: async () => undefined }, meetingEndHook: opts.meetingEndHook ?? (opts.analysisQueue ? undefined : NO_MEETING_END_HOOK), automaticAnalysis: opts.automaticAnalysis, analysisQueue: opts.analysisQueue ?? { enqueue: async () => undefined }, assistQueue: opts.assistQueue ?? { enqueue: async () => undefined }, storageConnectors: opts.storageConnectors, fanOutNudge: opts.fanOutNudge ?? { nudge: async () => undefined }, oidcIssuers: opts.oidcIssuers });
   await app.listen(0);
   const base = await app.getUrl();
