@@ -8,6 +8,7 @@ import { refuseSecretsIn } from '../common/reason';
 import { uuidv7 } from '../common/uuid7';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { PG_POOL } from '../db/database.module';
+import { assertNotOutside } from '../people/outside';
 import { recoveryNoticeEmail } from '../email/messages';
 import { writeOutbox } from '../email/outbox';
 import { disableAccount, lockProjectsOf } from '../users/disable';
@@ -205,6 +206,8 @@ export class SetupService {
   private async recipient(c: PoolClient, email: string, displayName: string | null, at: Date, carried: Prior | undefined): Promise<Recipient> {
     const existing = (await c.query(`SELECT id, role, status FROM users WHERE email = $1 FOR UPDATE`, [email])).rows[0];
     if (existing) {
+      // An outside member can never become an Enterprise Administrator (spec 4.2).
+      await assertNotOutside(c, existing.id as string);
       await c.query(
         `UPDATE users SET status = CASE WHEN status = 'disabled' THEN 'invited' ELSE status END,
                 display_name = COALESCE($2, display_name), updated_at = $3 WHERE id = $1`,

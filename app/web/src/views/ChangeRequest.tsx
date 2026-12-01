@@ -8,6 +8,8 @@ import type { Meaning } from '../ui/meanings.ts';
 import { descriptionNow } from '../taskPage.ts';
 import { useTaskDescription } from './useTaskDescription.ts';
 import { AddSubtaskForm, AmendForm, CancelForm, SupersedeForm, type WorkContext, WithdrawForm } from './ChangeForms.tsx';
+import { markOfField, personSpokenName } from '../person.ts';
+import { PersonName } from '../ui/PersonName.tsx';
 
 /** A project's waiting change requests (newest first), reloaded on demand. Failing to load them leaves the list empty. */
 export function useRequests(projectId: string | undefined): { requests: RequestView[]; reload: () => void; setRequests: (requests: RequestView[]) => void } {
@@ -129,14 +131,14 @@ export function ChangeRequestPanel({ request, work, current, onChanged, projectI
   return (
     <article
       className={`box change-request edge-left m-${STATE[request.status]?.meaning ?? 'review'}`}
-      aria-label={`${kindLabel(request.kind)}, proposed by ${request.submittedBy}`}
+      aria-label={`${kindLabel(request.kind)}, proposed by ${personSpokenName(markOfField(request, 'submittedBy'))}`}
     >
       <div className="settings-box-head">
         <Title className="box-title">{kindLabel(request.kind)}</Title>
         {STATE[request.status] && <StatusLabel meaning={STATE[request.status].meaning} word={STATE[request.status].word} />}
       </div>
       <p className="meta">
-        Proposed by {request.submittedBy}, {formatWhen(request.submittedAt)}
+        Proposed by <PersonName person={markOfField(request, 'submittedBy')} />, {formatWhen(request.submittedAt)}
         {request.batchId ? ' · part of a group of changes' : ''}
       </p>
       {request.offer && (

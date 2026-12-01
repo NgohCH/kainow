@@ -7,6 +7,7 @@ import { blockedText, boxName, parentText, progressText, subtaskLine } from './b
 import { itemDate } from './byProject.ts';
 import { KIND_GROUP } from './attention.ts';
 import { StatusLabel } from './StatusLabel.tsx';
+import { PersonName } from './PersonName.tsx';
 
 /** What the board knows of a task beyond the box fields: the reason it is blocked and the task page's other flags. */
 export type BoxTask = BoardTask & TaskLabelFields & { blockedReason?: string | null };
@@ -39,7 +40,7 @@ export function TaskBoxView<T extends BoxTask>({ box, action, level = 4 }: { box
       <p className="meta task-box-line">
         <span>Due {dayLabel(t.dueOn)}</span>
         {/* A shared copy with no assignee says "Not assigned" among its labels (D144). */}
-        {t.assignee.id !== null && <span>{t.assignee.displayName}</span>}
+        {t.assignee.id !== null && <span><PersonName person={t.assignee} /></span>}
         {parent && <span>{parent}</span>}
         {progress && <span>{progress}</span>}
       </p>
@@ -56,7 +57,7 @@ export function TaskBoxView<T extends BoxTask>({ box, action, level = 4 }: { box
                   {line.labels.map((l) => <StatusLabel key={l.word} meaning={l.meaning} word={l.word} />)}
                 </span>
                 <span className="meta">{line.due}</span>
-                <span className="meta">{s.assignee.displayName}</span>
+                <span className="meta"><PersonName person={s.assignee} /></span>
                 {line.blocked && <span className="task-box-blocked task-box-sub-blocked">{line.blocked}</span>}
               </li>
             );

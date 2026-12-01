@@ -7,6 +7,19 @@ How each is checked:
 - **Automated**: the smoke run in `tests/browsers/` (README there): the same journey of 16 steps (19 since sub-project 11a.1: also a task's own page, My profile and each tab style; 25 since sub-project 11a.2: also the Work board by status and by assignee, Completed folded and unfolded, the side panel, Needs you's and My tasks' views, and Dark with the dark side menu and compact spacing) (sign in with a code, Projects from the side menu, a project, the Work tab, a task's progress saved, a discussion comment, a note, the AI review screen for a finished run (inserted into the test database by `tests/browsers/review-run.mjs`, since the test installation has no AI) with a decision authorised there, a person's proposal authorised, the personal and project dashboards, Analytics and Operations as Administrator, sign out from the person menu), each step checking what is on screen and that no console error was logged. Desktop is 1280×800, phone 390×844, tablet 820×1180 (Chrome and WebKit only). Results: `tests/browsers/results/<date>.md`.
 - **By hand**: Safari on a Mac, iPhone and iPad, by the Product Owner with `docs/operations/safari-check.md` (the same journey in its own steps: its 5a and 5b are the smoke run's steps 6 to 8, its 6a the run's step 10, its 12a the run's 21 and 22, its 12b the run's 20 and its 12c the run's 23 (the run's steps 16 to 19 are the Home dashboard, Needs you, a tile's list and arranging Home, from 11a.5), so the numbers differ; its setup makes the AI run with `review-run.mjs`).
 
+## Outside members and sign-in merged with the Home dashboard (checked 1 December 2026)
+
+The journey of 41 steps on the branch after merging main (11a.5): the Home dashboard steps 16 to 19, then the earlier steps renumbered, the outside-member steps now 37 to 40 and Sign out 41, against a test installation of the merged tree with the load-test seed, its worker and the fake OpenID provider (`KAINOW_FAKE_PROVIDER=1`), on the development PC (Windows 11). Result: `tests/browsers/results/2026-12-01.md` (this run replaces the earlier one of the same day). Every size passed on the first try.
+
+| Browser | Major | Device class | Exact version | How checked | Date | Result | Limitation |
+|---|---|---|---|---|---|---|---|
+| Chrome | 157 (current) | desktop, phone, tablet | 157.0.8103.80 | automated | 2026-12-01 | passed (41/41 each) | phone and tablet are sized windows on Windows (no touch, desktop user agent) |
+| Edge | 158 (current) | desktop, phone | 158.0.4370.45 | automated | 2026-12-01 | passed (41/41 each) | tablets are checked in Chrome and WebKit only |
+| Firefox | 159 (current) | desktop, phone | 159.0 (Playwright 1.65.1 build) | automated | 2026-12-01 | passed (41/41 each) | Run with `PLAYWRIGHT_BROWSERS_PATH` set to an ordinary folder (README). Playwright's build, not the Mozilla release. |
+| WebKit engine, not Safari | 27.2 | desktop, phone, tablet | 27.2 (Playwright 1.65.1 build) | automated | 2026-12-01 | passed (41/41 each) | Not a Safari result. |
+| Chrome 156, Edge 157, Firefox 158 (previous) | previous | all | — | not checked | — | not checked | Cannot be obtained on this PC, as before; not run this time. |
+| Safari (macOS, iOS, iPadOS) | current and previous | all | — | not checked | — | not checked yet | The Product Owner's check by hand (`safari-check.md`) has neither the Home dashboard nor the sign-in and outside-member steps yet. |
+
 ## Sub-project 11a.5, the Home dashboard (checked 30 November 2026)
 
 The journey of 37 steps (new or changed: Home as tiles, charts and lists with a chart shown as a table; the Needs you page as a board and by project; a tile opening its filtered list; Home arranged: a tile removed, added back and moved by keyboard, kept after a reload, then the default put back), against a test installation of this branch with the load-test seed and its worker, on the development PC (Windows 11). Result: `tests/browsers/results/2026-11-30.md`. Run again in full on a freshly seeded database after ruling R20 (below 900 px, while the person menu is open, the page behind it is inert): every journey passed again, with the same versions.
@@ -20,6 +33,18 @@ The journey of 37 steps (new or changed: Home as tiles, charts and lists with a 
 | WebKit engine, not Safari | 27.2 | desktop, phone, tablet | 27.2 (Playwright 1.65.1 build) | automated | 2026-11-30 | passed (37/37 each) | Not a Safari result. |
 | Chrome 156, Edge 157, Firefox 158 (previous) | previous | all | — | not checked | — | not checked | Cannot be obtained on this PC, as before. |
 | Safari (macOS, iOS, iPadOS) | current and previous | all | — | not checked | — | not checked yet | The Product Owner's check by hand (`safari-check.md`) does not yet have the Home dashboard steps. |
+
+## Outside members and sign-in with Microsoft or Google (checked 1 December 2026)
+
+The journey of 39 steps (new, D147 to D151: the sign-in page's Microsoft and Google buttons with the emailed code as the third choice, sign-in with Microsoft through a fake OpenID provider standing in for Microsoft and Google (`tests/fake-oidc-serve.mjs`), an outside address invited from a project's People tab with the outside notice and Member only, the invitation accepted as that person through Google, and the outside member's first-sign-in notice, Projects with their one project and no New project, a side menu without Organisation or Administration items, and their project's Work tab), against a test installation of this branch with the load-test seed, its worker and the fake provider, on the development PC (Windows 11). Result: `tests/browsers/results/2026-12-01.md`. The previous-release Firefox and the previous majors were not run this time. On the way the run found that the sign-in buttons and the redirect addresses (`/api/auth/oidc/…`) answered 404 when Kainow is served directly, as the Compose installation does; fixed before this run.
+
+| Browser | Major | Device class | Exact version | How checked | Date | Result | Limitation |
+|---|---|---|---|---|---|---|---|
+| Chrome | 157 (current) | desktop, phone, tablet | 157.0.8103.80 | automated | 2026-12-01 | passed (39/39 each) | phone and tablet are sized windows on Windows (no touch, desktop user agent) |
+| Edge | 158 (current) | desktop, phone | 158.0.4370.45 | automated | 2026-12-01 | passed (39/39 each) | tablets are checked in Chrome and WebKit only |
+| Firefox | 159 (current) | desktop, phone | 159.0 (Playwright 1.65.1 build) | automated | 2026-12-01 | passed (39/39 each); desktop in the second of two tries | The first desktop try stopped on step 26 (Add two sub-projects, an older step), not on a new one. Run with `PLAYWRIGHT_BROWSERS_PATH` set to an ordinary folder (README), since the default one gives "spawn UNKNOWN" on this PC. Playwright's build, not the Mozilla release. |
+| WebKit engine, not Safari | 27.2 | desktop, phone, tablet | 27.2 (Playwright 1.65.1 build) | automated | 2026-12-01 | passed (39/39 each) | Not a Safari result. |
+| Safari (macOS, iOS, iPadOS) | current and previous | all | — | not checked | — | not checked yet | The Product Owner's check by hand (`safari-check.md`) does not yet have the sign-in and outside-member steps. Real Microsoft and Google sign-in is checked by hand before go-live (spec §10), not here. |
 
 ## Sub-project 11a.4, the Gantt chart (checked 29 November 2026)
 

@@ -173,6 +173,16 @@ test('the menu list refreshes when a project is created, duplicated or changes s
   for (const f of ['../views/Projects.tsx', '../views/DuplicateProject.tsx', '../views/ProjectPage.tsx']) assert.match(read(f), /projectsChanged\(\)/, f);
 });
 
+test("an outside member's menu has Work and their projects only", () => {
+  const projects = { items: [{ href: '#/projects/a', text: 'Alpha' }], more: false };
+  const ctx = { ...member, outside: true, projects };
+  assert.deepEqual(headings(ctx), ['Work', 'Your projects']);
+  assert.deepEqual(texts(ctx, 'Work'), ['Home', 'My tasks', 'Reviews', 'Projects']);
+  assert.deepEqual(texts(ctx, 'Your projects'), ['Alpha']);
+  // whatever else the context says, an outside member never gets the organisation or administration groups
+  assert.deepEqual(headings({ ...ctx, isAdmin: true, hasGrant: true, maintainer: true, reviewer: true }), ['Work', 'Your projects']);
+});
+
 test('currentMenuHref: a list opened from a Home number marks its own item, query and all', () => {
   assert.equal(currentMenuHref('#/my-tasks?show=overdue'), '#/my-tasks');
   assert.equal(currentMenuHref('#/projects?has=blocked'), '#/projects');

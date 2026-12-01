@@ -18,14 +18,14 @@ Every action also checks account, organisation/project, membership or independen
 | Action | Default authority | Conditions / reference |
 | --- | --- | --- |
 | Establish organisation; first project | EA | Controlled first-Administrator invitation closes after acceptance; O07. |
-| Create later project | Eligible existing user | Becomes first PM, not automatically Owner/Sponsor; D01. |
+| Create later project | Eligible existing user | Becomes first PM, not automatically Owner/Sponsor; D01. Never an outside member (D147). |
 | Manage Administrator appointments/recovery | Authorised active EA; controlled custodian recovery if no EA can authenticate | Named accounts; no public promotion; tested procedure before go-live; O07. |
-| Establish eligible domains or approve eligibility exception | EA | Same organisation only; domain alone does not invite/admit. |
+| Establish eligible domains or approve eligibility exception | EA | Same organisation only; domain alone does not invite/admit. Changing domains changes no existing person's outside mark (D147). |
 | Appoint/replace/remove/extend Owner | EA | Maximum one; preserve required accountability. |
 | Appoint/replace/remove/extend Sponsor | EA or Owner | Multiple permitted. |
 | Appoint/replace/remove/extend PM | EA or O/S | Exactly one; outgoing PM may transfer to eligible accepting replacement; D02. |
 | Appoint/replace/remove/extend DPM or Member | PM or O/S | PM and required Member different; no agreed Deputy cap. |
-| Invite for role or task allocation | Manager of the affected role | Same-organisation eligibility; no access before acceptance. |
+| Invite for role or task allocation | Manager of the affected role | Same-organisation eligibility; no access before acceptance. An outside address only as a Member, only while "Allow outside members" is On (D147, D148; section 11). |
 | Accept/decline invitation | Named eligible invitee | Unexpired invitation, current dates/separation; not Deferred/Closed. |
 | Revoke unaccepted task-allocation invitation | PM | Preserve records; reassign/amend task through proper approval. |
 | Extend expired membership; restore On Hold | Manager of the affected role | Eligibility/investigation/date checks; restoration explicit. |
@@ -245,3 +245,19 @@ Administrator confirmation restores normal writable operation from protective re
 | View own, project or organisation AI usage | As the usage rows of section 5 | Unchanged. |
 
 The Administrator rows are the action `ai.settings.manage`; the project rows are `ai.connections.manage`, `ai.limits.manage` and `ai.connections.view`, decided with the delegation switch passed in. Turning delegation off or lowering the ceiling leaves an existing project value in force; the delegate can no longer change it.
+
+## 11. Outside members and sign-in (D147–D151, 30 November 2026)
+
+| Action | Authority | Boundary |
+| --- | --- | --- |
+| Turn "Allow outside members" On or Off (C123) | Enterprise Administrator | Reason; previous and new value recorded. Turning it On is refused until Google, or Microsoft accepting other organisations, is set up. Turning it Off keeps existing outside members and stops open outside invitations being accepted. |
+| Invite an outside address as a Member | PM, Owner or Sponsor | Only while the switch is On; Member role only; the form warns "This person is outside your organisation". Also when assigning a task invites (D05). |
+| Appoint an outside member to any role other than Member, or give them any grant or designation | Nobody | Refused: "Outside members can only be Members." Covers PM (including handover), Deputy, Owner, Sponsor, parent leadership and sub-project lead, Audit, Oversight and leadership-summary grants, EA, security reviewer, storage Administrator and resource catalogue maintainer. |
+| Create or duplicate a project; set own department | Never an outside member | Refused on the server, whatever the domain list says. |
+| Read and act inside a project | Outside member with Active membership | Like any Member there (D147). Restricted material only when named in its audience. |
+| Organisation-wide pages and lists (Leadership, Analytics, My AI use, resource catalogue, departments, stage templates, people list, any setting) | Never an outside member | The server refuses them; the menu does not show them. |
+| Change a person's outside mark | Enterprise Administrator | Reason; previous and new value recorded. To outside: refused while they hold an Administrator role, a designation, or a project role or grant outside members cannot hold (including one expired but not revoked). To the organisation: address must be on an approved domain. Unlinks their sign-ins and ends their sessions. |
+| Set up, test or remove the Microsoft and Google sign-in connections (C125) | Enterprise Administrator | Reason; secrets sealed and never shown again. Removing Microsoft refused while everyday codes are Off; removing the last connection that accepts outside members refused while outside members are allowed. |
+| Turn everyday emailed codes On or Off (C124) | Enterprise Administrator | Reason. Off is refused unless Microsoft sign-in is set up and the Administrator signed in to this session with Microsoft. |
+| Unlink a person's Microsoft or Google sign-in | Enterprise Administrator | Reason; ends that person's sessions; next sign-in links again (D150). |
+| See a person's phone check ("confirmed at last sign-in" or "not reported") | PM, Deputy PM, Owner, Sponsor of the project; Enterprise Administrator | Not shown to Members or outside members (D151). |

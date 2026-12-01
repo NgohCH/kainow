@@ -1,13 +1,14 @@
 import { type FormEvent, useState } from 'react';
 import { ApiError, type Membership } from '../api.ts';
 import { accessChangedLabel, type AudienceView, changeAudience, type Person, previewAudience, readersOf, restrictedLabel } from '../discussion.ts';
+import { PersonList, PersonName } from '../ui/PersonName.tsx';
 
 const RESTRICTED_ROLE = new Set(['pm', 'deputy_pm', 'owner', 'sponsor']);
 
 /** People who can be named on a Restricted audience: current participants whose role does not already give access, plus anyone already named. */
 export function namablePeople(memberships: Membership[], named: Person[]): Person[] {
   const out = new Map<string, Person>();
-  for (const m of memberships) if (m.state === 'active' && !RESTRICTED_ROLE.has(m.role)) out.set(m.userId, { id: m.userId, displayName: m.displayName });
+  for (const m of memberships) if (m.state === 'active' && !RESTRICTED_ROLE.has(m.role)) out.set(m.userId, { id: m.userId, displayName: m.displayName, outside: m.outside, outsideDomain: m.outsideDomain });
   for (const p of named) out.set(p.id, p);
   return [...out.values()].sort((a, b) => a.displayName.localeCompare(b.displayName) || a.id.localeCompare(b.id));
 }
@@ -47,7 +48,7 @@ export function AudienceChoice({
           {candidates.length === 0 && <p className="meta">No other participants to name.</p>}
           {candidates.map((p) => (
             <label key={p.id} className="check">
-              <input type="checkbox" checked={named.includes(p.id)} onChange={(e) => onNamed(e.target.checked ? [...named, p.id] : named.filter((x) => x !== p.id))} /> {p.displayName}
+              <input type="checkbox" checked={named.includes(p.id)} onChange={(e) => onNamed(e.target.checked ? [...named, p.id] : named.filter((x) => x !== p.id))} /> <PersonName person={p} />
             </label>
           ))}
         </fieldset>
@@ -120,7 +121,7 @@ export function AudiencePanel({
         {label && <span className="badge badge-pending">{label}</span>}
         {changed && <span className="badge">{changed}</span>}
       </p>
-      <p className="meta">{audience.mode === 'project' ? 'Everyone in the project.' : readers.map((p) => p.displayName).join(', ') || 'No one named.'}</p>
+      <p className="meta">{audience.mode === 'project' ? 'Everyone in the project.' : <PersonList people={readers} empty="No one named." />}</p>
       {canChange && !open && (
         <button type="button" onClick={() => { setOpen(true); setMode(audience.mode); setNamed(audience.namedUsers.map((p) => p.id)); setPreview(null); }}>Change who can read</button>
       )}
@@ -137,8 +138,8 @@ export function AudiencePanel({
           />
           {preview && (
             <div role="status">
-              <p>Gain access: {preview.gain.map((p) => p.displayName).join(', ') || 'no one'}.</p>
-              <p>Lose access: {preview.lose.map((p) => p.displayName).join(', ') || 'no one'}.</p>
+              <p>Gain access: <PersonList people={preview.gain} empty="no one" />.</p>
+              <p>Lose access: <PersonList people={preview.lose} empty="no one" />.</p>
               <p className="hint">Changing the audience does not take back anything people have already read, downloaded or received.</p>
               <label>
                 Reason (required)

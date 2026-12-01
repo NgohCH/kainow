@@ -44,6 +44,8 @@
 
 **Escalation.** A notice sent when a task is overdue: 3 days after the due date by default. It goes to the Project Manager for a Member's or a Deputy's task, and to the Owner and Sponsors for the Project Manager's task.
 
+**Everyday emailed codes.** Signing in with a 6-digit code emailed to your work address, on any day. It is On until an Enterprise Administrator, once Microsoft sign-in works, turns it Off on the Sign-in settings page. While Off, codes are sent only for the first Administrator's setup link and an Administrator's recovery link. Outside members never sign in with an emailed code.
+
 **Evidence.** Files, notes or approved outputs attached to a task to show the work was done.
 
 **Forecast.** Kainow's estimate of when a task, or the whole project, will really finish, based on what is late and what waits for what. A forecast is never a commitment. Due dates change only when a person approves new ones, for example through **Reschedule**.
@@ -54,11 +56,15 @@
 
 **Leadership access.** A time-limited grant that shows a person summary figures for a set of projects, without their content. Only an Enterprise Administrator gives it.
 
+**Linked account.** The one Microsoft or Google account that signs you in to Kainow. Kainow links it the first time you sign in with it, using the address you were invited on; afterwards only that account signs you in. An Enterprise Administrator can unlink it, for example when you lose access to it, and your next sign-in links again.
+
 **Member.** Does the project's work: starts, blocks and completes their own tasks, proposes things and takes part in discussion.
 
 **Needs you.** A list on Home, and a page of its own, of what is waiting on you: what is overdue, waiting for your review or decision, blocked, or due soon. It can be moved on Home but never removed.
 
 **On Hold.** A role that gives no access for now, because the person's account was disabled. Enabling the account does not lift the hold by itself: the role is restored on the People tab.
+
+**Outside member.** Someone from another organisation, invited to a project while the Administrator allows outside members. An outside member can only be a Member, sees only the projects they belong to and nothing organisation-wide, and signs in with Microsoft or Google. Their name carries "Outside" and their address's domain, for example "Jane Tan · Outside · partnerco.example".
 
 **Overdue.** Past its due date and not finished. Kainow works this out; nobody sets it by hand.
 
@@ -66,9 +72,9 @@
 
 **Parent project, sub-project.** A parent holds many sub-projects that repeat the same checklist, for example one per branch. Work proposed on the parent as a **shared item** appears as a task in every sub-project.
 
-**People from other organisations.**
+**People from other organisations.** See **Outside member**.
 
-> **Coming in a later update:** people from other organisations taking part in projects, and signing in with a Microsoft or Google account. This guide will describe them once they arrive.
+**Phone check, 2-step verification.** A second step when signing in at Microsoft or Google, such as a code or an approval on your phone. For staff, the organisation's Microsoft administrator requires it. Outside members turn it on in their own account. Project leaders and Administrators see "Phone check: confirmed at last sign-in" or "Phone check: not reported"; "not reported" means the provider did not say.
 
 **Planned.** A project whose required people have all accepted. Proposals can be authorised from here on.
 

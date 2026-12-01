@@ -4,6 +4,7 @@ import { readReason, refuseSecretsIn } from '../common/reason';
 import type { Pool, PoolClient } from 'pg';
 import { writeAudit } from '../audit/audit';
 import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
+import { outsideForNewAccount } from '../people/outside';
 import { UUID, uuidv7 } from '../common/uuid7';
 import { type RequestView, ChangesService } from '../changes/changes.service';
 import { AlreadyAuthorised, authoriseProposalHandler } from '../changes/handlers';
@@ -39,6 +40,7 @@ import { insertSharedItem, parentStageOf } from '../shared-items/fan-out';
 import { evidenceCount, evidenceLines } from './evidence.service';
 import { MAX_START_LINKS, TOO_MANY_START_LINKS, checkStartBeforeDue, namedTasks, readPlannedStart, readStartLinks, setStartLinks, startLinksFor } from '../forecast/links';
 import { causeOrNull, shownCauses } from '../forecast/reschedule-cause';
+import { personJsonSql, personSql, rowMark } from '../people/person-sql';
 
 export const MISSING_ACCOUNTABILITY = 'The project is missing a required role, so proposals cannot be approved until it is repaired.';
 export const NEEDS_ASSIGNEE = 'A task needs one assignee and a due date before it can be authorised.';
@@ -269,8 +271,8 @@ export class RecordsService {
       // The assignee needs an account to be named on the task; it stays Invited until their first sign-in.
       userId = uuidv7(at.getTime());
       await c.query(
-        `INSERT INTO users (id, email, display_name, role, status, created_at, updated_at) VALUES ($1, $2, $3, 'member', 'invited', $4, $4)`,
-        [userId, email, email.split('@')[0], at],
+        `INSERT INTO users (id, email, display_name, role, status, outside, created_at, updated_at) VALUES ($1, $2, $3, 'member', 'invited', $5, $4, $4)`,
+        [userId, email, email.split('@')[0], at, await outsideForNewAccount(c, email)],
       );
       await writeAudit(c, { at, action: 'user.created_for_task', actorUserId: user.id, subjectType: 'user', subjectId: userId });
     }
@@ -479,7 +481,7 @@ export class RecordsService {
   async proposals(user: AuthUser, projectId: string) {
     await this.access.authorize(user, 'project.view', projectId);
     const { rows } = await this.pool.query(
-      `SELECT h.id, h.kind, h.text, h.description, h.owner, h.due, u.display_name AS "proposedBy", h.proposed_at AS "proposedAt",
+      `SELECT h.id, h.kind, h.text, h.description, h.owner, h.due, u.display_name AS "proposedBy", ${personSql('u', 'proposedBy')}, h.proposed_at AS "proposedAt",
               h.review_status AS "reviewStatus", h.reject_reason AS "rejectReason", h.follows_task_id AS "followsTaskId",
               h.proposed_subtasks AS "proposedSubtasks", h.copied_from_project_id AS "copiedFromId",
               to_char(h.planned_start, 'YYYY-MM-DD') AS "plannedStart", h.starts_after AS "startsAfter",
@@ -767,13 +769,13 @@ export class RecordsService {
     if (!view) throw new NotFoundException();
     const more = (
       await this.pool.query(
-        `SELECT t.description, u.display_name AS "authorisedBy", t.authorised_at AS "authorisedAt" FROM tasks t JOIN users u ON u.id = t.authorised_by WHERE t.id = $1`,
+        `SELECT t.description, u.display_name AS "authorisedBy", ${personSql('u', 'authorisedBy')}, t.authorised_at AS "authorisedAt" FROM tasks t JOIN users u ON u.id = t.authorised_by WHERE t.id = $1`,
         [task.id],
       )
     ).rows[0];
     const history = (
       await this.pool.query(
-        `SELECT e.kind, e.from_status AS "from", e.to_status AS "to", e.note, e.override_reason AS "overrideReason", e.detail, u.display_name AS actor, e.at
+        `SELECT e.kind, e.from_status AS "from", e.to_status AS "to", e.note, e.override_reason AS "overrideReason", e.detail, u.display_name AS actor, ${personSql('u', 'actor')}, e.at
            FROM task_events e JOIN users u ON u.id = e.actor_id WHERE e.task_id = $1 ORDER BY e.at, e.id`,
         [taskId],
       )
@@ -823,7 +825,7 @@ export class RecordsService {
   private async taskViews(ctx: ProjectContext, user: AuthUser, flagsOf: Awaited<ReturnType<RecordsService['openFlags']>>, links: Map<string, ProposalLink>) {
     const tasks = (
       await this.pool.query(
-        `SELECT t.id, t.parent_id AS "parentId", t.depth, t.title, t.assignee_id AS "assigneeId", COALESCE(u.display_name, '${NOT_ASSIGNED_NAME}') AS "assigneeName",
+        `SELECT t.id, t.parent_id AS "parentId", t.depth, t.title, t.assignee_id AS "assigneeId", COALESCE(u.display_name, '${NOT_ASSIGNED_NAME}') AS "assigneeName", ${personSql('u', 'assignee')},
                 t.shared_item_id AS "sharedItemId", t.own_dates AS "ownDates",
                 t.owner_as_written AS "ownerAsWritten", to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", t.status,
                 to_char(t.planned_start, 'YYYY-MM-DD') AS "plannedStart",
@@ -873,7 +875,7 @@ export class RecordsService {
       depth: t.depth,
       title: t.title,
       // "Not assigned" stands where a name would (a shared copy before its first assignee).
-      assignee: { id: (t.assigneeId ?? null) as string | null, displayName: t.assigneeName as string },
+      assignee: { id: (t.assigneeId ?? null) as string | null, displayName: t.assigneeName as string, ...rowMark(t, 'assignee') },
       notAssigned: t.assigneeId === null,
       sharedItemId: (t.sharedItemId ?? null) as string | null,
       ownDates: t.ownDates as boolean,
@@ -946,7 +948,7 @@ export class RecordsService {
     walk(null);
     const decisions = (
       await this.pool.query(
-        `SELECT d.id, d.statement, d.rationale, d.status, u.display_name AS "authorisedBy", d.authorised_at AS "authorisedAt", ${UNDER_REVIEW_SQL('d', 'decision')},
+        `SELECT d.id, d.statement, d.rationale, d.status, u.display_name AS "authorisedBy", ${personSql('u', 'authorisedBy')}, d.authorised_at AS "authorisedAt", ${UNDER_REVIEW_SQL('d', 'decision')},
                 CASE WHEN o.id IS NULL THEN NULL WHEN NOT ${liveRecordSql('o')} THEN json_build_object('id', NULL, 'statement', '${DELETED_LINK}')
                      ELSE json_build_object('id', o.id, 'statement', o.statement) END AS replaces,
                 (SELECT CASE WHEN ${liveRecordSql('n')} THEN json_build_object('id', n.id, 'statement', n.statement) ELSE json_build_object('id', NULL, 'statement', '${DELETED_LINK}') END
@@ -963,8 +965,8 @@ export class RecordsService {
     }));
     const questions = (
       await this.pool.query(
-        `SELECT q.id, q.text, q.status, json_build_object('id', r.id, 'displayName', r.display_name) AS requester, ${UNDER_REVIEW_SQL('q', 'question')},
-                COALESCE((SELECT json_agg(json_build_object('answer', a.answer, 'author', au.display_name, 'at', a.at) ORDER BY a.at, a.id)
+        `SELECT q.id, q.text, q.status, json_build_object('id', r.id, 'displayName', r.display_name, ${personJsonSql('r')}) AS requester, ${UNDER_REVIEW_SQL('q', 'question')},
+                COALESCE((SELECT json_agg(json_build_object('answer', a.answer, 'author', au.display_name, ${personJsonSql('au')}, 'at', a.at) ORDER BY a.at, a.id)
                             FROM question_answers a JOIN users au ON au.id = a.author_id WHERE a.question_id = q.id), '[]') AS answers
            FROM questions q JOIN users r ON r.id = q.requester_id WHERE q.project_id = $1 AND ${liveRecordSql('q')} ORDER BY q.authorised_at, q.id`,
         [ctx.project.id],
@@ -977,7 +979,7 @@ export class RecordsService {
     const risks = (
       await this.pool.query(
         `SELECT k.id, k.description, k.severity, k.status, k.mitigation, to_char(k.review_on, 'YYYY-MM-DD') AS "reviewOn", ${UNDER_REVIEW_SQL('k', 'risk')},
-                CASE WHEN r.id IS NULL THEN NULL ELSE json_build_object('id', r.id, 'displayName', r.display_name) END AS responsible,
+                CASE WHEN r.id IS NULL THEN NULL ELSE json_build_object('id', r.id, 'displayName', r.display_name, ${personJsonSql('r')}) END AS responsible,
                 (SELECT json_build_object('projectId', e.detail->>'fromProjectId', 'name', e.detail->>'fromProjectName') FROM record_events e
                   WHERE e.record_kind = 'risk' AND e.record_id = k.id AND e.kind = 'handed_over_from' ORDER BY e.at DESC, e.id DESC LIMIT 1) AS "handedOverFrom",
                 (SELECT json_build_object('projectId', e.detail->>'toProjectId', 'name', e.detail->>'toProjectName') FROM record_events e

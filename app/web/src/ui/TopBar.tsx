@@ -35,10 +35,12 @@ export function useSpend(hash: string, isAdmin: boolean): Spend | null {
 }
 
 /** The AI spend meter's words; nothing when there is none for this person here. */
-export function SpendMeter({ spend, hash, isAdmin, className }: { spend: Spend | null; hash: string; isAdmin: boolean; className: string }) {
+export function SpendMeter({ spend, hash, isAdmin, className, outside }: { spend: Spend | null; hash: string; isAdmin: boolean; className: string; outside?: boolean }) {
   if (!spend) return null;
   const title = 'Counted from the start of the calendar month, UTC+8';
   if (projectIdFromHash(hash) && usableMeter(spend.meter)) {
+    // The My AI use page is closed to outside members, so the meter is words only for them.
+    if (outside) return <span className={`spend ${className}`} title={title}>{meterText(spend.meter)}</span>;
     return <a className={`spend ${className}`} href="#/my-ai-usage" title={title}>{meterText(spend.meter)}</a>;
   }
   if (!isAdmin) return null;

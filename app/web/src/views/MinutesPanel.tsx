@@ -20,6 +20,8 @@ import {
 import { canFlagDraft } from '../feedback.ts';
 import { formatWhen } from '../format.ts';
 import { FeedbackButton } from './Feedback.tsx';
+import { PersonName } from '../ui/PersonName.tsx';
+import { SharingNotice } from '../ui/SharingNotice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -236,7 +238,7 @@ export function MinutesPanel({
                   Version {v.versionNo}
                 </button>{' '}
                 <span className="meta">
-                  {v.origin === 'ai' ? AI_DRAFT_LABEL : `Edited by ${v.author?.displayName ?? 'a person'}`}{v.origin === 'ai' && v.label ? ` (${v.label})` : ''}, {formatWhen(v.createdAt)}
+                  {v.origin === 'ai' ? AI_DRAFT_LABEL : <>Edited by {v.author ? <PersonName person={v.author} /> : 'a person'}</>}{v.origin === 'ai' && v.label ? ` (${v.label})` : ''}, {formatWhen(v.createdAt)}
                 </span>
               </li>
             ))}
@@ -289,6 +291,7 @@ export function MinutesPanel({
               ? publishConfirmation(title, shown.versionNo, audience, memberships)
               : `Submit version ${shown.versionNo} of ${title} for a reviewer to publish. Only you and the reviewers can see it until then.`}
           </p>
+          {confirming === 'publish' && <SharingNotice projectId={projectId} />}
           <span className="actions">
             <button type="button" className="primary" disabled={busy} onClick={confirming === 'publish' ? publish : submit}>
               {confirming === 'publish' ? 'Publish' : 'Submit'}

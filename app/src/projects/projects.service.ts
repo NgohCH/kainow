@@ -1,5 +1,6 @@
 import { liveRecordRefSql, liveRecordSql } from '../history/deleted-sql';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { assertNotOutside } from '../people/outside';
 import { readReason, refuseSecretsIn } from '../common/reason';
 import type { Pool, PoolClient } from 'pg';
 import { writeAudit } from '../audit/audit';
@@ -28,6 +29,7 @@ import { subProjectLead } from './shared-leadership';
 import { clipPeriods } from './stage-periods';
 import { TEMPLATE_LIMITS } from './stage-templates';
 import { refuseSecrets } from '../discussion/messages';
+import { type PersonMark, NOT_OUTSIDE, addressMarks, includesOutsideMembers, marksOf, markFor, personJsonSql, secondChecksOf } from '../people/person-sql';
 
 /** One of a project's own stages (D131): a copy of its template's stage, or one the project added. */
 export interface ProjectStage {
@@ -163,6 +165,9 @@ export interface Details {
   plannedEnd: string | null;
 }
 
+/** Who sees each person's phone check on the People tab (spec 6.5): the roles that run the project. Administrators see it too. */
+const SECOND_CHECK_ROLES: readonly string[] = ['pm', 'deputy_pm', 'owner', 'sponsor'];
+
 @Injectable()
 export class ProjectsService {
   constructor(
@@ -246,6 +251,7 @@ export class ProjectsService {
 
   /** Later projects are created by eligible existing users; eligibility is checked again now (V1.0 D01). */
   async assertMayCreate(user: AuthUser): Promise<void> {
+    if (user.outside) throw new ForbiddenException('Outside members cannot create projects.');
     if (user.role !== 'enterprise_administrator' && !(await this.org.isEligible(user.email))) {
       throw new ForbiddenException('Your email domain is no longer eligible; ask an Administrator.');
     }
@@ -305,6 +311,7 @@ export class ProjectsService {
 
   /** The creator becomes the new project's Project Manager from today, with the appointment in its history. */
   async appointCreator(c: PoolClient, projectId: string, user: AuthUser, reason: string, at: Date): Promise<void> {
+    await assertNotOutside(c, user.id);
     const m = uuidv7(at.getTime());
     const today = this.access.today();
     await c.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'pm', $4)`, [m, projectId, user.id, today]);
@@ -374,7 +381,7 @@ export class ProjectsService {
     const { rows } = await this.pool.query(
       `SELECT p.id, p.name, p.status, d.name AS "owningDepartment",
               COALESCE(json_agg(json_build_object(
-                'displayName', u.display_name, 'role', m.role, 'startsOn', to_char(m.starts_on, 'YYYY-MM-DD'),
+                'displayName', u.display_name, ${personJsonSql('u')}, 'role', m.role, 'startsOn', to_char(m.starts_on, 'YYYY-MM-DD'),
                 'expiresOn', to_char(m.expires_on, 'YYYY-MM-DD'), 'revokedAt', m.revoked_at, 'heldAt', m.held_at, 'restoredAt', m.restored_at
               ) ORDER BY m.starts_on, m.id) FILTER (WHERE m.id IS NOT NULL), '[]') AS members
          FROM projects p JOIN departments d ON d.id = p.owning_department_id
@@ -383,14 +390,14 @@ export class ProjectsService {
     );
     const all = rows.map(({ members, ...r }) => ({
       ...r,
-      roleHolders: (members as Array<MembershipRow & { displayName: string; heldAt: string | null; restoredAt: string | null; revokedAt: string | null }>)
+      roleHolders: (members as Array<MembershipRow & PersonMark & { displayName: string; heldAt: string | null; restoredAt: string | null; revokedAt: string | null }>)
         .map((m) => ({
           ...m,
           revokedAt: m.revokedAt ? new Date(m.revokedAt) : null,
           heldAt: m.heldAt ? new Date(m.heldAt) : null,
           restoredAt: m.restoredAt ? new Date(m.restoredAt) : null,
         }))
-        .map((m) => ({ displayName: m.displayName, role: m.role, state: membershipState(m, today) }))
+        .map((m) => ({ displayName: m.displayName, outside: m.outside, outsideDomain: m.outsideDomain, role: m.role, state: membershipState(m, today) }))
         .filter((m) => m.state === 'active' || m.state === 'scheduled'),
     }));
     return { projects, all };
@@ -498,11 +505,17 @@ export class ProjectsService {
         [id, now],
       )
     ).rows;
+    const invitationMarks = await addressMarks(this.pool, invitations.map((i) => i.email as string));
+    const marks = await marksOf(this.pool, ctx.rows.map((m) => m.userId));
+    // The phone check shows to those who run the project and to Administrators only; for everyone else no query is made.
+    const seesSecondCheck = ctx.isAdmin || ctx.roles.some((r) => SECOND_CHECK_ROLES.includes(r));
+    const secondChecks = seesSecondCheck ? await secondChecksOf(this.pool, [...new Set(ctx.rows.map((m) => m.userId))]) : new Map<string, 'confirmed' | 'not_reported'>();
     const copiedFrom: CopiedFrom = (await copiedFromViews(this.pool, this.access, user, [copiedFromId]))(copiedFromId);
     return {
       ...p,
       copiedFrom,
-      invitations,
+      invitations: invitations.map((i) => ({ ...i, ...(invitationMarks.get((i.email as string).toLowerCase()) ?? NOT_OUTSIDE) })),
+      includesOutsideMembers: await includesOutsideMembers(this.pool, id, ctx.rows, ctx.today, now, marks),
       contributingDepartments: contributing,
       // The latest stage, also while Deferred or Closed (resuming offers it); `stopped` says it is not under way.
       stage: stagePeriods.find((_, i) => storedPeriods[i].endedAt === null) ?? null,
@@ -514,6 +527,9 @@ export class ProjectsService {
         id: m.id,
         userId: m.userId,
         displayName: m.displayName,
+        ...markFor(marks, m.userId),
+        // Read as the People tab reads it today: "not_reported" means the provider did not say; null, no provider sign-in yet.
+        secondCheck: secondChecks.get(m.userId) ?? null,
         email: m.email,
         role: m.role,
         startsOn: m.startsOn,
@@ -604,7 +620,7 @@ export class ProjectsService {
     const all = managesGrants(ctx);
     const { rows } = await this.pool.query(
       `SELECT g.id, g.kind, g.purpose, g.scope, to_char(g.starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(g.expires_on, 'YYYY-MM-DD') AS "expiresOn",
-              json_build_object('id', u.id, 'displayName', u.display_name, 'email', u.email) AS "user",
+              json_build_object('id', u.id, 'displayName', u.display_name, ${personJsonSql('u')}, 'email', u.email) AS "user",
               r.display_name AS "requestedBy", g.requested_by AS "requestedById", d.display_name AS "decidedBy", g.decision_reason AS "decisionReason",
               g.suspend_reason AS "suspendReason", g.revoke_reason AS "revokeReason", g.inspect_deleted AS "inspectDeleted"
          FROM access_grants g JOIN users u ON u.id = g.user_id JOIN users r ON r.id = g.requested_by LEFT JOIN users d ON d.id = g.decided_by

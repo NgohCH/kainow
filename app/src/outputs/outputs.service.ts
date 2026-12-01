@@ -37,6 +37,7 @@ import { renderPdf } from './render/pdf';
 import { notSharedFor, sharingProgress } from './sharing';
 import { queueOutputPlacement } from './sharing-queue';
 import { MOVING_LABEL, keptLabel, notMovedLabel, oldPlaces } from '../projects/department-transfer';
+import { personSql, rowMark } from '../people/person-sql';
 
 type Db = Pool | PoolClient;
 
@@ -813,7 +814,7 @@ export class OutputsService {
     const ctx = await this.access.context(user, projectId);
     if (!decide({ action: 'output.restore', roles: ctx.roles, status: ctx.project.status }).allowed) return [];
     const { rows } = await this.pool.query(
-      `SELECT o.id, o.title, o.status, o.deleted_at AS "deletedAt", o.deleted_by AS "deletedById", u.display_name AS "deletedByName", o.delete_reason AS reason
+      `SELECT o.id, o.title, o.status, o.deleted_at AS "deletedAt", o.deleted_by AS "deletedById", u.display_name AS "deletedByName", ${personSql('u', 'deletedBy')}, o.delete_reason AS reason
          FROM outputs o JOIN users u ON u.id = o.deleted_by
         WHERE o.project_id = $1 AND o.deleted_at IS NOT NULL AND o.held_case_id IS NULL
         ORDER BY o.deleted_at DESC, lower(o.title), o.id`,
@@ -823,7 +824,7 @@ export class OutputsService {
     for (const r of rows) {
       const row = await loadOutputAccessRow(this.pool, r.id);
       if (!row || !(await readsOutput(this.pool, ctx, { ...row, deletedAt: null }))) continue;
-      out.push({ id: r.id, title: r.title, status: r.status, deletedAt: r.deletedAt, deletedBy: { id: r.deletedById, displayName: r.deletedByName }, reason: r.reason });
+      out.push({ id: r.id, title: r.title, status: r.status, deletedAt: r.deletedAt, deletedBy: { id: r.deletedById, displayName: r.deletedByName, ...rowMark(r, 'deletedBy') }, reason: r.reason });
     }
     return out;
   }
@@ -879,21 +880,21 @@ export class OutputsService {
     const s = await this.summary(ctx, outputId);
     const o = (
       await this.pool.query(
-        `SELECT o.registered_by AS "registeredById", ru.display_name AS "registeredByName", a.mode AS "audienceMode"
+        `SELECT o.registered_by AS "registeredById", ru.display_name AS "registeredByName", ${personSql('ru', 'registeredBy')}, a.mode AS "audienceMode"
            FROM outputs o LEFT JOIN users ru ON ru.id = o.registered_by LEFT JOIN audiences a ON a.id = o.audience_id WHERE o.id = $1`,
         [outputId],
       )
     ).rows[0];
     const audiencePeople = (
       await this.pool.query<Person>(
-        `SELECT u.id, u.display_name AS "displayName" FROM outputs o JOIN audiences a ON a.id = o.audience_id AND a.mode = 'restricted'
+        `SELECT u.id, u.display_name AS "displayName", ${personSql('u')} FROM outputs o JOIN audiences a ON a.id = o.audience_id AND a.mode = 'restricted'
            JOIN audience_members am ON am.audience_id = a.id JOIN users u ON u.id = am.user_id WHERE o.id = $1 ORDER BY u.display_name, u.id`,
         [outputId],
       )
     ).rows;
     const contributors = (
       await this.pool.query(
-        `SELECT oc.user_id AS "userId", u.display_name AS "displayName", oc.department_id AS "departmentId", d.name AS "departmentName"
+        `SELECT oc.user_id AS "userId", u.display_name AS "displayName", ${personSql('u')}, oc.department_id AS "departmentId", d.name AS "departmentName"
            FROM output_contributors oc LEFT JOIN users u ON u.id = oc.user_id LEFT JOIN departments d ON d.id = oc.department_id
           WHERE oc.output_id = $1 ORDER BY u.display_name NULLS LAST, d.name NULLS LAST, oc.user_id, oc.department_id`,
         [outputId],
@@ -901,7 +902,7 @@ export class OutputsService {
     ).rows;
     const history = (
       await this.pool.query(
-        `SELECT e.kind, e.at, e.actor_id AS "actorId", u.display_name AS "actorName", e.reason, v.version_no AS "versionNo"
+        `SELECT e.kind, e.at, e.actor_id AS "actorId", u.display_name AS "actorName", ${personSql('u', 'actor')}, e.reason, v.version_no AS "versionNo"
            FROM output_events e LEFT JOIN users u ON u.id = e.actor_id LEFT JOIN output_versions v ON v.id = e.version_id
           WHERE e.output_id = $1 ORDER BY e.at, e.id`,
         [outputId],
@@ -922,14 +923,14 @@ export class OutputsService {
       ...(notShared ? { notShared } : {}),
       ...(sharing ? { sharingUpdate: sharing } : {}),
       projectId,
-      registeredBy: o.registeredById ? { id: o.registeredById, displayName: o.registeredByName } : null,
+      registeredBy: o.registeredById ? { id: o.registeredById, displayName: o.registeredByName, ...rowMark(o, 'registeredBy') } : null,
       audience: { mode: o.audienceMode === 'restricted' ? 'restricted' : 'project', people: o.audienceMode === 'restricted' ? audiencePeople : [] },
       contributors: {
-        people: contributors.filter((x) => x.userId).map((x) => ({ id: x.userId, displayName: x.displayName, departmentId: x.departmentId, departmentName: x.departmentName })),
+        people: contributors.filter((x) => x.userId).map((x) => ({ id: x.userId, displayName: x.displayName, ...rowMark(x), departmentId: x.departmentId, departmentName: x.departmentName })),
         departments: contributors.filter((x) => !x.userId).map((x) => ({ id: x.departmentId, name: x.departmentName })),
       },
       versions: await this.versions(ctx, outputId),
-      history: history.map((h) => ({ kind: h.kind, at: h.at, actor: h.actorId ? { id: h.actorId, displayName: h.actorName } : null, reason: h.reason, versionNo: h.versionNo ?? null })),
+      history: history.map((h) => ({ kind: h.kind, at: h.at, actor: h.actorId ? { id: h.actorId, displayName: h.actorName, ...rowMark(h, 'actor') } : null, reason: h.reason, versionNo: h.versionNo ?? null })),
       may: {
         register: manage && s.status === 'submitted',
         decline: manage && s.status === 'submitted',
@@ -945,7 +946,7 @@ export class OutputsService {
     const o = (
       await this.pool.query(
         `SELECT o.id, o.title, o.status, o.review_state AS "reviewState", o.report_type_id AS "typeId", t.name AS "typeName",
-                to_char(o.issue_date, 'YYYY-MM-DD') AS "issueDate", o.author_id AS "authorId", u.display_name AS "authorName", o.ai_assisted AS "aiAssisted",
+                to_char(o.issue_date, 'YYYY-MM-DD') AS "issueDate", o.author_id AS "authorId", u.display_name AS "authorName", ${personSql('u', 'author')}, o.ai_assisted AS "aiAssisted",
                 a.mode AS "audienceMode", o.created_at AS "createdAt", o.registered_at AS "registeredAt"
            FROM outputs o JOIN users u ON u.id = o.author_id LEFT JOIN report_types t ON t.id = o.report_type_id LEFT JOIN audiences a ON a.id = o.audience_id
           WHERE o.id = $1`,
@@ -968,7 +969,7 @@ export class OutputsService {
       reportType: o.typeId ? { id: o.typeId, name: o.typeName } : null,
       categories,
       issueDate: o.issueDate,
-      author: { id: o.authorId, displayName: o.authorName },
+      author: { id: o.authorId, displayName: o.authorName, ...rowMark(o, 'author') },
       aiAssisted: o.aiAssisted,
       audience: { mode: o.audienceMode === 'restricted' ? 'restricted' : 'project' },
       latestVersion: versions.at(-1) ?? null,
@@ -981,7 +982,7 @@ export class OutputsService {
     const seesPath = ctx.roles.some((r) => OUTPUT_MANAGER_ROLES.includes(r));
     const { rows } = await this.pool.query(
       `SELECT v.version_no AS no, v.origin, v.format, v.status, v.size_bytes AS "sizeBytes", v.created_at AS "createdAt", v.approval_request_id AS "approvalRequestId",
-              v.created_by AS "createdById", u.display_name AS "createdByName",
+              v.created_by AS "createdById", u.display_name AS "createdByName", ${personSql('u', 'createdBy')},
               f.state AS "fileState", f.failure_code AS "failureCode", f.check_status AS "checkStatus", f.last_checked_at AS "lastCheckedAt", f.path,
               b.output_version_id IS NOT NULL AND b.bytes IS NOT NULL AS kept,
               CASE WHEN f.destination_id IS DISTINCT FROM s.destination_id THEN d.label END AS "otherDestination",
@@ -1049,7 +1050,7 @@ export class OutputsService {
         status: r.status,
         sizeBytes: Number(r.sizeBytes),
         createdAt: r.createdAt,
-        createdBy: { id: r.createdById, displayName: r.createdByName },
+        createdBy: { id: r.createdById, displayName: r.createdByName, ...rowMark(r, 'createdBy') },
         filing,
         approvalRequestId: r.approvalRequestId ?? null,
       };

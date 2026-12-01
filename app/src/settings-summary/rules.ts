@@ -5,7 +5,7 @@
 
 export const SETTING_KEYS = [
   'organisation', 'administrators', 'departments', 'domains', 'leadership',
-  'approvals', 'reminders', 'access', 'resources', 'reportTypes', 'stageTemplates',
+  'approvals', 'reminders', 'access', 'signIn', 'resources', 'reportTypes', 'stageTemplates',
   'ai', 'emailDelivery', 'storage',
   'operations', 'goLive', 'escalatedFeedback', 'securityReview',
 ] as const;
@@ -115,6 +115,24 @@ export function accessRule(i: { archiveAfterMonths: number; grantDefaultDays: nu
     { label: 'Access grants last', value: plural(i.grantDefaultDays, 'day') },
     { label: 'Project exports', value: i.projectExportsAllowed ? 'Allowed' : 'Not allowed' },
   ]);
+}
+
+export type SignInConnection = 'set_up' | 'not_set_up' | 'failing';
+
+const CONNECTION_STATE_WORDS: Record<SignInConnection, string> = { set_up: 'Set up', not_set_up: 'Not set up', failing: 'Failing' };
+
+/** Failing when a saved connection cannot be used (its secret cannot be opened); not in use when neither provider is set up. */
+export function signInRule(i: { microsoft: SignInConnection; google: SignInConnection; outsideMembersAllowed: boolean }): SettingSummary {
+  const values: Value[] = [
+    { label: 'Microsoft', value: CONNECTION_STATE_WORDS[i.microsoft] },
+    { label: 'Google', value: CONNECTION_STATE_WORDS[i.google] },
+    { label: 'Outside members', value: i.outsideMembersAllowed ? 'Allowed' : 'Not allowed' },
+  ];
+  if (i.microsoft === 'failing' || i.google === 'failing') {
+    return make('signIn', 'failing', values, 'A saved sign-in connection cannot be used. Open the page to see which.');
+  }
+  if (i.microsoft === 'not_set_up' && i.google === 'not_set_up') return { ...make('signIn', 'off', values), stateWord: 'Not set up' };
+  return make('signIn', 'ok', values);
 }
 
 export function resourcesRule(i: { defaultCurrency: string; enabledCurrencies: number; projectsMayManageFinance: boolean }): SettingSummary {

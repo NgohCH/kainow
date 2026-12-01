@@ -64,6 +64,7 @@ export async function goliveInit(
   let sendFailed = false;
   const guarded: CodeSender = {
     send: (email, code, minutes) => sender.send(email, code, minutes),
+    sendLinkCode: (email, code, minutes, provider) => sender.sendLinkCode(email, code, minutes, provider),
     sendSetupInvitation: async (email, link, expiresAt, kind) => {
       try {
         await sender.sendSetupInvitation(email, link, expiresAt, kind);

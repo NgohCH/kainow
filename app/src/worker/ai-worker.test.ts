@@ -84,7 +84,7 @@ describe('ai worker dispatch', { skip: SKIP_NO_DB }, () => {
     await new SpendSettingsService(t.pool, t.clock.now).apply(MVP_SPEND_SETTINGS, admin);
     const client = await t.signIn('ada@example.org');
     assert.equal((await client.request('POST', `/projects/${project}/notes`, { title: 'Plant', text: 'The pump service is on Thursday.' })).status, 201);
-    const ctx = await t.app.get(ProjectAccess).load(project, { id: ada, email: 'ada@example.org', displayName: 'ada', role: 'member' });
+    const ctx = await t.app.get(ProjectAccess).load(project, { id: ada, email: 'ada@example.org', displayName: 'ada', role: 'member', outside: false });
     assert.ok(ctx);
     const material = await findMaterial(t.pool, { kind: 'personal', ctx }, buildTerms('pump service'));
     const id = await createRequest(t.pool, { projectId: project, kind: 'question', requestedBy: ada, scope: 'personal', material, at: t.clock.now() });

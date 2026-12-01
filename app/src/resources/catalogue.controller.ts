@@ -1,5 +1,5 @@
 import { Body, Controller, Inject, Get, HttpCode, NotFoundException, Param, Post, Put, Query, Req } from '@nestjs/common';
-import { AnySignedInUser } from '../auth/access';
+import { AnySignedInUser, NotForOutside } from '../auth/access';
 import type { HttpRequest } from '../auth/auth.guard';
 import type { AuthUser } from '../auth/tokens';
 import type { Pool } from 'pg';
@@ -36,6 +36,7 @@ export class CatalogueController {
 
   @Get()
   @AnySignedInUser()
+  @NotForOutside()
   list(@Query('all') all: string | undefined, @Req() req: HttpRequest) {
     return this.catalogue.list(who(req), { all: all === '1' || all === 'true' });
   }

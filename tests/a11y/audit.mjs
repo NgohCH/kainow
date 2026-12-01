@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const pg = createRequire(join(here, '..', '..', 'app', 'package.json'))('pg');
 import { randomUUID } from 'node:crypto';
-import { ganttWalk, homeDashboardWalk, subProjectsWalk, walkthrough } from './walkthrough.mjs';
+import { ganttWalk, homeDashboardWalk, outsideWalk, subProjectsWalk, walkthrough } from './walkthrough.mjs';
 
 const base = process.env.KAINOW_URL ?? 'http://localhost:3066';
 const EMAIL = process.env.KAINOW_EMAIL ?? 'a11y@example.org';
@@ -199,7 +199,7 @@ const itemIds = items.map(() => randomUUID());
 for (const [i, it] of items.entries()) {
   await db.query('insert into extraction_items (id, run_id, source_version_id, position, kind, text, owner, due, quote, quote_start, quote_end, quote_matches, created_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, now())', [itemIds[i], runId, versionId, i, it[0], it[1], it[2], it[3], it[4], it[5], it[6], it[7]]);
 }
-// The administrator is also a designated security reviewer, so the Settings hub shows all 18 settings.
+// The administrator is also a designated security reviewer, so the Settings hub shows all 19 settings.
 await db.query('update users set security_reviewer = true where id = $1', [user]);
 await db.query("insert into memberships (id, project_id, user_id, role, starts_on) values ($1, $2, $3, 'owner', (now() at time zone 'Asia/Kuala_Lumpur')::date)", [randomUUID(), closedId, user]);
 await db.query("update projects set status = 'closed', closure_outcome = 'delivered' where id = $1", [closedId]);
@@ -232,6 +232,19 @@ const signInAs = async (email) => {
   const verified = await fetch(`${base}/auth/verify`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, code: theirs }) });
   return ownWindow(verified.headers.get('set-cookie').split(';')[0], 1200);
 };
+/** A page in a window of its own, signed in with `theirCookie` or (without one) signed out; watched like every page. */
+async function newWindow(width, theirCookie) {
+  const ctx = await browser.createBrowserContext();
+  const page = watch(await ctx.newPage(), theirCookie ? [] : SIGNED_OUT);
+  await page.setViewport({ width, height: 800 });
+  if (theirCookie) {
+    const [name, ...value] = theirCookie.split('=');
+    await page.setCookie({ name, value: value.join('='), domain: 'localhost', path: '/' });
+  }
+  return { page, close: () => ctx.close() };
+}
+/** The API log and the worker log together (sign-in codes, invitation links). */
+const readLog = () => [API_LOG, WORKER_LOG].map((f) => (existsSync(f) ? readFileSync(f, 'utf8') : '')).join(String.fromCharCode(10));
 /** A signed-in page in a window of its own: two pages of one window hide each other, and a hidden page does not react. */
 async function ownWindow(theirCookie, width) {
   const [name, ...value] = theirCookie.split('=');
@@ -244,8 +257,8 @@ async function ownWindow(theirCookie, width) {
 {
   const [wide, narrow] = [await ownWindow(cookie, 1200), await ownWindow(cookie, 375)];
   // KAINOW_SUB_PROJECTS_ONLY=1: only the sub-projects walk; KAINOW_GANTT_ONLY=1: only the Gantt walk; KAINOW_HOME_ONLY=1: only
-  // the Home dashboard walk (quick checks while working on their screens).
-  const only = process.env.KAINOW_SUB_PROJECTS_ONLY ? 'sub-projects' : process.env.KAINOW_GANTT_ONLY ? 'gantt' : process.env.KAINOW_HOME_ONLY ? 'home' : null;
+  // the Home dashboard walk; KAINOW_OUTSIDE_ONLY=1: only the outside-members walk (quick checks while working on their screens).
+  const only = process.env.KAINOW_SUB_PROJECTS_ONLY ? 'sub-projects' : process.env.KAINOW_GANTT_ONLY ? 'gantt' : process.env.KAINOW_HOME_ONLY ? 'home' : process.env.KAINOW_OUTSIDE_ONLY ? 'outside' : null;
   if (!only) await walkthrough({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, expectRefusal, user, memberId, department });
   // Sub-project 11a.3 (D144): a parent, its sub-projects, shared items and announcements, while one approval is enough.
   if (!only || only === 'sub-projects') await subProjectsWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, user, department });
@@ -254,11 +267,14 @@ async function ownWindow(theirCookie, width) {
   // Sub-project 11a.5 (D146): Home as a dashboard for a team member, a lead and the Administrator, arranging (by keyboard
   // too) and the lists its numbers open.
   if (!only || only === 'home') await homeDashboardWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, user, department });
+  // Outside members and sign-in with Microsoft or Google (D147 to D151), through the fake OpenID provider. From here on the
+  // sign-in page offers Microsoft and Google first.
+  if (!only || only === 'outside') await outsideWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, newWindow, user, memberId, readLog });
   await wide.close();
   await narrow.close();
 }
 // KAINOW_WALK_ONLY=1: stop after the walks (a quick check while working on their screens; the full run is the one that counts).
-if (process.env.KAINOW_WALK_ONLY || process.env.KAINOW_SUB_PROJECTS_ONLY || process.env.KAINOW_GANTT_ONLY || process.env.KAINOW_HOME_ONLY) {
+if (process.env.KAINOW_WALK_ONLY || process.env.KAINOW_SUB_PROJECTS_ONLY || process.env.KAINOW_GANTT_ONLY || process.env.KAINOW_HOME_ONLY || process.env.KAINOW_OUTSIDE_ONLY) {
   await db.end();
   await browser.close();
   report();
@@ -415,6 +431,7 @@ const SETTING_PAGES = [
   ['approvals settings (organisation count, override, history)', '#/approvals'],
   ['reminders and email', '#/notifications-settings'],
   ['access and records', '#/access-settings'],
+  ['sign-in (Microsoft, Google, everyday emailed codes)', '#/settings/sign-in'],
   ['resources and finance', '#/resources-admin'],
   ['report types', '#/report-types'],
   ['stage templates', '#/stage-templates'],
@@ -601,6 +618,11 @@ for (const [theme, width] of [['wide', 1200], ['narrow', 375]]) {
   let page = await open(ctx, [...SIGNED_OUT, [401, /^\/auth\/verify$/]]);
   await page.goto(base + '/', { waitUntil: 'networkidle0' });
   await check(`${theme}: sign-in`, page);
+  // Since the outside-members walk the page offers Microsoft and Google first; the emailed code is the third choice.
+  if (await clickButton(page, 'Sign in with an emailed code')) {
+    await wait(300);
+    await check(`${theme}: sign-in, emailed code chosen`, page);
+  }
   await page.type('input[type=email]', EMAIL);
   await page.click('form button');
   await wait(500);

@@ -79,6 +79,7 @@ const CHECK_ORDER: readonly CheckName[] = [
   'sealed_ai_key',
   'sealed_quarantine',
   'sealed_storage_secret',
+  'sealed_signin_secret',
   'duration',
 ];
 

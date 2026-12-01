@@ -8,13 +8,13 @@ If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) f
 
 ## 1. Accept your invitation and sign in
 
-Kainow has no passwords. You sign in with a code sent to your work email.
+Kainow has no passwords of its own. You sign in with your organisation's Microsoft account. If you are from another organisation (an **outside member**), you sign in with the Microsoft or Google account for the address you were invited on.
 
 1. Open the invitation email and follow its link. The page says which project, which role and from when.
-2. If you are not signed in, enter the 6-digit code Kainow emails you. It works once and lasts 10 minutes.
+2. If you are not signed in, choose **Sign in with Microsoft** (or, as an outside member, **Sign in with Microsoft** or **Sign in with Google**) and sign in there, including any phone check. While your organisation still allows everyday emailed codes, you can instead choose **Sign in with an emailed code** and type the 6-digit code Kainow emails you.
 3. Choose **Accept**. If your role starts today, the project opens. If it starts later, Kainow says so, and the project appears on that day.
 
-Next time, open Kainow, enter your **Work email**, choose **Email me a sign-in code**, then type the code and choose **Sign in**.
+Next time, open Kainow and choose the same way to sign in. See [Signing in, invitations and your account](02-signing-in.md).
 
 ![The sign-in page](images/sign-in.png)
 

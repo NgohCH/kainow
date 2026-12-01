@@ -1,4 +1,5 @@
-import type { CodeSender, SetupKind } from '../auth/tokens';
+import { linkCodeEmail } from '../auth/code-senders';
+import type { CodeSender, LinkProviderName, SetupKind } from '../auth/tokens';
 
 /** Environment for tests. Codes are logged, cookies are not Secure, the secret is a throwaway. */
 export function testEnv(databaseUrl: string): NodeJS.ProcessEnv {
@@ -21,6 +22,23 @@ export class CaptureSender implements CodeSender {
       throw new Error('mail server unavailable');
     }
     this.sent.push({ email, code, validForMinutes });
+  }
+
+  /** Link-proof codes (spec 7), kept apart from sign-in codes, with the email the person would read. */
+  readonly linkCodes: { email: string; code: string; validForMinutes: number; provider: LinkProviderName; subject: string; body: string }[] = [];
+
+  async sendLinkCode(email: string, code: string, validForMinutes: number, provider: LinkProviderName): Promise<void> {
+    if (this.failNext) {
+      this.failNext = false;
+      throw new Error('mail server unavailable');
+    }
+    this.linkCodes.push({ email, code, validForMinutes, provider, ...linkCodeEmail(code, validForMinutes, provider) });
+  }
+
+  lastLinkCode(email: string): string {
+    const found = [...this.linkCodes].reverse().find((s) => s.email === email);
+    if (!found) throw new Error(`no link code was sent to ${email}`);
+    return found.code;
   }
 
   readonly setupInvitations: { email: string; link: string; expiresAt: Date; kind: SetupKind }[] = [];

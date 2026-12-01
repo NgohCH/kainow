@@ -38,6 +38,14 @@ export async function createApp(
     next();
   });
 
+  // The sign-in addresses Kainow gives Microsoft and Google, and its sign-in buttons, are under /api/auth/oidc (spec 6.3),
+  // as the web app's other calls are under /api in development. Served directly (the Compose installation has no proxy in
+  // front that removes /api), they answer there as well as at /auth/oidc.
+  app.use((req: { url: string }, _res: unknown, next: () => void) => {
+    if (req.url.startsWith('/api/auth/oidc/')) req.url = req.url.slice('/api'.length);
+    next();
+  });
+
   // The review screen, built by `npm run build:web`. Served before the API routes, so it needs no sign-in;
   // it contains no data, and every API route still checks who is asking.
   const webDir = webDirOverride ?? process.env.WEB_DIR ?? resolve(__dirname, '../web/dist');

@@ -41,6 +41,11 @@ export interface AppConfig extends DatabaseConfig {
   signInLimits: SignInLimits;
   /** TRUST_PROXY: how many reverse proxies in front of Kainow append to X-Forwarded-For; 0 ignores that header. */
   trustProxyHops: number;
+  /**
+   * KAINOW_DEV_OIDC_ISSUER: a fake OpenID provider on this computer, standing in for Microsoft and Google (the
+   * accessibility and browser runs). Refused unless both it and APP_URL are loopback addresses, and in production.
+   */
+  devOidcIssuer: string | null;
 }
 
 export const DEFAULT_AUTH_SETTINGS: AuthSettings = {
@@ -141,6 +146,17 @@ function appUrlFrom(env: NodeJS.ProcessEnv): string {
   return (env.APP_URL || 'http://localhost:3000').replace(/\/+$/, '');
 }
 
+/** Reads KAINOW_DEV_OIDC_ISSUER under the same rule as the log email provider: this computer only, never production. */
+export function devOidcIssuerFrom(env: NodeJS.ProcessEnv): string | null {
+  const raw = env.KAINOW_DEV_OIDC_ISSUER?.trim();
+  if (!raw) return null;
+  if (env.NODE_ENV === 'production') throw new Error('KAINOW_DEV_OIDC_ISSUER (a fake sign-in provider) is refused when NODE_ENV=production');
+  if (!isLoopbackUrl(appUrlFrom(env)) || !isLoopbackUrl(raw)) {
+    throw new Error('KAINOW_DEV_OIDC_ISSUER (a fake sign-in provider) is refused unless it and APP_URL are this computer (localhost or 127.0.0.1)');
+  }
+  return raw.replace(/\/+$/, '');
+}
+
 /** Where the release check reads the tags list. Both default in code; installations leave them unset. */
 export interface ReleaseSource {
   repo: string;
@@ -214,6 +230,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     signInLimits: { ...DEFAULT_SIGN_IN_LIMITS },
     trustProxyHops,
     release: releaseSourceFrom(env),
+    devOidcIssuer: devOidcIssuerFrom(env),
   };
 }
 

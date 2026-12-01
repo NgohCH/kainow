@@ -245,10 +245,10 @@ A backup you have never restored is a guess. The drill restores a backup into a 
 - every file decrypts and matches its recorded checksum;
 - every table's row count matches the count recorded when the backup was taken;
 - every protected source file's checksum matches (once the source area is in use);
-- the protected key still opens one sealed value of each kind present (AI connection keys, quarantined originals and the storage connection's secret; a kind with none is "Not tested"; a kind present with no protected key mounted fails);
+- the protected key still opens one sealed value of each kind present (AI connection keys, quarantined originals, the storage connection's secret and the Microsoft or Google sign-in secret; a kind with none is "Not tested"; a kind present with no protected key mounted fails);
 - the restore took under 4 hours.
 
-It then removes the temporary database and records the result in Kainow. A full drill that passed completes go-live step 8, **Configure daily encrypted backups and complete a test restore**, which Kainow ticks for you. It asks for a new drill ("Drill again") when the backup key changes, when the backup folder changes, and when the source area comes into use after the last drill; the step is unticked until a new drill passes. A sampled drill (`--sample <n>`) is a quick check and does not count. Run one by hand before go-live:
+It then removes the temporary database and records the result in Kainow. A full drill that passed completes go-live step 9, **Configure daily encrypted backups and complete a test restore**, which Kainow ticks for you. It asks for a new drill ("Drill again") when the backup key changes, when the backup folder changes, and when the source area comes into use after the last drill; the step is unticked until a new drill passes. A sampled drill (`--sample <n>`) is a quick check and does not count. Run one by hand before go-live:
 
 ```
 docker compose --profile ops run --rm ops node dist/ops/restore-drill-cli.js
@@ -362,7 +362,7 @@ For a real disaster: the server or the database is lost and you need Kainow back
 
 **What the restore does not repeat.** Emails that were queued show "Not sent — restored from backup" in the delivery history. An email that was being sent when the backup was taken shows as uncertain, marked as a possible duplicate: the old installation very probably sent it, so resend it only if you know it was not. Notices still waiting for their email (a daily email, someone away) stay in Kainow but are not emailed, and the day's scheduled digest is not sent on the day of the restore: the old installation may have sent them after the backup. Queued AI, analysis, extraction and storage work ends with "Not run — restored from backup", and AI spend reserved for it stays counted as uncertain. An output that was being filed shows "Filing failed — Not run — restored from backup" (use Try again); source files that were waiting to be stored are stored by Kainow's daily storage task after you resume. Quarantine cleaning waits until you resume, then runs. Nothing else is sent or filed again on its own: decide what to repeat once you have resumed.
 
-**Protected key.** Without the protected key's recovery copy, sealed AI keys and the storage secret cannot be opened: the restore prints a reminder, and Kainow shows the same warning. Mount it and restart `api` and `worker`.
+**Protected key.** Without the protected key's recovery copy, sealed AI keys, the storage secret and the Microsoft or Google sign-in secrets cannot be opened: the restore prints a reminder, and Kainow shows the same warning. Mount it and restart `api` and `worker`.
 
 **Source files.** Files in the managed source area stay where they are; the restore does not touch them. If that area was lost as well (the library deleted, or files removed from it), approve the source area to use on **Settings › Storage** (the same one once it is back, or a new one), then, with Kainow started and the protected key mounted in `ops`, run:
 
@@ -428,7 +428,7 @@ Each tick does at most one thing (prepare an approved update, start a due one, o
 
 The second pattern also mails a tick that could not reach the database (`The updater could not reach the database.`): the database itself cannot record or tell anyone about that tick.
 
-Once a tick on a release tag has been recorded in the last 24 hours, Kainow ticks go-live step 13, **Schedule the updater** (`updates`). It unticks it again when no tick has been recorded for 24 hours.
+Once a tick on a release tag has been recorded in the last 24 hours, Kainow ticks go-live step 14, **Schedule the updater** (`updates`). It unticks it again when no tick has been recorded for 24 hours.
 
 ### 3. How an update goes
 
@@ -477,7 +477,7 @@ The Operations page shows the new key's fingerprint after the next updater tick.
 
 ### Turning the updater off
 
-Remove its crontab line. Nothing else ever starts the updater, so it then has no access to anything. An approved update is then never installed: cancel it on the Operations page. Go-live step 13 unticks itself after 24 hours.
+Remove its crontab line. Nothing else ever starts the updater, so it then has no access to anything. An approved update is then never installed: cancel it on the Operations page. Go-live step 14 unticks itself after 24 hours.
 
 ### Updating by hand
 
@@ -642,13 +642,13 @@ Go live on a new, empty database so nothing from development or testing comes wi
 
 6. From now on every `docker compose` command in this folder, the backup commands included, acts on the new `kainow-live` project, because `.env` names it. Removing the line from `.env` would point them back at the old installation.
 7. Development and test databases and old backup dump files are not carried over. Delete them yourself, by hand, outside Kainow.
-8. The first Administrator opens the emailed link and follows the **Go-live checklist**. The checklist closes only once every step except the optional ones (logos, storage) is done: launching the first project does not close it while the second Administrator, recovery, mailbox, test email, calendar or backup step is still open, nor until `api` and `worker` both hold the protected key (see "Protected key").
+8. The first Administrator opens the emailed link and follows the **Go-live checklist**. The checklist closes only once every step except the optional ones (logos, storage) is done: launching the first project does not close it while the Microsoft sign-in, second Administrator, recovery, mailbox, test email, calendar or backup step is still open, nor until `api` and `worker` both hold the protected key (see "Protected key").
 
 ## Recovery custodian
 
-**Two Administrators come first.** The everyday safeguard is a second Enterprise Administrator (step 3 of the Go-live checklist). If one Administrator loses access to their mailbox, the other disables that account under **Settings** › **Administrators**. Always try a second Administrator first. Recovery is only for when **no Administrator can sign in**.
+**Two Administrators come first.** The everyday safeguard is a second Enterprise Administrator (step 4 of the Go-live checklist). If one Administrator loses access to their mailbox, the other disables that account under **Settings** › **Administrators**. Always try a second Administrator first. Recovery is only for when **no Administrator can sign in**.
 
-**Record the custodian in Kainow.** The recovery custodian is the person in your organisation who may run the recovery command on the server when every Administrator is locked out. An Administrator records their name and how to reach them under **Settings** › **Organisation**, "Recovery custodian". Step 4 of the Go-live checklist can be marked done only once both are recorded.
+**Record the custodian in Kainow.** The recovery custodian is the person in your organisation who may run the recovery command on the server when every Administrator is locked out. An Administrator records their name and how to reach them under **Settings** › **Organisation**, "Recovery custodian". Step 5 of the Go-live checklist can be marked done only once both are recorded.
 
 **Test it before go-live with a dry run.** The custodian runs the checks without changing anything:
 
@@ -754,3 +754,60 @@ Kainow keeps every uploaded source file and its text in a protected **source are
    It works in its own folder, removes it permanently afterwards, prints one line per check and never prints the secret or a token. `--granted` says which site permission you gave in step 3. To find out whether `write` is enough in your tenant, grant `write` instead of Full control on one site, run the probe against a destination there with `--granted write`, and keep `write` only if it prints "write sufficed: ok". Send the output to whoever looks after Kainow. The output may name the people and groups who can open the library, so check it before you send it on.
 
 To stop Kainow reaching a site, remove the site permission of step 3 (or delete the client secret in Entra). Files Kainow filed stay where they are; Kainow never deletes a filed output.
+
+## Sign-in with Microsoft and Google
+
+Staff sign in with your organisation's Microsoft account (Microsoft Entra ID), so your organisation's own Microsoft rules, including its phone check (multi-factor authentication), apply to Kainow. Outside members (people from other organisations, if you allow them) sign in with a Microsoft or Google account that uses the address they were invited on. Emailed six-digit codes stay for the first Administrator's setup and for Administrator recovery. Kainow asks Microsoft and Google only for the person's name and address; it never asks for mail, files or directory access through sign-in, and it stores no Microsoft or Google tokens.
+
+`APP_URL` in `.env` must be the address people use to reach Kainow (over HTTPS for real use): both redirect addresses below are built from it, and Microsoft and Google send people back only to the exact address you register. The examples use `https://kainow.example.org`; use your own.
+
+### 1. Register Kainow in Microsoft Entra
+
+You need a Microsoft Entra administrator.
+
+1. **Register an application.** In the Microsoft Entra admin centre choose **App registrations**, then **New registration**. Give it a name such as "Kainow sign-in". We recommend a **separate registration** from the email sender and the storage connection, so each keeps only the permissions it needs.
+2. **Choose who may use it.**
+   - **Single tenant** ("Accounts in this organizational directory only"): staff only. Many organisations' policies require this. Outside members then sign in with Google.
+   - **Multitenant and personal accounts** ("Accounts in any organizational directory and personal Microsoft accounts"): staff and outside members alike may use the Microsoft button. Kainow still lets staff in only through your own tenant. Turn on **Accepts other organisations** in Kainow (step 4 below) only with this choice.
+3. **Set the redirect address.** Under **Redirect URI** choose the **Web** platform and enter `<APP_URL>/api/auth/oidc/microsoft/callback`, for example `https://kainow.example.org/api/auth/oidc/microsoft/callback`. Kainow's Sign-in settings page shows the exact address to copy.
+4. **Note the IDs and make a secret.** On the overview page note the **Directory (tenant) ID** and the **Application (client) ID**. Under **Certificates & secrets** make a **New client secret** and copy its **Value** at once (it is shown only once). Note when it expires, and replace it in Kainow before then.
+5. **Permissions.** Kainow needs only the default delegated permissions `openid`, `email` and `profile` (Microsoft Graph). Add nothing else.
+6. **Require the phone check for Kainow.** Under **Protection**, **Conditional Access**, make a policy that applies to all users (or the staff who use Kainow), with **Target resources** set to this Kainow application, and under **Grant** choose **Require multifactor authentication**. Turn it on. Microsoft then asks for the phone check on every sign-in the policy covers, before Kainow sees anything. If your tenant has no Conditional Access licence, Microsoft's **security defaults** also require it, for every application. Kainow records whether Microsoft reported the check, but never enforces it itself.
+
+### 2. Make a Google OAuth client (for outside members)
+
+Needed only if outside members should sign in with Google, which they must if your Microsoft registration is single tenant.
+
+1. In the Google Cloud console, make or choose a project for Kainow. Under **APIs & Services**, **OAuth consent screen**, set the app name, a support address and the user type **External** (outside members are not in your organisation). Kainow needs only the scopes `openid`, `email` and `profile`.
+2. Under **Credentials** choose **Create credentials**, **OAuth client ID**, application type **Web application**.
+3. Under **Authorised redirect URIs** add `<APP_URL>/api/auth/oidc/google/callback`, for example `https://kainow.example.org/api/auth/oidc/google/callback`.
+4. Copy the **Client ID** and the **Client secret**.
+
+Outside members' own phone check belongs to their Google or Microsoft account. Kainow asks them once to turn on 2-step verification and shows, where the provider says, "Phone check: confirmed at last sign-in" or "Phone check: not reported".
+
+### 3. Enter them in Kainow
+
+You need the protected key installed (see "Protected key"): without it the secrets cannot be saved.
+
+1. Sign in as an Enterprise Administrator and open **Settings**, **Sign-in** (in the Work rules group).
+2. In **Microsoft sign-in** enter the tenant ID, the application (client) ID and the client secret. Turn on **Accepts other organisations** only if the registration accepts other organisations and personal accounts (step 1.2). Save with a reason.
+3. In **Google sign-in** enter the client ID and the client secret, if you made them. Save with a reason.
+4. Choose **Test Microsoft sign-in**. This is a real sign-in: Microsoft asks you to sign in (with its phone check), and on success your Kainow account is linked to your Microsoft account and this session counts as a Microsoft sign-in. **Test Google sign-in** only checks the connection: it reports "Google sign-in works" with the Google account's address and signs no one in.
+
+The secrets are stored encrypted with the protected key and never shown again; typing a new one replaces the saved one. Each connection reads "Set up", "Not set up" or "Failing" with the reason. Every change is recorded with your reason and without the secret.
+
+Start a sign-in (or a Test) in one tab at a time: starting one in two tabs at once makes the first tab's sign-in expire.
+
+### 4. Turn off everyday emailed codes
+
+After the update, everyday sign-in with emailed codes stays **On**, so nobody is locked out before Microsoft sign-in works. Once the Microsoft test has passed, on the same page turn **Everyday emailed codes** Off with a reason. Kainow refuses unless Microsoft sign-in is set up and you signed in to this session with Microsoft ("Sign in with Microsoft first, so we know it works for you."). From then on a code is sent only for a setup invitation or a recovery link. The go-live checklist step 2, **Set up Microsoft sign-in and turn off everyday emailed codes**, then ticks itself.
+
+If a later change to the tenant or application ID is mistyped, staff cannot sign in. Recover with the emailed recovery link (see "Recovery custodian") and correct it.
+
+### 5. Allow outside members (optional)
+
+Under **Settings**, **Access**, the **Outside members** box turns on **Allow outside members**, with a reason. Kainow refuses until Google, or Microsoft with **Accepts other organisations**, is set up, because outside members never sign in with an emailed code. While it is on, a project's Project Manager, Owner or Sponsor may invite any address as an outside Member. Outside members see only their own projects.
+
+### Web server logs
+
+An invitation link passes through the sign-in page's return address, so it can appear in the access log of a reverse proxy or web server in front of Kainow. Do not log query strings for Kainow, or keep those logs protected and short-lived, as you would the invitation emails themselves.

@@ -1,4 +1,4 @@
-// The go-live checklist (spec §4): the 13 steps, the automatic checks and the closing rule (tightened by review G01).
+// The go-live checklist (spec §4): the 14 steps, the automatic checks and the closing rule (tightened by review G01).
 import type { Pool, PoolClient } from 'pg';
 import { uuidv7 } from '../common/uuid7';
 import { backupsStepHolds } from '../ops/drill-again';
@@ -14,9 +14,10 @@ export interface StepDef {
   mode: StepMode;
 }
 
-/** Order and keys are fixed; positions 1 to 13 follow this order. */
+/** Order and keys are fixed; positions 1 to 14 follow this order. */
 export const STEPS: readonly StepDef[] = [
   { key: 'organisation', mode: 'auto', link: '#/organisation', text: 'Register your organisation: its name and email domains', explanation: "Kainow needs the organisation's name and email domains before anyone can be invited." },
+  { key: 'signin', mode: 'auto', link: '#/settings/sign-in', text: 'Set up Microsoft sign-in and turn off everyday emailed codes', explanation: "Staff sign in with your organisation's Microsoft account; emailed codes then remain only for setup and recovery." },
   { key: 'logos', mode: 'auto_or_skip', link: '#/organisation', text: "Upload your organisation's logos (optional)", explanation: 'Logos appear on sign-in and on exported documents. Upload one, or confirm that you are skipping it.' },
   { key: 'second_admin', mode: 'auto', link: '#/people', text: 'Appoint a second Enterprise Administrator', explanation: 'A second Administrator means the organisation is never locked out if one is unavailable.' },
   { key: 'recovery', mode: 'confirm', link: '#/organisation', text: 'Nominate the recovery custodian and test the recovery procedure', explanation: 'Record the custodian on the Organisation page, then test recovery on the server with recover-admin --dry-run.' },
@@ -57,7 +58,7 @@ export const CLOSING_KEYS: readonly string[] = STEPS.filter((s) => s.mode !== 'a
 
 /**
  * Conditions that hold up closing but are not steps: Kainow checks them itself, nobody ticks them, and they are not part
- * of the count of 12. The protected key (second review, G05 option A): api and worker may start without it, but go-live
+ * of the count of steps. The protected key (second review, G05 option A): api and worker may start without it, but go-live
  * is not recorded until both hold the same key, so AI keys, quarantined originals and the protected source area can be
  * opened, and restored from a backup.
  */
@@ -95,6 +96,9 @@ export async function conditions(db: Db, now: Date = new Date()): Promise<Record
   const { rows } = await db.query(`
     SELECT
       EXISTS (SELECT 1 FROM organisation WHERE registered_at IS NOT NULL) AS organisation,
+      -- Microsoft sign-in is set up (tenant, application ID and a saved secret) and everyday emailed codes are Off.
+      EXISTS (SELECT 1 FROM sign_in_settings WHERE NOT email_codes_everyday AND microsoft_tenant_id IS NOT NULL
+                AND microsoft_client_id IS NOT NULL AND microsoft_secret_ciphertext IS NOT NULL) AS signin,
       EXISTS (SELECT 1 FROM organisation_logos) AS logos,
       -- FOR SHARE: inside the closing transaction, wait for a concurrent disable to commit and then see it (second review).
       (SELECT count(*) FROM (SELECT id FROM users WHERE role = 'enterprise_administrator' AND status = 'active' FOR SHARE) a) >= 2 AS second_admin,
@@ -106,11 +110,11 @@ export async function conditions(db: Db, now: Date = new Date()): Promise<Record
       (EXISTS (SELECT 1 FROM storage_settings WHERE last_check_state = 'connected')
         AND EXISTS (SELECT 1 FROM storage_destinations WHERE purpose = 'source_area' AND status = 'approved')) AS storage,
       ${KEY_LOADED_EVERYWHERE_SQL} AS protected_key,
-      -- Step 13 (10b spec 10): the updater ran in the last 24 hours, in a folder on a release tag.
+      -- Step 14 (10b spec 10): the updater ran in the last 24 hours, in a folder on a release tag.
       EXISTS (SELECT 1 FROM updater_ticks WHERE at > $1 AND running_tag IS NOT NULL) AS updates`,
     [new Date(now.getTime() - UPDATER_TICK_WINDOW_MS)],
   );
-  // Step 8 (spec 10a 8.1): a passed full drill of a successful set, and no reason to drill again.
+  // Step 9 (spec 10a 8.1): a passed full drill of a successful set, and no reason to drill again.
   return { ...(rows[0] as Record<string, boolean>), backups: await backupsStepHolds(db) };
 }
 
@@ -130,7 +134,7 @@ export async function refreshChecklist(db: Pool, now: Date): Promise<void> {
     }
     const holds = await conditions(c, now);
     // An automatic tick in the closing set is withdrawn when its condition no longer holds (review G01): for example the
-    // second Administrator was disabled after Kainow ticked the step, or step 8's drill no longer counts (spec 10a 8.1), or the updater has not run on a release for 24 hours (step 13, 10b). Read in this transaction, under the checklist lock,
+    // second Administrator was disabled after Kainow ticked the step, or the backups step's drill no longer counts (spec 10a 8.1), or the updater has not run on a release for 24 hours (the updates step, 10b). Read in this transaction, under the checklist lock,
     // so the close below rests on the current state and not on an old tick.
     const lapsed = STEPS.filter((s) => s.mode === 'auto' && CLOSING_KEYS.includes(s.key) && !holds[s.key]).map((s) => s.key);
     const unticked = (await c.query(

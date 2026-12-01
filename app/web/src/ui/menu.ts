@@ -35,6 +35,8 @@ export interface MenuContext {
   maintainer: boolean;
   reviewer: boolean;
   reviewCount: number;
+  /** An outside member sees Work and their projects only (spec 4.4), whatever else the context says. */
+  outside?: boolean;
   /** The person's current projects (menuProjects); left out, or none, and the group is not shown. */
   projects?: { items: MenuItem[]; more: boolean };
 }
@@ -107,7 +109,7 @@ export function sideMenuGroups(ctx: MenuContext): MenuGroup[] {
       ]),
     },
   ];
-  return groups.filter((g) => g.items.length > 0);
+  return groups.filter((g) => g.items.length > 0 && !(ctx.outside === true && (g.heading === 'Organisation' || g.heading === 'Administration')));
 }
 
 /** The organisation-wide settings by group (spec 7.8), made from the one catalogue. */
@@ -122,7 +124,7 @@ export const SETTINGS_GROUPS: { heading: string; items: { href: string; text: st
 const SETTINGS_PAGES = new Set([
   'settings', 'organisation', 'people', 'departments', 'domains', 'leadership-grants', 'approvals', 'notifications-settings',
   'access-settings', 'resources-admin', 'report-types', 'stage-templates', 'ai', 'ai/usage', 'deliveries', 'storage', 'go-live',
-  'escalated-feedback',
+  'escalated-feedback', 'settings/sign-in',
 ]);
 
 const OWN_ITEMS = new Set(['my-tasks', 'reviews', 'projects', 'leadership', 'my-ai-usage', 'resource-catalogue', 'admin/operations', 'admin/analytics']);

@@ -5,11 +5,14 @@ import { NonWorkingDayNote } from './ProjectCalendar.tsx';
 import { PlannedStartField, StartsAfterField } from './ChangeForms.tsx';
 import { type PickerTask, shownChoices } from '../ui/startsAfterPicker.ts';
 import { SEVERITY_LABEL, type Severity, defaultDueOn, likelyAssignee, splitNames } from '../records.ts';
+import { personLabel } from '../person.ts';
 
 export interface Person {
   userId: string;
   displayName: string;
   email: string;
+  outside?: boolean;
+  outsideDomain?: string | null;
 }
 
 type Kind = 'action' | 'decision' | 'question' | 'risk';
@@ -38,7 +41,7 @@ export function Assignee({
           <option value="">Choose a person</option>
           {people.map((p) => (
             <option key={p.userId} value={p.userId}>
-              {p.displayName} ({p.email})
+              {personLabel(p)} ({p.email})
             </option>
           ))}
           <option value={INVITE}>Invite by email…</option>
@@ -212,7 +215,7 @@ export function AuthoriseForm({
           <select value={requester} onChange={(e) => setRequester(e.target.value)}>
             {people.map((p) => (
               <option key={p.userId} value={p.userId}>
-                {p.displayName}
+                {personLabel(p)}
               </option>
             ))}
           </select>

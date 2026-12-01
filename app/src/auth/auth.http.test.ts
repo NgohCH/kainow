@@ -100,6 +100,15 @@ describe('sign-in over HTTP', { skip: SKIP_NO_DB }, () => {
     assert.equal(wrong.cookies.length, 0);
   });
 
+  test('/auth/me reports outside: false for the Administrator', async () => {
+    await start();
+    await call('POST', '/auth/request-code', { email: EMAIL });
+    const verify = await call('POST', '/auth/verify', { email: EMAIL, code: sender.lastCode(EMAIL) });
+    const cookie = verify.cookies[0].split(';')[0];
+    assert.equal(verify.body.user.outside, false);
+    assert.equal((await call('GET', '/auth/me', undefined, cookie)).body.user.outside, false);
+  });
+
   test('sign in, use the session, manage users, and sign out', async () => {
     await start();
     await call('POST', '/auth/request-code', { email: EMAIL });
@@ -179,7 +188,7 @@ describe('sign-in over HTTP', { skip: SKIP_NO_DB }, () => {
   });
   // Review G03: the public sign-in steps are limited per address and overall, and unknown addresses cannot flood the audit.
   describe('request limits', () => {
-    const limits = { requestCodePerAddress: 3, requestCodeOverall: 5, verifyPerAddress: 3, verifyOverall: 5, ignoredAuditPerMinute: 2 };
+    const limits = { requestCodePerAddress: 3, requestCodeOverall: 5, verifyPerAddress: 3, verifyOverall: 5, ignoredAuditPerMinute: 2, providerStartPerAddress: 3, providerStartOverall: 5, providerCallbackPerAddress: 5, providerCallbackOverall: 5 };
     const from = (ip: string) => ({ 'X-Forwarded-For': ip });
     const ignoredAudits = async () => {
       const pool = new Pool({ connectionString: testDatabaseUrl() });

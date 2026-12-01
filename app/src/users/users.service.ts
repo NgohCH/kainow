@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { writeAudit } from '../audit/audit';
 import { uuidv7 } from '../common/uuid7';
 import { PG_POOL } from '../db/database.module';
@@ -9,6 +9,8 @@ import { APP_CONFIG, type AppConfig } from '../config';
 import { EMAIL_NUDGE, type EmailNudge } from '../email/nudge';
 import { disableAccount, lockProjectsOf } from './disable';
 import { queueUserSharing } from '../outputs/sharing-queue';
+import { readReason } from '../common/reason';
+import { isOrganisationAddress, outsideBlockers } from '../people/outside';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -69,7 +71,7 @@ export class UsersService {
     } finally {
       client.release();
     }
-    return { id, email, displayName, role: 'enterprise_administrator' };
+    return { id, email, displayName, role: 'enterprise_administrator', outside: false };
   }
 
   private async domainAllowed(email: string): Promise<boolean> {
@@ -81,10 +83,20 @@ export class UsersService {
     return rows[0].ok;
   }
 
-  async list(): Promise<Array<{ id: string; email: string; displayName: string; role: string; status: string; lockedUntil: Date | null; createdAt: Date; department: PersonDepartment | null }>> {
+  async list(): Promise<
+    Array<{
+      id: string; email: string; displayName: string; role: string; status: string; lockedUntil: Date | null; createdAt: Date; department: PersonDepartment | null;
+      outside: boolean; lastSignInAt: Date | null; lastSecondCheck: 'confirmed' | 'not_reported' | null; identities: Array<{ provider: string; linkedAt: Date }>;
+    }>
+  > {
     const { rows } = await this.pool.query(
       `SELECT u.id, u.email, u.display_name AS "displayName", u.role, u.status, u.locked_until AS "lockedUntil", u.created_at AS "createdAt",
-              ${DEPARTMENT_SQL}
+              ${DEPARTMENT_SQL}, u.outside,
+              (SELECT max(s.at) FROM sign_ins s WHERE s.user_id = u.id) AS "lastSignInAt",
+              (SELECT CASE WHEN s.second_check_reported THEN 'confirmed' ELSE 'not_reported' END
+                 FROM sign_ins s WHERE s.user_id = u.id AND s.method <> 'email_code' ORDER BY s.at DESC, s.id DESC LIMIT 1) AS "lastSecondCheck",
+              COALESCE((SELECT json_agg(json_build_object('provider', i.provider, 'linkedAt', i.linked_at) ORDER BY i.provider)
+                          FROM user_identities i WHERE i.user_id = u.id AND i.unlinked_at IS NULL), '[]'::json) AS identities
          FROM users u LEFT JOIN departments d ON d.id = u.department_id ORDER BY u.created_at, u.id`,
     );
     return rows;
@@ -143,6 +155,95 @@ export class UsersService {
       }
       await client.query('COMMIT');
       return department;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Ends everything a person is signed in with, as a mark change or an unlinking requires: live sessions revoked,
+   * open emailed codes and link codes consumed. Returns how many sessions ended.
+   */
+  private async endSignIns(c: PoolClient, userId: string, now: Date): Promise<number> {
+    const ended = await c.query('UPDATE sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL', [userId, now]);
+    await c.query('UPDATE login_codes SET consumed_at = $2 WHERE user_id = $1 AND consumed_at IS NULL', [userId, now]);
+    await c.query('UPDATE link_codes SET consumed_at = $2 WHERE user_id = $1 AND consumed_at IS NULL', [userId, now]);
+    return ended.rowCount ?? 0;
+  }
+
+  /**
+   * Changes a person's mark (spec 4.1), with a reason. To outside: refused while they hold anything an outside member
+   * cannot (the refusal names it). To the organisation: their address must be on an approved domain. A change
+   * unlinks every provider account and ends their sessions and pending codes. Setting the mark already held changes nothing.
+   */
+  async setOutside(id: string, outsideInput: unknown, reasonInput: unknown, actorUserId: string | null): Promise<{ outside: boolean }> {
+    if (!UUID_PATTERN.test(id)) throw new NotFoundException();
+    if (typeof outsideInput !== 'boolean') throw new BadRequestException('Choose whether this person is outside the organisation or from it.');
+    const outside = outsideInput;
+    const reason = readReason(reasonInput);
+    const now = this.clock();
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await lockProjectsOf(client, [id]);
+      const target = (await client.query<{ email: string; outside: boolean }>(`SELECT email, outside FROM users WHERE id = $1 FOR NO KEY UPDATE`, [id])).rows[0];
+      if (!target) throw new NotFoundException();
+      if (target.outside !== outside) {
+        if (outside) {
+          const held = await outsideBlockers(client, id);
+          if (held.length) throw new ConflictException(`This person holds roles that outside members cannot hold: ${held.join(', ')}.`);
+        } else if (!(await isOrganisationAddress(client, target.email))) {
+          throw new ConflictException("This person's email address is not on one of the organisation's approved domains.");
+        }
+        await client.query(`UPDATE users SET outside = $2, updated_at = $3 WHERE id = $1`, [id, outside, now]);
+        const unlinked = await client.query(
+          `UPDATE user_identities SET unlinked_at = $2, unlinked_by = $3, unlink_reason = $4 WHERE user_id = $1 AND unlinked_at IS NULL`,
+          [id, now, actorUserId, reason],
+        );
+        const endedSessions = await this.endSignIns(client, id, now);
+        await writeAudit(client, {
+          at: now,
+          action: 'person.outside_changed',
+          actorUserId,
+          subjectType: 'user',
+          subjectId: id,
+          detail: { from: target.outside, to: outside, reason, unlinked: unlinked.rowCount ?? 0, endedSessions },
+        });
+      }
+      await client.query('COMMIT');
+      return { outside };
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Unlinks a person's provider account (spec 7), with a reason: for example after they lose access to it. It ends their
+   * sessions and pending codes, and their next sign-in through the provider links again under the same rules.
+   */
+  async unlinkIdentity(id: string, provider: string, reasonInput: unknown, actorUserId: string | null): Promise<void> {
+    if (!UUID_PATTERN.test(id) || (provider !== 'microsoft' && provider !== 'google')) throw new NotFoundException();
+    const reason = readReason(reasonInput);
+    const now = this.clock();
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const person = await client.query(`SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE`, [id]);
+      if (!person.rowCount) throw new NotFoundException();
+      const unlinked = await client.query(
+        `UPDATE user_identities SET unlinked_at = $3, unlinked_by = $4, unlink_reason = $5 WHERE user_id = $1 AND provider = $2 AND unlinked_at IS NULL`,
+        [id, provider, now, actorUserId, reason],
+      );
+      if (!unlinked.rowCount) throw new NotFoundException('That person has no linked account with this provider.');
+      const endedSessions = await this.endSignIns(client, id, now);
+      await writeAudit(client, { at: now, action: 'person.identity_unlinked', actorUserId, subjectType: 'user', subjectId: id, detail: { provider, reason, endedSessions } });
+      await client.query('COMMIT');
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);
       throw err;

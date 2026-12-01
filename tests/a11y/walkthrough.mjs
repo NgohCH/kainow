@@ -890,6 +890,254 @@ export async function ganttWalk({ base, db, api, must, check, wide, narrow, user
 }
 
 /**
+ * Outside members and sign-in with Microsoft or Google (D147 to D151), with the fake OpenID provider standing in for both
+ * (KAINOW_DEV_OIDC_ISSUER; `tests/fake-oidc-serve.mjs`). Signed out, in Light (pages before sign-in have no Dark): the
+ * sign-in page with its three choices, the emailed-code form, two refused sign-ins, an outside invitation and the
+ * link-code form. Then, in Light and Dark, the Administrator's Sign-in settings (with a Google test result), Access
+ * settings with the Outside members box and its Off preview, Administrators and people with the Outside mark and its
+ * Change and Unlink panels, a project's People tab and invite form with the outside notice, the sharing notice and an
+ * outside member's tasks; and the outside member's own Home with the first-sign-in notice, project, Work tab, Projects,
+ * My profile and side menu. `newWindow(width, cookie?)` gives a watched page in a context of its own (signed out when no
+ * cookie is given); `readLog()` the API and worker logs together.
+ */
+export async function outsideWalk({ base, db, api, must, check, wide, narrow, newWindow, user, memberId, readLog }) {
+  const { say, settle, text, sees, press, fill, both } = helpers({ base, db, check, wide, narrow });
+  const ORG = '11111111-2222-3333-4444-555555555555';
+  const OTHER_TENANT = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  const reason = 'Access check of sign-in and outside members';
+  /** `<sub>|<email>|<tid>|<amr csv>|<email_verified>`: who the fake provider signs in. */
+  const hint = (sub, email, tid = '', amr = '', verified = '') => [sub, email, tid, amr, verified].join('|');
+  const ADMIN = 'a11y' + '@example.org';
+  const JANE = 'jane.tan' + '@partnerco.example';
+  const SAM = 'sam.lee' + '@gmail.example';
+  const paced = { minute: -1, count: 0 };
+
+  // --- Connections (dummy client IDs and secrets; the fake provider takes any) and the organisation switch ----------------
+  must('microsoft', await api('PUT', '/admin/sign-in/microsoft', { tenantId: ORG, clientId: '66666666-7777-8888-9999-000000000000', acceptsOtherOrganisations: true, reason }));
+  must('microsoft secret', await api('PUT', '/admin/sign-in/microsoft/secret', { clientSecret: 'dummy-microsoft-secret-for-the-access-check', reason }));
+  must('google', await api('PUT', '/admin/sign-in/google', { clientId: '1234567890-access.apps.googleusercontent.com', reason }));
+  must('google secret', await api('PUT', '/admin/sign-in/google/secret', { clientSecret: 'dummy-google-secret-for-the-access-check', reason }));
+  must('outside members on', await api('PUT', '/admin/outside-members', { allowed: true, reason }));
+
+  /** At the fake provider's form: approve as `login` and wait to be back in Kainow. */
+  const approveAs = async (page, login) => {
+    await page.waitForSelector('#login_hint', { timeout: 10000 }).catch(async () => {
+      throw new Error(`walkthrough: the fake provider's form did not come; the page is ${page.url()}:\n${(await page.evaluate(() => document.body?.innerText ?? '')).slice(0, 800)}`);
+    });
+    await page.type('#login_hint', login);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.click('#approve')]);
+    await page.waitForFunction((o) => location.origin === o && !location.hash.startsWith('#/signed-in'), { timeout: 10000 }, new URL(base).origin);
+    await settle(page);
+  };
+  /**
+   * Kainow allows 10 provider redirects (start and callback) a minute from one address: a sign-in takes two, so before
+   * each the walk waits for the next minute once four have been made in this one.
+   */
+  const pace = async () => {
+    const minute = () => Math.floor(Date.now() / 60_000);
+    if (paced.minute === minute() && paced.count >= 4) await wait(60_000 - (Date.now() % 60_000) + 1500);
+    if (paced.minute !== minute()) Object.assign(paced, { minute: minute(), count: 0 });
+    paced.count += 1;
+  };
+  /** On a page showing the sign-in choices: press one and approve as `login`. */
+  const viaProvider = async (page, label, login) => {
+    await pace();
+    await press(page, label);
+    await approveAs(page, login);
+  };
+  const signedOutBoth = async (label, hash, prepare) => {
+    for (const [name, width] of [['narrow', 375], ['wide', 1200]]) {
+      const w = await newWindow(width);
+      await w.page.goto(`${base}/${hash}`, { waitUntil: 'networkidle0' });
+      await settle(w.page);
+      if (prepare) await prepare(w.page);
+      await check(`${name}: Light, ${label}`, w.page);
+      await w.close();
+    }
+  };
+
+  // --- The project, and two outside invitations (Jane through Google, Sam through a personal Microsoft account) -----------
+  const departmentId = (await db.query('select id from departments order by created_at limit 1')).rows[0].id;
+  const project = must('outside project', await api('POST', '/projects', { name: 'Partner delivery', purpose: 'Deliver the catalogue with a partner team.', owningDepartmentId: departmentId })).project;
+  for (const [who, role] of [[user, 'owner'], [memberId, 'member']]) {
+    await db.query(`insert into memberships (id, project_id, user_id, role, starts_on) values ($1, $2, $3, $4, ${TODAY} - 1)`, [randomUUID(), project.id, who, role]);
+  }
+  for (const to of ['planned', 'active']) must(`outside project ${to}`, await api('POST', `/projects/${project.id}/transition`, { to }));
+  for (const [email, displayName] of [[JANE, 'Jane Tan'], [SAM, 'Sam Lee']]) {
+    must(`invite ${email}`, await api('POST', `/projects/${project.id}/invitations`, { email, displayName, role: 'member', startsOn: addDays(0) }));
+  }
+  const tokenFor = async (address) => {
+    const pattern = new RegExp(address.replace(/\./g, '\\.') + ':[\\s\\S]*?#\\/invitations\\/([A-Za-z0-9_-]+)', 'g');
+    for (let i = 0; i < 120; i++) {
+      const found = [...readLog().matchAll(pattern)].pop();
+      if (found) return found[1];
+      await wait(500);
+    }
+    throw new Error(`walkthrough: no invitation link for ${address} in the API or worker log`);
+  };
+  const janeToken = await tokenFor(JANE);
+  await tokenFor(SAM);
+
+  // --- Signed out ---------------------------------------------------------------------------------------------------------
+  await signedOutBoth('sign-in page with Microsoft, Google and emailed-code choices', '', async (page) => {
+    for (const words of ['Sign in with Microsoft', 'Sign in with Google', 'Sign in with an emailed code']) await sees(page, words);
+  });
+  await signedOutBoth('sign-in, the emailed-code form chosen', '', async (page) => {
+    await press(page, 'Sign in with an emailed code');
+    await sees(page, 'Email me a sign-in code');
+  });
+  await signedOutBoth('sign-in refused (an account Kainow does not know)', '', async (page) => {
+    await viaProvider(page, 'Sign in with Google', hint('nobody-google', 'nobody' + '@unknown.example', '', '', 'true'));
+    await sees(page, 'Kainow could not sign you in with that account.');
+  });
+  await signedOutBoth('sign-in refused (staff chose Google)', '', async (page) => {
+    await viaProvider(page, 'Sign in with Google', hint('a11y-google', ADMIN, '', '', 'true'));
+    await sees(page, "Use your organisation's Microsoft account.");
+  });
+  await signedOutBoth('outside invitation, signed out (provider choices)', `#/invitations/${janeToken}`, (page) => sees(page, 'Sign in with Google'));
+  await signedOutBoth('link-code form (a Microsoft account from another tenant proves the invited address once)', '', async (page) => {
+    await viaProvider(page, 'Sign in with Microsoft', hint('sam-other-tenant', SAM, OTHER_TENANT));
+    await sees(page, 'We emailed a 6-digit code');
+    say(await page.$('main input[autocomplete="one-time-code"]'), 'the link-code form has no code field');
+  });
+  // The Administrator links their Microsoft account (the organisation's tenant), so People shows an Unlink for them too.
+  {
+    const w = await newWindow(1200);
+    await w.page.goto(`${base}/`, { waitUntil: 'networkidle0' });
+    await viaProvider(w.page, 'Sign in with Microsoft', hint('a11y-oid', ADMIN, ORG, 'pwd,mfa'));
+    say(!(await w.page.$('main input[type=email]')), 'the Administrator was not signed in with Microsoft');
+    await w.close();
+  }
+
+  // --- Jane accepts through Google, and sees only her project ----------------------------------------------------------------
+  const accepting = await newWindow(1200);
+  await accepting.page.goto(`${base}/#/invitations/${janeToken}`, { waitUntil: 'networkidle0' });
+  await viaProvider(accepting.page, 'Sign in with Google', hint('jane-google', JANE, '', 'pwd', 'true'));
+  await sees(accepting.page, 'Waiting for your answer');
+  await check('wide: Light, outside invitation, signed in through Google (Accept)', accepting.page);
+  await press(accepting.page, 'Accept');
+  await accepting.page.waitForFunction((id) => location.hash === `#/projects/${id}`, { timeout: 8000 }, project.id);
+  await settle(accepting.page);
+  const janeCookie = (await accepting.page.cookies()).find((c) => c.name === 'kainow_session');
+  say(janeCookie, 'no session after the outside member signed in');
+  await accepting.close();
+  const cookieJane = `kainow_session=${janeCookie.value}`;
+  const meJane = await fetch(`${base}/auth/me`, { headers: { cookie: cookieJane } }).then((r) => r.json());
+  say(meJane.user?.outside === true, `the accepted account is not marked outside: ${JSON.stringify(meJane.user)}`);
+  const janeApi = (m, p, b) => fetch(base + p, { method: m, headers: { 'content-type': 'application/json', cookie: cookieJane, 'x-csrf-token': meJane.csrfToken }, body: b && JSON.stringify(b) });
+  const janeId = meJane.user.id;
+  // The walls (spec 4.4): only her project, and an organisation-wide list is refused.
+  const listed = await (await janeApi('GET', '/projects')).json();
+  const names = (listed.projects ?? listed).map((p) => p.name);
+  say(names.length === 1 && names[0] === 'Partner delivery', `the outside member sees projects ${JSON.stringify(names)}`);
+  say((await janeApi('GET', '/departments')).status === 403, 'GET /departments is not refused to an outside member');
+  // Her work, so the Work tab and Home have something, and the Administrator sees her mark on a task.
+  for (const [title, due, status] of [['Translate the catalogue', 6, 'in_progress'], ['Check the partner glossary', 12, 'not_started']]) {
+    await db.query(`insert into tasks (id, project_id, depth, title, assignee_id, due_on, status, authorised_by, authorised_at) values ($1, $2, 0, $3, $4, ${TODAY} + $5::int, $6, $7, now())`, [randomUUID(), project.id, title, janeId, due, status, user]);
+  }
+  await db.query(`insert into tasks (id, project_id, depth, title, assignee_id, due_on, status, authorised_by, authorised_at) values ($1, $2, 0, 'Agree the delivery dates', $3, ${TODAY} + 4, 'not_started', $3, now())`, [randomUUID(), project.id, user]);
+
+  // --- The Administrator's screens, in Light and Dark ------------------------------------------------------------------------
+  const adminPrefs = (theme) => api('PUT', '/me/preferences', { theme, accent: 'red', accentChosen: theme !== 'light', views: { work: 'list' } });
+  const opener = (key) => async (page) => {
+    await page.click(`main button[data-opener="${key}"]`);
+    await wait(300);
+  };
+  /** Presses the button whose words (the hidden ones included) contain `words`. */
+  const pressNamed = async (page, words) => {
+    const done = await page.evaluate((w) => {
+      const b = [...document.querySelectorAll('main button')].find((e) => e.textContent.includes(w));
+      if (!b) return false;
+      b.scrollIntoView({ block: 'center' });
+      b.click();
+      return true;
+    }, words);
+    say(done, `no button "${words}"`);
+    await wait(400);
+  };
+  for (const scheme of ['Light', 'Dark']) {
+    must(scheme, await adminPrefs(scheme === 'Dark' ? 'dark' : 'light'));
+    await both(`${scheme}, Sign-in settings with a Google test result`, '#/settings/sign-in', async (page) => {
+      await pace();
+      await press(page, 'Test Google sign-in');
+      await approveAs(page, hint('admin-google-test', 'a11y.test' + '@gmail.example', '', '', 'true'));
+      await sees(page, 'Google sign-in works');
+    });
+    await both(`${scheme}, Sign-in settings, Microsoft box open`, '#/settings/sign-in', opener('microsoft'));
+    await both(`${scheme}, Sign-in settings, everyday emailed codes box open`, '#/settings/sign-in', opener('codes'));
+    await both(`${scheme}, Access settings, Outside members box open`, '#/access-settings', opener('outside'));
+    await both(`${scheme}, Access settings, Outside members turned Off (the preview)`, '#/access-settings', async (page) => {
+      await opener('outside')(page);
+      await fill(page, 'Allow outside members', false, 'main form[aria-label="Outside members"]');
+      await sees(page, 'What turning it Off does');
+      await page.waitForFunction(() => !document.querySelector('main #outside-preview')?.parentElement.querySelector('.loading'), { timeout: 8000 });
+    });
+    await both(`${scheme}, Administrators and people with the Outside mark`, '#/people', (page) => sees(page, 'Outside · partnerco.example'));
+    await both(`${scheme}, Administrators and people, Change panel (an outside member)`, '#/people', async (page) => {
+      await pressNamed(page, 'whether Jane Tan is outside');
+      await sees(page, 'Change Jane Tan to organisation member');
+    });
+    await both(`${scheme}, Administrators and people, Unlink panel`, '#/people', async (page) => {
+      await pressNamed(page, 'the Google account of Jane Tan');
+      await sees(page, 'Unlink the Google account of Jane Tan');
+    });
+    await both(`${scheme}, project People tab with the Outside mark`, `#/projects/${project.id}/people`, (page) => sees(page, 'Outside'));
+    await both(`${scheme}, invite form showing the outside notice`, `#/projects/${project.id}/people`, async (page) => {
+      await fill(page, 'Work email', 'lee.wong' + '@partnerco.example', 'main form[aria-label="Invite someone"]');
+      await sees(page, 'This person is outside your organisation.');
+    });
+    await both(`${scheme}, new discussion thread with the sharing notice`, `#/projects/${project.id}/discussion`, async (page) => {
+      await press(page, 'New thread');
+      await sees(page, 'This project includes outside members.');
+    });
+    await both(`${scheme}, Work tab with an outside member's tasks`, `#/projects/${project.id}/work`, (page) => sees(page, 'Jane Tan'));
+  }
+  must('light', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false }));
+
+  // --- Jane's own screens, in Light and Dark ----------------------------------------------------------------------------------
+  const [janeWide, janeNarrow] = [await newWindow(1200, cookieJane), await newWindow(375, cookieJane)];
+  const j = helpers({ base, db, check, wide: janeWide.page, narrow: janeNarrow.page });
+  const janePrefs = async (theme, seen) => {
+    const r = await janeApi('PUT', '/me/preferences', { theme, accent: 'red', accentChosen: theme !== 'light', notices: { secondCheck: seen } });
+    say(r.ok, `the outside member's preferences were not saved (${r.status})`);
+  };
+  const walls = async (page) => {
+    const menu = await page.$eval('nav.side-menu', (e) => e.textContent);
+    say(!/Organisation|Administration|Analytics|Settings|Leadership/.test(menu), `the outside member's side menu offers more than their work: ${menu}`);
+    say(menu.includes('Partner delivery'), `the outside member's side menu does not list their project: ${menu}`);
+  };
+  for (const scheme of ['Light', 'Dark']) {
+    const theme = scheme === 'Dark' ? 'dark' : 'light';
+    await janePrefs(theme, false);
+    await j.both(`${scheme}, outside member: Home with the first-sign-in notice`, '#/', (page) => j.sees(page, '2-step verification', 'body'));
+    await janePrefs(theme, false);
+    await j.both(`${scheme}, outside member: the notice dismissed (focus on the page heading)`, '#/', async (page) => {
+      await j.press(page, 'Got it', 'body');
+      await wait(300);
+      say(!(await page.$('.second-check-notice')), 'the first-sign-in notice did not close');
+      await janePrefs(theme, false);
+    });
+    await janePrefs(theme, true);
+    await j.both(`${scheme}, outside member: Home`, '#/', walls);
+    await j.both(`${scheme}, outside member: project page`, `#/projects/${project.id}`, (page) => j.sees(page, 'Partner delivery'));
+    await j.both(`${scheme}, outside member: Work tab`, `#/projects/${project.id}/work`, (page) => j.sees(page, 'Check the partner glossary'));
+    await j.both(`${scheme}, outside member: Projects (theirs only, no New project)`, '#/projects', async (page) => {
+      await j.sees(page, 'Partner delivery');
+      say(!(await text(page)).includes('New project'), 'an outside member is offered New project');
+    });
+    await j.both(`${scheme}, outside member: My profile (no department)`, '#/me');
+    await j.open(janeNarrow.page, '#/');
+    await janeNarrow.page.click('#menu-toggle');
+    await wait(300);
+    await walls(janeNarrow.page);
+    await check(`narrow: ${scheme}, outside member: side menu opened`, janeNarrow.page);
+  }
+  await janePrefs('light', true);
+  await janeWide.close();
+  await janeNarrow.close();
+}
+
+/**
  * The Home dashboard walk (11a.5, D146): a project, "Home access check", led by the Administrator (Project Manager) and a
  * second lead ("home.lead.a11y", its Owner), with a team member ("home.team.a11y"), and tasks for each of them, some overdue, due
  * soon, blocked and finished. Audited at both widths, in Light and in Dark: Home for the team member, the lead and the

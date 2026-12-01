@@ -1,5 +1,5 @@
 // Checks the user guide's Markdown pages (the .md files directly in docs/user-guide/):
-// relative links and images resolve, no address outside the dummy domains, no decision
+// relative links and images resolve, no address outside the dummy domains (example.org, example.com, any .example), no decision
 // or catalogue numbers (D145, O14, Q05, C116, A12), no unfinished markers.
 // Usage: node check-guide.mjs [guide folder]   (exit 1 when there are problems)
 import { readdir, readFile, access } from 'node:fs/promises';
@@ -13,7 +13,8 @@ const exists = (p) => access(p).then(() => true, () => false);
 
 function hostAllowed(host) {
   host = host.toLowerCase();
-  return ALLOWED_HOSTS.some((h) => host === h || host.endsWith('.' + h));
+  // The reserved .example top-level domain is never anyone's (outside members' dummy domains, such as partnerco.example).
+  return host.endsWith('.example') || ALLOWED_HOSTS.some((h) => host === h || host.endsWith('.' + h));
 }
 
 export async function checkGuide(dir) {

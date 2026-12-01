@@ -35,6 +35,8 @@ import { MinutesPanel, useMinutes } from './MinutesPanel.tsx';
 import { SummaryRequest } from './SummaryView.tsx';
 import { useFocusItem } from './useFocusItem.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
+import { personLabel } from '../person.ts';
+import { PersonName } from '../ui/PersonName.tsx';
 
 /** The crumbs above a thread or meeting: Projects, the project, its Discussion tab (a parent's Announcements). */
 const threadCrumbs = (projectId: string, projectName: string | undefined, announcements = false) => [
@@ -211,7 +213,7 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
     ? ANNOUNCEMENTS_LINE
     : t.audience.mode === 'project'
       ? audienceTag('project')
-      : `${audienceTag('restricted')}: ${t.audience.namedUsers.map((u) => u.displayName).join(', ') || 'no one named'}, plus the Project Manager, Deputies, Owner and Sponsors`;
+      : `${audienceTag('restricted')}: ${t.audience.namedUsers.map(personLabel).join(', ') || 'no one named'}, plus the Project Manager, Deputies, Owner and Sponsors`;
   const meeting = t.kind === 'meeting';
   const { minutes, reload } = useMinutes(t.id, meeting && !gone, tick);
   const changed = accessChangedLabel(t.audience.changedAt);
@@ -303,7 +305,7 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
         <form className="stack composer box" onSubmit={post}>
           {replyTarget && (
             <p className="meta">
-              Replying to #{replyTarget.no} by {replyTarget.author.displayName}{' '}
+              Replying to #{replyTarget.no} by <PersonName person={replyTarget.author} />{' '}
               <button type="button" className="quiet" onClick={() => dispatch({ type: 'replyTo', id: null })}>Cancel reply</button>
             </p>
           )}

@@ -165,7 +165,7 @@ for (const mode of ['waiting', 'cleaned'] as const) {
 
     const personal = async (userId: string) => ({
       kind: 'personal' as const,
-      ctx: (await h.t.app.get(ProjectAccess).load(h.project, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member' }))!,
+      ctx: (await h.t.app.get(ProjectAccess).load(h.project, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member', outside: false }))!,
     });
 
     const make = async (k: Kind) => {

@@ -49,6 +49,8 @@ import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { AddSubtaskForm, AmendForm, CancelForm, FollowUpForm, PlannedStartField, SupersedeForm, WithdrawForm, type WorkContext } from './ChangeForms.tsx';
 import { PANEL_UNSAVED, TaskPanel } from './TaskPanel.tsx';
+import { PersonName } from '../ui/PersonName.tsx';
+import { markOfField, personLabel, type PersonMark } from '../person.ts';
 
 interface ReviewFlag {
   id: string;
@@ -64,7 +66,7 @@ export interface TaskView {
   depth: number;
   title: string;
   /** A shared copy with no assignee yet has id null and the name "Not assigned" (D144). */
-  assignee: { id: string | null; displayName: string };
+  assignee: { id: string | null; displayName: string } & PersonMark;
   ownerAsWritten: string | null;
   dueOn: string;
   /** Its planned start (11a.4); null: none ("No start date"). */
@@ -106,8 +108,8 @@ interface QuestionView {
   quarantineLabel?: string | null;
   text: string;
   status: QuestionStatus;
-  requester: { id: string; displayName: string };
-  answers: Array<{ answer: string; author: string; at: string }>;
+  requester: { id: string; displayName: string } & PersonMark;
+  answers: Array<{ answer: string; author: string; at: string; authorOutside?: boolean; authorOutsideDomain?: string | null }>;
   mayAct: QuestionAction[];
   reviewFlags: ReviewFlag[];
   proposal?: ProposalRef | null;
@@ -121,7 +123,7 @@ interface RiskView {
   status: RiskStatus;
   mitigation: string | null;
   reviewOn: string | null;
-  responsible: { id: string; displayName: string } | null;
+  responsible: ({ id: string; displayName: string } & PersonMark) | null;
   mayAct: RiskAction[];
   handedOverTo: { projectId: string; name: string } | null;
   handedOverFrom: { projectId: string; name: string } | null;
@@ -351,7 +353,7 @@ export function Work({
       sortValue: (t) => t.assignee.displayName.toLowerCase(),
       cell: (t) => (
         <span>
-          {t.assignee.displayName}
+          <PersonName person={t.assignee} />
           {t.ownerAsWritten && <span className="meta work-parent">The notes say: {t.ownerAsWritten}</span>}
         </span>
       ),
@@ -370,7 +372,7 @@ export function Work({
   const questionColumns: Column<QuestionView>[] = [
     { key: 'question', header: 'Question', sortValue: (q) => q.text.toLowerCase(), cell: (q) => q.text },
     { key: 'status', header: 'Status', sortValue: (q) => QUESTION_STATUS_LABEL[q.status], cell: (q) => <StatusLabel meaning={QUESTION_STATUS_MEANING[q.status]} word={QUESTION_STATUS_LABEL[q.status]} /> },
-    { key: 'requester', header: 'Requested by', sortValue: (q) => q.requester.displayName.toLowerCase(), cell: (q) => q.requester.displayName },
+    { key: 'requester', header: 'Requested by', sortValue: (q) => q.requester.displayName.toLowerCase(), cell: (q) => <PersonName person={q.requester} /> },
     {
       key: 'details',
       header: 'Answers and actions',
@@ -391,7 +393,7 @@ export function Work({
         </span>
       ),
     },
-    { key: 'authorised', header: 'Authorised', sortValue: (d) => d.authorisedAt, cell: (d) => `${d.authorisedBy}, ${formatWhen(d.authorisedAt)}` },
+    { key: 'authorised', header: 'Authorised', sortValue: (d) => d.authorisedAt, cell: (d) => <><PersonName person={markOfField(d, 'authorisedBy')} />, {formatWhen(d.authorisedAt)}</> },
     {
       key: 'details',
       header: 'Details and actions',
@@ -403,7 +405,7 @@ export function Work({
     { key: 'risk', header: 'Risk', sortValue: (r) => r.description.toLowerCase(), cell: (r) => r.description },
     { key: 'status', header: 'Status', sortValue: (r) => RISK_STATUS_LABEL[r.status], cell: (r) => <StatusLabel meaning={RISK_STATUS_MEANING[r.status]} word={RISK_STATUS_LABEL[r.status]} /> },
     { key: 'severity', header: 'Severity', sortValue: (r) => SEVERITY_ORDER.indexOf(r.severity), cell: (r) => SEVERITY_LABEL[r.severity] },
-    { key: 'responsible', header: 'Responsible', sortValue: (r) => r.responsible?.displayName.toLowerCase() ?? '', cell: (r) => r.responsible?.displayName ?? 'No responsible person yet' },
+    { key: 'responsible', header: 'Responsible', sortValue: (r) => r.responsible?.displayName.toLowerCase() ?? '', cell: (r) => (r.responsible ? <PersonName person={r.responsible} /> : 'No responsible person yet') },
     { key: 'review', header: 'Review on', sortValue: (r) => r.reviewOn ?? '', cell: (r) => r.reviewOn ?? 'Not set' },
     {
       key: 'details',
@@ -868,7 +870,7 @@ function QuestionDetails({ projectId, q, act, canClear, mayDelete, onChanged }: 
         <ul className="plain answers">
           {q.answers.map((a, i) => (
             <li key={i}>
-              {a.answer} <span className="meta">— {a.author}, {formatWhen(a.at)}</span>
+              {a.answer} <span className="meta">— <PersonName person={markOfField(a, 'author')} />, {formatWhen(a.at)}</span>
             </li>
           ))}
         </ul>
@@ -968,7 +970,7 @@ function RiskDetails({ projectId, r, people, act, canClear, mayDelete, onChanged
                   <option value="">Not yet</option>
                   {people.map((p) => (
                     <option key={p.userId} value={p.userId}>
-                      {p.displayName}
+                      {personLabel(p)}
                     </option>
                   ))}
                 </select>

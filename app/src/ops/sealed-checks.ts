@@ -6,6 +6,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { keyReadable } from '../ai/key-check';
 import type { Provider } from '../ai/keys';
+import { openSignInSecret, type SignInProvider } from '../auth/sign-in-secret';
 import type { ProtectedKey } from '../quarantine/protected-key';
 import { storageSecretReadable } from '../storage/secret';
 
@@ -20,6 +21,7 @@ export type CheckName =
   | 'sealed_ai_key'
   | 'sealed_quarantine'
   | 'sealed_storage_secret'
+  | 'sealed_signin_secret'
   | 'duration';
 
 export type Check = { name: CheckName; result: 'passed' | 'failed' | 'not_tested'; detail?: string };
@@ -118,7 +120,38 @@ async function storageSecret(db: Db, key: ProtectedKey | null): Promise<Check> {
   return ok ? { name, result: 'passed', detail: SEALED_TEXT.opened } : { name, result: 'failed', detail: SEALED_TEXT.unreadable };
 }
 
+type SignInRow = { provider: SignInProvider; ciphertext: Buffer; nonce: Buffer; tag: Buffer; key_id: string };
+
+/** A Microsoft or Google sign-in client secret (Microsoft's when both are saved), opened with its binding as additional data. */
+async function signInSecret(db: Db, key: ProtectedKey | null): Promise<Check> {
+  const row = await oneRow<SignInRow>(
+    db,
+    `SELECT provider, ciphertext, nonce, tag, key_id FROM (
+       SELECT 'microsoft' AS provider, microsoft_secret_ciphertext AS ciphertext, microsoft_secret_nonce AS nonce, microsoft_secret_tag AS tag,
+              microsoft_secret_key_id AS key_id, 1 AS n FROM sign_in_settings
+       UNION ALL
+       SELECT 'google', google_secret_ciphertext, google_secret_nonce, google_secret_tag, google_secret_key_id, 2 FROM sign_in_settings
+     ) s WHERE ciphertext IS NOT NULL ORDER BY n LIMIT 1`,
+  );
+  const name = 'sealed_signin_secret';
+  if (!row) return { name, result: 'not_tested', detail: SEALED_TEXT.none };
+  if (!key) return { name, result: 'failed', detail: SEALED_TEXT.noKey };
+  if (row.key_id !== key.id) return { name, result: 'failed', detail: SEALED_TEXT.otherKey };
+  try {
+    // The sign-in secret's own open path (auth/sign-in-secret.ts); the plain value is dropped at once.
+    openSignInSecret(key, { ciphertext: row.ciphertext, nonce: row.nonce, tag: row.tag, keyId: row.key_id }, row.provider);
+    return { name, result: 'passed', detail: SEALED_TEXT.opened };
+  } catch {
+    return { name, result: 'failed', detail: SEALED_TEXT.unreadable };
+  }
+}
+
 /** One check per sealed kind, in a fixed order. */
 export async function sealedChecks(drillDb: Db, protectedKey: ProtectedKey | null): Promise<Check[]> {
-  return [await aiKey(drillDb, protectedKey), await quarantineOriginal(drillDb, protectedKey), await storageSecret(drillDb, protectedKey)];
+  return [
+    await aiKey(drillDb, protectedKey),
+    await quarantineOriginal(drillDb, protectedKey),
+    await storageSecret(drillDb, protectedKey),
+    await signInSecret(drillDb, protectedKey),
+  ];
 }

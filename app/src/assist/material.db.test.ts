@@ -17,7 +17,7 @@ describe('material search', { skip: SKIP_NO_DB }, () => {
   let ada: Client;
 
   const ctxOf = async (userId: string): Promise<ProjectContext> => {
-    const ctx = await t.app.get(ProjectAccess).load(project, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member' });
+    const ctx = await t.app.get(ProjectAccess).load(project, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member', outside: false });
     assert.ok(ctx);
     return ctx;
   };

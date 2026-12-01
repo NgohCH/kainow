@@ -16,7 +16,7 @@ type Row<T> = T & { key: number };
 const keyed = <T,>(rows: T[]): Row<T>[] => rows.map((r, key) => ({ ...r, key }));
 
 /** My profile (D134): who the person is, their department, their projects and roles now and before, and how Kainow looks for them. */
-export function MyProfile({ prefs, ready, failed, onPrefs, orgColour }: {
+export function MyProfile({ prefs, ready, failed, onPrefs, orgColour, outside = false }: {
   prefs: Prefs;
   /** False until the saved preferences have loaded: saving then would overwrite them with defaults. */
   ready: boolean;
@@ -24,6 +24,8 @@ export function MyProfile({ prefs, ready, failed, onPrefs, orgColour }: {
   failed: boolean;
   onPrefs: (next: Prefs) => Promise<void>;
   orgColour: string | null;
+  /** An outside member has no department (spec 4.2): none is shown or offered. */
+  outside?: boolean;
 }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,14 +62,14 @@ export function MyProfile({ prefs, ready, failed, onPrefs, orgColour }: {
                 <dl className="facts">
                   <dt>Name</dt><dd>{profile.name}</dd>
                   <dt>Email</dt><dd>{profile.email}</dd>
-                  <dt>Department</dt><dd>{departmentName(profile.department)}</dd>
+                  {!outside && <><dt>Department</dt><dd>{departmentName(profile.department)}</dd></>}
                 </dl>
               </Box>
               <DataTable caption="Projects and roles" columns={roleColumns} rows={keyed(profile.roles)} rowKey={(r) => String(r.key)} empty="You have no role in any project now." />
               <DataTable caption="Past roles" columns={pastColumns} rows={keyed(profile.pastRoles)} rowKey={(r) => String(r.key)} empty="No past roles." />
             </>
           }
-          settings={[
+          settings={outside ? [] : [
             {
               key: 'department',
               title: 'Department',

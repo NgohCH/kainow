@@ -191,7 +191,8 @@ describe('duplicating a project (D140)', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(o.resources.map((l: any) => l.id).sort(), [line, oneOff].sort());
     assert.equal(o.settings.requiredApprovals, 2);
     assert.deepEqual(Object.keys(o.settings.outputs).sort(), ['exportRoles', 'inputFormats', 'outputFormats'], 'no destination');
-    const text = JSON.stringify(o);
+    // asOf is the load time, an ISO stamp that holds today's date whatever day the suite runs; every other field must not carry a seeded date.
+    const text = JSON.stringify({ ...o, asOf: undefined });
     for (const never of ['Old mitigation', 'old supplier', 'assignee', '2025-03-20', '2025-03-31', '2025-03-05', 'pm@example.org']) assert.ok(!text.includes(never), never);
     const keys = [o.original.purposeKey, ...o.stages.flatMap((s: any) => [s.key, ...s.substages.map((x: any) => x.key)]), ...o.holidays.map((h: any) => h.key), ...o.tasks.flatMap((x: any) => [x, ...x.subtasks]).flatMap((x: any) => [x.titleKey, x.descriptionKey]), ...o.risks.map((r: any) => r.key)];
     assert.equal(new Set(keys).size, keys.length, 'one key per text');

@@ -22,7 +22,7 @@ describe('output audiences and review after removed material over HTTP', { skip:
   const c: Record<string, Client> = {};
   let project: string;
   const url = (p = '') => `/projects/${project}/outputs${p}`;
-  const person = (k: string): AuthUser => ({ id: ids[k], email: `${k}@example.org`, displayName: k, role: 'member' });
+  const person = (k: string): AuthUser => ({ id: ids[k], email: `${k}@example.org`, displayName: k, role: 'member', outside: false });
   const typeId = async (name: string) => (await t.pool.query(`SELECT id FROM report_types WHERE name = $1`, [name])).rows[0].id as string;
   const ok = async (p: Promise<{ status: number; body: any }>, status = 200) => {
     const r = await p;

@@ -14,10 +14,13 @@ import { useReportTypes, useReturnFocus } from './ProjectOutputSettings.tsx';
 import { ReportSecret } from './ReportSecret.tsx';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
+import { PersonList, PersonName } from '../ui/PersonName.tsx';
+import { personSpokenName } from '../person.ts';
+import { SharingNotice } from '../ui/SharingNotice.tsx';
 
 /** The project's current people and departments, for contributors and audiences. */
 export interface ProjectPeople {
-  people: Array<{ userId: string; displayName: string }>;
+  people: Array<{ userId: string; displayName: string; outside?: boolean; outsideDomain?: string | null }>;
   departments: Array<{ id: string; name: string }>;
 }
 
@@ -122,7 +125,7 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
       cell: (v) => (
         <span>
           Version {v.no}
-          <span className="meta work-parent">{originLabel(v.origin)} · {formatLabel(v.format)} · {sizeLabel(v.sizeBytes)} · {v.createdBy.displayName}, {formatWhen(v.createdAt)}</span>
+          <span className="meta work-parent">{originLabel(v.origin)} · {formatLabel(v.format)} · {sizeLabel(v.sizeBytes)} · <PersonName person={v.createdBy} />, {formatWhen(v.createdAt)}</span>
         </span>
       ),
     },
@@ -180,13 +183,13 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
         <dt>Issue date</dt>
         <dd>{dayText(output.issueDate)}</dd>
         <dt>Author</dt>
-        <dd>{output.author.displayName}{output.aiAssisted && ' · AI-assisted'}</dd>
+        <dd><PersonName person={output.author} />{output.aiAssisted && ' · AI-assisted'}</dd>
         <dt>Who may read it</dt>
         <dd>{output.audience.mode === 'restricted' ? 'Restricted' : 'Project-wide'}</dd>
         {output.registeredBy && output.registeredAt && (
           <>
             <dt>Registered</dt>
-            <dd>{output.registeredBy.displayName}, {formatWhen(output.registeredAt)}</dd>
+            <dd><PersonName person={output.registeredBy} />, {formatWhen(output.registeredAt)}</dd>
           </>
         )}
       </dl>
@@ -207,7 +210,7 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
       </div>
 
       {(mode === 'register' || mode === 'edit') && (
-        <RegisterForm output={output} people={people} edit={mode === 'edit'} onCancel={() => setMode(null)}
+        <RegisterForm projectId={projectId} output={output} people={people} edit={mode === 'edit'} onCancel={() => setMode(null)}
           onSubmit={(body) => act(() => (mode === 'edit' ? api.put(base, body) : api.post(`${base}/register`, body)), mode === 'edit' ? 'The details were saved.' : 'Registered. It is not filed or approved yet.')} />
       )}
       {mode === 'decline' && <ReasonForm title="Decline this submission" button="Decline" hint="The submitter still sees it, marked Declined. Nothing is deleted." onCancel={() => setMode(null)} onSubmit={(reason) => act(() => api.post(`${base}/decline`, { reason }), 'Declined.')} />}
@@ -236,16 +239,16 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
       <section aria-labelledby="output-contributors" className="box">
       <h3 id="output-contributors" className="box-title">Contributors</h3>
       {output.contributors.people.length === 0 && output.contributors.departments.length === 0 ? (
-        <p className="meta">Only the author ({output.author.displayName}).</p>
+        <p className="meta">Only the author (<PersonName person={output.author} />).</p>
       ) : (
         <ul className="plain">
-          {output.contributors.people.map((p) => <li key={p.id}>{p.displayName}{p.departmentName ? `, ${p.departmentName}` : ''}</li>)}
+          {output.contributors.people.map((p) => <li key={p.id}><PersonName person={p} />{p.departmentName ? `, ${p.departmentName}` : ''}</li>)}
           {output.contributors.departments.map((d) => <li key={d.id}>{d.name} (department)</li>)}
         </ul>
       )}
       </section>
 
-      <AudienceSection output={output} base={base} people={people} act={act} sharingDone={sharingDone} />
+      <AudienceSection projectId={projectId} output={output} base={base} people={people} act={act} sharingDone={sharingDone} />
 
       <section aria-labelledby="output-history" className="box">
       <h3 id="output-history" className="box-title">History</h3>
@@ -253,7 +256,7 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
         {output.history.map((h, i) => (
           <li key={i}>
             {formatWhen(h.at)} — This output {OUTPUT_EVENT_TEXT[h.kind] ?? `had an event (${h.kind.replace(/_/g, ' ')})`}{h.versionNo ? ` (version ${h.versionNo})` : ''}
-            {h.actor ? ` by ${h.actor.displayName}` : ''}
+            {h.actor ? <> by <PersonName person={h.actor} /></> : ''}
             {h.reason ? ` — "${h.reason}"` : ''}
           </li>
         ))}
@@ -411,8 +414,8 @@ function ReasonForm({ title, button, hint, onSubmit, onCancel }: { title: string
 }
 
 /** Registering (or later editing): title, report type, categories, issue date, contributors and, when registering, the audience (spec 4.2). */
-function RegisterForm({ output, people, edit, onSubmit, onCancel }: {
-  output: OutputDetail; people: ProjectPeople; edit: boolean; onSubmit: (body: Record<string, unknown>) => Promise<boolean>; onCancel: () => void;
+function RegisterForm({ projectId, output, people, edit, onSubmit, onCancel }: {
+  projectId: string; output: OutputDetail; people: ProjectPeople; edit: boolean; onSubmit: (body: Record<string, unknown>) => Promise<boolean>; onCancel: () => void;
 }) {
   const types = useReportTypes();
   const uid = useId();
@@ -438,7 +441,7 @@ function RegisterForm({ output, people, edit, onSubmit, onCancel }: {
   const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
   const knownPeople = [
     ...people.people,
-    ...output.contributors.people.filter((p) => !people.people.some((x) => x.userId === p.id)).map((p) => ({ userId: p.id, displayName: p.displayName })),
+    ...output.contributors.people.filter((p) => !people.people.some((x) => x.userId === p.id)).map((p) => ({ userId: p.id, displayName: p.displayName, outside: p.outside, outsideDomain: p.outsideDomain })),
   ].filter((p) => p.userId !== output.author.id);
   // Every active department, the project's own first (then any already recorded that is no longer active).
   const own = new Set(people.departments.map((d) => d.id));
@@ -490,7 +493,7 @@ function RegisterForm({ output, people, edit, onSubmit, onCancel }: {
         <input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
       </label>
       <fieldset>
-        <legend>Contributing people <span className="hint">{output.author.displayName} is the author. Give each contributor the department they contributed for.</span></legend>
+        <legend>Contributing people <span className="hint"><PersonName person={output.author} /> is the author. Give each contributor the department they contributed for.</span></legend>
         {knownPeople.length === 0 && <p className="meta">Nobody else in the project.</p>}
         {knownPeople.map((p) => {
           const on = p.userId in personDepts;
@@ -509,11 +512,11 @@ function RegisterForm({ output, people, edit, onSubmit, onCancel }: {
                     })
                   }
                 />{' '}
-                {p.displayName}
+                <PersonName person={p} />
               </label>
               {on && (
                 <label>
-                  <span className="visually-hidden">Department of {p.displayName}</span>
+                  <span className="visually-hidden">Department of {personSpokenName(p)}</span>
                   <select required value={personDepts[p.userId]} onChange={(e) => setPersonDepts((m) => ({ ...m, [p.userId]: e.target.value }))}>
                     <option value="">Choose their department</option>
                     {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
@@ -536,8 +539,9 @@ function RegisterForm({ output, people, edit, onSubmit, onCancel }: {
           <label className="check"><input type="radio" name={`${uid}-aud`} checked={audienceMode === 'project'} onChange={() => setAudienceMode('project')} /> Project-wide: everyone who may read the project</label>
           <label className="check"><input type="radio" name={`${uid}-aud`} checked={audienceMode === 'restricted'} onChange={() => setAudienceMode('restricted')} /> Restricted: only the people chosen below</label>
           {audienceMode === 'restricted' && people.people.map((p) => (
-            <label key={p.userId} className="check"><input type="checkbox" checked={audiencePeople.includes(p.userId)} onChange={() => setAudiencePeople((c) => toggle(c, p.userId))} /> {p.displayName}</label>
+            <label key={p.userId} className="check"><input type="checkbox" checked={audiencePeople.includes(p.userId)} onChange={() => setAudiencePeople((c) => toggle(c, p.userId))} /> <PersonName person={p} /></label>
           ))}
+          {audienceMode === 'project' && <SharingNotice projectId={projectId} />}
           <span className="hint">When a version was built from material some people cannot read, only people who can read all of it may be chosen; Kainow refuses anyone else.</span>
         </fieldset>
       )}
@@ -633,7 +637,7 @@ function AcceptIntoForm({ projectId, outputId, act, onCancel }: { projectId: str
 }
 
 /** Who may read the output, people Kainow could not share with, and (for the PM, Owner or a Sponsor) changing it. */
-function AudienceSection({ output, base, people, act, sharingDone }: { output: OutputDetail; base: string; people: ProjectPeople; act: Act; sharingDone: boolean }) {
+function AudienceSection({ projectId, output, base, people, act, sharingDone }: { projectId: string; output: OutputDetail; base: string; people: ProjectPeople; act: Act; sharingDone: boolean }) {
   const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<'project' | 'restricted'>(output.audience.mode);
   const [chosen, setChosen] = useState<string[]>(output.audience.people.map((p) => p.id));
@@ -668,11 +672,12 @@ function AudienceSection({ output, base, people, act, sharingDone }: { output: O
             <legend>People who may read it</legend>
             {people.people.map((p) => (
               <label key={p.userId} className="check">
-                <input type="checkbox" checked={chosen.includes(p.userId)} onChange={() => { setChosen((c) => (c.includes(p.userId) ? c.filter((x) => x !== p.userId) : [...c, p.userId])); setPreview(null); }} /> {p.displayName}
+                <input type="checkbox" checked={chosen.includes(p.userId)} onChange={() => { setChosen((c) => (c.includes(p.userId) ? c.filter((x) => x !== p.userId) : [...c, p.userId])); setPreview(null); }} /> <PersonName person={p} />
               </label>
             ))}
           </fieldset>
         )}
+        {mode === 'project' && <SharingNotice projectId={projectId} />}
         <label>Reason <input required value={reason} onChange={(e) => setReason(e.target.value)} /></label>
         {preview && <p role="status" className="warn">{preview}</p>}
         {error && <p role="alert" className="error">{error}</p>}
@@ -695,7 +700,7 @@ function AudienceSection({ output, base, people, act, sharingDone }: { output: O
       <p>
         {output.audience.mode === 'project'
           ? 'Project-wide: everyone who may read the project.'
-          : `Restricted: ${output.audience.people.map((p) => p.displayName).join(', ') || 'nobody named'}.`}
+          : <>Restricted: <PersonList people={output.audience.people} empty="nobody named" />.</>}
       </p>
       {/* One live region that keeps its place, so screen readers hear the work start, wait and finish. */}
       <div role="status">
@@ -707,7 +712,7 @@ function AudienceSection({ output, base, people, act, sharingDone }: { output: O
       </div>
       {output.notShared && output.notShared.length > 0 && (
         <ul className="plain">
-          {output.notShared.map((n) => <li key={n.person.id}><span className="warn inline">{n.message}</span> <span className="meta">({n.person.displayName}, who can still read it in Kainow)</span></li>)}
+          {output.notShared.map((n) => <li key={n.person.id}><span className="warn inline">{n.message}</span> <span className="meta">(<PersonName person={n.person} />, who can still read it in Kainow)</span></li>)}
         </ul>
       )}
       {output.may.changeAudience && !editing && <button type="button" ref={opener} onClick={() => { setEditing(true); setPreview(null); setError(null); }}>Change who may read it</button>}

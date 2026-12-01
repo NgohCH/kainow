@@ -36,6 +36,8 @@ export interface RequestView {
   reason: string | null;
   outcomeReason: string | null;
   submittedBy: string;
+  submittedByOutside?: boolean;
+  submittedByOutsideDomain?: string | null;
   submittedAt: string;
   offer?: { fromProject: { id: string; name: string }; risk: { id: string; description: string; severity: string } };
   /** An output approval: which output and version (when the viewer may read it), and what approving it does not approve. */

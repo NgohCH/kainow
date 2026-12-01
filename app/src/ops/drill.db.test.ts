@@ -33,6 +33,7 @@ const CHECK_NAMES = [
   'sealed_ai_key',
   'sealed_quarantine',
   'sealed_storage_secret',
+  'sealed_signin_secret',
   'duration',
 ];
 
@@ -157,7 +158,7 @@ describe('restore drill', { skip: SKIP_NO_DB }, () => {
     for (const n of ['set_checksums', 'decrypt', 'migration_level', 'space', 'restore', 'row_counts', 'duration']) {
       assert.equal(check(row, n)?.result, 'passed', n);
     }
-    for (const n of ['source_files', 'sealed_ai_key', 'sealed_quarantine', 'sealed_storage_secret']) {
+    for (const n of ['source_files', 'sealed_ai_key', 'sealed_quarantine', 'sealed_storage_secret', 'sealed_signin_secret']) {
       assert.equal(check(row, n)?.result, 'not_tested', n);
     }
     assert.deepEqual(await drillDatabases(), []);

@@ -7,6 +7,7 @@ import { Intake } from './Intake.tsx';
 import { StartMeetingForm } from './Meeting.tsx';
 import { QuarantineNote } from './ReportSecret.tsx';
 import { SubmitNotes } from './Submissions.tsx';
+import { SharingNotice } from '../ui/SharingNotice.tsx';
 
 type Kinds = ReadonlyArray<DiscussionItem['kind']>;
 const THREAD_KINDS: Kinds = ['discussion', 'meeting'];
@@ -125,6 +126,7 @@ export function Discussion({
               <span className="hint">Everyone in the project can read and write in a thread.</span>
             </label>
             {formError && <p role="alert" className="error">{formError}</p>}
+            <SharingNotice projectId={projectId} />
             <button className="primary" disabled={busy}>Start thread</button>
           </form>
         </section>
@@ -196,6 +198,7 @@ export function Notes({
             pasteUrl={`/projects/${projectId}/notes`}
             uploadUrl={`/projects/${projectId}/notes/upload`}
             submitLabel="Add notes"
+            notice={<SharingNotice projectId={projectId} />}
             onDone={(r) => go(`#/notes/${r.source.id}`)}
           />
         </section>

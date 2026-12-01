@@ -1,5 +1,5 @@
 import { Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Post, Put, Query, Req } from '@nestjs/common';
-import { AnySignedInUser, RequireAction } from '../auth/access';
+import { AnySignedInUser, NotForOutside, RequireAction } from '../auth/access';
 import type { HttpRequest } from '../auth/auth.guard';
 import { can } from '../auth/permissions';
 import type { AuthUser } from '../auth/tokens';
@@ -20,6 +20,7 @@ export class StageTemplatesController {
   /** Active templates with their stages (the new-project form). `?all=1`: the Administrator's list, retired included, with counts. */
   @Get()
   @AnySignedInUser()
+  @NotForOutside()
   async list(@Query('all') all: string | undefined, @Req() req: HttpRequest) {
     const everything = all === '1';
     if (everything && !can(who(req).role, 'organisation.manage')) throw new ForbiddenException();

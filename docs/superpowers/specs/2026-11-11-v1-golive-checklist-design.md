@@ -32,6 +32,8 @@ A new command, `npm run golive-init -- <email> "<display name>"`, prepares a go-
 
 ## 4. The checklist
 
+**Amended 30 November 2026 (D149).** The checklist has since grown to 14 steps: `storage` and `updates` were added later, and D149 inserted step 2, `signin`, "Set up Microsoft sign-in and turn off everyday emailed codes" (ticked by Kainow once Microsoft sign-in is set up and everyday emailed codes are Off; a closing step). Every step after the organisation step moved down one place, so the safeguards are now steps 4 to 9 (second Administrator to backups). The table below is the original 11-step order.
+
 The steps are seeded by migration in this order. A step is ticked either automatically or by confirmation:
 
 - **Auto:** Kainow sets the tick when it sees the result.

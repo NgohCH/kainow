@@ -31,23 +31,24 @@ An Administrator sets up and runs Kainow. An Administrator does **not** see insi
 
 ## The go-live checklist
 
-**Settings › Go-live checklist** lists 13 steps to complete before people use Kainow. The Projects page shows "Go-live: … of … steps done" until it closes.
+**Settings › Go-live checklist** lists 14 steps to complete before people use Kainow. The Projects page shows "Go-live: … of … steps done" until it closes.
 
 Each step reads **Not done**, **Done** or **Skipped**, with who did it and when. Kainow ticks most steps itself; a few you confirm with **Mark done** (with an optional note). **Skip** is offered only for the two optional steps.
 
 1. Register your organisation: its name and email domains *(Kainow ticks it)*.
-2. Upload your organisation's logos *(optional)*.
-3. Appoint a second Enterprise Administrator *(ticked when two are active)*.
-4. Nominate the recovery custodian and test the recovery procedure *(you confirm; record the custodian first)*.
-5. Set up the Microsoft 365 sender mailbox and its permissions, with an auto-reply saying it is not monitored *(you confirm)*.
-6. Send a test email and check that it arrived *(you confirm; send it first from Email delivery)*.
-7. Set the working weekdays and this year's holidays *(you confirm)*.
-8. Configure daily encrypted backups and complete a test restore *(ticked when a restore drill passes)*.
-9. Create a real department *(ticked)*.
-10. Admit real users *(ticked when someone other than an Administrator is active)*.
-11. Launch the first real project *(ticked when a project becomes Active)*.
-12. Connect storage and approve the source area *(optional)*.
-13. Schedule the updater *(ticked when the server's updater has run)*.
+2. Set up Microsoft sign-in and turn off everyday emailed codes *(ticked when both are done; see [Sign-in and outside members](#sign-in-and-outside-members))*.
+3. Upload your organisation's logos *(optional)*.
+4. Appoint a second Enterprise Administrator *(ticked when two are active)*.
+5. Nominate the recovery custodian and test the recovery procedure *(you confirm; record the custodian first)*.
+6. Set up the Microsoft 365 sender mailbox and its permissions, with an auto-reply saying it is not monitored *(you confirm)*.
+7. Send a test email and check that it arrived *(you confirm; send it first from Email delivery)*.
+8. Set the working weekdays and this year's holidays *(you confirm)*.
+9. Configure daily encrypted backups and complete a test restore *(ticked when a restore drill passes)*.
+10. Create a real department *(ticked)*.
+11. Admit real users *(ticked when someone other than an Administrator is active)*.
+12. Launch the first real project *(ticked when a project becomes Active)*.
+13. Connect storage and approve the source area *(optional)*.
+14. Schedule the updater *(ticked when the server's updater has run)*.
 
 The checklist also needs the **protected key** installed on the server. It closes by itself once everything needed is done; it is then a read-only record. A tick is taken back if its condition stops holding, for example if the second Administrator is disabled.
 
@@ -68,7 +69,7 @@ Choose a box to open its page. Each page starts with **At a glance**, then one b
 | Box | What you set there |
 | --- | --- |
 | **Organisation** | The name; the logos; the **organisation colour**, from which Kainow makes its colour scheme (a colour too light for white text is refused; a reason is needed); the **recovery custodian**, the person who can restore Administrator access if every Administrator is locked out. The same page holds **Automatic analysis**, **Security reviewers**, **Quarantine cases** and grant requests (see below). |
-| **Administrators** | Everyone with an account: their role, department, account state, and **Disable** or **Enable**. **Add an administrator** with a name and work email. Everyone else joins through project invitations. Keep at least two active Administrators: the last active one cannot be disabled. You can also set anyone's department here. |
+| **Administrators** | Everyone with an account: whether they are from the organisation or outside, their role, department, last sign-in and linked accounts, account state, and **Disable** or **Enable**. **Change** a person's mark and **Unlink** a sign-in account (see [Sign-in and outside members](#sign-in-and-outside-members)). **Add an administrator** with a name and work email. Everyone else joins through project invitations. Keep at least two active Administrators: the last active one cannot be disabled. You can also set anyone's department here. |
 | **Departments** | Add, rename, retire and bring back departments. A retired department stays on existing projects but cannot be chosen for new ones. At least one must stay active. |
 | **Email domains** | The domains people may be invited at. At least one must stay. |
 | **Leadership access** | Give a person summary figures for the whole organisation, some departments, or named projects. See [Leadership, Audit and Oversight access](23-leadership-audit-oversight.md). |
@@ -81,8 +82,9 @@ Choose a box to open its page. Each page starts with **At a glance**, then one b
 | --- | --- |
 | **Approvals** | **Approvals needed**: 1, 2 or 3 (default 1). **Let a project's Owners and Sponsors set their own count** (default off). When you change the count, you choose whether waiting requests **keep** their approvals or **restart**. |
 | **Reminders and email** | **Day counting**: Working Days (default) or Calendar Days. **Working weekdays** (Monday to Friday). **Holidays**. **Reminder days before the due date** (default 7, 1). **Escalation delay** after the due date (default 3 days, 1–10). How often Kainow checks for notices (default every 15 minutes). **What projects may change for themselves**: the calendar, the reminders, the action-item email schedule (all off by default). You can preview a change before saving it. |
-| **Access and records** | **Automatic archive delay after closing** (12 months; 1–60). **Audit/Oversight default grant length** (30 days; 1–90). **Audit/Oversight maximum length per grant or extension** (90 days; 1–365). **Project invitations** validity (7 days; 1–30). **Analytics export allowed** (on). **Project exports allowed** (off). Changing the archive delay first shows which Closed projects would be archived or unarchived. |
+| **Access and records** | **Automatic archive delay after closing** (12 months; 1–60). **Audit/Oversight default grant length** (30 days; 1–90). **Audit/Oversight maximum length per grant or extension** (90 days; 1–365). **Project invitations** validity (7 days; 1–30). **Allow outside members** (off). **Analytics export allowed** (on). **Project exports allowed** (off). Changing the archive delay first shows which Closed projects would be archived or unarchived. |
 | **Resources and finance** | The shared **resource catalogue** and who else may maintain it; **Projects may manage their own finance settings** (on); **Enabled currencies** (MYR, SGD, USD); **Default currency** (MYR); **Default warning thresholds** (80% and 100%). |
+| **Sign-in** | Microsoft and Google sign-in, everyday emailed codes, and the Outside members state. See [Sign-in and outside members](#sign-in-and-outside-members). |
 | **Report types** | The kinds of report people file outputs under; the name is also the folder name. Seven come ready-made: Status reports, Decisions and actions, Risk summaries, Specifications, Minutes, Exports, Other. |
 | **Stage templates** | The **types of project** people choose when creating one. Seven come ready-made. Editing a template never changes existing projects. At least one must stay active. |
 
@@ -102,6 +104,25 @@ Choose a box to open its page. Each page starts with **At a glance**, then one b
 | **Go-live checklist** | See above. |
 | **Escalated feedback** | Feedback on AI output that Project Managers passed on to you, without any discussion text or AI output. |
 | **Security review** | Shown only if you are also a designated security reviewer. |
+
+## Sign-in and outside members
+
+**Settings › Sign-in** says how people sign in: "your organisation's Microsoft account for staff, Microsoft or Google for outside members, and emailed codes for setup and recovery." At a glance it shows **Microsoft**, **Google** (each **Set up**, **Not set up** or **Failing**), **Everyday emailed codes** (On or Off) and **Outside members** (Allowed or Not allowed). Each change asks for a reason and is kept in the change history. INSTALL.md describes the app registrations at Microsoft and Google.
+
+- **Microsoft sign-in**: the **Tenant ID**, the **Application (client) ID**, the **client secret** and **Accepts other organisations** (needed for outside members with Microsoft accounts). Copy the **redirect address** shown into the app registration. The secret is stored encrypted and never shown again.
+- **Google sign-in**: the **Client ID** and the **client secret**, for outside members with Google accounts.
+- **Test Microsoft sign-in** is a real sign-in: you go to Microsoft and come back signed in with it. **Test Google sign-in** checks the connection only and shows the address Google returned. A failed test says why on the page. Start a sign-in or a test in one tab at a time.
+- **Everyday emailed codes**: On after installation, so nobody is locked out. Once your own Microsoft test has worked, turn them Off: Kainow refuses until Microsoft is set up and you signed in to this session with Microsoft ("Sign in with Microsoft first, so we know it works for you."). While Off, codes still work for setup and recovery.
+- The **phone check** for staff is made compulsory by your Microsoft administrator in Microsoft Entra (Conditional Access, or security defaults) for the Kainow application. Microsoft then enforces it on every staff sign-in.
+
+If Microsoft or Google stops answering, every Enterprise Administrator gets an urgent notice (at most one an hour) pointing to this page.
+
+**Allow outside members** is on **Settings › Access and records**, in the **Outside members** box. It is Off at first, and can be turned On only once Google sign-in, or Microsoft sign-in accepting other organisations, is set up. Before you turn it Off, the box shows how many outside members keep their place and how many open invitations will stop working; nothing is removed automatically.
+
+**A person's mark and linked accounts** are on **Settings › Administrators**. The **From** column says **Organisation** or **Outside · domain**; the **Sign-in** column shows the last sign-in, the linked accounts ("Linked: Microsoft") and the phone check.
+
+- **Change** switches a person between from the organisation and outside, with a reason. It signs them out and unlinks their Microsoft and Google accounts; they sign in again under the new rules. A person who holds a role outside members cannot hold is refused, and a person moved to the organisation needs an address on one of its email domains.
+- **Unlink** removes one linked Microsoft or Google account, with a reason, for example when the person has lost access to it. It signs them out; their next sign-in links again under the usual rules.
 
 ## Analytics
 
@@ -165,6 +186,14 @@ A reviewer with a grant may also **Release unchanged** when the text was not a s
 > **Kainow says:** "At least one template must stay active, so the last one cannot be retired."
 
 > **Kainow says:** "Default grant length (… days) cannot be longer than the maximum (… days)."
+
+> **Kainow says:** "Set up Microsoft sign-in first, and sign in with Microsoft yourself, before turning everyday emailed codes Off."
+
+> **Kainow says:** "This person holds roles that outside members cannot hold: …."\
+> **Why:** a person who holds a role other than Member, a grant or a designation cannot be changed to outside until it ends.
+
+> **Kainow says:** "This person's email address is not on one of the organisation's approved domains."\
+> **Why:** only a person at one of the organisation's email domains can be changed to from the organisation.
 
 > **Kainow says:** "The safe floor must be lower than the free space on the database disk now, or Kainow would turn read-only at once."
 

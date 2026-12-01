@@ -17,6 +17,7 @@ import {
 } from '../assist.ts';
 import { formatWhen } from '../format.ts';
 import { QuarantineNote } from './ReportSecret.tsx';
+import { PersonName } from '../ui/PersonName.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 
@@ -221,7 +222,7 @@ export function AssistReview({ projectId, roles }: { projectId: string; roles: s
                   </p>
                   <QuarantineNote text={s.quarantineLabel} />
                   <p className="meta">
-                    {s.original.kind === 'meeting' ? 'Meeting' : 'Source'} · requested by {s.requestedBy.displayName} · {formatWhen(s.createdAt)}
+                    {s.original.kind === 'meeting' ? 'Meeting' : 'Source'} · requested by <PersonName person={s.requestedBy} /> · {formatWhen(s.createdAt)}
                     {s.latestVersionNo !== null ? ` · version ${s.latestVersionNo}` : ' · not drafted yet'}
                     {!inReview && s.latestVersionNo !== null ? ` · ${s.openMarks === 0 ? 'every mark resolved' : `${s.openMarks} ${s.openMarks === 1 ? 'mark' : 'marks'} to resolve`}` : ''}
                     {!inReview && s.approvalRequested ? ' · approval asked for' : ''}

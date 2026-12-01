@@ -8,7 +8,7 @@ import type { ProjectContext } from '../projects/access.service';
 import { RecordsService } from '../records/records.service';
 import { readTaskDescription } from '../records/task-description';
 import { checkStartBeforeDue, readPlannedStart, readStartLinks, setStartLinks } from '../forecast/links';
-import { type ChangeHandler, type Row, dryRun } from './handlers';
+import { type ChangeHandler, type Row, decidedBy, dryRun } from './handlers';
 import { checkReplacementDate } from './rules';
 
 export const NOTHING_CHANGED =
@@ -134,7 +134,7 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
       return { ...out, reason };
     },
     async apply(c, ctx, target, terms, request, at) {
-      const by = { id: request.decidedBy as string } as AuthUser;
+      const by = await decidedBy(c, request);
       const add = objectOf(terms.addSubtask);
       if (add) {
         const who = await records.assignee(c, ctx, by, add, at);

@@ -49,15 +49,34 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
     assert.equal((await t.anonymous('GET', '/go-live')).status, 401);
   });
 
-  test('the page lists the 13 steps in order with text, explanation and link', async () => {
+  test('the page lists the 14 steps in order with text, explanation and link', async () => {
     const body = await get();
-    assert.deepEqual(body.steps.map((s: any) => s.key), ['organisation', 'logos', 'second_admin', 'recovery', 'mailbox', 'test_email', 'calendar', 'backups', 'department', 'users', 'project', 'storage', 'updates']);
-    assert.deepEqual(body.steps.map((s: any) => s.position), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    assert.deepEqual(body.steps.map((s: any) => s.key), ['organisation', 'signin', 'logos', 'second_admin', 'recovery', 'mailbox', 'test_email', 'calendar', 'backups', 'department', 'users', 'project', 'storage', 'updates']);
+    assert.deepEqual(body.steps.map((s: any) => s.position), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
     assert.equal(step(body, 'organisation').text, 'Register your organisation: its name and email domains');
     assert.equal(step(body, 'organisation').link, '#/organisation');
     assert.ok(body.steps.every((s: any) => s.explanation.length > 0 && s.explanation.length <= 160));
-    assert.deepEqual(body.steps.map((s: any) => s.mode), ['auto', 'auto_or_skip', 'auto', 'confirm', 'confirm', 'confirm', 'confirm', 'auto', 'auto', 'auto', 'auto', 'auto_or_skip', 'auto']);
+    assert.deepEqual(body.steps.map((s: any) => s.mode), ['auto', 'auto', 'auto_or_skip', 'auto', 'confirm', 'confirm', 'confirm', 'confirm', 'auto', 'auto', 'auto', 'auto', 'auto_or_skip', 'auto']);
     assert.deepEqual([body.closedAt, body.notDoneAtClose], [null, []]);
+  });
+
+  test('the signin step is position 2, ticks itself when Microsoft is set up and everyday codes are Off', async () => {
+    let body = await get();
+    assert.deepEqual([step(body, 'signin').position, step(body, 'signin').mode, step(body, 'signin').link], [2, 'auto', '#/settings/sign-in']);
+    assert.equal(step(body, 'signin').text, 'Set up Microsoft sign-in and turn off everyday emailed codes');
+    assert.equal(step(body, 'signin').explanation, "Staff sign in with your organisation's Microsoft account; emailed codes then remain only for setup and recovery.");
+    assert.equal(step(body, 'signin').done, false);
+    await t.pool.query(`UPDATE sign_in_settings SET email_codes_everyday = false`);
+    assert.equal(step(await get(), 'signin').done, false, 'codes Off without Microsoft is not enough');
+    await t.pool.query(`UPDATE sign_in_settings SET email_codes_everyday = true`);
+    await signInSetUp();
+    await t.pool.query(`UPDATE sign_in_settings SET email_codes_everyday = true`);
+    assert.equal(step(await get(), 'signin').done, false, 'Microsoft without codes Off is not enough');
+    await t.pool.query(`UPDATE sign_in_settings SET email_codes_everyday = false`);
+    body = await get();
+    assert.deepEqual([step(body, 'signin').done, step(body, 'signin').tickedBy], [true, 'kainow']);
+    await t.pool.query(`UPDATE sign_in_settings SET email_codes_everyday = true`);
+    assert.equal(step(await get(), 'signin').done, false, 'Kainow withdraws its tick when the condition lapses');
   });
 
   test('the AI item is for information only: shown after the steps, not counted, never blocking', async () => {
@@ -65,7 +84,7 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(body.information.map((i: any) => [i.key, i.text, i.link]), [
       ['ai', 'AI: at least one approved model; projects need their own connection and limits before AI runs', '#/ai'],
     ]);
-    assert.equal(body.steps.length, 13);
+    assert.equal(body.steps.length, 14);
     assert.ok(!body.steps.some((s: any) => s.key === 'ai'));
   });
 
@@ -94,7 +113,7 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
     body = await get();
     for (const k of ['second_admin', 'department', 'logos']) assert.deepEqual([k, step(body, k).done, step(body, k).tickedBy], [k, true, 'kainow']);
     assert.equal(body.steps.filter((s: any) => s.done).length, 4, 'with the organisation');
-    assert.deepEqual((await admin.request('GET', '/go-live/summary')).body, { open: true, done: 4, total: 13 });
+    assert.deepEqual((await admin.request('GET', '/go-live/summary')).body, { open: true, done: 4, total: 14 });
   });
 
   test('a disabled second Administrator does not count', async () => {
@@ -242,7 +261,7 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
 
   test('Kainow-ticked steps cannot be ticked or unticked by a person', async () => {
     const backups = await admin.request('POST', '/go-live/steps/backups/tick', {});
-    assert.deepEqual([backups.status, backups.body.message], [409, 'Kainow ticks this step itself.'], 'step 8 follows the restore drill');
+    assert.deepEqual([backups.status, backups.body.message], [409, 'Kainow ticks this step itself.'], 'the backups step follows the restore drill');
     for (const key of ['organisation', 'department']) {
       const r = await admin.request('POST', `/go-live/steps/${key}/tick`, {});
       assert.deepEqual([r.status, r.body.message], [409, 'Kainow ticks this step itself.']);
@@ -258,7 +277,7 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
     await seedProject(t.pool, { status: 'active', members: [{ userId: adminId, role: 'pm' }] });
   };
   /**
-   * Step 8 the sub-project 10a way: a passed full restore drill is recorded, and Kainow ticks the step itself on the
+   * The backups step the sub-project 10a way: a passed full restore drill is recorded, and Kainow ticks the step itself on the
    * next refresh (a GET of the page). A person cannot tick it.
    */
   const passDrill = async () => {
@@ -267,12 +286,19 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
        VALUES ($1, NULL, 'set-test', now(), now(), 'passed', 60, false, '[]')`,
       [uuidv7()],
     );
-    assert.equal(step(await get(), 'backups').done, true, 'Kainow ticks step 8 after a passed drill');
+    assert.equal(step(await get(), 'backups').done, true, 'Kainow ticks the backups step after a passed drill');
   };
-  /** Step 13 (10b): the updater ran in the last 24 hours on a release; Kainow ticks it on the next refresh. */
+  /** The updates step (10b): the updater ran in the last 24 hours on a release; Kainow ticks it on the next refresh. */
   const updaterRan = () =>
     t.pool.query(`INSERT INTO updater_ticks (id, at, did, running_tag, key_fingerprint) VALUES ($1, now(), 'nothing', 'v1.0.0', NULL)`, [uuidv7()]);
-  /** The safeguards (steps 3 to 8, and 13): second Administrator, recovery, mailbox, test email, calendar, backups (by a drill) and the updater. */
+  /** Step 2: Microsoft sign-in is saved and everyday emailed codes are Off; Kainow ticks it on the next refresh. */
+  const signInSetUp = () =>
+    t.pool.query(
+      `UPDATE sign_in_settings SET microsoft_tenant_id = 't', microsoft_client_id = 'c', microsoft_secret_ciphertext = decode('00', 'hex'),
+              microsoft_secret_nonce = decode('00', 'hex'), microsoft_secret_tag = decode('00', 'hex'), microsoft_secret_key_id = 'k',
+              email_codes_everyday = false`,
+    );
+  /** The safeguards (steps 4 to 9, and 14): second Administrator, recovery, mailbox, test email, calendar, backups (by a drill) and the updater. */
   const completeSafeguards = async () => {
     await seedUser(t.pool, 'second@example.org', 'enterprise_administrator');
     await recordCustodian();
@@ -282,6 +308,7 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
     }
     await passDrill();
     await updaterRan();
+    await signInSetUp();
     await keyOn('api', 'key-1');
     await keyOn('worker', 'key-1');
   };
@@ -325,7 +352,7 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual((await events(t)).filter((e) => e.action === 'closed'), []);
   });
 
-  test('every safeguard is needed: with any one of steps 3 to 8 open, the checklist stays open', async () => {
+  test('every safeguard is needed: with any one of steps 4 to 9 open, the checklist stays open', async () => {
     await reachClose();
     for (const key of ['recovery', 'mailbox', 'test_email', 'calendar']) {
       // Reopen one step behind the service's back, as if it had never been done, and check the close waits for it.
@@ -334,7 +361,7 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
       assert.equal((await get()).closedAt, null, key);
       await t.pool.query(`UPDATE golive_steps SET ticked_at = now(), ticked_by = $2 WHERE key = $1`, [key, adminId]);
     }
-    // Step 8 follows the drill: without a passed drill Kainow withdraws its tick and the checklist stays open.
+    // The backups step follows the drill: without a passed drill Kainow withdraws its tick and the checklist stays open.
     await t.pool.query(`UPDATE golive_checklist SET closed_at = NULL`);
     await t.pool.query(`DELETE FROM restore_drills`);
     const noDrill = await get();
@@ -359,6 +386,7 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
     }
     await passDrill();
     await updaterRan();
+    await signInSetUp();
     await keyOn('api', 'key-1');
     await keyOn('worker', 'key-1');
     await reachLaunch();
@@ -438,9 +466,10 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
     for (const key of ['recovery', 'mailbox', 'test_email']) await admin.request('POST', `/go-live/steps/${key}/tick`, {});
     await passDrill();
     await updaterRan();
+    await signInSetUp();
     await keyOn('api', 'key-1');
     await keyOn('worker', 'key-1');
-    assert.equal((await get()).closedAt, null, 'step 8 alone does not close it');
+    assert.equal((await get()).closedAt, null, 'the backups step alone does not close it');
     const last = await admin.request('POST', '/go-live/steps/calendar/tick', { note: 'Calendar checked' });
     assert.equal(last.status, 200);
     assert.ok(last.body.closedAt);
@@ -464,7 +493,7 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
     const closed = (await t.pool.query(`SELECT closed_at FROM golive_checklist`)).rows[0].closed_at;
     assert.ok(closed);
     const ticked = (await t.pool.query(`SELECT key FROM golive_steps WHERE ticked_at IS NOT NULL AND ticked_by IS NULL ORDER BY position`)).rows.map((r) => r.key);
-    assert.deepEqual(ticked, ['organisation', 'second_admin', 'backups', 'department', 'users', 'project', 'updates']);
+    assert.deepEqual(ticked, ['organisation', 'signin', 'second_admin', 'backups', 'department', 'users', 'project', 'updates']);
   });
 
   test('refreshing at the same moment from several places ticks each step once', async () => {

@@ -1,5 +1,5 @@
 import { Controller, Get, NotFoundException, Param, Req } from '@nestjs/common';
-import { AnySignedInUser, RequireAction } from '../auth/access';
+import { AnySignedInUser, NotForOutside, RequireAction } from '../auth/access';
 import type { HttpRequest } from '../auth/auth.guard';
 import type { AuthUser } from '../auth/tokens';
 import { UsageService } from './usage.service';
@@ -18,6 +18,7 @@ export class UsageController {
   /** Any signed-in person: their own usage by project this month. */
   @Get('ai/usage/mine')
   @AnySignedInUser()
+  @NotForOutside()
   mine(@Req() req: HttpRequest) {
     return this.usage.mine(who(req));
   }

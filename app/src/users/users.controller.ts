@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Req } from '@nestjs/common';
 import { RequireAction } from '../auth/access';
 import type { HttpRequest } from '../auth/auth.guard';
 import { UsersService } from './users.service';
@@ -35,6 +35,21 @@ export class UsersController {
   @RequireAction('user.manage')
   async department(@Param('id') id: string, @Body() body: unknown, @Req() req: HttpRequest) {
     return { department: await this.users.setDepartment(id, field(body, 'departmentId'), req.auth?.user.id ?? null) };
+  }
+
+  /** { outside: boolean, reason } → { outside }: the mark (spec 4.1). */
+  @Put(':id/outside')
+  @RequireAction('user.manage')
+  async outside(@Param('id') id: string, @Body() body: unknown, @Req() req: HttpRequest) {
+    return this.users.setOutside(id, field(body, 'outside'), field(body, 'reason'), req.auth?.user.id ?? null);
+  }
+
+  /** { reason }: unlinks the person's account at that provider and ends their sessions (spec 7). */
+  @Delete(':id/identities/:provider')
+  @RequireAction('user.manage')
+  @HttpCode(204)
+  async unlink(@Param('id') id: string, @Param('provider') provider: string, @Body() body: unknown, @Req() req: HttpRequest): Promise<void> {
+    await this.users.unlinkIdentity(id, provider, field(body, 'reason'), req.auth?.user.id ?? null);
   }
 
   @Post(':id/disable')

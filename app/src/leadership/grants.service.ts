@@ -8,6 +8,7 @@ import { PG_POOL } from '../db/database.module';
 import { isCalendarDate } from '../extraction/due';
 import { todayUtc8 } from '../projects/membership';
 import { LEADERSHIP_SCOPE_KINDS, type LeadershipScopeKind, leadershipGrantState } from './grants';
+import { assertNotOutside } from '../people/outside';
 
 const DATE = 'Dates must be in the form YYYY-MM-DD.';
 const SELF = 'Nobody can grant leadership access to themselves.';
@@ -109,6 +110,7 @@ export class LeadershipGrantsService {
     return this.tx(async (c) => {
       const target = (await c.query(`SELECT id FROM users WHERE id = $1 AND status = 'active'`, [userId])).rows[0];
       if (!target) throw new BadRequestException('Choose an Active account.');
+      await assertNotOutside(c, target.id);
       if (departmentIds.length) {
         const n = (await c.query(`SELECT count(*)::int AS n FROM departments WHERE id = ANY($1::uuid[])`, [departmentIds])).rows[0].n;
         if (n !== departmentIds.length) throw new BadRequestException('Choose existing departments.');
@@ -153,6 +155,7 @@ export class LeadershipGrantsService {
     const at = this.now();
     return this.tx(async (c) => {
       const g = await this.lock(c, id);
+      await assertNotOutside(c, g.userId);
       if (expiresOn !== null && (expiresOn as string) < g.startsOn) throw new BadRequestException('The end date cannot be before the start date.');
       await c.query(`UPDATE leadership_grants SET expires_on = $2 WHERE id = $1`, [id, expiresOn]);
       const detail = { previousExpiresOn: g.expiresOn, expiresOn };

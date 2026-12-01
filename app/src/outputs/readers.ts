@@ -16,7 +16,7 @@ export const OUTPUT_MANAGER_ROLES: readonly ProjectRole[] = ['pm', 'deputy_pm', 
 /** Who sees a submitted, declined or withdrawn output besides its submitter (spec 4.6). */
 const REGISTRARS: readonly ProjectRole[] = ['pm', 'deputy_pm'];
 
-const SYSTEM_VIEWER: AuthUser = { id: '00000000-0000-7000-8000-000000000000', email: 'kainow@kainow.test', displayName: 'Kainow', role: 'member' };
+const SYSTEM_VIEWER: AuthUser = { id: '00000000-0000-7000-8000-000000000000', email: 'kainow@kainow.test', displayName: 'Kainow', role: 'member', outside: false };
 
 /** The context as one of the project's people would have it (their own roles and grants; never an Administrator). */
 function asPerson(ctx: ProjectContext, userId: string): ProjectContext {

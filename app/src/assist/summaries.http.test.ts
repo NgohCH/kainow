@@ -200,7 +200,7 @@ describe('shareable summaries', { skip: SKIP_NO_DB }, () => {
   test('the Ask panel finds an approved summary only for its audience', async () => {
     const personal = async (userId: string) => ({
       kind: 'personal' as const,
-      ctx: (await t.app.get(ProjectAccess).load(project, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member' }))!,
+      ctx: (await t.app.get(ProjectAccess).load(project, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member', outside: false }))!,
     });
     /** The sources of the passages found for "turbine". */
     const found = async (userId: string) => {

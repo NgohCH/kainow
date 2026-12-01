@@ -34,6 +34,7 @@ export function Setup({ token, branding, onSignedIn }: { token: string; branding
   return (
     <SignIn
       branding={branding}
+      context={status.kind === 'recovery' ? 'recovery' : 'setup'}
       initialEmail={status.email ?? ''}
       intro={text.intro}
       onSignedIn={(u) => {

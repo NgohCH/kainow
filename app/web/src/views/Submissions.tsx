@@ -4,6 +4,7 @@ import { go } from '../App.tsx';
 import { meetingStartConfirmation, publishSubmission, returnSubmission } from '../discussion.ts';
 import { AudienceChoice, namablePeople } from './AudiencePanel.tsx';
 import { Intake } from './Intake.tsx';
+import { SharingNotice } from '../ui/SharingNotice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -35,12 +36,14 @@ export function SubmitNotes({ projectId }: { projectId: string }) {
 /** Publish (choosing the final audience, shown before confirming) or return (with a reason) a submission waiting for review. */
 export function SubmissionReview({
   sourceId,
+  projectId,
   kind,
   intendedMode,
   memberships,
   onDone,
 }: {
   sourceId: string;
+  projectId: string;
   /** Minutes submitted from a meeting keep the meeting's audience; submitted notes need one chosen. */
   kind: string;
   intendedMode: 'project' | 'restricted' | null;
@@ -105,6 +108,7 @@ export function SubmissionReview({
               <p role="status">{meetingStartConfirmation(memberships, mode, named).replace('this meeting and its minutes', 'these notes')}</p>
             </>
           )}
+          <SharingNotice projectId={projectId} />
           <span className="actions">
             <button className="primary" disabled={busy}>Publish</button>
             <button type="button" onClick={() => setStep('choose')}>Cancel</button>

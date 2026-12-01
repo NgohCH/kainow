@@ -10,6 +10,7 @@ import { loadAccessSettings } from '../organisation/access-settings';
 import { type ProjectContext, ProjectAccess, managesGrants } from './access.service';
 import { GRANT_KINDS, type GrantKind, type GrantRow, defaultGrantEnd, grantSpanOk, grantState, mayDecide } from './grants';
 import { queueProjectSharing } from '../outputs/sharing-queue';
+import { assertNotOutside } from '../people/outside';
 
 const NOT_MANAGER = 'Only an Enterprise Administrator, the Owner or a Sponsor can manage Audit and Oversight access.';
 const spanMessage = (max: number) => `Access can be granted for at most ${max} days at a time.`;
@@ -96,6 +97,7 @@ export class GrantsService {
       if (startsOn < ctx.project.createdOn) throw new BadRequestException('Access cannot start before the project was created.');
       const target = (await c.query(`SELECT id FROM users WHERE id = $1 AND status <> 'disabled'`, [input.userId])).rows[0];
       if (!target) throw new BadRequestException('Choose an enabled account.');
+      await assertNotOutside(c, target.id);
       const id = uuidv7(at.getTime());
       await c.query(
         `INSERT INTO access_grants (id, project_id, user_id, kind, purpose, scope, starts_on, expires_on, requested_by, requested_at, inspect_deleted)
@@ -157,6 +159,7 @@ export class GrantsService {
     return this.tx(async (c) => {
       const { g, ctx } = await this.load(c, user, grantId);
       if (g.userId === user.id) throw new ForbiddenException('Nobody can extend their own access.');
+      await assertNotOutside(c, g.userId);
       if (g.revokedAt) throw new ConflictException('This access was revoked; record a new request instead.');
       if (g.decision !== 'approved') throw new ConflictException('Only approved access can be extended.');
       if (!isCalendarDate(input.expiresOn)) throw new BadRequestException('Dates must be in the form YYYY-MM-DD.');

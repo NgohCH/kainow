@@ -11,7 +11,7 @@ interface Row {
   parentId: string | null;
   depth: number;
   title: string;
-  assignee: { id: string; name: string } | null;
+  assignee: { id: string; name: string; outside: boolean; outsideDomain: string | null } | null;
   status: string;
   plannedStart: string | null;
   dueOn: string;
@@ -104,7 +104,7 @@ describe('the schedule reply (11a.4)', { skip: SKIP_NO_DB }, () => {
     const alpha = rowOf(body, a);
     assert.deepEqual(
       { title: alpha.title, assignee: alpha.assignee, status: alpha.status, plannedStart: alpha.plannedStart, dueOn: alpha.dueOn, noStartDate: alpha.noStartDate },
-      { title: 'Alpha', assignee: { id: ids.mem, name: alpha.assignee?.name as string }, status: 'not_started', plannedStart: '2026-11-10', dueOn: '2026-11-13', noStartDate: false },
+      { title: 'Alpha', assignee: { id: ids.mem, name: alpha.assignee?.name as string, outside: false, outsideDomain: null }, status: 'not_started', plannedStart: '2026-11-10', dueOn: '2026-11-13', noStartDate: false },
     );
     assert.equal(typeof alpha.assignee?.name, 'string');
     assert.deepEqual([alpha.forecastStart, alpha.forecastFinish, alpha.lateDays, alpha.slack, alpha.critical], ['2026-11-10', '2026-11-13', 0, 3, false]);

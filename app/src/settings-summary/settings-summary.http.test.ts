@@ -7,7 +7,7 @@ import { seedProject, seedUser } from '../testing/projects';
 /** The hub order of spec 7.8. */
 const HUB_ORDER = [
   'organisation', 'administrators', 'departments', 'domains', 'leadership',
-  'approvals', 'reminders', 'access', 'resources', 'reportTypes', 'stageTemplates',
+  'approvals', 'reminders', 'access', 'signIn', 'resources', 'reportTypes', 'stageTemplates',
   'ai', 'emailDelivery', 'storage',
   'operations', 'goLive', 'escalatedFeedback', 'securityReview',
 ];
@@ -43,11 +43,11 @@ describe('settings summary over HTTP', { skip: SKIP_NO_DB }, () => {
     await t.close();
   });
 
-  test('an Administrator gets the 18 settings in hub order with distinct keys', async () => {
+  test('an Administrator gets the 19 settings in hub order with distinct keys', async () => {
     const res = await admin.request('GET', '/admin/settings/summary');
     assert.equal(res.status, 200);
     assert.deepEqual(res.body.settings.map((s: any) => s.key), HUB_ORDER);
-    assert.equal(new Set(res.body.settings.map((s: any) => s.key)).size, 18);
+    assert.equal(new Set(res.body.settings.map((s: any) => s.key)).size, 19);
     assert.ok(!Number.isNaN(Date.parse(res.body.computedAt)));
     for (const s of res.body.settings) {
       assert.ok(['ok', 'attention', 'failing', 'off', 'unknown'].includes(s.state), `${s.key}: ${s.state}`);
@@ -62,6 +62,22 @@ describe('settings summary over HTTP', { skip: SKIP_NO_DB }, () => {
       { label: 'Retired', value: '0' },
     ]);
     assert.equal(byKey.storage.state, 'off');
+  });
+
+  test('the sign-in box reads Not set up at first, then Failing when a saved secret cannot be opened, and shows the outside switch', async () => {
+    const pick = async () => (await admin.request('GET', '/admin/settings/summary')).body.settings.find((s: any) => s.key === 'signIn');
+    let box = await pick();
+    assert.equal(box.state, 'off');
+    assert.equal(box.stateWord, 'Not set up');
+    assert.deepEqual(box.values.map((v: any) => v.value), ['Not set up', 'Not set up', 'Not allowed']);
+    await t.pool.query(
+      `UPDATE sign_in_settings SET microsoft_tenant_id = 't', microsoft_client_id = 'c', microsoft_secret_ciphertext = decode('00', 'hex'),
+              microsoft_secret_nonce = decode('00', 'hex'), microsoft_secret_tag = decode('00', 'hex'), microsoft_secret_key_id = 'other',
+              outside_members_allowed = true`,
+    );
+    box = await pick();
+    assert.equal(box.state, 'failing');
+    assert.deepEqual(box.values.map((v: any) => v.value), ['Failing', 'Not set up', 'Allowed']);
   });
 
   test('a Member and a Project Manager get 403, and a signed-out request 401', async () => {

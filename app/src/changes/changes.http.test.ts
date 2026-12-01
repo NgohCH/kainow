@@ -280,7 +280,7 @@ describe('change requests', { skip: SKIP_NO_DB }, () => {
     assert.equal(r.status, 202, JSON.stringify(r.body));
     await admin.request('POST', `/domains/${domain.id}/remove`, {});
     const a = await approve(sponsor, r.body.request.id);
-    assert.deepEqual([a.status, a.body.message], [400, 'That address is not in an eligible organisation domain.']);
+    assert.deepEqual([a.status, a.body.message], [400, 'That address is not in an eligible organisation domain. Outside members are not allowed in this organisation.']);
     const after = (await owner.request('GET', `/projects/${projectId}/changes`)).body.requests[0];
     assert.deepEqual([after.status, after.approvals.length], ['pending', 1], 'the refused approval is not kept');
     assert.equal(await tasks(), 0);

@@ -11,6 +11,7 @@ import { neededByPassedSql, overlappingLineSql } from '../resources/line-sql';
 import { LINE_STATUSES, type LineStatus } from '../resources/vocabulary';
 import { COVERAGE_NOTE, type ProjectMeasures, loadProjectMeasures } from './measures';
 import { shown } from './shown';
+import { type PersonMark, NOT_OUTSIDE, addressMarks } from '../people/person-sql';
 
 /** Roles that see who has been invited (the others see the count). */
 const NAME_ROLES = ['pm', 'deputy_pm', 'owner', 'sponsor'];
@@ -20,7 +21,7 @@ export { shown } from './shown';
 export interface ProjectDashboard {
   /** `forecastFinish` (11a.4): the latest forecast finish of any open task, never a commitment; null on a parent (for now). */
   measures: ProjectMeasures & { forecastFinish: string | null };
-  invitations: { count: number; names?: string[] };
+  invitations: { count: number; names?: string[]; /** The same people, each with the outside mark of their address (spec 4.5). */ people?: Array<{ name: string } & PersonMark> };
   decisions: { active: number; recent: { id: string; title: string; at: string }[] };
   questions: { oldestOpen: { id: string; text: string; at: string }[] };
   risks: { significant: { id: string; description: string; severity: string; reviewOn: string | null }[] };
@@ -83,12 +84,14 @@ export class ProjectDashboardService {
     if (ctx.roles.some((r) => NAME_ROLES.includes(r))) {
       const names = (
         await this.pool.query(
-          `SELECT coalesce(nullif(btrim(display_name), ''), email) AS name FROM invitations
+          `SELECT coalesce(nullif(btrim(display_name), ''), email) AS name, email FROM invitations
             WHERE project_id = $1 AND status = 'invited' AND expires_at > $2 ORDER BY issued_at, id`,
           [projectId, now],
         )
       ).rows;
       invitations.names = names.map((r) => r.name);
+      const marks = await addressMarks(this.pool, names.map((r) => r.email));
+      invitations.people = names.map((r) => ({ name: r.name, ...(marks.get((r.email as string).toLowerCase()) ?? NOT_OUTSIDE) }));
     }
 
     const byStatus = Object.fromEntries(Object.keys(LINE_STATUSES).map((k) => [k, 0])) as Record<LineStatus, number>;

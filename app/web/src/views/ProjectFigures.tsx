@@ -16,6 +16,7 @@ import { formatWhen, plural } from '../format.ts';
 import { dashboardFinanceLines, resourceCountsLine } from '../resourceScreens.ts';
 import { Box } from '../ui/Box.tsx';
 import { Bars } from './Bars.tsx';
+import { PersonList } from '../ui/PersonName.tsx';
 
 const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
 const SEVERITY_LABEL: Record<string, string> = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' };
@@ -95,7 +96,9 @@ export function ProjectFigures({ projectId, canReadWork, state }: { projectId: s
             <dt>Pending invitations</dt>
             <dd>
               {d.invitations.count}
-              {d.invitations.names && d.invitations.names.length > 0 && <span className="meta"> ({d.invitations.names.join(', ')})</span>}
+              {(d.invitations.people ?? []).length > 0
+                ? <span className="meta"> (<PersonList people={d.invitations.people!.map((p) => ({ displayName: p.name, outside: p.outside, outsideDomain: p.outsideDomain }))} empty="" />)</span>
+                : d.invitations.names && d.invitations.names.length > 0 && <span className="meta"> ({d.invitations.names.join(', ')})</span>}
             </dd>
           </dl>
           {(m.flags.missingRole || m.flags.noIndependentEscalation || m.flags.deadlineReview) && (

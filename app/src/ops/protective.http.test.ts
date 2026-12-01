@@ -192,6 +192,7 @@ describe('protective read-only mode in the API', { skip: SKIP_NO_DB }, () => {
       'POST /admin/updates/check',
       'POST /auth/logout',
       'POST /auth/logout-all',
+      'POST /auth/oidc/link-code',
       'POST /auth/request-code',
       'POST /auth/verify',
     ]);

@@ -27,6 +27,9 @@ export interface AudienceChange {
 export interface Person {
   id: string;
   displayName: string;
+  /** Set where the response is built from SQL carrying the mark (person-sql.ts); absent in places that only name a person to the server. */
+  outside?: boolean;
+  outsideDomain?: string | null;
 }
 
 /** Who sees a Restricted source through their role alone (spec 6.1). */

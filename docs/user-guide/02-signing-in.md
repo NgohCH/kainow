@@ -4,15 +4,53 @@
 
 ## What this is for
 
-Kainow has no passwords. You sign in with a short code that Kainow emails to your work address. You first reach Kainow through an invitation to a project (or, for the first Administrator, a setup link). This chapter covers both, how long you stay signed in, and how to sign out.
+Kainow has no passwords of its own. You sign in with an account you already have: your organisation's Microsoft account if you work for the organisation, or a Microsoft or Google account if you are an **outside member** (someone from another organisation invited to a project). Emailed sign-in codes are kept for first-time setup and for Administrator recovery, and for everyone until an Administrator turns everyday emailed codes Off. You first reach Kainow through an invitation to a project (or, for the first Administrator, a setup link). This chapter covers signing in, invitations, how long you stay signed in, and how to sign out.
 
-> **Coming in a later update:** signing in with a Microsoft or Google account, and people from other organisations taking part in projects. This chapter will describe them once they arrive.
+## Which way to sign in
 
-## Signing in
+| You are | Sign in with |
+| --- | --- |
+| From the organisation (staff) | **Sign in with Microsoft**, using your organisation's own Microsoft account |
+| An outside member | **Sign in with Microsoft** or **Sign in with Google**, using the account for the address you were invited on |
+| The first Administrator, during setup | The emailed code from the setup link |
+| An Administrator restoring access | The emailed code from the recovery link |
+
+The sign-in page shows your organisation's name and logo, then **Sign in with Microsoft**, then **Sign in with Google** (only when your organisation has set it up), then **Sign in with an emailed code** (only while everyday emailed codes are On, or on a setup or recovery link). If none of them shows, the page says "Ask your Administrator how to sign in."
+
+Start a sign-in in **one tab at a time**. Starting a second sign-in in another tab makes the first one expire.
+
+## Signing in with Microsoft (staff)
+
+1. Choose **Sign in with Microsoft**.
+2. Sign in at Microsoft with your work account, as you do for your other work applications.
+3. Microsoft asks for the **phone check** your organisation requires (2-step verification, for example a code or an approval on your phone). Your organisation's Microsoft administrator decides this; Kainow does not ask for it separately.
+4. Kainow opens where you started: Home, or the page you were on, such as an invitation.
+
+The first time, Kainow links your Kainow account to that Microsoft account. From then on only that Microsoft account signs you in.
+
+Staff always sign in with the organisation's Microsoft account. Choosing **Sign in with Google**, or a Microsoft account from another organisation, is refused with "Use your organisation's Microsoft account."
+
+## Signing in as an outside member
+
+An outside member signs in with **Microsoft** (a work, school or personal account) or **Google**: the account that uses the **email address you were invited on**. Outside members never sign in with an emailed code, so the invitation page does not offer one.
+
+1. Choose **Sign in with Microsoft** or **Sign in with Google**.
+2. Sign in at Microsoft or Google with the account for your invited address, including any phone check your account asks for.
+3. The first time, Kainow links your Kainow account to that account. Afterwards only that account signs you in.
+
+**The one-time code at first link.** If the account is a Microsoft account from another organisation, or a personal Microsoft account, Kainow makes sure the address really is yours: it emails a 6-digit code to the address you were invited on (subject "Confirm linking a sign-in account to Kainow"). The page says "We emailed a 6-digit code to the address on your account. Enter it to finish signing in. It works once and expires in 10 minutes." Type it into **Sign-in code** and choose **Sign in**. This happens once, when the account is first linked, never again. A Google account whose address Google has already confirmed needs no code.
+
+**Turn on 2-step verification.** On your first sign-in Kainow asks once: "Please make sure your Microsoft or Google account has 2-step verification turned on. It protects this project's information." Turn it on in your Microsoft or Google account settings, then choose **Got it**. Kainow does not refuse a sign-in without it, but the project's leaders can see whether your provider reported a phone check at your last sign-in.
+
+If you later lose access to the linked account, ask an Enterprise Administrator to **unlink** it. Your next sign-in then links again under the same rules.
+
+## Signing in with an emailed code
+
+Emailed codes are for the first Administrator's setup and for Administrator recovery. Until an Administrator turns **everyday emailed codes** Off, people from the organisation may also use them every day; after that, a code is sent only for a setup or recovery link.
 
 ![The sign-in page](images/sign-in.png)
 
-1. Open Kainow. The sign-in page shows your organisation's name and logo.
+1. Open Kainow and choose **Sign in with an emailed code** (where it shows).
 2. Enter your **Work email** and choose **Email me a sign-in code**.
 3. Kainow says: "If … has an account, a 6-digit code is on its way. It works once and expires in 10 minutes."
 4. Open the email (subject "Your Kainow sign-in code"), type the code into **Sign-in code** and choose **Sign in**.
@@ -39,12 +77,38 @@ These sign-in values (10 minutes, five tries, 30 minutes) are fixed in this vers
 > **Why:** your browser cannot reach Kainow.\
 > **Who can help:** your Administrator, if it keeps happening.
 
+## When a Microsoft or Google sign-in fails
+
+Kainow sends you back to the sign-in page with one of these messages. None of them says whether an account exists.
+
+> **Kainow says:** "Kainow could not sign you in with that account. Use the Microsoft or Google account for the address you were invited on, or ask the person who invited you."\
+> **Why:** the account you used is not the one for your invited address, another account is already linked to you, or your account is disabled or locked.\
+> **What to do:** sign out of Microsoft or Google, sign in with the account for your invited address, and try again. If it still fails, ask the person who invited you or an Administrator.
+
+> **Kainow says:** "Use your organisation's Microsoft account."\
+> **Why:** you are from the organisation, and you used Google or a Microsoft account from another organisation.\
+> **What to do:** choose **Sign in with Microsoft** and use your work account.
+
+> **Kainow says:** "We emailed a 6-digit code to the address on your account. Enter it to finish signing in."\
+> **Why:** this is not a failure: it is the one-time code at first link (above).
+
+> **Kainow says:** "That sign-in took too long. Start again."\
+> **Why:** more than 10 minutes passed, the sign-in was finished in a different browser, or a second sign-in was started in another tab.\
+> **What to do:** start again, in one tab.
+
+> **Kainow says:** "Kainow could not reach Microsoft or Google just now. Try again in a few minutes; if it keeps happening, tell your Administrator."\
+> **Why:** the connection between Kainow and Microsoft or Google is not working. Administrators are told automatically.
+
+> **Kainow says:** "Too many sign-ins at once. Wait a minute and try again."\
+> **Why:** many sign-ins came in at the same moment.\
+> **What to do:** wait a minute.
+
 ## Accepting an invitation to a project
 
-Everyone except Administrators joins Kainow through a project invitation. Only people at your organisation's email domains can be invited.
+Everyone except Administrators joins Kainow through a project invitation. People at your organisation's email domains can be invited to any role. While the Administrator allows outside members, people from other organisations can be invited too, as Members only (see [People and roles](15-people-and-roles.md)).
 
-1. Open the invitation email and follow its link. The **Invitation** page says which project, which role, from when and (if set) until when, and when the invitation expires.
-2. If you are not signed in, Kainow asks you to sign in with the address the invitation was sent to. A new person's account is made the first time they ask for a code.
+1. Open the invitation email and follow its link. The **Invitation** page says which project, which role, from when and (if set) until when, and when the invitation expires. The invitation email to an outside address also says "Sign in with a Microsoft or Google account that uses this email address."
+2. If you are not signed in, Kainow asks you to sign in with the address the invitation was sent to: with Microsoft (staff), or with Microsoft or Google (outside members). A new person's account is made the first time they sign in.
 3. Choose **Accept** or **Decline**.
    - Accepted, and the role starts today: the project opens.
    - Accepted, and the role starts later: "Accepted. Your role starts on …; the project will appear then."
@@ -104,6 +168,8 @@ Whoever installs Kainow sends the first Enterprise Administrator a one-time **se
 > **Kainow says:** "This setup link is no longer valid. Ask whoever installed Kainow to run the setup command again."
 
 Until the organisation is registered, everyone else who signs in sees "Kainow is being set up. Try again later."
+
+**Administrator recovery.** If every Enterprise Administrator is locked out, whoever looks after the Kainow server, with the organisation's recovery custodian, sends an Administrator a one-time recovery link (email subject "Restore your Kainow Administrator access"). Like the setup link, it signs in with an emailed code, even when everyday emailed codes are Off.
 
 ## Related
 

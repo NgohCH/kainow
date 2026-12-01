@@ -85,6 +85,12 @@ describe('normalisePrefs', () => {
     assert.ok(!('extra' in p));
   });
 
+  test('the seen notices round-trip, default to unseen, and drop anything else', () => {
+    assert.deepEqual(normalisePrefs({}).notices, { secondCheck: false });
+    assert.deepEqual(normalisePrefs({ notices: { secondCheck: true, other: true } }).notices, { secondCheck: true });
+    assert.deepEqual(normalisePrefs({ notices: { secondCheck: 'yes' } }).notices, { secondCheck: false });
+  });
+
   test('expanded is capped at 1,000 entries', () => {
     const expanded: Record<string, boolean> = {};
     for (let i = 0; i < 1500; i++) expanded[`00000000-0000-4000-8000-${String(i).padStart(12, '0')}`] = i % 2 === 0;

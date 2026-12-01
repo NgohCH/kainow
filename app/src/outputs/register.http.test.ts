@@ -60,7 +60,7 @@ describe('output register over HTTP', { skip: SKIP_NO_DB }, () => {
   const c: Record<string, Client> = {};
   let project: string;
   const url = (p = '', id = project) => `/projects/${id}/outputs${p}`;
-  const person = (k: string): AuthUser => ({ id: ids[k], email: `${k}@example.org`, displayName: k, role: 'member' });
+  const person = (k: string): AuthUser => ({ id: ids[k], email: `${k}@example.org`, displayName: k, role: 'member', outside: false });
   const typeId = async (name: string) => (await t.pool.query(`SELECT id FROM report_types WHERE name = $1`, [name])).rows[0].id as string;
 
   const meeting = async (title: string, message: string, named?: string[]) => {

@@ -190,7 +190,7 @@ describe('reporting, holding and possible copies', { skip: SKIP_NO_DB }, () => {
       const found = await c.request('GET', `/search?q=${encodeURIComponent('kestrel pump')}`);
       assert.deepEqual((found.body.projects as Array<{ results: unknown[] }>).flatMap((p) => p.results), []);
     }
-    const ctx = (await t.app.get(ProjectAccess).load(project, { id: ids.ada, email: 'ada@example.org', displayName: 'ada', role: 'member' }))!;
+    const ctx = (await t.app.get(ProjectAccess).load(project, { id: ids.ada, email: 'ada@example.org', displayName: 'ada', role: 'member', outside: false }))!;
     assert.equal((await findMaterial(t.pool, { kind: 'personal', ctx }, ['kestrel'])).length, 0);
 
     // Reporting it again is refused: it is already held.
@@ -554,7 +554,7 @@ describe('reporting, holding and possible copies', { skip: SKIP_NO_DB }, () => {
     return (r.body.projects as Array<{ results: Array<{ kind: string; id: string }> }>).flatMap((x) => x.results.map((y) => `${y.kind}:${y.id}`));
   };
   const ask = async (userId: string, words: string[]) => {
-    const ctx = (await t.app.get(ProjectAccess).load(project, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member' }))!;
+    const ctx = (await t.app.get(ProjectAccess).load(project, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member', outside: false }))!;
     return findMaterial(t.pool, { kind: 'personal', ctx }, words);
   };
 

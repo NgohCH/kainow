@@ -31,7 +31,7 @@ describe('overlapsFor (D91)', { skip: SKIP_NO_DB }, () => {
     await pool.end();
   });
 
-  const user = (id: string, email: string, role = 'member'): AuthUser => ({ id, email, displayName: email.split('@')[0], role });
+  const user = (id: string, email: string, role = 'member'): AuthUser => ({ id, email, displayName: email.split('@')[0], role, outside: false });
 
   const project = (name: string, opts: { status?: 'active' | 'closed'; viewerIn?: boolean } = {}) =>
     seedProject(pool, {

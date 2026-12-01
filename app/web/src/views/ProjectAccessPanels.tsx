@@ -6,6 +6,8 @@ import { useReturnFocus } from './ProjectOutputSettings.tsx';
 import { GRANT_MEANING, type GrantKind, accessLabel, canArchive, canManageGrants, grantStateLabel, roleLabel } from '../projects.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
+import { personLabel } from '../person.ts';
+import { PersonName } from '../ui/PersonName.tsx';
 
 export type Act = (work: () => Promise<unknown>, done: string | ((result: unknown) => string)) => Promise<boolean>;
 
@@ -358,7 +360,7 @@ function GrantRequestForm({ project, act, onDone }: { project: Project; act: Act
             <option value="">Choose a person</option>
             {unique.map((m) => (
               <option key={m.userId} value={m.userId}>
-                {m.displayName} ({m.email})
+                {personLabel(m)} ({m.email})
               </option>
             ))}
           </select>
@@ -405,7 +407,7 @@ function GrantRequestForm({ project, act, onDone }: { project: Project; act: Act
 /** The grants table: who, which access, its state, the period and terms, and (for a manager) what can be done next. */
 function grantColumns(manager: boolean, act: Act): Column<Grant>[] {
   return [
-    { key: 'person', header: 'Person', sortValue: (g) => g.user.displayName.toLowerCase(), cell: (g) => g.user.displayName },
+    { key: 'person', header: 'Person', sortValue: (g) => g.user.displayName.toLowerCase(), cell: (g) => <PersonName person={g.user} /> },
     { key: 'kind', header: 'Access', sortValue: (g) => g.kind, cell: (g) => accessLabel(g.kind) },
     { key: 'state', header: 'State', sortValue: (g) => grantStateLabel(g.state), cell: (g) => <StatusLabel meaning={GRANT_MEANING[g.state]} word={grantStateLabel(g.state)} /> },
     { key: 'period', header: 'Period', sortValue: (g) => g.startsOn, cell: (g) => `${g.startsOn} to ${g.expiresOn}` },

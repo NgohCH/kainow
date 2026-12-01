@@ -522,6 +522,14 @@ details.archived summary { cursor: pointer; font-weight: 600; }
 .signin .logo-signIn { display: block; margin-bottom: 0.75rem; }
 .signin .org-heading { font-family: var(--serif); font-size: 2rem; margin: 0; }
 .signin .signin-to { color: var(--muted); margin: 0.25rem 0 1rem; }
+.sign-in-choices { gap: 0.75rem; }
+.provider-button { display: flex; align-items: center; justify-content: center; gap: 0.75rem; width: 100%; box-sizing: border-box; min-height: 2.75rem; background: var(--surface); color: var(--ink); border: 1px solid var(--control-border); border-radius: 4px; padding: 0.5rem 1rem; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.provider-button:hover { background: var(--muted-wash); }
+.provider-mark { width: 1.25rem; height: 1.25rem; flex: none; }
+/* The redirect address on Sign-in settings is one long word: it breaks anywhere rather than widening the page at 375 px. */
+.redirect-address { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.second-check-notice { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.second-check-notice p { margin: 0; }
 .logo-upload { border-top: 1px solid var(--rule); padding: 0.75rem 0; }
 .logo-previews { list-style: none; padding: 0; margin: 0.5rem 0; display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; align-items: flex-end; }
 .logo-previews li { display: flex; flex-direction: column; gap: 0.25rem; }
@@ -1367,6 +1375,7 @@ button.stat-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow:
 .sub-project-fold { margin-top: 0.3rem; }
 .sub-project-fold ul { margin: 0.3rem 0 0; }
 .task-evidence li { margin: 0.25rem 0; }
+.sharing-notice { background: var(--muted-wash); color: var(--ink); border-left: 4px solid var(--accent); padding: 0.5rem 0.75rem; border-radius: 4px; font-size: 0.9rem; margin: 0.5rem 0; }
 
 /* Home tiles, charts and compact lists (11a.5). A linked tile's "Open ›" sits last, at the bottom right, in the flow, so
    it can never cover the label. Charts draw at their own width (no scaling), with values in text beside the marks. */

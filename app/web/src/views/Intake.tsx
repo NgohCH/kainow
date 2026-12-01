@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, api } from '../api.ts';
 
 interface Props {
@@ -11,10 +11,12 @@ interface Props {
   onDone: (response: any) => void;
   /** Further fields sent with the notes (a submission also says which audience it proposes). */
   extra?: Record<string, string>;
+  /** Shown above the button (the sharing notice). */
+  notice?: ReactNode;
 }
 
 /** Paste text or choose a .txt, .md, .docx or text-PDF file. */
-export function Intake({ withTitle, pasteUrl, uploadUrl, submitLabel, onDone, extra }: Props) {
+export function Intake({ withTitle, pasteUrl, uploadUrl, submitLabel, onDone, extra, notice }: Props) {
   const [mode, setMode] = useState<'paste' | 'upload'>('paste');
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
@@ -72,6 +74,7 @@ export function Intake({ withTitle, pasteUrl, uploadUrl, submitLabel, onDone, ex
         </label>
       )}
       {error && <p role="alert" className="error">{error}</p>}
+      {notice}
       <button className="primary" disabled={busy}>{busy ? 'Adding' : submitLabel}</button>
     </form>
   );

@@ -23,6 +23,14 @@ export class InvitationsController {
     return this.invitations.invite(who(req), id, body(b));
   }
 
+  /** { email }: whether the address would join as an outside member, and whether the organisation allows that now (the invite form says so before sending). */
+  @Post('projects/:id/invitations/check')
+  @AnySignedInUser()
+  @HttpCode(200)
+  check(@Param('id') id: string, @Body() b: unknown, @Req() req: HttpRequest) {
+    return this.invitations.check(who(req), id, body(b));
+  }
+
   /** The current Project Manager hands over: { email, outgoingRole: 'deputy_pm' | 'member' | 'leave', displayName? } */
   @Post('projects/:id/handover')
   @AnySignedInUser()

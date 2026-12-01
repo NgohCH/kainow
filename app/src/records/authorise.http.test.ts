@@ -128,6 +128,21 @@ describe('authorising proposals into records', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual([after.awaitingMembership, after.invitation], [false, null]);
   });
 
+  test('assigning a task to an outside address invites them as Member when the switch is On, and is refused when Off', async () => {
+    const off = await authorise(owner, 'action', { inviteEmail: 'lee@partnerco.example', dueOn: '2026-11-20' });
+    assert.deepEqual([off.status, off.body.message], [400, 'That address is not in an eligible organisation domain. Outside members are not allowed in this organisation.']);
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM users WHERE email = 'lee@partnerco.example'`)).rows[0].n, 0, 'no account is made');
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM invitations WHERE email = 'lee@partnerco.example'`)).rows[0].n, 0);
+    await t.pool.query(`UPDATE sign_in_settings SET outside_members_allowed = true`);
+    const on = await authorise(owner, 'action', { inviteEmail: 'lee@partnerco.example', dueOn: '2026-11-20' });
+    assert.equal(on.status, 201, JSON.stringify(on.body));
+    const user = (await t.pool.query(`SELECT status, outside, role FROM users WHERE email = 'lee@partnerco.example'`)).rows[0];
+    assert.deepEqual([user.status, user.outside, user.role], ['invited', true, 'member']);
+    const inv = (await t.pool.query(`SELECT role, status FROM invitations WHERE email = 'lee@partnerco.example'`)).rows;
+    assert.deepEqual(inv, [{ role: 'member', status: 'invited' }]);
+    assert.match((await t.outbox('lee@partnerco.example'))[0].text_body, /Sign in with a Microsoft or Google account/);
+  });
+
   test("the records list judges an invitation's expiry by the app clock, not the database's", async () => {
     // Open on the app clock at issue, expired once the app clock passes the 7 days. Using the database's own now()
     // fails one side or the other whatever the real date is.

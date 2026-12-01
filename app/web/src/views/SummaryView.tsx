@@ -39,10 +39,13 @@ import { formatWhen } from '../format.ts';
 import { AudienceChoice, namablePeople } from './AudiencePanel.tsx';
 import { ReasonForm } from './AssistReview.tsx';
 import { Box } from '../ui/Box.tsx';
+import { PersonName } from '../ui/PersonName.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
+import { personLabel } from '../person.ts';
+import { SharingNotice } from '../ui/SharingNotice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
-const names = (people: Person[]) => people.map((p) => p.displayName).join(', ') || 'no one';
+const names = (people: Person[]) => people.map(personLabel).join(', ') || 'no one';
 
 /** "Draft shareable summary" on a Restricted source or meeting: the audience it is meant for, and what to leave out. */
 export function SummaryRequest({
@@ -312,7 +315,7 @@ export function SummaryPage({ summaryId }: { summaryId: string }) {
       <p className="meta">
         <span className="badge badge-pending">{FROM_RESTRICTED_LABEL}</span>{' '}
         {v.reviewLabel && <span className="badge badge-pending">{v.reviewLabel}</span>}{' '}
-        {v.original.kind === 'meeting' ? 'Meeting' : 'Source'}: <a href={originalHref}>{v.original.title}</a> · requested by {v.requestedBy.displayName} · {formatWhen(v.createdAt)}
+        {v.original.kind === 'meeting' ? 'Meeting' : 'Source'}: <a href={originalHref}>{v.original.title}</a> · requested by <PersonName person={v.requestedBy} /> · {formatWhen(v.createdAt)}
       </p>
       <p className="meta">
         Meant for: <strong>{v.intendedAudience.mode === 'project' ? 'Project-wide' : 'Restricted, named people'}</strong>
@@ -330,7 +333,7 @@ export function SummaryPage({ summaryId }: { summaryId: string }) {
       )}
       {v.approved && (
         <p className="meta">
-          Version {v.approved.versionNo} was approved by {v.approved.by.displayName} on {formatWhen(v.approved.at)}.
+          Version {v.approved.versionNo} was approved by <PersonName person={v.approved.by} /> on {formatWhen(v.approved.at)}.
           {v.approved.sourceId && <> <a href={`#/notes/${v.approved.sourceId}`}>Open the approved summary as a note</a></>}
         </p>
       )}
@@ -390,7 +393,7 @@ export function SummaryPage({ summaryId }: { summaryId: string }) {
                 <li key={m.id}>
                   <strong>{markKindText(m.kind)}</strong>: <q>{m.phrase}</q>
                   {' — '}
-                  {m.intended ? <span>Intended{m.intendedBy ? `, ticked by ${m.intendedBy.displayName}` : ''}</span> : <span>not yet resolved</span>}
+                  {m.intended ? <span>Intended{m.intendedBy ? <>, ticked by <PersonName person={m.intendedBy} /></> : ''}</span> : <span>not yet resolved</span>}
                   {m.places.length > 1 ? ` · appears ${m.places.length} times` : ''}
                   {!m.intended && v.canMarkIntended && (
                     <>
@@ -458,6 +461,7 @@ export function SummaryPage({ summaryId }: { summaryId: string }) {
             {approvalLines(v.approval).map((l, i) => <p key={i}>{l}</p>)}
             <p className="hint">Approving does not take back anything people have already read. Once approved, the summary can be read and used as a source by the audience above, and it is never treated as evidence.</p>
           </div>
+          {v.intendedAudience.mode === 'project' && <SharingNotice projectId={v.projectId} />}
           <ReasonForm
             legend="Approve version"
             submitLabel="Approve"

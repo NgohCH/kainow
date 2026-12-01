@@ -5,6 +5,8 @@ import { dayLabel } from '../dashboard.ts';
 import { type BatchResult, type RescheduleLine, approveAllText, lineId, rescheduleBatches, sentText, waitingTargets } from '../reschedule.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { useRequests } from './ChangeRequest.tsx';
+import { markOfField } from '../person.ts';
+import { PersonName } from '../ui/PersonName.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 /** A date as the app writes it ("7 Dec 2026"); any other words as they are. */
@@ -161,7 +163,7 @@ export function Reschedule({ projectId, parent, mayReschedule, count, titles, on
             <h3 id={`batch-${b.batchId}`} className="box-title">Reschedule waiting for approval ({b.requests.length})</h3>
             {b.mayApprove && <button className="approve" onClick={() => void approveAll(b.batchId)}>Approve all</button>}
           </div>
-          <p className="meta">Proposed by {b.requests[0].submittedBy}. {approvalsLine(b.requests[0])}.</p>
+          <p className="meta">Proposed by <PersonName person={markOfField(b.requests[0], 'submittedBy')} />. {approvalsLine(b.requests[0])}.</p>
           <ul className="plain reschedule-lines">
             {b.requests.map((r) => (
               <BatchLine key={`${r.id}:${r.version}`} request={r} title={titles.get(r.target.id) ?? (parent ? 'Shared item' : 'A task')} onChanged={done} />

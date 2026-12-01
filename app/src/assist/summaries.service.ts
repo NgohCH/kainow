@@ -13,6 +13,7 @@ import { liveMessageSql, liveSourceSql, refuseHeld } from '../history/deleted-sq
 import { STALE_EDIT } from '../discussion/threads.service';
 import { FROM_RESTRICTED_LABEL, NotesService, SUMMARY_APPROVED_LABEL, formatDay } from '../notes/notes.service';
 import { NoteTextError, normaliseText, sha256Hex } from '../notes/text';
+import { markedName, personSql, rowMark } from '../people/person-sql';
 import { type ProjectContext, ProjectAccess, canReadContent } from '../projects/access.service';
 import { grantGivesAccess } from '../projects/grants';
 import { effectiveRoles } from '../projects/membership';
@@ -246,7 +247,7 @@ export async function summaryInput(db: Db, request: AssistRequest, _material: Re
   const id = await summaryOfRequest(db, request);
   const row = id ? await loadSummaryRow(db, id) : undefined;
   if (!row) return { code: 'summary_not_found', detail: 'The summary for this request was not found, so nothing was sent to the AI.' };
-  const user = (await db.query(`SELECT id, email, display_name AS "displayName", role FROM users WHERE id = $1`, [request.requestedBy])).rows[0] as AuthUser | undefined;
+  const user = (await db.query(`SELECT id, email, display_name AS "displayName", role, outside FROM users WHERE id = $1`, [request.requestedBy])).rows[0] as AuthUser | undefined;
   const ctx = user ? await new ProjectAccess(db as unknown as Pool, () => at).load(request.projectId, user, db as PoolClient) : null;
   if (ctx && !allowed(ctx, 'summary.request')) {
     return { code: 'requester_cannot_request', detail: 'The person who asked can no longer request a summary, so nothing was sent to the AI.' };
@@ -410,13 +411,15 @@ interface VersionRow {
   omittedCategories: string[];
   createdById: string | null;
   createdByName: string | null;
+  createdByOutside: boolean | null;
+  createdByOutsideDomain: string | null;
   createdAt: Date;
 }
 
 async function versionRows(db: Db, summaryId: string): Promise<VersionRow[]> {
   const { rows } = await db.query(
     `SELECT v.id, v.version_no AS no, v.origin, v.body, v.omitted_categories AS "omittedCategories", v.created_by AS "createdById",
-            u.display_name AS "createdByName", v.created_at AS "createdAt"
+            u.display_name AS "createdByName", ${personSql('u', 'createdBy')}, v.created_at AS "createdAt"
        FROM summary_versions v LEFT JOIN users u ON u.id = v.created_by WHERE v.summary_id = $1 ORDER BY v.version_no`,
     [summaryId],
   );
@@ -444,7 +447,7 @@ const statusOf = (r: LatestRequest | undefined): SummaryStatus => (!r || r.statu
 
 async function marksOf(db: Db, versionId: string, body: string): Promise<MarkView[]> {
   const { rows } = await db.query<{ phrase: string; kind: MarkKind; intendedById: string | null; intendedByName: string | null; intendedAt: Date | null }>(
-    `SELECT k.phrase, k.kind, k.intended_by AS "intendedById", u.display_name AS "intendedByName", k.intended_at AS "intendedAt"
+    `SELECT k.phrase, k.kind, k.intended_by AS "intendedById", u.display_name AS "intendedByName", ${personSql('u', 'intendedBy')}, k.intended_at AS "intendedAt"
        FROM summary_marks k LEFT JOIN users u ON u.id = k.intended_by WHERE k.version_id = $1 ORDER BY k.kind, k.phrase`,
     [versionId],
   );
@@ -456,7 +459,7 @@ async function marksOf(db: Db, versionId: string, body: string): Promise<MarkVie
       kind: r.kind,
       places: places.map((p) => ({ start: p.start, end: p.end })),
       intended: r.intendedById !== null,
-      intendedBy: r.intendedById ? { id: r.intendedById, displayName: r.intendedByName ?? '' } : null,
+      intendedBy: r.intendedById ? { id: r.intendedById, displayName: r.intendedByName ?? '', ...rowMark(r, 'intendedBy') } : null,
       intendedAt: r.intendedAt,
     };
   });
@@ -681,7 +684,7 @@ export class SummariesService {
     }
     const r = (
       await this.pool.query<{ body: string; by: string | null }>(
-        `SELECT v.body, u.display_name AS by FROM summary_versions v LEFT JOIN users u ON u.id = $2 WHERE v.id = $1`,
+        `SELECT v.body, u.display_name AS by, ${personSql('u', 'by')} FROM summary_versions v LEFT JOIN users u ON u.id = $2 WHERE v.id = $1`,
         [row.approvedVersionId, row.approvedBy],
       )
     ).rows[0];
@@ -691,7 +694,7 @@ export class SummariesService {
       id: row.id,
       projectId: row.projectId,
       label: SUMMARY_APPROVED_LABEL,
-      approved: `Approved by ${r.by ?? 'someone'} on ${formatDay(row.approvedAt)}`,
+      approved: `Approved by ${r.by ? markedName(r.by, rowMark(r, 'by')) : 'someone'} on ${formatDay(row.approvedAt)}`,
       from: FROM_RESTRICTED_LABEL,
       sourceId: row.summarySourceId,
       body: r.body,
@@ -970,7 +973,7 @@ export class SummariesService {
   async toReview(user: AuthUser, projectId: string): Promise<SummaryListItem[]> {
     const ctx = await this.access.authorize(user, 'summary.review', projectId);
     const { rows } = await this.pool.query(
-      `SELECT ${SUMMARY_ROW}, u.display_name AS "byName",
+      `SELECT ${SUMMARY_ROW}, u.display_name AS "byName", ${personSql('u', 'byName')},
               (SELECT max(v.version_no) FROM summary_versions v WHERE v.summary_id = sm.id) AS "latestNo"
          FROM summaries sm JOIN users u ON u.id = sm.created_by
         WHERE sm.project_id = $1 AND sm.state IN ('draft', 'review_required', 'hidden') AND sm.held_case_id IS NULL
@@ -990,7 +993,7 @@ export class SummariesService {
         original: { kind: original.kind, id: original.id, title: original.title },
         state: r.state,
         label: r.state === 'draft' ? SUMMARY_DRAFT_LABEL : SUMMARY_REVIEW_LABEL,
-        requestedBy: { id: r.createdBy, displayName: r.byName },
+        requestedBy: { id: r.createdBy, displayName: r.byName, ...rowMark(r, 'byName') },
         createdAt: r.createdAt,
         latestVersionNo: latest?.no ?? null,
         openMarks: open,
@@ -1008,8 +1011,8 @@ export class SummariesService {
       id: v.id,
       no: v.no,
       origin: v.origin,
-      createdBy: v.createdById ? { id: v.createdById, displayName: v.createdByName ?? '' } : null,
-      editedByLabel: v.origin === 'human' ? `Edited by ${v.createdByName ?? 'someone'}` : null,
+      createdBy: v.createdById ? { id: v.createdById, displayName: v.createdByName ?? '', ...rowMark(v, 'createdBy') } : null,
+      editedByLabel: v.origin === 'human' ? `Edited by ${v.createdByName ? markedName(v.createdByName, rowMark(v, 'createdBy')) : 'someone'}` : null,
       createdAt: v.createdAt,
       approved,
       label: approved ? SUMMARY_APPROVED_LABEL : SUMMARY_DRAFT_LABEL,

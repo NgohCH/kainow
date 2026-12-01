@@ -6,18 +6,19 @@ import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
 import { UUID, uuidv7 } from '../common/uuid7';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { PG_POOL } from '../db/database.module';
+import { AdmissionRefused, OUTSIDE_MEMBERS_ONLY_MEMBERS, admissionCheck, isOutsideAddress, outsideMembersAllowed } from '../people/outside';
 import { loadAccessSettings } from '../organisation/access-settings';
-import { invitationEmail } from '../email/messages';
+import { invitationEmail, outsideInvitationEmail } from '../email/messages';
 import { EMAIL_NUDGE, type EmailNudge } from '../email/nudge';
 import { writeOutbox } from '../email/outbox';
 import { ProjectAccess } from './access.service';
 import { ROLE_LABEL, canManageRole } from './matrix';
 import { type ProjectRole, membershipState } from './membership';
 import { MembershipsService, checkMembershipsAfter, checkNewAppointment, cleanDates, cleanRole } from './memberships.service';
-import { OrganisationService } from './organisation.service';
 import { queueProjectSharing } from '../outputs/sharing-queue';
 import { NO_MEMBERS_ON_PARENT, checkSubProjectsAfter, lockParentFirst, refuseManagedFromParent, refuseRoleHere, syncLeadership } from './shared-leadership';
 import { requeueRefused } from '../shared-items/fan-out';
+import { NOT_OUTSIDE, addressMarks } from '../people/person-sql';
 import { forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -58,7 +59,6 @@ export class InvitationsService {
     @Inject(EMAIL_NUDGE) private readonly nudge: EmailNudge,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly access: ProjectAccess,
-    private readonly org: OrganisationService,
     private readonly memberships: MembershipsService,
   ) {}
 
@@ -125,7 +125,18 @@ export class InvitationsService {
     invite: { invitationId: string; email: string; token: string; projectId: string; projectName: string; role: ProjectRole; expiresAt: Date; actorId: string },
     at: Date,
   ): Promise<void> {
-    const m = invitationEmail(invite.projectName, ROLE_LABEL[invite.role], `${this.config.appUrl}/#/invitations/${invite.token}`, invite.expiresAt);
+    const link = `${this.config.appUrl}/#/invitations/${invite.token}`;
+    // An outside address signs in through Microsoft or Google, never with an emailed code (spec 5.2); the wording says how.
+    const m = (!(await isOutsideAddress(c, invite.email)))
+      ? invitationEmail(invite.projectName, ROLE_LABEL[invite.role], link, invite.expiresAt)
+      : outsideInvitationEmail(
+          ((await c.query(`SELECT name FROM organisation WHERE id = 1`)).rows[0]?.name as string | null) ?? 'An organisation',
+          invite.projectName,
+          ROLE_LABEL[invite.role],
+          link,
+          this.config.appUrl,
+          invite.expiresAt,
+        );
     await writeOutbox(c, {
       toUserId: null,
       toAddress: invite.email,
@@ -152,6 +163,20 @@ export class InvitationsService {
     return true;
   }
 
+  /**
+   * What the invite form asks before sending (spec 5.2): is this address outside the organisation, and may such a person
+   * be admitted now. Answers only a caller who may invite a Member to this project; writes nothing.
+   */
+  async check(user: AuthUser, projectId: string, input: Record<string, unknown>): Promise<{ outside: boolean; allowed: boolean }> {
+    const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
+    if (!EMAIL.test(email)) throw new BadRequestException('Enter the email address to invite.');
+    const ctx = await this.access.context(user, projectId);
+    const v = canManageRole({ target: 'member', roles: ctx.roles, isAdmin: ctx.isAdmin, status: ctx.project.status, via: 'invitation' });
+    if (!v.allowed) throw new ForbiddenException(v.reason);
+    const outside = await isOutsideAddress(this.pool, email);
+    return { outside, allowed: !outside || (await outsideMembersAllowed(this.pool)) };
+  }
+
   async invite(user: AuthUser, projectId: string, input: Record<string, unknown>) {
     const role = cleanRole(input.role);
     const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
@@ -165,7 +190,7 @@ export class InvitationsService {
       const v = canManageRole({ target: role, roles: ctx.roles, isAdmin: ctx.isAdmin, status: ctx.project.status, via: 'invitation' });
       if (!v.allowed) throw new ForbiddenException(v.reason);
       refuseRoleHere(ctx, role);
-      if (!(await this.org.isEligible(email))) throw new BadRequestException('That address is not in an eligible organisation domain.');
+      await admissionCheck(c, email, role);
       const { startsOn, expiresOn } = cleanDates(ctx.project.createdOn, input.startsOn, input.expiresOn);
       if (expiresOn !== null && expiresOn < ctx.today) throw new BadRequestException(ALREADY_ENDED);
       const waiting = await c.query(
@@ -197,7 +222,7 @@ export class InvitationsService {
    * `deliver` (after commit) nudges the email worker.
    */
   async issueMemberInvitation(c: PoolClient, projectId: string, email: string, actorId: string, startsOn: string, at: Date) {
-    if (!(await this.org.isEligible(email))) throw new BadRequestException('That address is not in an eligible organisation domain.');
+    await admissionCheck(c, email, 'member');
     const waiting = (
       await c.query(
         `SELECT id FROM invitations WHERE project_id = $1 AND email = $2 AND role = 'member' AND kind = 'role' AND status = 'invited' AND expires_at > $3`,
@@ -235,6 +260,7 @@ export class InvitationsService {
     const result = await this.tx(async (c) => {
       const { r } = await this.loadForManager(c, user, invitationId);
       if (r.status !== 'invited') throw new ConflictException('Only an unanswered invitation can be sent again.');
+      await admissionCheck(c, r.email, r.role);
       const name = (await c.query(`SELECT name FROM projects WHERE id = $1`, [r.project_id])).rows[0].name as string;
       const issued = await this.issue(c, { ...r, invited_by: user.id }, name, at);
       await c.query(`UPDATE invitations SET status = 'replaced', replaced_by = $2 WHERE id = $1`, [r.id, issued.id]);
@@ -263,8 +289,10 @@ export class InvitationsService {
     if (!r) throw new NotFoundException(NO_LONGER_VALID);
     const projectName = (await this.pool.query(`SELECT name FROM projects WHERE id = $1`, [r.project_id])).rows[0].name;
     const v = this.view(r, this.now());
+    // Whether the address is outside, so the page offers no emailed code (outside members never use one; review M5).
+    const outside = await isOutsideAddress(this.pool, r.email);
     return {
-      invitation: { projectName, email: v.email, role: v.role, kind: v.kind, startsOn: v.startsOn, expiresOn: v.expiresOn, expiresAt: v.expiresAt, status: v.status },
+      invitation: { projectName, email: v.email, role: v.role, kind: v.kind, startsOn: v.startsOn, expiresOn: v.expiresOn, expiresAt: v.expiresAt, status: v.status, outside },
     };
   }
 
@@ -287,7 +315,13 @@ export class InvitationsService {
       if (ctx.project.status === 'deferred' || ctx.project.status === 'closed') {
         throw new ConflictException('Invitations cannot be accepted while the project is Deferred or Closed.');
       }
-      if (!(await this.org.isEligible(r.email))) throw new ConflictException('That address is not in an eligible organisation domain.');
+      // An outsider is checked against the switch and the role, not the approved domains (spec 5.2).
+      try {
+        await admissionCheck(c, r.email, r.role);
+      } catch (err) {
+        if (!(err instanceof AdmissionRefused)) throw err;
+        throw new ConflictException(err.reason === 'outside_not_member' ? OUTSIDE_MEMBERS_ONLY_MEMBERS : NO_LONGER_VALID);
+      }
       // The account may have been disabled after this request was let in; check again now the project is locked.
       const account = (await c.query(`SELECT status FROM users WHERE id = $1`, [user.id])).rows[0];
       if (account?.status === 'disabled') throw new ForbiddenException('This account is disabled.');
@@ -329,7 +363,7 @@ export class InvitationsService {
         throw new ConflictException('A handover can only be made while the project is Draft, Planned or Active.');
       }
       if (email === user.email.toLowerCase()) throw new BadRequestException('Choose someone else to take over.');
-      if (!(await this.org.isEligible(email))) throw new BadRequestException('That address is not in an eligible organisation domain.');
+      await admissionCheck(c, email, 'pm');
       const open = await c.query(`SELECT 1 FROM invitations WHERE project_id = $1 AND kind = 'handover' AND status = 'invited' AND expires_at > $2`, [projectId, at]);
       if (open.rowCount) throw new ConflictException('A handover is already waiting; send it again or withdraw it.');
       const name = (await c.query(`SELECT name FROM projects WHERE id = $1`, [projectId])).rows[0].name as string;
@@ -399,6 +433,7 @@ export class InvitationsService {
   async listForProject(c: Pool | PoolClient, projectId: string) {
     const now = this.now();
     const { rows } = await c.query(`SELECT ${COLUMNS} FROM invitations WHERE project_id = $1 ORDER BY issued_at DESC, id`, [projectId]);
-    return (rows as InvitationRow[]).map((r) => this.view(r, now));
+    const marks = await addressMarks(c, (rows as InvitationRow[]).map((r) => r.email));
+    return (rows as InvitationRow[]).map((r) => ({ ...this.view(r, now), ...(marks.get(r.email.toLowerCase()) ?? NOT_OUTSIDE) }));
   }
 }

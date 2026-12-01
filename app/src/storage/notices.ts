@@ -56,12 +56,12 @@ export function makeStorageNotify(pool: Pool, clock: Clock): StorageNotify {
     const at = clock();
     for (const userId of recipients) {
       // The source's title is named only to people who may read the source today; everyone else hears of "a source".
-      const user = (await c.query<{ id: string; email: string; display_name: string; role: string }>(
-        `SELECT id, email, display_name, role FROM users WHERE id = $1`, [userId],
+      const user = (await c.query<{ id: string; email: string; display_name: string; role: string; outside: boolean }>(
+        `SELECT id, email, display_name, role, outside FROM users WHERE id = $1`, [userId],
       )).rows[0];
       let readable = false;
       if (user && !f.held) {
-        const who: AuthUser = { id: user.id, email: user.email, displayName: user.display_name, role: user.role };
+        const who: AuthUser = { id: user.id, email: user.email, displayName: user.display_name, role: user.role, outside: user.outside };
         readable = await audiences.assertSourceReadable(who, f.source_id, c).then(() => true, () => false);
       }
       const text = readable

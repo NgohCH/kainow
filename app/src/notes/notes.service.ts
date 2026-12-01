@@ -21,6 +21,7 @@ import { type VersionStorage, addSourceVersionFiles, versionStorage } from '../s
 import { assertInputFormatAllowed } from '../outputs/input-check';
 import { UploadRejected, readUpload } from './readers';
 import { NoteTextError, normaliseText, sha256Hex } from './text';
+import { type PersonMark, markedName, personSql, rowMark } from '../people/person-sql';
 
 /**
  * Reading and parsing a file can take a while after the controller's permission check, and access can change meanwhile
@@ -296,7 +297,7 @@ export class NotesService {
   /** Tells everyone holding PM, Deputy, Owner or Sponsor today (except the actor) that minutes await review. Titles only. */
   private async notifyReviewers(client: PoolClient, projectId: string, actorId: string, summary: string, link: string, at: Date): Promise<void> {
     // Only the memberships and today's date are used from the context, so the viewer is irrelevant.
-    const ctx = await this.access.load(projectId, { id: actorId, role: 'member' } as AuthUser, client);
+    const ctx = await this.access.load(projectId, { id: actorId, role: 'member', outside: false } as AuthUser, client);
     if (!ctx) return;
     const ids = [...new Set(ctx.rows.map((r) => r.userId))].filter(
       (id) => id !== actorId && effectiveRoles(ctx.rows, id, ctx.today).some((r) => RESTRICTED_ROLES.includes(r)),
@@ -413,7 +414,7 @@ export class NotesService {
       intendedMode: string | null;
       returnedReason: string | null;
       provenance: string | null;
-      audience: { id: string; mode: string; namedUsers: Array<{ id: string; displayName: string }>; changedAt: string | null };
+      audience: { id: string; mode: string; namedUsers: Array<{ id: string; displayName: string } & PersonMark>; changedAt: string | null };
       /** An approved shareable summary's labels (AI assist spec 7.2); null for any other source. Never names the original. */
       summary: SummaryLabels | null;
       /** False for a shareable summary: it is never evidence, so no extraction is offered on it. */
@@ -436,8 +437,8 @@ export class NotesService {
     const aud = (
       await this.pool.query(`SELECT a.mode, (SELECT max(e.at) FROM audience_events e WHERE e.audience_id = a.id) AS "changedAt" FROM audiences a WHERE a.id = $1`, [audienceId])
     ).rows[0];
-    const named = await this.pool.query<{ id: string; displayName: string }>(
-      `SELECT u.id, u.display_name AS "displayName" FROM audience_members am JOIN users u ON u.id = am.user_id WHERE am.audience_id = $1 ORDER BY u.display_name, u.id`,
+    const named = await this.pool.query<{ id: string; displayName: string } & PersonMark>(
+      `SELECT u.id, u.display_name AS "displayName", ${personSql('u')} FROM audience_members am JOIN users u ON u.id = am.user_id WHERE am.audience_id = $1 ORDER BY u.display_name, u.id`,
       [audienceId],
     );
     return {
@@ -462,7 +463,7 @@ export class NotesService {
   /** "Summary approved for sharing", "Approved by <name> on <date>" (the latest approval) and "From a restricted source". */
   private async summaryLabels(sourceId: string): Promise<SummaryLabels | null> {
     const { rows } = await this.pool.query<{ by: string | null; at: Date | null }>(
-      `SELECT u.display_name AS by, sm.approved_at AS at
+      `SELECT u.display_name AS by, ${personSql('u', 'by')}, sm.approved_at AS at
          FROM sources s JOIN summaries sm ON sm.id = s.summary_id LEFT JOIN users u ON u.id = sm.approved_by
         WHERE s.id = $1`,
       [sourceId],
@@ -471,7 +472,7 @@ export class NotesService {
     if (!r) return null;
     return {
       label: SUMMARY_APPROVED_LABEL,
-      approved: r.at ? `Approved by ${r.by ?? 'someone'} on ${formatDay(r.at)}` : null,
+      approved: r.at ? `Approved by ${r.by ? markedName(r.by, rowMark(r, 'by')) : 'someone'} on ${formatDay(r.at)}` : null,
       from: FROM_RESTRICTED_LABEL,
     };
   }
@@ -484,7 +485,7 @@ export class NotesService {
     const found = await this.pool.query(
       // A held meeting's title (history spec 7.2) is not repeated here.
       `SELECT CASE WHEN t.held_case_id IS NULL THEN t.title ELSE '(held for a suspected credential)' END AS title,
-              d.id AS "draftId", e.at AS "at", u.display_name AS "publisher"
+              d.id AS "draftId", e.at AS "at", u.display_name AS "publisher", ${personSql('u', 'publisher')}
          FROM source_versions v
          JOIN minutes_drafts d ON d.id = v.minutes_draft_id
          JOIN discussion_threads t ON t.id = d.thread_id
@@ -502,15 +503,15 @@ export class NotesService {
          UNION ALL
          SELECT m.id, m.edited_from_id, m.origin, m.created_by, c.depth + 1 FROM minutes_drafts m JOIN chain c ON m.id = c.edited_from_id
        )
-       SELECT c.origin, u.display_name AS name FROM chain c LEFT JOIN users u ON u.id = c.created_by ORDER BY c.depth`,
+       SELECT c.origin, u.display_name AS name, ${personSql('u')} FROM chain c LEFT JOIN users u ON u.id = c.created_by ORDER BY c.depth`,
       [r.draftId],
     );
-    const editors = [...new Set(chain.rows.filter((c) => c.origin === 'human' && c.name).map((c) => c.name as string))].sort();
+    const editors = [...new Set(chain.rows.filter((c) => c.origin === 'human' && c.name).map((c) => markedName(c.name as string, rowMark(c))))].sort();
     const byAi = chain.rows.some((c) => c.origin === 'ai');
     const parts = [byAi ? `Drafted by AI from meeting ${r.title}` : `Written by ${editors.join(', ')} for meeting ${r.title}`];
     if (byAi && editors.length > 0) parts.push(`edited by ${editors.join(', ')}`);
     // Who published and when come from the publication event, not from whoever created the version (a Member may have submitted it).
-    if (r.at) parts.push(`published by ${r.publisher} on ${formatDay(r.at)}`);
+    if (r.at) parts.push(`published by ${r.publisher ? markedName(r.publisher, rowMark(r, 'publisher')) : 'someone'} on ${formatDay(r.at)}`);
     return parts.join('; ');
   }
 

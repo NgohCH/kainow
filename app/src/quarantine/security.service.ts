@@ -42,6 +42,7 @@ import { stillInStorage } from '../storage/withhold';
 import { lockSweeps } from './sweep-lock';
 import { ITEM_KINDS, type ItemKind } from './registry';
 import { afterQuarantineCase, forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
+import { OUTSIDE_MEMBERS_ONLY_MEMBERS } from '../people/outside';
 
 type Db = Pool | PoolClient;
 
@@ -226,6 +227,11 @@ export class SecurityService {
       const target = await this.person(db, userId);
       if (!target) throw new NotFoundException();
       const reason = readReason(body.reason);
+      if (on) {
+        // Locked for update (not shared) because the row is changed next in this transaction.
+        const mark = await db.query<{ outside: boolean }>(`SELECT outside FROM users WHERE id = $1 FOR NO KEY UPDATE`, [userId]);
+        if (mark.rows[0]?.outside) throw new ForbiddenException(OUTSIDE_MEMBERS_ONLY_MEMBERS);
+      }
       const changed = await db.query(`UPDATE users SET security_reviewer = $2 WHERE id = $1 AND security_reviewer <> $2`, [userId, on]);
       if (!changed.rowCount) throw new ConflictException(on ? ALREADY_REVIEWER : NOT_REVIEWER);
       const at = this.now();

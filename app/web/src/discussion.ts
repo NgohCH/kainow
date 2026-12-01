@@ -2,8 +2,9 @@
 import { ApiError, api, type Membership } from './api.ts';
 import { formatWhen } from './format.ts';
 import { answersAnnouncement, mergeAnswers, type ThreadAnswerView } from './assist.ts';
+import { personLabel, type PersonMark } from './person.ts';
 
-export interface Person {
+export interface Person extends PersonMark {
   id: string;
   displayName: string;
 }
@@ -130,7 +131,7 @@ export function messageLines(m: MessageView): { byline: string; edited: boolean;
         ? `In reply to #${m.replyTo.no}: “${m.replyTo.quote}”`
         : `${m.replyTo.notice ?? 'Reply to an unavailable message'} (#${m.replyTo.no})`;
   }
-  return { byline: `#${m.no} · ${m.author.displayName} · ${formatWhen(m.createdAt)}`, edited: m.edited, text: m.text, notice: m.notice, replyLine };
+  return { byline: `#${m.no} · ${personLabel(m.author)} · ${formatWhen(m.createdAt)}`, edited: m.edited, text: m.text, notice: m.notice, replyLine };
 }
 
 export type MessageActionName = 'reply' | 'edit' | 'hide' | 'unhide' | 'delete' | 'restore';
@@ -154,7 +155,7 @@ export function messageActions(
 export function announcement(arrived: MessageView[], meId: string): string {
   const others = arrived.filter((m) => m.author.id !== meId);
   if (others.length === 0) return '';
-  return others.length === 1 ? `New message from ${others[0].author.displayName}` : `${others.length} new messages`;
+  return others.length === 1 ? `New message from ${personLabel(others[0].author)}` : `${others.length} new messages`;
 }
 
 /** The lines of the status box: the status, the settings sentence, and the last failure when there was one. */
@@ -368,7 +369,7 @@ export function readersOf(memberships: Membership[], mode: 'project' | 'restrict
   const out = new Map<string, Person>();
   for (const m of memberships) {
     if (m.state !== 'active') continue;
-    if (mode === 'project' || RESTRICTED_ROLE.has(m.role) || namedIds.includes(m.userId)) out.set(m.userId, { id: m.userId, displayName: m.displayName });
+    if (mode === 'project' || RESTRICTED_ROLE.has(m.role) || namedIds.includes(m.userId)) out.set(m.userId, { id: m.userId, displayName: m.displayName, outside: m.outside, outsideDomain: m.outsideDomain });
   }
   // A named person who has a membership that is not Active today does not read (an expired or held membership); one with no
   // membership at all is a grant holder, whom only the server's preview can confirm, so the audience's own list is trusted for them.

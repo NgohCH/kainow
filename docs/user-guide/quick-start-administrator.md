@@ -18,7 +18,7 @@ Whoever installs Kainow sends the first Administrator a one-time **setup link** 
 
 ## 2. Work through the go-live checklist
 
-Open **Settings**, then **Go-live checklist** (the Projects page also shows "Go-live: … steps done"). It has 13 steps. Kainow ticks most of them itself when they are done; a few you confirm with **Mark done**. Logos and storage are optional and can be skipped.
+Open **Settings**, then **Go-live checklist** (the Projects page also shows "Go-live: … steps done"). It has 14 steps. Kainow ticks most of them itself when they are done; a few you confirm with **Mark done**. Logos and storage are optional and can be skipped. Step 2, **Set up Microsoft sign-in and turn off everyday emailed codes**, is done on **Settings › Sign-in**: enter the Microsoft details, run **Test Microsoft sign-in**, then turn everyday emailed codes Off (see [Sign-in and outside members](24-administrators.md#sign-in-and-outside-members)). To let people from other organisations join projects, set up Google (or Microsoft accepting other organisations) and turn on **Allow outside members** under **Access and records**.
 
 The checklist covers, among others: appointing a **second Administrator**, recording the **recovery custodian**, sending a **test email**, setting the **working weekdays and holidays**, completing a **test restore of a backup**, creating a real department, admitting real users and launching the first real project. It closes by itself when everything needed is done.
 

@@ -15,7 +15,7 @@ describe('output readers', { skip: SKIP_NO_DB }, () => {
   const ids: Record<string, string> = {};
   let project: string;
   let pm: Client;
-  const person = (k: string): AuthUser => ({ id: ids[k], email: `${k}@example.org`, displayName: k, role: 'member' });
+  const person = (k: string): AuthUser => ({ id: ids[k], email: `${k}@example.org`, displayName: k, role: 'member', outside: false });
   const names = (set: Set<string>) => Object.keys(ids).filter((k) => set.has(ids[k])).sort();
 
   const grant = async (userId: string, startsOn: string, expiresOn: string) => {

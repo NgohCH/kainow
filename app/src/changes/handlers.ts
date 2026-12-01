@@ -96,6 +96,12 @@ const AUTHORISE_TERMS = [
   'plannedStart', 'startsAfter',
 ] as const;
 
+/** The person who decided a request, as an AuthUser read in full (the outside mark too), for the work done on approval. */
+export async function decidedBy(c: PoolClient, request: RequestRow): Promise<AuthUser> {
+  const { rows } = await c.query(`SELECT id, email, display_name AS "displayName", role, outside FROM users WHERE id = $1`, [request.decidedBy]);
+  return (rows[0] as AuthUser | undefined) ?? ({ id: request.decidedBy as string, email: '', displayName: '', role: 'member', outside: false } as AuthUser);
+}
+
 /** Runs `work` and undoes whatever it wrote, keeping its refusal. */
 export async function dryRun<T>(c: PoolClient, work: () => Promise<T>): Promise<T> {
   await c.query('SAVEPOINT change_validate');
@@ -145,7 +151,7 @@ export function authoriseProposalHandler(deps: { records: RecordsService; extrac
       return out;
     },
     async apply(c, ctx, target, terms, request, at) {
-      const by = { id: request.decidedBy as string } as AuthUser;
+      const by = await decidedBy(c, request);
       const made = await make(c, ctx, target, terms, by, at);
       return { record: made.record, ...(made.deliver ? { deliver: made.deliver } : {}) };
     },

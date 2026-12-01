@@ -4,7 +4,7 @@ import { Reflector } from '@nestjs/core';
 import { OrganisationState } from '../organisation/state';
 import { SAFE_METHODS, protectiveRefusal } from '../ops/protective';
 import { OperationsState } from '../ops/state';
-import { ACCESS_KEY, ALLOWED_WHEN_PROTECTIVE_KEY, BEFORE_SETUP_KEY, type Access } from './access';
+import { ACCESS_KEY, ALLOWED_WHEN_PROTECTIVE_KEY, BEFORE_SETUP_KEY, NOT_FOR_OUTSIDE_KEY, NOT_FOR_OUTSIDE_MESSAGE, type Access } from './access';
 import { AuthService } from './auth.service';
 import { readCookie } from './cookies';
 import { can } from './permissions';
@@ -66,6 +66,9 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException();
     }
     await gate();
+    if (auth.user.outside && this.reflector.getAllAndOverride<boolean | undefined>(NOT_FOR_OUTSIDE_KEY, [context.getHandler(), context.getClass()])) {
+      throw new ForbiddenException(NOT_FOR_OUTSIDE_MESSAGE);
+    }
     if (access.kind === 'action' && ![access.action, ...(access.alsoAllowed ?? [])].some((a) => can(auth.user.role, a))) {
       throw new ForbiddenException();
     }

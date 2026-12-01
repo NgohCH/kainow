@@ -133,6 +133,20 @@ describe('findings and restoring from hold', { skip: SKIP_NO_DB }, () => {
     assert.equal(notHeld.body.message, 'This membership is not On Hold.');
   });
 
+  test("restoring an outside member's held membership works with the switch Off", async () => {
+    const outsider = await seedUser(t.pool, 'lee@partnerco.example');
+    await t.pool.query(`UPDATE users SET outside = true WHERE id = $1`, [outsider]);
+    const a = await seedProject(t.pool, { status: 'active', members: [{ userId: ids.pm, role: 'pm' }, { userId: outsider, role: 'member' }] });
+    await t.pool.query(`UPDATE sign_in_settings SET outside_members_allowed = false`);
+    await admin.request('POST', `/users/${outsider}/disable`);
+    await admin.request('POST', `/users/${outsider}/enable`);
+    const mid = (await t.pool.query(`SELECT id FROM memberships WHERE project_id = $1 AND user_id = $2`, [a, outsider])).rows[0].id;
+    const pm = await t.signIn('pm@example.org');
+    const r = await pm.request('POST', `/memberships/${mid}/restore`, { reason: 'Cleared after investigation' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.membership.state, 'active');
+  });
+
   test('restore needs an enabled account and keeps the role rules', async () => {
     await admin.request('POST', `/users/${ids.mem}/disable`);
     const mid = await membershipOf(ids.mem);

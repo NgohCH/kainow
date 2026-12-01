@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, api, setCsrfToken, type User } from './api.ts';
 import { type Branding, memberOf } from './branding.ts';
+import { NOTICE_NOT_SAVED, NO_METHOD_MESSAGE, SECOND_CHECK_NOTICE, failureMessage, hashFailure, mustShowSecondCheckNotice, providerUrl, safeReturnTo, signInChoices, signedInTarget, type Provider, type SignInContext, type SignInOptions } from './signIn.ts';
 import { Invitation } from './views/Invitation.tsx';
 import { Letterhead, LogoImage } from './views/Letterhead.tsx';
 import { DeletedItemPage } from './views/DeletedItems.tsx';
@@ -36,6 +37,7 @@ import { parseThreadHash } from './discussion.ts';
 import { Leadership } from './views/Leadership.tsx';
 import { LeadershipGrants } from './views/LeadershipGrants.tsx';
 import { AccessSettings } from './views/AccessSettings.tsx';
+import { SignInSettings } from './views/SignInSettings.tsx';
 import { Analytics } from './views/Analytics.tsx';
 import { StorageSettings } from './views/StorageSettings.tsx';
 import { ReportTypes } from './views/ReportTypes.tsx';
@@ -70,32 +72,87 @@ export function go(path: string): void {
   window.location.hash = path;
 }
 
+/** The providers' own marks, on a plain button as their branding rules ask. Decorative: the words beside them name the provider. */
+function ProviderMark({ provider }: { provider: Provider }) {
+  return provider === 'microsoft' ? (
+    <svg className="provider-mark" viewBox="0 0 21 21" aria-hidden="true" focusable="false">
+      <rect x="1" y="1" width="9" height="9" fill="#f25022" />
+      <rect x="11" y="1" width="9" height="9" fill="#7fba00" />
+      <rect x="1" y="11" width="9" height="9" fill="#00a4ef" />
+      <rect x="11" y="11" width="9" height="9" fill="#ffb900" />
+    </svg>
+  ) : (
+    <svg className="provider-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+      <path fill="#ea4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" />
+      <path fill="#4285f4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z" />
+      <path fill="#fbbc05" d="M10.5 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z" />
+      <path fill="#34a853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z" />
+    </svg>
+  );
+}
+
 export function SignIn({
   onSignedIn,
   embedded = false,
   branding = null,
   initialEmail = '',
   intro,
+  context = embedded ? 'invitation' : 'normal',
+  outsideInvitation = false,
 }: {
   onSignedIn: (u: User) => void;
   embedded?: boolean;
   branding?: Branding | null;
   initialEmail?: string;
   intro?: string;
+  context?: SignInContext;
+  /** An invitation to an outside address: no emailed code is offered. */
+  outsideInvitation?: boolean;
 }) {
   // Inside another page (the invitation page) the form is a section with a level-two heading, not a second main landmark.
   const Wrapper = embedded ? 'section' : 'main';
   const Heading = embedded ? 'h2' : 'h1';
-  const [step, setStep] = useState<'email' | 'code'>('email');
+  const hash = useHash();
+  const onSignInPage = !embedded && context === 'normal';
+  // A sign-in that failed at the provider lands here with the reason in the address (spec 6.2).
+  const failed = onSignInPage ? hashFailure(hash) : null;
+  const [options, setOptions] = useState<SignInOptions | null>(null);
+  const [optionsRead, setOptionsRead] = useState(false);
+  useEffect(() => {
+    api.get<SignInOptions>('/auth/sign-in-options').then(setOptions, () => setOptions(null)).finally(() => setOptionsRead(true));
+  }, []);
+  const choices = signInChoices(options, context, { outside: outsideInvitation });
+  const providers = choices.filter((c) => c.kind !== 'email');
+  const emailChoice = choices.some((c) => c.kind === 'email');
+  // Where a provider sign-in returns to: the page that was asked for (an invitation, say), never the sign-in page itself.
+  const returnTo = hashFailure(hash) !== null || hash.startsWith('#/signed-in') ? '#/' : hash;
+
+  const [step, setStep] = useState<'choose' | 'email' | 'code'>('choose');
   const [email, setEmail] = useState(initialEmail);
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A new error is announced and, as it is the thing to act on, takes focus; after a wrong code the field is selected to retype over.
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
+  const [wrongCode, setWrongCode] = useState(0);
+  useEffect(() => {
+    if (!error) return;
+    if (wrongCode > 0 && codeRef.current) {
+      codeRef.current.focus();
+      codeRef.current.select();
+    } else errorRef.current?.focus();
+  }, [error, wrongCode]);
+  // With nothing but the emailed code to offer the form shows at once; until the options are read, nothing is guessed.
+  const current: 'wait' | 'none' | 'link' | 'choose' | 'email' | 'code' =
+    failed === 'link_code' ? 'link' : !optionsRead ? 'wait' : choices.length === 0 ? 'none' : step === 'choose' && providers.length === 0 ? 'email' : step;
+  const refused = failed && failed !== 'link_code' ? failureMessage(failed) : null;
 
   async function requestCode(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
+    setWrongCode(0);
     try {
       await api.post('/auth/request-code', { email });
       setStep('code');
@@ -115,11 +172,49 @@ export function SignIn({
       setCsrfToken(r.csrfToken);
       onSignedIn(r.user);
     } catch (err) {
+      setWrongCode((n) => n + 1);
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.');
     } finally {
       setBusy(false);
     }
   }
+
+  // The one-time proof of the address, after a first provider sign-in (spec 7): answers like /auth/verify.
+  async function verifyLink(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.post<{ user: User; csrfToken: string | null; returnTo?: string }>('/auth/oidc/link-code', { code: code.trim() });
+      setCsrfToken(r.csrfToken);
+      // Back to the page the sign-in started from (an invitation, say).
+      go(safeReturnTo(r.returnTo));
+      onSignedIn(r.user);
+    } catch (err) {
+      setWrongCode((n) => n + 1);
+      setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const codeField = (
+    <label>
+      Sign-in code
+      <input
+        ref={codeRef}
+        className="code"
+        required
+        autoFocus
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        pattern="[0-9]{6}"
+        maxLength={6}
+        value={code}
+        onChange={(e) => setCode(e.target.value)}
+      />
+    </label>
+  );
 
   const form = (
     <Wrapper className={embedded ? 'signin box' : 'signin auth-card'} aria-label={embedded ? 'Sign in' : undefined}>
@@ -134,33 +229,53 @@ export function SignIn({
       )}
       <p className="lede">{intro ?? 'Turn meeting notes into decisions and actions you have checked against the page.'}</p>
       {!embedded && <ProtectiveLine />}
-      {step === 'email' ? (
+      {refused && <p role="alert" className="warn">{refused}</p>}
+      {current === 'wait' && <p className="loading" role="status">Loading</p>}
+      {current === 'none' && <p role="status">{NO_METHOD_MESSAGE}</p>}
+      {current === 'choose' && (
+        <div className="stack sign-in-choices">
+          {providers.map((c) => (
+            <a key={c.kind} className="provider-button" href={api.url(providerUrl(c.kind as Provider, returnTo))}>
+              <ProviderMark provider={c.kind as Provider} />
+              {c.label}
+            </a>
+          ))}
+          {emailChoice && (
+            <button type="button" className="provider-button" onClick={() => setStep('email')}>
+              Sign in with an emailed code
+            </button>
+          )}
+        </div>
+      )}
+      {current === 'link' && (
+        <form onSubmit={verifyLink} className="stack">
+          <p role="status">{failureMessage('link_code')} It works once and expires in 10 minutes.</p>
+          {codeField}
+          {error && <p role="alert" className="error" tabIndex={-1} ref={errorRef}>{error}</p>}
+          <button className="primary" disabled={busy}>Sign in</button>
+          <a href="#/">Start again</a>
+        </form>
+      )}
+      {current === 'email' && (
         <form onSubmit={requestCode} className="stack">
           <label>
             Work email
-            <input type="email" required autoFocus autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input type="email" required autoFocus={!refused} autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
           </label>
-          {error && <p role="alert" className="error">{error}</p>}
+          {error && <p role="alert" className="error" tabIndex={-1} ref={errorRef}>{error}</p>}
           <button className="primary" disabled={busy}>Email me a sign-in code</button>
+          {providers.length > 0 && (
+            <button type="button" className="quiet" onClick={() => { setStep('choose'); setError(null); }}>
+              Choose another way to sign in
+            </button>
+          )}
         </form>
-      ) : (
+      )}
+      {current === 'code' && (
         <form onSubmit={verify} className="stack">
           <p>If {email} has an account, a 6-digit code is on its way. It works once and expires in 10 minutes.</p>
-          <label>
-            Sign-in code
-            <input
-              className="code"
-              required
-              autoFocus
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-            />
-          </label>
-          {error && <p role="alert" className="error">{error}</p>}
+          {codeField}
+          {error && <p role="alert" className="error" tabIndex={-1} ref={errorRef}>{error}</p>}
           <button className="primary" disabled={busy}>Sign in</button>
           <button type="button" className="quiet" onClick={() => { setStep('email'); setCode(''); setError(null); }}>
             Use a different email
@@ -170,6 +285,19 @@ export function SignIn({
     </Wrapper>
   );
   return embedded ? form : <AuthFrame>{form}</AuthFrame>;
+}
+
+/**
+ * The first-sign-in notice of an outside member (spec 6.5): shown until they dismiss it, then remembered in their
+ * preferences so it never comes back.
+ */
+function SecondCheckNotice({ onDismiss }: { onDismiss: () => void }) {
+  return (
+    <section className="ops-banner second-check-notice" aria-label="Keep your account safe">
+      <p>{SECOND_CHECK_NOTICE}</p>
+      <button type="button" onClick={onDismiss}>Got it</button>
+    </section>
+  );
 }
 
 /**
@@ -222,6 +350,12 @@ export function App() {
     );
   }, []);
 
+  // The provider's callback lands on #/signed-in: once the session is read, go on to the page asked for (re-checked here).
+  const landing = signedInTarget(hash);
+  useEffect(() => {
+    if (landing !== null && user !== undefined) go(user ? landing : '#/');
+  }, [landing, user]);
+
   // Until the organisation is set up the server refuses everything below; it is read once setup is finished.
   const member = memberOf(user, brandingRead, branding);
 
@@ -229,6 +363,10 @@ export function App() {
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
   const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [prefsFailed, setPrefsFailed] = useState(false);
+  // The first-sign-in notice: closed for this visit once dismissed, whether or not saving that succeeded.
+  const [noticeSeen, setNoticeSeen] = useState<'no' | 'seen' | 'unsaved'>('no');
+  // A different person signing in without a reload sees the notice afresh.
+  useEffect(() => setNoticeSeen('no'), [user?.id]);
   const saver = useRef(createPrefsSaver((next) => api.put<Prefs>('/me/preferences', next), setPrefs)).current;
   useEffect(() => {
     setPrefsLoaded(false);
@@ -297,7 +435,7 @@ export function App() {
     go('#/');
   }, []);
 
-  if (user === undefined || (user !== null && !brandingRead)) return <p className="loading">Loading</p>;
+  if (user === undefined || (user !== null && !brandingRead)) return <p className="loading" role="status">Loading</p>;
   // An invitation link works before sign-in: it shows the invitation and then asks the person to sign in.
   const invitation = /^#\/invitations\/([A-Za-z0-9_-]{20,})$/.exec(hash);
   const setupLink = /^#\/setup\/([A-Za-z0-9_-]{20,})$/.exec(hash);
@@ -367,13 +505,14 @@ export function App() {
   else if (isAdmin && (adminPage === 'admin/analytics' || path === '#/analytics')) page = <Analytics hash={hash} />;
   else if (isAdmin && adminPage === 'admin/analytics/definitions') page = <Definitions />;
   else if (isAdmin && adminPage === 'admin/operations') page = <Operations />;
+  else if (isAdmin && /^#\/settings\/sign-in(\?.*)?$/.test(hash)) page = <SignInSettings hash={hash} />;
   else if (isAdmin && hash === '#/settings') page = <SettingsHub reviewer={reviewer} />;
   else if (path === '#/leadership' && hasGrant) page = <Leadership hash={hash} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onChange={savePrefs} />;
   else if (quarantineCase) page = <CasePage key={quarantineCase[1]} caseId={quarantineCase[1]} />;
   else if (securityPage) page = <SecurityReviewPage />;
   else if (hash === '#/notifications') page = <Notifications />;
-  else if (hash === '#/my-ai-usage') page = <MyAiUsage />;
-  else if (hash === PROFILE_HREF) page = <MyProfile prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} orgColour={branding?.colour ?? null} />;
+  else if (hash === '#/my-ai-usage' && user.outside !== true) page = <MyAiUsage />;
+  else if (hash === PROFILE_HREF) page = <MyProfile prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} orgColour={branding?.colour ?? null} outside={user.outside === true} />;
   else if (searching) page = <Search hash={hash} />;
   else if (summary) page = <SummaryPage key={summary[1]} summaryId={summary[1]} />;
   else if (thread) page = <Thread key={thread.threadId} projectId={thread.projectId} threadId={thread.threadId} meId={user.id} messageNo={thread.messageNo} answerId={answerIdFromHash(hash)} />;
@@ -382,21 +521,35 @@ export function App() {
   else if (note) page = <NoteDetail sourceId={note.sourceId} versionNo={note.versionNo} place={note.place} />;
   else if (duplicating) page = <DuplicateProject key={duplicating} projectId={duplicating} meId={user.id} />;
   else if (project) page = <ProjectPage key={project.projectId} projectId={project.projectId} meId={user.id} tab={project.tab as ProjectView} itemId={project.itemId} prefs={prefs} prefsReady={prefsLoaded} prefsFailed={prefsFailed} onPrefs={savePrefs} />;
-  else if (path === '#/projects' || parseHistoryHash(hash)) page = <Projects isAdmin={isAdmin} history={parseHistoryHash(hash)} hash={hash} />;
+  else if (path === '#/projects' || parseHistoryHash(hash)) page = <Projects isAdmin={isAdmin} outside={user.outside === true} history={parseHistoryHash(hash)} hash={hash} />;
   else if (path === '#/my-tasks') page = <MyTasks hash={hash} meId={user.id} meName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} />;
   else if (path === '#/needs-you') page = <NeedsYou hash={hash} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} />;
   else if (path === '#/reviews') page = <Reviews />;
   else page = <Home hash={hash} userName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onChange={savePrefs} />;
 
+  const secondCheck = noticeSeen === 'no' && prefsLoaded && mustShowSecondCheckNotice(user, prefs);
+  const dismissNotice = () => {
+    setNoticeSeen('seen');
+    // The notice is gone: focus goes to the page's main heading, not back to the top of the page.
+    setTimeout(() => {
+      const target = document.querySelector<HTMLElement>('#main h1') ?? document.getElementById('main');
+      target?.setAttribute('tabindex', '-1');
+      target?.focus();
+    }, 0);
+    // Not saved: it stays closed for this visit and says so; the reason is not logged.
+    void savePrefs({ ...prefs, notices: { ...prefs.notices, secondCheck: true } }).catch(() => setNoticeSeen('unsaved'));
+  };
   return (
     <AppShell
       hash={hash}
       branding={branding}
       userName={user.displayName}
-      access={{ isAdmin, hasGrant, maintainer, reviewer }}
+      access={{ isAdmin, hasGrant, maintainer, reviewer, outside: user.outside === true }}
       onSignOut={signOut}
       onSignOutEverywhere={signOutEverywhere}
     >
+      {secondCheck && <SecondCheckNotice onDismiss={dismissNotice} />}
+      {noticeSeen === 'unsaved' && <p role="status" className="meta">{NOTICE_NOT_SAVED} <button type="button" className="quiet" onClick={() => setNoticeSeen('seen')}>Dismiss</button></p>}
       {page}
     </AppShell>
   );

@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, type ChildMemberParent, type InvitationRow, type Membership, type Project, isChildMemberView } from '../api.ts';
 import { formatWhen, plural } from '../format.ts';
 import {
@@ -74,6 +74,8 @@ import { ParentOverview } from './ParentOverview.tsx';
 import { SharedItems, SharedItemsCommon } from './SharedItems.tsx';
 import { SubProjects } from './SubProjects.tsx';
 import { forecastLine } from './Gantt.tsx';
+import { PersonName } from '../ui/PersonName.tsx';
+import { OUTSIDE_INVITE_NOTICE, OUTSIDE_NOT_ALLOWED, askableAddress, rolesFor, secondCheckText, type AddressCheck, type PersonMark } from '../person.ts';
 
 /** What the address shows: a tab's key (`resources/report` sits under Resources), `run`, one run's review under Proposals, or `task`, one task's page under Work. */
 export type ProjectView = 'overview' | 'grid' | 'sub-projects' | 'shared-items' | 'announcements' | 'resources' | 'resources/report' | 'people' | 'discussion' | 'notes' | 'proposals' | 'work' | 'drafts' | 'review' | 'settings' | 'ai' | 'feedback' | 'closing' | 'deadline-review' | 'deleted' | 'timeline' | 'outputs' | 'run' | 'task';
@@ -202,7 +204,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
     ...new Map(
       project.memberships
         .filter((m) => m.state === 'active' || m.state === 'scheduled')
-        .map((m) => [m.userId, { userId: m.userId, displayName: m.displayName, email: m.email }]),
+        .map((m) => [m.userId, { userId: m.userId, displayName: m.displayName, email: m.email, outside: m.outside, outsideDomain: m.outsideDomain }]),
     ).values(),
   ];
   const open = ['draft', 'planned', 'active'].includes(project.status);
@@ -249,7 +251,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           {project.contributingDepartments.length > 0 && (
             <div><dt>Participating departments</dt><dd>{project.contributingDepartments.map((d) => d.name).join(', ')}</dd></div>
           )}
-          <div><dt>Project Manager</dt><dd>{pms.length > 0 ? pms.map((m) => m.displayName).join(', ') : 'Not appointed'}</dd></div>
+          <div><dt>Project Manager</dt><dd>{pms.length > 0 ? pms.map((m, i) => <Fragment key={m.id}>{i > 0 && ', '}<PersonName person={m} /></Fragment>) : 'Not appointed'}</dd></div>
           {isParent && <div><dt>Sub-projects</dt><dd>{contentAllowed ? <a href={`${base}/sub-projects`}>{plural(project.subProjectCount ?? 0, 'sub-project')}</a> : plural(project.subProjectCount ?? 0, 'sub-project')}</dd></div>}
           {project.parent && (
             <div>
@@ -263,7 +265,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           {project.parent && project.lead !== undefined && (
             <div>
               <dt>Sub-project lead</dt>
-              <dd>{project.lead ? (project.lead.marked ? project.lead.displayName : `No lead — ${project.lead.displayName} stands in`) : 'No lead'}</dd>
+              <dd>{project.lead ? (project.lead.marked ? <PersonName person={project.lead} /> : <>No lead — <PersonName person={project.lead} /> stands in</>) : 'No lead'}</dd>
             </div>
           )}
           {project.copiedFrom && <div><dt>Origin</dt><dd><CopiedFromLabel from={project.copiedFrom} /></dd></div>}
@@ -354,7 +356,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           status={project.status}
           isParent={isParent}
           people={{
-            people: people.map((p) => ({ userId: p.userId, displayName: p.displayName })),
+            people: people.map((p) => ({ userId: p.userId, displayName: p.displayName, outside: p.outside, outsideDomain: p.outsideDomain })),
             departments: [project.owningDepartment, ...project.contributingDepartments],
           }}
         />
@@ -693,7 +695,7 @@ function Overview({ project, act, contentAllowed }: { project: Project; act: Act
 }
 
 /** A task as the Overview reads it from `GET /projects/:id/records`. */
-interface OverviewTask { id: string; title: string; dueOn: string; status: TaskStatus; assignee: { displayName: string } }
+interface OverviewTask { id: string; title: string; dueOn: string; status: TaskStatus; assignee: { displayName: string } & PersonMark }
 
 /**
  * The top of the Overview (spec 7.5): on the left what needs this person's attention in this project; on the right the
@@ -742,7 +744,7 @@ function OverviewGlance({ project, contentAllowed, dashboard }: { project: Proje
   const dueColumns: Column<OverviewTask>[] = [
     { key: 'task', header: 'Task', sortValue: (t) => t.title.toLowerCase(), cell: (t) => <a href={taskHref(project.id, t.id)}>{t.title}</a> },
     { key: 'due', header: 'Due', sortValue: (t) => t.dueOn, cell: (t) => (t.dueOn === today ? `Today, ${dayLabel(t.dueOn)}` : dayLabel(t.dueOn)) },
-    { key: 'assignee', header: 'Assignee', sortValue: (t) => t.assignee.displayName.toLowerCase(), cell: (t) => t.assignee.displayName },
+    { key: 'assignee', header: 'Assignee', sortValue: (t) => t.assignee.displayName.toLowerCase(), cell: (t) => <PersonName person={t.assignee} /> },
     { key: 'status', header: 'Status', sortValue: (t) => TASK_STATUS_LABEL[t.status], cell: (t) => <StatusLabel meaning={TASK_STATUS_MEANING[t.status]} word={TASK_STATUS_LABEL[t.status]} /> },
   ];
 
@@ -970,8 +972,9 @@ function People({ project, act }: { project: Project; act: Act }) {
       sortValue: (m) => m.displayName.toLowerCase(),
       cell: (m) => (
         <span>
-          {m.displayName}
+          <PersonName person={m} />
           <span className="meta work-parent">{m.email}</span>
+          {m.secondCheck && <span className="meta work-parent">{secondCheckText(m.secondCheck)}</span>}
         </span>
       ),
     },
@@ -1000,13 +1003,13 @@ function People({ project, act }: { project: Project; act: Act }) {
     { key: 'actions', header: 'Actions', wide: true, cell: (m) => <MemberActions m={m} project={project} act={act} /> },
   ];
   const pastColumns: Column<Membership>[] = [
-    { key: 'person', header: 'Person', sortValue: (m) => m.displayName.toLowerCase(), cell: (m) => m.displayName },
+    { key: 'person', header: 'Person', sortValue: (m) => m.displayName.toLowerCase(), cell: (m) => <PersonName person={m} /> },
     { key: 'role', header: 'Role', sortValue: (m) => roleLabel(m.role), cell: (m) => roleLabel(m.role) },
     { key: 'from', header: 'From', sortValue: (m) => m.startsOn, cell: (m) => m.startsOn },
     { key: 'state', header: 'State', cell: () => <StatusLabel meaning="off" word="Revoked" /> },
   ];
   const invitationColumns: Column<InvitationRow>[] = [
-    { key: 'email', header: 'Email', sortValue: (i) => i.email.toLowerCase(), cell: (i) => i.email },
+    { key: 'email', header: 'Email', sortValue: (i) => i.email.toLowerCase(), cell: (i) => (i.outside ? <span>{i.email}<span className="meta work-parent">Outside · {i.outsideDomain}</span></span> : i.email) },
     { key: 'role', header: 'Role', sortValue: (i) => roleLabel(i.role), cell: (i) => (i.kind === 'handover' ? 'Project Manager (handover)' : roleLabel(i.role)) },
     {
       key: 'status',
@@ -1156,10 +1159,34 @@ function InviteForm({ project, roles, act }: { project: Project; roles: ProjectR
   const [role, setRole] = useState<ProjectRole>(roles.includes('member') ? 'member' : roles[0]);
   const [startsOn, setStartsOn] = useState(today);
   const [expiresOn, setExpiresOn] = useState('');
+  // Whether the typed address is outside the organisation (spec 5.2), asked of the server once it looks like an address.
+  const [check, setCheck] = useState<{ email: string } & AddressCheck | null>(null);
+  useEffect(() => {
+    const typed = email.trim().toLowerCase();
+    if (!askableAddress(typed)) {
+      setCheck(null);
+      return;
+    }
+    let stale = false;
+    const timer = setTimeout(() => {
+      api.post<AddressCheck>(`/projects/${project.id}/invitations/check`, { email: typed }).then(
+        (r) => !stale && setCheck({ email: typed, ...r }),
+        // The send is checked again by the server; without an answer the form simply says nothing extra.
+        () => !stale && setCheck(null),
+      );
+    }, 400);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [email, project.id]);
+  const asked = check && check.email === email.trim().toLowerCase() ? check : null;
+  const offered = rolesFor(roles, asked);
+  const chosenRole = offered.includes(role) ? role : (offered[0] ?? role);
   async function submit(e: FormEvent) {
     e.preventDefault();
     const ok = await act(
-      () => api.post(`/projects/${project.id}/invitations`, { email, displayName: displayName || null, role, startsOn, expiresOn: expiresOn || null }),
+      () => api.post(`/projects/${project.id}/invitations`, { email, displayName: displayName || null, role: chosenRole, startsOn, expiresOn: expiresOn || null }),
       (r) => ((r as { delivered?: boolean }).delivered === false ? 'The email was not sent. Send again.' : `Invitation sent to ${email}. It expires in seven days.`),
     );
     if (ok) {
@@ -1180,8 +1207,8 @@ function InviteForm({ project, roles, act }: { project: Project; roles: ProjectR
         </label>
         <label>
           Role
-          <select value={role} onChange={(e) => setRole(e.target.value as ProjectRole)}>
-            {roles.map((r) => (
+          <select value={chosenRole} onChange={(e) => setRole(e.target.value as ProjectRole)}>
+            {offered.map((r) => (
               <option key={r} value={r}>
                 {roleLabel(r)}
               </option>
@@ -1197,8 +1224,10 @@ function InviteForm({ project, roles, act }: { project: Project; roles: ProjectR
           <input type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
         </label>
       </div>
+      {asked?.outside && asked.allowed && <p className="sharing-notice" role="status"><strong>{OUTSIDE_INVITE_NOTICE.lead}</strong> {OUTSIDE_INVITE_NOTICE.body}</p>}
+      {asked?.outside && !asked.allowed && <p className="warn" role="status">{OUTSIDE_NOT_ALLOWED}</p>}
       <button className="primary">Send invitation</button>
-      <p className="meta">The person signs in with a code sent to that address, then accepts. Only addresses in an eligible organisation domain can be invited.</p>
+      <p className="meta">The person signs in, then accepts. An outside Member signs in with a Microsoft or Google account that uses this email address.{asked?.outside && asked.allowed ? '' : ' Unless outside members are allowed, only addresses in an eligible organisation domain can be invited.'}</p>
     </form>
   );
 }

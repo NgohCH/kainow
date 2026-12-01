@@ -87,7 +87,7 @@ describe('Deleted content never leaks to a Member or an Audit grant holder witho
   };
   const personal = async (userId: string) => ({
     kind: 'personal' as const,
-    ctx: (await t.app.get(ProjectAccess).load(project, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member' }))!,
+    ctx: (await t.app.get(ProjectAccess).load(project, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member', outside: false }))!,
   });
 
   // ---- how each kind of item is made, deleted and shown ----

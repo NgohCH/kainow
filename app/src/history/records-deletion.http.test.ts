@@ -320,7 +320,7 @@ describe('deleting and restoring authorised records', { skip: SKIP_NO_DB }, () =
     const digest = await buildDigest(t.pool, project, ids.ada, t.clock.now());
     assert.ok(!digest.body.includes('Order kestrel valves'));
     // Ask material.
-    const ctx = (await t.app.get(ProjectAccess).load(project, { id: ids.ada, email: 'ada@example.org', displayName: 'ada', role: 'member' }))!;
+    const ctx = (await t.app.get(ProjectAccess).load(project, { id: ids.ada, email: 'ada@example.org', displayName: 'ada', role: 'member', outside: false }))!;
     const material = await findMaterial(t.pool, { kind: 'personal', ctx }, ['kestrel']);
     const recordIds = material.map((m) => m.recordId);
     for (const id of [gone, sub, q]) assert.ok(!recordIds.includes(id), `material held ${id}`);
