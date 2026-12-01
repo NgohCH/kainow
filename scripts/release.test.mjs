@@ -83,7 +83,7 @@ describe('scripts/release.mjs', { skip }, () => {
   }
 
   /** A bare origin plus a work clone on main with a signed-release-ready layout. */
-  function setup({ signers, key, changelog = CHANGELOG, tags = [] }) {
+  function setup({ signers, key, changelog = CHANGELOG, tags = [], email = 'feedback@example.org' }) {
     const id = ++n;
     const origin = join(root, `origin${id}.git`);
     const work = join(root, `work${id}`);
@@ -107,6 +107,8 @@ describe('scripts/release.mjs', { skip }, () => {
     put('app/web/package.json', JSON.stringify({ name: 'kainow-web', version: '1.1.0' }, null, 2) + '\n');
     put('compose.yaml', COMPOSE.replace(/0\.0\.0/g, '1.1.0'));
     put('CHANGELOG.md', changelog);
+    put('app/web/src/release-info.ts', `export const RELEASE_FEEDBACK = { issuesUrl: 'https://example.org/issues', email: '${email}' } as const;
+`);
     put('release/release-signers', signers.map((k) => k.line).join('\n') + '\n');
     git(work, 'add', '-A');
     git(work, 'commit', '-q', '-m', 'initial');
@@ -264,5 +266,75 @@ describe('scripts/release.mjs', { skip }, () => {
     assert.match(r.stdout, /Push v1\.2\.0 to origin and create the GitHub release\? \(yes\/no\)/);
     assert.equal(sh('git', ['tag', '-l'], origin).stdout.trim(), '');
     assert.equal(git(origin, 'rev-parse', 'main'), headBefore);
+  });
+
+  const RC_LOG = '# Changelog\n\n## 0.1.0-rc.1\n\n- the test release\n\n## 0.1.0\n\n- final\n';
+
+  it('accepts a release candidate version, refuses rc.0 and other suffixes', () => {
+    const key = newKey('k10');
+    const { work } = setup({ signers: [key], key, changelog: RC_LOG, email: '' });
+    assert.equal(release(work, '0.1.0-rc.0', '--dry-run').code, 2);
+    assert.equal(release(work, '0.1.0-rc.01', '--dry-run').code, 2);
+    assert.equal(release(work, '0.1.0-beta.1', '--dry-run').code, 2);
+    const clone = join(root, 'rc-clone');
+    const r = release(work, '0.1.0-rc.1', '--dry-run', '--clone-dir', clone);
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    assert.equal(JSON.parse(readFileSync(join(clone, 'app/package.json'), 'utf8')).version, '0.1.0-rc.1');
+    assert.equal(JSON.parse(readFileSync(join(clone, 'app/package-lock.json'), 'utf8')).packages[''].version, '0.1.0-rc.1');
+    assert.match(readFileSync(join(clone, 'compose.yaml'), 'utf8'), /image: kainow-app:0\.1\.0-rc\.1\b/);
+    assert.equal(git(clone, 'log', '-1', '--format=%s'), 'Release v0.1.0-rc.1');
+    const raw = git(clone, 'cat-file', 'tag', 'v0.1.0-rc.1');
+    assert.match(raw, /- the test release/);
+  });
+
+  it('a final release is refused while the feedback email is empty; a candidate is not', () => {
+    const key = newKey('k11');
+    const { work } = setup({ signers: [key], key, changelog: RC_LOG, email: '' });
+    const r = release(work, '0.1.0', '--dry-run');
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /Set the feedback email in app\/web\/src\/release-info\.ts before a final release/);
+    const withEmail = setup({ signers: [key], key, changelog: RC_LOG });
+    assert.equal(release(withEmail.work, '0.1.0', '--dry-run').code, 0);
+  });
+
+  it('orders candidates numerically and a final after its candidates', () => {
+    const key = newKey('k12');
+    const { work } = setup({ signers: [key], key, changelog: RC_LOG.replace('0.1.0-rc.1', '0.1.0-rc.11'), tags: ['v0.1.0-rc.9', 'v0.1.0-rc.10'] });
+    assert.match(release(work, '0.1.0-rc.10', '--dry-run').stderr, /not greater/);
+    assert.equal(release(work, '0.1.0-rc.11', '--dry-run').code, 0);
+    const after = setup({ signers: [key], key, changelog: RC_LOG, tags: ['v0.1.0-rc.1', 'v0.1.0'] });
+    assert.match(release(after.work, '0.1.0-rc.2', '--dry-run').stderr, /not greater/);
+  });
+
+  it('the previous tag is the highest by number (rc.10 after rc.9)', () => {
+    const old = newKey('k13a');
+    const fresh = newKey('k13b');
+    const { work } = setup({ signers: [old], key: fresh, changelog: RC_LOG.replace('0.1.0-rc.1', '0.1.0-rc.11') });
+    git(work, 'tag', 'v0.1.0-rc.9');
+    writeFileSync(join(work, 'release/release-signers'), fresh.line + '\n');
+    git(work, 'commit', '-q', '-am', 'fresh key only');
+    git(work, 'tag', 'v0.1.0-rc.10');
+    git(work, 'push', '-q', 'origin', 'main');
+    const r = release(work, '0.1.0-rc.11', '--dry-run');
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+  });
+
+  it('gh release create gets --prerelease for a candidate and not for a final', () => {
+    const key = newKey('k14');
+    const fake = join(root, 'fake-gh.mjs');
+    const out = join(root, 'gh-args.txt');
+    writeFileSync(fake, `import { appendFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(out)}, JSON.stringify(process.argv.slice(2)) + String.fromCharCode(10));\n`);
+    const run = (work, v) => spawnSync('node', [SCRIPT, v], { cwd: work, env: { ...ENV, KAINOW_RELEASE_GH_SCRIPT: fake }, input: 'yes\n', encoding: 'utf8', windowsHide: true });
+    const a = setup({ signers: [key], key, changelog: RC_LOG });
+    const ra = run(a.work, '0.1.0-rc.1');
+    assert.equal(ra.status, 0, ra.stdout + ra.stderr);
+    const b = setup({ signers: [key], key, changelog: RC_LOG });
+    const rb = run(b.work, '0.1.0');
+    assert.equal(rb.status, 0, rb.stdout + rb.stderr);
+    const calls = readFileSync(out, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.deepEqual(calls[0].slice(0, 3), ['release', 'create', 'v0.1.0-rc.1']);
+    assert.ok(calls[0].includes('--prerelease'));
+    assert.deepEqual(calls[1].slice(0, 3), ['release', 'create', 'v0.1.0']);
+    assert.ok(!calls[1].includes('--prerelease'));
   });
 });

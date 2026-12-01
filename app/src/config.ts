@@ -162,7 +162,7 @@ export interface ReleaseSource {
   repo: string;
   api: string;
 }
-export const DEFAULT_RELEASE_REPO = 'NgohCH/kainow';
+export const DEFAULT_RELEASE_REPO = 'NgohCH/sawitclean';
 export const DEFAULT_RELEASE_API = 'https://api.github.com';
 
 export function releaseSourceFrom(env: NodeJS.ProcessEnv): ReleaseSource {

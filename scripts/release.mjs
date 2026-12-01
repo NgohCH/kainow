@@ -2,12 +2,13 @@
 /**
  * Kainow release script (10b spec 4.2). Run from the repository root:
  *
- *   node scripts/release.mjs <X.Y.Z> [--dry-run] [--clone-dir <dir>]
+ *   node scripts/release.mjs <X.Y.Z | X.Y.Z-rc.N> [--dry-run] [--clone-dir <dir>]
  *
  * Checks, sets the version, commits "Release vX.Y.Z", makes an SSH-signed annotated
  * tag whose message is the CHANGELOG.md section, verifies it exactly as an
  * installation will, then (without --dry-run) asks before pushing and creating the
- * GitHub release. --dry-run does the work in a throwaway clone and pushes nothing.
+ * GitHub release (a pre-release for a candidate X.Y.Z-rc.N; a final release also needs the
+ * feedback email in app/web/src/release-info.ts). --dry-run does the work in a throwaway clone and pushes nothing.
  * No dependencies. Exit 0 ok, 1 refused or failed, 2 usage.
  */
 import { spawnSync } from 'node:child_process';
@@ -39,11 +40,24 @@ function must(cwd, args) {
 }
 
 const slash = (p) => p.replace(/\\/g, '/');
+// X.Y.Z or X.Y.Z-rc.N (N >= 1, no leading zeros); the same pattern as migration 0053 and app/src/updater/version.ts.
+const VERSION_RE = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-rc\.([1-9][0-9]*))?$/;
+/** [major, minor, patch, rc]; rc is Infinity for a final, so a final sorts after its candidates. */
 const parseV = (s) => {
-  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(s);
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+  const m = VERSION_RE.exec(s);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? Infinity : Number(m[4])] : null;
 };
-const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+const fmtV = (v) => `${v[0]}.${v[1]}.${v[2]}${v[3] === Infinity ? '' : `-rc.${v[3]}`}`;
+const isRc = (version) => /-rc\./.test(version);
+const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || (a[3] === b[3] ? 0 : a[3] < b[3] ? -1 : 1);
+
+/** The feedback email in app/web/src/release-info.ts, read as text (no TypeScript import); '' when empty, null when unreadable. */
+function feedbackEmail(repo) {
+  const file = join(repo, 'app/web/src/release-info.ts');
+  if (!existsSync(file)) return null;
+  const m = /email:\s*(['"`])([^'"`]*)\1/.exec(readFileSync(file, 'utf8'));
+  return m ? m[2].trim() : null;
+}
 
 /** The text of the `## X.Y.Z` (or `## vX.Y.Z`, `## X.Y.Z - date`) section, or null when absent or empty. */
 function changelogSection(text, version) {
@@ -109,7 +123,7 @@ function setJsonVersion(file, version, alsoRoot) {
  * build the release over the running version's images (final review I2; the installation refuses it too).
  */
 function setComposeTags(text, version) {
-  const out = text.replace(/^(\s*image:\s*kainow-[a-z0-9-]+:)\d+\.\d+\.\d+(\s*)$/gm, `$1${version}$2`);
+  const out = text.replace(/^(\s*image:\s*kainow-[a-z0-9-]+:)(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-rc\.[1-9][0-9]*)?(\s*)$/gm, `$1${version}$2`);
   const lines = out.split(/\r?\n/).filter((l) => /^\s*image:\s*["']?kainow-/.test(l));
   const want = new RegExp(String.raw`^\s*image:\s*kainow-[a-z0-9-]+:` + version.replace(/\./g, String.raw`\.`) + String.raw`\s*$`);
   const stale = lines.filter((l) => !want.test(l));
@@ -134,13 +148,14 @@ function checks(repo, version) {
   const want = parseV(version);
   const tags = must(repo, ['tag', '-l', 'v*'])
     .split('\n')
-    .map((t) => /^v(\d+\.\d+\.\d+)$/.exec(t.trim()))
+    .map((t) => /^v(.+)$/.exec(t.trim()))
     .filter(Boolean)
-    .map((m) => parseV(m[1]));
+    .map((m) => parseV(m[1]))
+    .filter(Boolean);
   for (const t of tags) {
-    if (cmp(want, t) <= 0) refuse(`Version ${version} is not greater than the existing release v${t.join('.')}.`);
+    if (cmp(want, t) <= 0) refuse(`Version ${version} is not greater than the existing release v${fmtV(t)}.`);
   }
-  const previous = tags.length ? `v${tags.sort(cmp).at(-1).join('.')}` : null;
+  const previous = tags.length ? `v${fmtV(tags.sort(cmp).at(-1))}` : null;
   const signers = join(repo, SIGNERS);
   if (!existsSync(signers)) refuse(`${SIGNERS} is missing.`);
   const signingKey = git(repo, ['config', '--get', 'user.signingkey']).stdout.trim();
@@ -148,6 +163,9 @@ function checks(repo, version) {
   const pub = signingPublicKey(repo, signingKey);
   if (!pub) refuse('Cannot read the public key for git user.signingkey.');
   if (!signerKeys(signers).includes(pub)) refuse(`The signing key is not listed in ${SIGNERS}.`);
+  if (!isRc(version) && !feedbackEmail(repo)) {
+    refuse('Set the feedback email in app/web/src/release-info.ts before a final release.');
+  }
   const log = join(repo, 'CHANGELOG.md');
   const section = existsSync(log) ? changelogSection(readFileSync(log, 'utf8'), version) : null;
   if (section === null) refuse(`CHANGELOG.md has no section "## ${version}" with content.`);
@@ -223,7 +241,7 @@ async function main(argv) {
   const cloneDir = ci === -1 ? null : args[ci + 1];
   const rest = args.filter((a, i) => a !== '--dry-run' && a !== '--clone-dir' && !(ci !== -1 && i === ci + 1));
   if (rest.length !== 1 || !parseV(rest[0]) || (ci !== -1 && !cloneDir)) {
-    console.error('Usage: node scripts/release.mjs <X.Y.Z> [--dry-run] [--clone-dir <dir>]');
+    console.error('Usage: node scripts/release.mjs <X.Y.Z | X.Y.Z-rc.N> [--dry-run] [--clone-dir <dir>]');
     return 2;
   }
   const version = rest[0];
@@ -257,7 +275,10 @@ async function main(argv) {
       return 1;
     }
     must(repo, ['push', 'origin', 'main', tag]);
-    const gh = run('gh', ['release', 'create', tag, '--notes-file', notes], repo, { stdio: ['inherit', 'inherit', 'inherit'] });
+    const ghArgs = ['release', 'create', tag, '--notes-file', notes, ...(isRc(version) ? ['--prerelease'] : [])];
+    // KAINOW_RELEASE_GH_SCRIPT: a node script standing in for gh (tests only).
+    const fake = process.env.KAINOW_RELEASE_GH_SCRIPT;
+    const gh = run(fake ? process.execPath : 'gh', fake ? [fake, ...ghArgs] : ghArgs, repo, { stdio: ['inherit', 'inherit', 'inherit'] });
     if (gh.code !== 0) {
       console.error(`Pushed, but "gh release create ${tag}" failed. Create the GitHub release by hand.`);
       return 1;
