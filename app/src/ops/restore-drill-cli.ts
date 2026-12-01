@@ -1,6 +1,6 @@
 import { Pool } from 'pg';
 import { loadProtectedKey } from '../quarantine/protected-key';
-import { loadOpsConfig } from './config';
+import { PROTECTED_KEY_REQUIRED, loadOpsConfig } from './config';
 import { runRestoreDrill } from './drill';
 import { PgTools } from './pg-tools';
 import { defaultStatfs } from './storage-check';
@@ -21,6 +21,10 @@ async function main(): Promise<number> {
   let keyProblem = false;
   const protectedKey = loadProtectedKey(config.protectedKeyFile, () => (keyProblem = true));
   if (keyProblem) console.error('The protected key file could not be read; sealed values present are counted as failed.');
+  if (config.requireProtectedKey && !protectedKey) {
+    console.error(PROTECTED_KEY_REQUIRED);
+    return 2;
+  }
   const pool = new Pool({ connectionString: config.databaseUrl });
   pool.on('error', () => undefined); // an idle client dropping must not crash the run; the next query reports it
   try {

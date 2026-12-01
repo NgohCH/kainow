@@ -272,25 +272,43 @@ describe('the protected source area: backup, drill, reading, restore', { skip: S
     assert.equal((await pool.query(`SELECT count(*)::int AS n FROM notifications WHERE kind = 'source_file_missing'`)).rows[0].n, 1);
   });
 
-  test('R29: any other download failure fails the run source_files_failed, naming the stored-file ids', async (t) => {
+  test('M6: any other download failure no longer throws the set away: the run succeeds degraded, names the ids and stays drillable', async (t) => {
     if (!needTools(t)) return;
     await approveArea();
-    await storedFile('Kept in storage.');
+    const kept = await storedFile('Kept in storage.');
     const edited = await storedFile('Edited in the library.');
     fake.changeContent(drive.driveId, edited.itemId, Buffer.from('Somebody changed this file.'));
     const denied = await storedFile('Access refused.');
     fake.fault({ method: 'GET', pathIncludes: `${denied.itemId}/content` }, '403', 10);
     const r = await backup();
-    assert.equal(r.code, 1);
-    assert.match(r.out[r.out.length - 1], /^run \S+ failed source_files_failed$/);
-    assert.equal(r.row.failure_code, 'source_files_failed');
-    const text = SOURCE_TEXT.failed([edited.id, denied.id]);
-    assert.equal(text, `Some source files could not be copied. Not copied (2): stored file ${edited.id}, ${denied.id}.`);
-    assert.equal(r.row.failure_detail, text);
-    assert.equal(r.row.files_not_copied, 2, 'the same count as its text');
+    assert.equal(r.code, 0, [...r.out, ...r.err].join('\n'));
+    assert.match(r.out[r.out.length - 1], /^run \S+ succeeded$/);
+    assert.equal(r.row.outcome, 'succeeded');
+    assert.equal(r.row.failure_code, null);
+    assert.deepEqual([r.row.files_total, r.row.files_new, r.row.files_not_copied, r.row.files_failed], [3, 1, 2, 2]);
+    assert.ok(Number(r.row.live_database_bytes) > 0, 'the live database size is recorded');
+    assert.doesNotMatch(r.row.set_name, /-incomplete$/, 'the set keeps its name and stays restorable');
     assert.ok(r.err.includes(SOURCE_TEXT.failedFile(edited.id)) && r.err.includes(SOURCE_TEXT.failedFile(denied.id)), r.err.join('\n'));
+    assert.ok(r.err.includes(SOURCE_TEXT.degraded([edited.id, denied.id])), r.err.join('\n'));
     assert.ok(!r.err.join('\n').includes('Edited in the library'));
-    assert.match(r.row.set_name, /-incomplete$/);
+    assert.deepEqual(
+      (await manifestOf(r.runId)).sourceFiles.map((f) => [f.storedFileId, f.copied, f.reason]),
+      [[kept.id, true, undefined], [edited.id, false, 'failed'], [denied.id, false, 'failed']],
+    );
+    // One urgent notice naming the files by id; the audit event counts them.
+    const notice = (await pool.query(`SELECT summary, urgent FROM notifications WHERE kind = 'backup_degraded' AND user_id = $1`, [admin])).rows;
+    assert.equal(notice.length, 1);
+    assert.equal(notice[0].urgent, true);
+    assert.ok(notice[0].summary.includes(SOURCE_TEXT.failed([edited.id, denied.id])), notice[0].summary);
+    assert.equal((await pool.query(`SELECT count(*)::int AS n FROM notifications WHERE kind = 'backup_failed'`)).rows[0].n, 0);
+    const audit = (await pool.query(`SELECT detail FROM audit_events WHERE action = 'ops.backup_succeeded' AND subject_id = $1`, [r.runId])).rows[0];
+    assert.equal(audit.detail.filesFailed, 2);
+    // The degraded set drills: its database part restores, the failed files are listed as not copied.
+    const d = await drill();
+    assert.equal(d.code, 0, [...d.out, ...d.err].join('\n'));
+    assert.equal(d.row.outcome, 'passed');
+    assert.equal(check(d.row, 'source_files')?.result, 'passed');
+    assert.match(check(d.row, 'source_files')?.detail ?? '', /2 listed files were not copied by the backup/);
   });
 
   test('a file already flagged Missing or Changed does not fail the run; the note counts it', async (t) => {

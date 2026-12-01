@@ -46,6 +46,7 @@ import {
   locationWords,
   resumeCheckWords,
   runOutcomeWords,
+  monitorLines,
 } from '../operations.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
@@ -177,7 +178,7 @@ function RunsTable({ runs }: { runs: BackupRun[] }) {
       sortValue: (r) => r.outcome,
       cell: (r) => (
         <>
-          <Word tone={r.outcome === 'succeeded' ? 'good' : r.outcome === 'failed' ? 'bad' : 'warn'}>{runOutcomeWords(r)}</Word>
+          <Word tone={r.outcome === 'succeeded' && !r.filesFailed ? 'good' : r.outcome === 'failed' ? 'bad' : 'warn'}>{runOutcomeWords(r)}</Word>
           {r.failureText && <span className="meta"> {r.failureText}</span>}
         </>
       ),
@@ -876,13 +877,22 @@ export function Operations() {
         </div>
       </Box>
 
-      <Box title="Health" headingLevel={3} meaning={data.health.migrationsCurrent ? 'ok' : 'failing'}>
+      <Box title="Health" headingLevel={3} meaning={data.health.migrationsCurrent && !data.health.monitor?.problems.length ? 'ok' : 'failing'}>
         <div className="stack">
           <ul className="plain">
             <li>Database: <Word tone="good">Up</Word></li>
             <li>Database structure: <Word tone={data.health.migrationsCurrent ? 'good' : 'bad'}>{data.health.migrationsCurrent ? 'Matches this version of Kainow' : 'Does not match this version of Kainow'}</Word></li>
             <li>Last sweep: {when(data.health.lastSweepAt)}</li>
+            {data.health.monitor &&
+              monitorLines(data.health.monitor).map((l) => (
+                <li key={l.key}>
+                  {l.label}: <Word tone={l.attention ? 'bad' : 'good'}>{l.value}</Word>
+                </li>
+              ))}
           </ul>
+          {!!data.health.monitor?.problems.length && (
+            <p className="meta">Every Enterprise Administrator gets one urgent notice when one of these needs attention, and again only after it has cleared and come back.</p>
+          )}
           {data.health.queues.length > 0 && (
             <DataTable
               caption="Job queues"

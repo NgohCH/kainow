@@ -16,6 +16,8 @@ const GB = 1024 ** 3;
 const MIN = 60_000;
 const NOW = new Date('2026-11-21T12:00:00Z');
 const FLOOR = OPS_DEFAULTS.safeFloorGb * GB;
+/** Resume needs the floor plus 2 GB (M6, hysteresis): the mode is entered below the floor itself. */
+const RESUME_AT = FLOOR + 2 * GB;
 
 /** The 409 body, or a failure when the call did not refuse with 409. */
 async function conflict(p: Promise<unknown>): Promise<{ code: string; message: string; failing?: string[] }> {
@@ -58,8 +60,8 @@ describe('resume from protective mode', { skip: SKIP_NO_DB }, () => {
   const failing = async () => (await resumeChecks(pool, NOW, OPS_DEFAULTS)).filter((c) => !c.ok).map((c) => c.name);
   const state = async () => (await pool.query('SELECT protective, reason, since, changed_by FROM operations_state')).rows[0];
 
-  test('the five checks are named and ordered; all pass with a fresh reading at the floor and no backup running', async () => {
-    await reading(MIN, FLOOR);
+  test('the five checks are named and ordered; all pass with a fresh reading at the floor plus 2 GB and no backup running', async () => {
+    await reading(MIN, RESUME_AT);
     const checks = await resumeChecks(pool, NOW, OPS_DEFAULTS);
     assert.deepEqual(checks, [
       { name: 'reading_fresh', ok: true },
@@ -77,8 +79,8 @@ describe('resume from protective mode', { skip: SKIP_NO_DB }, () => {
   test('fresh means strictly younger than 10 minutes; only the latest reading counts', async () => {
     await reading(10 * MIN, 50 * GB);
     assert.deepEqual(await failing(), ['reading_fresh'], 'exactly 10 minutes old is not fresh');
-    await reading(10 * MIN - 1, FLOOR - 1);
-    assert.deepEqual(await failing(), ['space_above_floor'], 'the newer reading is below the floor');
+    await reading(10 * MIN - 1, RESUME_AT - 1);
+    assert.deepEqual(await failing(), ['space_above_floor'], 'the newer reading is below the floor plus 2 GB');
   });
 
   test('an unmeasurable latest reading fails the space check', async () => {
@@ -86,10 +88,10 @@ describe('resume from protective mode', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(await failing(), ['space_above_floor']);
   });
 
-  test('the floor is the setting in GB of 1024^3 bytes', async () => {
-    await reading(MIN, 7 * GB - 1);
+  test('the floor is the setting in GB of 1024^3 bytes, plus the 2 GB margin', async () => {
+    await reading(MIN, 9 * GB - 1);
     assert.deepEqual((await resumeChecks(pool, NOW, { ...OPS_DEFAULTS, safeFloorGb: 7 })).filter((c) => !c.ok).map((c) => c.name), ['space_above_floor']);
-    await reading(MIN - 1, 7 * GB);
+    await reading(MIN - 1, 9 * GB);
     assert.deepEqual((await resumeChecks(pool, NOW, { ...OPS_DEFAULTS, safeFloorGb: 7 })).filter((c) => !c.ok).map((c) => c.name), []);
   });
 
@@ -123,14 +125,20 @@ describe('resume from protective mode', { skip: SKIP_NO_DB }, () => {
     assert.equal((await state()).protective, true);
   });
 
+  test('M6: no flapping. A disk back just above the floor (not yet the floor plus 2 GB) cannot resume', async () => {
+    await reading(MIN, FLOOR + GB);
+    assert.deepEqual((await conflict(resume(pool, a1, 'Disk extended', NOW))).failing, ['space_above_floor']);
+    assert.equal((await state()).protective, true);
+  });
+
   test('refuses with 409 naming no_backup_running while a backup runs', async () => {
     await reading(MIN, 50 * GB);
     await pool.query(`INSERT INTO backup_runs (id, kind, started_at, outcome) VALUES ($1, 'manual', $2, 'running')`, [uuidv7(), NOW]);
     assert.deepEqual((await conflict(resume(pool, a1, 'Disk extended', NOW))).failing, ['no_backup_running']);
   });
 
-  test('a fresh reading at the floor and no running backup: the mode ends, recorded and audited, the other administrators told', async () => {
-    await reading(MIN, FLOOR);
+  test('a fresh reading at the floor plus 2 GB and no running backup: the mode ends, recorded and audited, the other administrators told', async () => {
+    await reading(MIN, RESUME_AT);
     let invalidated = 0;
     const r = await resume(pool, a1, '  Disk extended by 50 GB  ', NOW, { state: { invalidate: () => invalidated++ } });
     assert.deepEqual(r, { resumed: true, at: NOW });

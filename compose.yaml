@@ -39,11 +39,17 @@ services:
       driver: json-file
       options: { max-size: 10m, max-file: "3" }
 
-  # Runs once at every start and applies any new database migrations, then exits.
+  # Runs once at every start and applies any new database migrations, then exits. On an existing database new migrations
+  # wait for the update gate (INSTALL.md, "Updating by hand"): a pre-update backup from the last 6 hours and
+  # KAINOW_APPROVE_UPDATE set in .env to the level it names (the updater's own install needs neither). Until then it
+  # exits with a message and api and worker do not start. A first install is migrated at once.
   migrate:
     <<: *kainow
     restart: "no"
     command: ["node", "dist/db/migrate-cli.js"]
+    environment:
+      <<: *kainow-env
+      KAINOW_APPROVE_UPDATE: ${KAINOW_APPROVE_UPDATE:-}
     depends_on:
       db: { condition: service_healthy }
 
@@ -103,7 +109,12 @@ services:
       KAINOW_REQUIRE_PROTECTED_KEY: ${KAINOW_REQUIRE_PROTECTED_KEY:-false}
       KAINOW_RELEASE_REPO: ${KAINOW_RELEASE_REPO:-}
       KAINOW_RELEASE_API: ${KAINOW_RELEASE_API:-}
+      KAINOW_DB_DATA_DIR: /pgdata
     # The protected key: the same two lines as on api, in compose.override.yaml; see the note there.
+    volumes:
+      # Only measured (as on ops): the worker reads the database disk's free space itself every 5 minutes, so protective
+      # mode does not depend on the server's cron alone.
+      - kainow-db:/pgdata:ro
     depends_on:
       migrate: { condition: service_completed_successfully }
 
@@ -125,6 +136,9 @@ services:
       KAINOW_BACKUP_DIR_LABEL: ${KAINOW_BACKUP_DIR:-not set}
       KAINOW_BACKUP_KEY_FILE: /run/secrets/kainow-backup.key
       KAINOW_DB_DATA_DIR: /pgdata
+      # As on api and worker: true makes the drill, restore and restore-source-files refuse to run without the protected
+      # key (the backup still runs and warns).
+      KAINOW_REQUIRE_PROTECTED_KEY: ${KAINOW_REQUIRE_PROTECTED_KEY:-false}
       # Protected key: needed once the protected source area is in use. Set in compose.override.yaml (see the note on api).
     volumes:
       # The folder must be writable by uid 1000 (the node user); INSTALL.md gives the chown line.

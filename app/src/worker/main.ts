@@ -28,6 +28,7 @@ import { runningVersion } from '../common/version';
 import { checkReleases } from '../updater/release-check';
 import { QUEUES, startQueues } from './queues';
 import { registerSchedules } from './schedules';
+import { startWorkerLoop } from './heartbeat';
 import { DbStorageConnectorFactory } from '../storage/connector-factory';
 import { type StorageDeps, runStorageDaily } from '../storage/jobs';
 import { makeStorageNotify } from '../storage/notices';
@@ -135,9 +136,18 @@ async function main(): Promise<void> {
     },
   };
   await registerSchedules(boss, { sweep, dispatcher, analysis, quarantine: quarantineJob, storage, operations, opsSweep: () => runOpsSweep(pool, clock()), releaseCheck });
+  // The heartbeat, the monitoring alerts and the worker's own database disk reading (review M6, M8): see heartbeat.ts.
+  const stopLoop = startWorkerLoop({
+    pool,
+    clock,
+    version: runningVersion(),
+    dbDataDir: process.env.KAINOW_DB_DATA_DIR?.trim() || '/pgdata',
+    log: (m) => console.warn(m),
+  });
   console.log(`kainow worker started (at most ${AI_CONCURRENCY} AI jobs at once in this process; the AI places setting is the real limit)`);
 
   const stop = async (): Promise<void> => {
+    stopLoop();
     await boss.stop({ graceful: true, timeout: 10000 });
     await pool.end();
     process.exit(0);

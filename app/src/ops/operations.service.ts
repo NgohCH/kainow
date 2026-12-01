@@ -13,6 +13,7 @@ import { BOSS_SCHEMA } from '../worker/queues';
 import { OPS_FAILURES, codeMigrationLevel, currentMigrationLevel } from './common';
 import { DRILL_AGAIN_TEXT, drillAgainReason } from './drill-again';
 import { type StorageLevel, levelFor } from './levels';
+import { type MonitorView, monitorView } from './monitor';
 import { PROTECTIVE_BANNER, UPDATE_BANNER } from './protective';
 import { type OpsSettings, loadOpsSettings } from './settings';
 import { type BackupStatus, INTERRUPTED_AFTER_MS, type RunRow, backupStatus } from './status';
@@ -39,6 +40,10 @@ export interface BackupRunView {
   durationSeconds: number | null;
   /** The size of the ENCRYPTED database dump in the set (not the live database's size). */
   databaseEncryptedBytes: number | null;
+  /** The live database's size when the backup was taken (M6); null for runs before 0052. */
+  databaseLiveBytes: number | null;
+  /** Source files that could not be copied: a succeeded run with some is degraded (its database part is whole). */
+  filesFailed: number | null;
   filesTotal: number | null;
   filesNew: number | null;
   filesNewBytes: number | null;
@@ -123,6 +128,8 @@ export interface OperationsView {
     migrationsCurrent: boolean;
     lastSweepAt: Date | null;
     queues: { name: string; queued: number; active: number; failed24h: number }[];
+    /** Monitoring (review M8): worker heartbeat, email, storage calls, revocations, the job queue; `problems` are on now. */
+    monitor: MonitorView;
   };
   /** The status strip's Updates item (10b spec 11); the web words it. */
   updates: UpdatesSummary;
@@ -180,6 +187,8 @@ function toRun(r: Record<string, unknown>, now: Date): BackupRunView {
     failureText: failureCode ? ((OPS_FAILURES as Record<string, string>)[failureCode] ?? null) : null,
     durationSeconds: finishedAt ? Math.max(0, Math.round((finishedAt.getTime() - startedAt.getTime()) / 1000)) : null,
     databaseEncryptedBytes: num(r.database_bytes),
+    databaseLiveBytes: num(r.live_database_bytes),
+    filesFailed: num(r.files_failed),
     filesTotal: num(r.files_total),
     filesNew: num(r.files_new),
     filesNewBytes: num(r.files_new_bytes),
@@ -215,7 +224,7 @@ export function safeFolderLabel(label: string | null): string | null {
 }
 
 const RUN_COLUMNS = `id, kind, started_at, finished_at, outcome, failure_code, database_bytes, files_total, files_new, files_new_bytes,
-  files_not_copied, source_area, key_id, folder_label, expired_at`;
+  files_not_copied, source_area, key_id, folder_label, expired_at, files_failed, live_database_bytes`;
 
 @Injectable()
 export class OperationsService {
@@ -396,7 +405,7 @@ export class OperationsService {
         )
       ).rows.map((r) => ({ name: r.name as string, queued: r.queued as number, active: r.active as number, failed24h: r.failed24h as number }));
     }
-    return { database: 'up', migrationsCurrent, lastSweepAt, queues };
+    return { database: 'up', migrationsCurrent, lastSweepAt, queues, monitor: await monitorView(this.pool, now) };
   }
 
   /** The banner: protective mode for everyone; backup and storage warnings for Enterprise Administrators only. */
