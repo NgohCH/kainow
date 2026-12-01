@@ -10,9 +10,5 @@ export default defineConfig({
   // The version shown on "About this test release" (D155).
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   build: { outDir: 'dist', sourcemap: false },
-  server: {
-    // The known issues are read from docs/release at the repository root.
-    fs: { allow: ['../..'] },
-    proxy: { '/api': { target: 'http://localhost:3000', rewrite: (p) => p.replace(/^\/api/, '') } },
-  },
+  server: { proxy: { '/api': { target: 'http://localhost:3000', rewrite: (p) => p.replace(/^\/api/, '') } } },
 });
