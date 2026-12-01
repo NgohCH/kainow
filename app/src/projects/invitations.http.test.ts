@@ -213,12 +213,17 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
       assert.deepEqual(await t.outbox('lee@partnerco.example'), []);
     });
 
-    test('the invitation email to an outside address says "Sign in with a Microsoft or Google account that uses this email address."', async () => {
+    test('the invitation email to an outside address explains, step by step, how to sign in with their own address', async () => {
       await allow(true);
       await invite({ email: 'lee@partnerco.example' });
       await invite({ email: 'kim@example.com' });
       const outside = (await t.outbox('lee@partnerco.example'))[0];
-      assert.match(outside.text_body, /Sign in with a Microsoft or Google account that uses this email address\./);
+      assert.match(outside.text_body, /HOW TO SIGN IN/);
+      assert.match(outside.text_body, /a Google or Microsoft account whose sign-in name is this email address: lee@partnerco\.example/);
+      assert.match(outside.text_body, /You do not need a Gmail or Outlook mailbox/);
+      assert.match(outside.text_body, /accounts\.google\.com\/signup/);
+      assert.match(outside.text_body, /signup\.live\.com/);
+      assert.match(outside.text_body, /2-step verification/);
       assert.match(outside.text_body, /has invited you to the project "Project"/);
       assert.match(outside.text_body, /http:\/\/localhost:3000\n/, 'it links to the sign-in page');
       assert.doesNotMatch(outside.text_body, /code Kainow emails you/);
