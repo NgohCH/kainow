@@ -49,7 +49,8 @@ function licenceOf(pj: PackageJson): string {
 
 function authorOf(pj: PackageJson): string | null {
   const a = pj.author;
-  if (typeof a === 'string') return a.replace(/\s*<[^>]*>|\s*\([^)]*\)/g, '').trim() || null;
+  // "Name <email> (url)": the name is everything before the first "<" or "(".
+  if (typeof a === 'string') return a.split(/[<(]/, 1)[0].trim() || null;
   if (a && typeof a === 'object') return (a as { name?: string }).name ?? null;
   return null;
 }
