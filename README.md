@@ -127,4 +127,6 @@ https://github.com/NgohCH/kainow
 
 ## Licence
 
-GNU Affero General Public License version 3 only (AGPL-3.0-only). See [`LICENSE`](LICENSE). Checking the repository's licence notices is a task before go-live and has not been done for the MVP.
+Copyright (C) 2026 Ngoh Chee Hung.
+
+GNU Affero General Public License version 3 only (AGPL-3.0-only). See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). A built copy of Kainow also carries `THIRD-PARTY-NOTICES.txt`, and serves all three without sign-in; its About page (linked from every page's footer and the sign-in page) shows the version and links to the source code of the running version (AGPL-3.0 section 13; the link is set with `KAINOW_SOURCE_URL`, see [INSTALL.md, "Licence and source code"](INSTALL.md#licence-and-source-code)). The check behind this is recorded in [`docs/R20-REPOSITORY-NOTICES-CHECK-2026-12-01.md`](docs/R20-REPOSITORY-NOTICES-CHECK-2026-12-01.md).

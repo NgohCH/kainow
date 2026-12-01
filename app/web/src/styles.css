@@ -274,7 +274,8 @@ a.spend { color: var(--accent-deep); text-decoration: underline; }
 .spend-warn { color: var(--rust); }
 .person-spend { display: none; padding: 0 0 0.6rem; margin-bottom: 0.6rem; border-bottom: 1px solid var(--rule); }
 
-.person-menu { position: relative; min-width: 0; }
+/* The person button never shrinks below its initial: at 375 px the logo gives way instead, so the bar never scrolls sideways. */
+.person-menu { position: relative; flex: none; }
 .person-button { display: inline-flex; align-items: center; gap: 0.5rem; max-width: min(14rem, 100%); min-width: 0; padding: 0.25rem 0.6rem 0.25rem 0.25rem; border-color: var(--rule); border-radius: 999px; color: var(--ink); font-weight: 500; }
 .person-button[aria-expanded='true'] { border-color: var(--accent); }
 .person-initial { display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--accent); color: var(--accent-contrast); font-weight: 700; flex: none; }
@@ -581,6 +582,7 @@ mark { background: var(--marker-wash); color: inherit; font-weight: 700; padding
 .notif-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.4rem; }
 .notif-toolbar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
 .pref-project { margin: 0 0 1rem; }
+.pref-project legend { max-width: 100%; overflow-wrap: anywhere; }
 .pref-project label { display: flex; gap: 0.4rem; align-items: center; font-weight: 400; }
 .pref-status { min-height: 1.5rem; margin: 0.25rem 0; }
 .away-form { max-width: 32rem; margin-top: 1rem; }
@@ -1472,3 +1474,12 @@ button.chart-toggle[aria-pressed="true"] { font-weight: 700; }
 .arrange-tray-words { display: flex; flex-direction: column; gap: 0.15rem; flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
 .arrange-tray-add { display: flex; flex-direction: column; align-items: flex-end; gap: 0.2rem; max-width: 100%; }
 .arrange-tray-add .meta { text-align: right; }
+
+/* About Kainow (R20): version, licence, the source code link and the notices; linked from every page's footer and the sign-in page. */
+.auth-foot { padding: 1.25rem 0 0; }
+.about-version { font-family: var(--serif); font-size: 1.1rem; margin: 0 0 0.25rem; }
+.about-links { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.6rem; }
+.about-links li { overflow-wrap: anywhere; }
+.about-links a { font-weight: 600; }
+.about-url { display: block; color: var(--muted); font-size: 0.8125rem; overflow-wrap: anywhere; }
+.about-card .box { margin: 1rem 0 0; }
