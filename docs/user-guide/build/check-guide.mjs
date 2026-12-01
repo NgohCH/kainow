@@ -7,7 +7,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ALLOWED_HOSTS = ['example.org', 'example.com', 'github.com'];
-const ALLOWED_URL_PREFIXES = ['https://github.com/NgohCH/kainow'];
+const ALLOWED_URL_PREFIXES = ['https://github.com/NgohCH/sawitclean'];
 
 const exists = (p) => access(p).then(() => true, () => false);
 

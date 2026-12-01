@@ -37,7 +37,7 @@ export function testReleaseContent({ version, feedback, knownIssuesMarkdown }: {
         paragraphs: [
           `Version ${version} is an early release for people to install and try on their own, so that what does not work well shows up before a wider release. It is not yet the finished product.`,
           'Use it with sample or low-stakes material first. Things may change between test releases.',
-          'This installation sends nothing anywhere by itself.',
+          'Kainow sends no usage data or feedback anywhere by itself. It checks GitHub for new releases, and sends email and AI requests only as you set it up.',
         ],
       },
       {

@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'release.mjs');
 const NULL_DEVICE = process.platform === 'win32' ? 'NUL' : '/dev/null';
 const ENV = { ...process.env, GIT_CONFIG_GLOBAL: NULL_DEVICE, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
+const SAWITCLEAN = 'https://github.com/NgohCH/sawitclean.git';
 const slash = (p) => p.replace(/\\/g, '/');
 
 function sh(cmd, args, cwd, input) {
@@ -83,7 +84,7 @@ describe('scripts/release.mjs', { skip }, () => {
   }
 
   /** A bare origin plus a work clone on main with a signed-release-ready layout. */
-  function setup({ signers, key, changelog = CHANGELOG, tags = [], email = 'feedback@example.org', security }) {
+  function setup({ signers, key, changelog = CHANGELOG, tags = [], email = 'feedback@example.org', security, remote = SAWITCLEAN }) {
     const id = ++n;
     const origin = join(root, `origin${id}.git`);
     const work = join(root, `work${id}`);
@@ -97,7 +98,9 @@ describe('scripts/release.mjs', { skip }, () => {
       ['tag.gpgsign', 'false'],
       ['user.signingkey', key.priv],
     ]) git(work, 'config', k, v);
-    git(work, 'remote', 'add', 'origin', slash(origin));
+    // origin is configured as the real release repository; insteadOf sends its traffic to the temp bare repository.
+    git(work, 'remote', 'add', 'origin', remote);
+    git(work, 'config', `url.${slash(origin)}.insteadOf`, remote);
     const put = (rel, text) => {
       mkdirSync(dirname(join(work, rel)), { recursive: true });
       writeFileSync(join(work, rel), text);
@@ -105,6 +108,7 @@ describe('scripts/release.mjs', { skip }, () => {
     put('app/package.json', JSON.stringify({ name: 'kainow-app', version: '1.1.0', private: true }, null, 2) + '\n');
     put('app/package-lock.json', JSON.stringify({ name: 'kainow-app', version: '1.1.0', lockfileVersion: 3, packages: { '': { name: 'kainow-app', version: '1.1.0' } } }, null, 2) + '\n');
     put('app/web/package.json', JSON.stringify({ name: 'kainow-web', version: '1.1.0' }, null, 2) + '\n');
+    put('app/web/package-lock.json', JSON.stringify({ name: 'kainow-web', version: '1.1.0', lockfileVersion: 3, packages: { '': { name: 'kainow-web', version: '1.1.0' } } }, null, 2) + '\n');
     put('compose.yaml', COMPOSE.replace(/0\.0\.0/g, '1.1.0'));
     put('CHANGELOG.md', changelog);
     put('app/web/src/release-info.ts', `export const RELEASE_FEEDBACK = { issuesUrl: 'https://example.org/issues', email: '${email}' } as const;
@@ -196,9 +200,12 @@ describe('scripts/release.mjs', { skip }, () => {
     for (const f of ['app/package.json', 'app/web/package.json']) {
       assert.equal(JSON.parse(readFileSync(join(clone, f), 'utf8')).version, '1.2.0', f);
     }
-    const lock = JSON.parse(readFileSync(join(clone, 'app/package-lock.json'), 'utf8'));
-    assert.equal(lock.version, '1.2.0');
-    assert.equal(lock.packages[''].version, '1.2.0');
+    for (const f of ['app/package-lock.json', 'app/web/package-lock.json']) {
+      const lock = JSON.parse(readFileSync(join(clone, f), 'utf8'));
+      assert.equal(lock.version, '1.2.0', f);
+      assert.equal(lock.packages[''].version, '1.2.0', f);
+    }
+    assert.equal(git(clone, 'status', '--porcelain'), '', 'every versioned file is in the release commit');
     const compose = readFileSync(join(clone, 'compose.yaml'), 'utf8');
     for (const name of ['kainow-app', 'kainow-ops', 'kainow-updater']) assert.match(compose, new RegExp(`image: ${name}:1\\.2\\.0\\b`));
     assert.match(compose, /image: postgres:16\b/);
@@ -300,7 +307,7 @@ describe('scripts/release.mjs', { skip }, () => {
 
   it('a final release is refused while SECURITY.md has the placeholder or another address; a candidate is not', () => {
     const key = newKey('k11b');
-    const marker = 'Email <feedback email: to be added before v0.1.0>\n';
+    const marker = 'Email `<feedback email: to be added before v0.1.0>`\n';
     const a = setup({ signers: [key], key, changelog: RC_LOG, security: marker });
     const r = release(a.work, '0.1.0', '--dry-run');
     assert.equal(r.code, 1);
@@ -309,6 +316,22 @@ describe('scripts/release.mjs', { skip }, () => {
     assert.match(release(b.work, '0.1.0', '--dry-run').stderr, /Put the feedback email in SECURITY\.md/);
     const c = setup({ signers: [key], key, changelog: RC_LOG, security: marker });
     assert.equal(release(c.work, '0.1.0-rc.1', '--dry-run').code, 0);
+  });
+
+  it('refuses when origin is not NgohCH/sawitclean (https or ssh), and accepts the ssh form of sawitclean', () => {
+    const key = newKey('k15');
+    for (const remote of ['https://github.com/NgohCH/kainow.git', 'git@github.com:NgohCH/kainow.git', 'https://github.com/NgohCH/sawitclean-old.git']) {
+      const { work } = setup({ signers: [key], key, changelog: RC_LOG, remote });
+      const r = release(work, '0.1.0-rc.1', '--dry-run');
+      assert.equal(r.code, 1, r.stdout + r.stderr);
+      assert.match(r.stderr, /not NgohCH\/sawitclean/);
+    }
+    const pushElsewhere = setup({ signers: [key], key, changelog: RC_LOG });
+    git(pushElsewhere.work, 'config', 'remote.origin.pushurl', 'https://github.com/NgohCH/kainow.git');
+    assert.match(release(pushElsewhere.work, '0.1.0-rc.1', '--dry-run').stderr, /pushurl.*not NgohCH\/sawitclean/);
+    const ssh = setup({ signers: [key], key, changelog: RC_LOG, remote: 'git@github.com:NgohCH/sawitclean.git' });
+    const ok = release(ssh.work, '0.1.0-rc.1', '--dry-run');
+    assert.equal(ok.code, 0, ok.stdout + ok.stderr);
   });
 
   it('orders candidates numerically and a final after its candidates', () => {

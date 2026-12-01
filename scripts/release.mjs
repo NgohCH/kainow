@@ -4,7 +4,7 @@
  *
  *   node scripts/release.mjs <X.Y.Z | X.Y.Z-rc.N> [--dry-run] [--clone-dir <dir>]
  *
- * Checks, sets the version, commits "Release vX.Y.Z", makes an SSH-signed annotated
+ * Checks (origin must be NgohCH/sawitclean, https or ssh), sets the version, commits "Release vX.Y.Z", makes an SSH-signed annotated
  * tag whose message is the CHANGELOG.md section, verifies it exactly as an
  * installation will, then (without --dry-run) asks before pushing and creating the
  * GitHub release (a pre-release for a candidate X.Y.Z-rc.N; a final release also needs the
@@ -23,7 +23,9 @@ const SIGNERS = 'release/release-signers';
 const GOOD = new RegExp(`^Good "${NAMESPACE}" signature for ${PRINCIPAL} with \\S+ key \\S+`, 'm');
 const KEY_RE = /(ssh-[a-z0-9-]+|ecdsa-sha2-[a-z0-9]+|sk-[a-z0-9@.-]+)\s+([A-Za-z0-9+/=]+)/;
 
-const SECURITY_PLACEHOLDER = '<feedback email: to be added before v0.1.0>';
+const SECURITY_PLACEHOLDER = '`<feedback email: to be added before v0.1.0>`';
+// Releases are published from NgohCH/sawitclean only (D155), over https or ssh.
+const RELEASE_REMOTE = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)NgohCH\/sawitclean(?:\.git)?\/?$/i;
 
 class Refusal extends Error {}
 const refuse = (m) => {
@@ -142,6 +144,14 @@ function checks(repo, version) {
   if (must(repo, ['status', '--porcelain', '--untracked-files=no']) !== '') {
     refuse('The working tree has uncommitted changes. Commit or discard them first.');
   }
+  // The URL as configured (before any insteadOf), so the check is on what the person set up.
+  for (const key of ['remote.origin.url', 'remote.origin.pushurl']) {
+    const url = git(repo, ['config', '--get-all', key]).stdout.trim();
+    if (key === 'remote.origin.url' && !url) refuse('This repository has no remote "origin". Releases are pushed to NgohCH/sawitclean.');
+    for (const u of url ? url.split(/\r?\n/).map((l) => l.trim()) : []) {
+      if (!RELEASE_REMOTE.test(u)) refuse(`origin (${key}) is ${u}, not NgohCH/sawitclean. Releases are published from NgohCH/sawitclean only.`);
+    }
+  }
   const f = git(repo, ['fetch', '-q', 'origin', 'main']);
   if (f.code !== 0) refuse(`Cannot fetch origin/main: ${f.stderr.trim()}`);
   if (must(repo, ['rev-parse', 'HEAD']) !== must(repo, ['rev-parse', 'origin/main'])) {
@@ -199,9 +209,14 @@ function release(work, version, signingKey, section, identity, notesDir, previou
   setJsonVersion(join(work, 'app/package.json'), version, false);
   setJsonVersion(join(work, 'app/package-lock.json'), version, true);
   setJsonVersion(join(work, 'app/web/package.json'), version, false);
+  const versioned = ['app/package.json', 'app/package-lock.json', 'app/web/package.json', 'compose.yaml'];
+  if (existsSync(join(work, 'app/web/package-lock.json'))) {
+    setJsonVersion(join(work, 'app/web/package-lock.json'), version, true);
+    versioned.push('app/web/package-lock.json');
+  }
   writeFileSync(compose, composeText);
   const id = ['-c', `user.name=${identity.name}`, '-c', `user.email=${identity.email}`];
-  must(work, ['add', 'app/package.json', 'app/package-lock.json', 'app/web/package.json', 'compose.yaml']);
+  must(work, ['add', ...versioned]);
   must(work, [...id, 'commit', '-q', '--allow-empty', '-m', `Release ${tag}`]);
   const notes = join(notesDir, 'notes.md');
   writeFileSync(notes, section + '\n');

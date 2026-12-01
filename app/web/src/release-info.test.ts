@@ -53,8 +53,8 @@ test('with an email set there is a mailto link to it', () => {
   assert.ok((s.links ?? []).some((l) => l.href === RELEASE_FEEDBACK.issuesUrl));
 });
 
-test('it states that nothing is sent by itself and warns about what not to include', () => {
+test('it states what is and is not sent by itself and warns about what not to include', () => {
   const c = build();
-  assert.ok(section(c, 'What this test release is').paragraphs.includes('This installation sends nothing anywhere by itself.'));
+  assert.ok(section(c, 'What this test release is').paragraphs.includes('Kainow sends no usage data or feedback anywhere by itself. It checks GitHub for new releases, and sends email and AI requests only as you set it up.'));
   assert.ok(section(c, 'How to send feedback').paragraphs.some((p) => /meeting content/.test(p) && /keys/.test(p) && /personal data/.test(p)));
 });

@@ -544,7 +544,7 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
   await press(wide, 'About this test release', '#person-menu-panel');
   say((await hashOf(wide)) === '#/test-release', 'About this test release in the person menu does not open #/test-release');
   await both('about this test release', '#/test-release');
-  await sees(wide, 'This installation sends nothing anywhere by itself.');
+  await sees(wide, 'Kainow sends no usage data or feedback anywhere by itself. It checks GitHub for new releases, and sends email and AI requests only as you set it up.');
 
   // --- D135: the three tab styles, Light and Dark, on a project whose tabs carry a count ---------------------------------------------
   await api('POST', `/projects/${walkId}/proposals`, { kind: 'question', text: 'Who keeps the spare cables?' });

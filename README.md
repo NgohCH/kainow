@@ -123,7 +123,7 @@ Start with [`docs/Kainow-V1.0-START-HERE.md`](docs/Kainow-V1.0-START-HERE.md), t
 
 ## Repository
 
-https://github.com/NgohCH/kainow
+https://github.com/NgohCH/sawitclean
 
 ## Licence
 

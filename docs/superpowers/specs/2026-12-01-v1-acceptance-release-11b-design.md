@@ -60,7 +60,7 @@ So v0.1.0 has to survive a stranger installing it from the instructions alone, i
 
 ### 5.3 About this test release (D156)
 - A page reachable by every signed-in person (from the user menu and the help area), extending the About page the hardening session adds for the licence and source link (R20).
-- Content: the version and that it is a test release; what v0.1 is for; **known issues**, rendered from `docs/release/v0.1-known-issues.md` at build time; what to try (a short list pointing at the user guide); how to send feedback (the Issues link and the email address) and what not to include (meeting content, keys, personal data); a plain statement that the installation sends nothing anywhere by itself.
+- Content: the version and that it is a test release; what v0.1 is for; **known issues**, rendered from `docs/release/v0.1-known-issues.md` at build time; what to try (a short list pointing at the user guide); how to send feedback (the Issues link and the email address) and what not to include (meeting content, keys, personal data); a plain statement of what it sends: "Kainow sends no usage data or feedback anywhere by itself. It checks GitHub for new releases, and sends email and AI requests only as you set it up."
 - The Issues URL and the feedback email live in one constant; until the Product Owner supplies the address, the build shows only the Issues link and the release script refuses a final release without the address.
 
 ### 5.4 GitHub on `sawitclean`

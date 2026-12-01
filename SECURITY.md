@@ -4,7 +4,7 @@
 
 Do not report vulnerabilities in public issues.
 
-Email <feedback email: to be added before v0.1.0>
+Email `<feedback email: to be added before v0.1.0>`
 
 The same address is shown on the "About this test release" page inside Kainow.
 
