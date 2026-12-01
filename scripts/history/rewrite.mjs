@@ -6,7 +6,7 @@
  *
  * Run it on a fresh clone whose origin has been removed, never on a working checkout.
  * Asks for the terms on standard input (hidden on a terminal; one per line from a pipe;
- * an empty line ends them). Keeps only `main` and `v*` tags, then runs git filter-repo:
+ * an empty line ends them). Keeps only `main` and release tags (`v` then a digit), then runs git filter-repo:
  *  - file text, file paths, text inside .docx and other zip-based files, commit and tag
  *    messages: a domain-shaped term (it has a dot) becomes example.org, any other term ORG
  *    (case-insensitive; a short form only where it is not inside a longer word);
@@ -24,6 +24,8 @@ import { catFile, git, identity, must, parseObject, readTerms, Refusal, run, tem
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FORBIDDEN_REMOTE = /github\.com[/:]ngohch\/kainow(\.git)?\/?$/i;
+/** Kept: main and release tags (v followed by a digit, so not vendor-x). */
+const keep = (ref) => ref === 'refs/heads/main' || /^refs\/tags\/v[0-9]/.test(ref);
 const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 
 // Runs inside git filter-repo for every file change. It holds no term: it uses the
@@ -85,17 +87,31 @@ function checkTarget(repo) {
 
   const own = git(HERE, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
   const ownCommon = own.code === 0 ? own.stdout.trim() : null;
-  /** A remote that is a local path to the repository this script lives in counts as kainow too. */
+  /**
+   * A remote that is a local path to the repository this script lives in counts as kainow too.
+   * file:// URLs are converted properly (file:///C:/... on Windows); a relative path is taken
+   * from the clone, as git does.
+   */
   const isOwnPath = (url) => {
-    const path = url.replace(/^file:\/\//, '');
+    let path;
+    try {
+      path = /^file:\/\//i.test(url) ? fileURLToPath(url) : resolve(repo, url);
+    } catch {
+      return false;
+    }
     if (!ownCommon || !existsSync(path)) return false;
     const r = git(path, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
     return r.code === 0 && same(r.stdout.trim(), ownCommon);
   };
-  for (const line of git(repo, ['config', '--get-regexp', '^remote\\..*\\.(push)?url$']).stdout.split('\n').filter(Boolean)) {
-    const [key, url = ''] = line.split(/\s+/, 2);
-    if (FORBIDDEN_REMOTE.test(url) || isOwnPath(url)) {
-      throw new Refusal(`${key} points at NgohCH/kainow. Use a fresh clone and run: git -C "${repo}" remote remove ${key.split('.')[1]}`);
+  // `git remote get-url` expands url.<base>.insteadOf and pushInsteadOf, so an alias such as
+  // gh:NgohCH/kainow is checked as the URL git would really use, for fetch and for push.
+  for (const name of must(repo, ['remote']).split('\n').filter(Boolean)) {
+    const urls = [
+      ...git(repo, ['remote', 'get-url', '--all', name]).stdout.split('\n'),
+      ...git(repo, ['remote', 'get-url', '--push', '--all', name]).stdout.split('\n'),
+    ].filter(Boolean);
+    if (urls.some((url) => FORBIDDEN_REMOTE.test(url) || isOwnPath(url))) {
+      throw new Refusal(`remote "${name}" points at NgohCH/kainow. Use a fresh clone and run: git -C "${repo}" remote remove ${name}`);
     }
   }
 
@@ -137,12 +153,12 @@ async function main(argv) {
   redact = (s) => terms.redact(s);
   if (terms.test(noreply)) throw new Usage('the --noreply address contains a term');
 
-  // Keep only main and v* tags.
+  // Keep only main and release tags.
   must(repo, ['checkout', '-q', 'main']);
   const refs = must(repo, ['for-each-ref', '--format=%(refname)']).split('\n').filter(Boolean);
-  const dropped = refs.filter((r) => r !== 'refs/heads/main' && !r.startsWith('refs/tags/v'));
-  for (const r of dropped) must(repo, ['update-ref', '-d', r]);
-  console.log(`Kept main and ${refs.length - dropped.length - 1} v* tag(s); removed ${dropped.length} other ref(s).`);
+  const dropped = refs.filter((r) => !keep(r));
+  for (const r of dropped) must(repo, ['update-ref', '--no-deref', '-d', r]);
+  console.log(`Kept main and ${refs.length - dropped.length - 1} release tag(s) (v<digit>...); removed ${dropped.length} other ref(s).`);
 
   // Identities that hold a term: email -> --noreply, name -> placeholders.
   const commits = must(repo, ['rev-list', '--all']).split('\n').filter(Boolean);
@@ -197,7 +213,7 @@ async function main(argv) {
   must(repo, ['gc', '-q', '--prune=now']);
 
   const left = must(repo, ['for-each-ref', '--format=%(refname)']).split('\n').filter(Boolean);
-  const stray = left.filter((r) => r !== 'refs/heads/main' && !r.startsWith('refs/tags/v'));
+  const stray = left.filter((r) => !keep(r));
   if (stray.length) throw new Error(`unexpected refs after the rewrite: ${stray.map(redact).join(', ')}`);
   console.log('Done. Now run: node scripts/history/scan.mjs ' + repo);
   return 0;

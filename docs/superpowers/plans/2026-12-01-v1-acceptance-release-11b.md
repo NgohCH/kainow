@@ -196,7 +196,7 @@ Each task ends by updating `docs/release/v0.1-acceptance.md` (and the named resu
 ### Task 11: `sawitclean` and rc.1
 - [ ] **PO:** create an SSH signing key (Claude gives `ssh-keygen -t ed25519 -C kainow-release -f <path>` and the git config lines); commit its public line to `release/release-signers` on `main`.
 - [ ] **PO:** create the empty repository `NgohCH/sawitclean`.
-- [ ] Fresh clone of `main` into a new folder; **PO** gives the domain and short form in chat; run `rewrite.mjs` then `scan.mjs`; check the listed images by eye (screenshots in `docs/`); scan must exit 0.
+- [ ] Fresh clone of `main` into a new folder; Claude starts `rewrite.mjs` then `scan.mjs` in a terminal tab and the **PO** types the domain and short form at each tool's hidden prompt (never in chat, never piped); check the listed images by eye (screenshots in `docs/`); scan must exit 0.
 - [ ] **PO yes:** push `main` to `sawitclean`, make it public (unannounced); point the working checkout's `origin` at `sawitclean`.
 - [ ] Run `node scripts/release.mjs 0.1.0-rc.1`; the GitHub release is marked pre-release. CI green on `sawitclean`.
 

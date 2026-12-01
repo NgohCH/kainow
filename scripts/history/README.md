@@ -8,14 +8,17 @@ organisation's domain or its short form. The release steps are in
 
 Both tools ask for the terms on standard input: hidden prompts on a terminal (one term per
 prompt, an empty line to finish), or one term per line from a pipe (an empty line ends them).
+They then show how many terms were read and ask `Continue with N term(s)? [y/N]`; anything
+but `y` stops with nothing done, so a short list is caught before it is used.
 A term is never accepted as a command-line argument, never printed (hits are shown as
 `<commit> <path>`, `<commit> message`, `<commit> author`; a term inside a path or ref name is
 shown as `[term]`), and never logged. `rewrite.mjs` writes the terms only into its
 `--replace-text` and `--mailmap` files, in a fresh temp folder that is deleted when it ends,
 also on an error and on Ctrl+C.
 
-Type the terms at the prompts yourself. Piping them from a shell command puts them in that
-command's text and in the shell history.
+The Product Owner types the terms at the hidden prompts in their own terminal: never in chat,
+never piped (a pipe puts them in the command's text and the shell history). Pipes are for the
+tests only.
 
 ## Install git filter-repo
 
@@ -37,13 +40,14 @@ node scripts/history/rewrite.mjs <fresh clone dir> --noreply <id>+<user>@users.n
 ```
 
 Run it on a fresh clone with its `origin` removed. It refuses, before asking for anything
-and without changing anything: a clone with any remote pointing at `NgohCH/kainow`; the
-repository the script lives in; a checkout with other worktrees (or a `.claude/worktrees`
+and without changing anything: a clone with any remote whose fetch or push URL points at
+`NgohCH/kainow` (after `insteadOf` aliases are expanded) or is a local path or `file://` URL
+of the repository the script lives in; the repository the script lives in; a checkout with other worktrees (or a `.claude/worktrees`
 folder); a clone with uncommitted changes or no `main` branch.
 
 Then it:
 
-1. deletes every branch and tag except `main` and `v*` tags;
+1. deletes every branch and tag except `main` and release tags (`v` followed by a digit, so `v0.1.0` stays and `vendor-x` goes);
 2. runs git filter-repo once, replacing every term (case-insensitive) in file text, file
    paths, the text inside `.docx`, `.xlsx`, `.pptx`, `.odt` and other zip-based files, and
    commit and tag messages: a domain-shaped term (one with a dot) becomes `example.org`,

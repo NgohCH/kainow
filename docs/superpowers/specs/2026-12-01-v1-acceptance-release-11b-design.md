@@ -94,7 +94,7 @@ So v0.1.0 has to survive a stranger installing it from the instructions alone, i
 - `scripts/release.mjs` makes a new "Release vX" commit, so v0.1.0 is not byte-identical to the last rc. Before v0.1.0 is announced: a clean install of v0.1.0 on the Linux VM, and the update from the last rc to v0.1.0 on the Windows VM (builder call, from the review).
 
 ### 5.10 The `sawitclean` repository and the release
-- **History rewrite** on a fresh clone, never on the existing repository: remove the organisation's domain and its short form from every file, commit message and author or committer field; author and committer addresses on that domain become the `NgohCH` GitHub no-reply address. The Product Owner gives the domain and short form in chat at rewrite time; they are never written into the repository, the rewrite script or its saved arguments. Verify with a scan of all blobs and messages that nothing remains. Only `main` and the release tags go to `sawitclean`; old PR branches do not. `NgohCH` is a person's account, not an organisation, and may stay.
+- **History rewrite** on a fresh clone, never on the existing repository: remove the organisation's domain and its short form from every file, commit message and author or committer field; author and committer addresses on that domain become the `NgohCH` GitHub no-reply address. The domain and short form are typed by the Product Owner at the tool's hidden prompt at rewrite time, never in chat; they are never written into the repository, the rewrite script or its saved arguments. Verify with a scan of all blobs and messages that nothing remains. Only `main` and the release tags go to `sawitclean`; old PR branches do not. `NgohCH` is a person's account, not an organisation, and may stay.
 - The default release repository in the code (`DEFAULT_RELEASE_REPO` in `app/src/config.ts`, today `NgohCH/kainow`) becomes `NgohCH/sawitclean`.
 - The Product Owner creates the release signing key; its public part goes into `release/release-signers`.
 - `scripts/release.mjs` targets `sawitclean` and supports `-rc.N` versions; `CHANGELOG.md` gets the v0.1.0 section.
@@ -122,7 +122,7 @@ So v0.1.0 has to survive a stranger installing it from the instructions alone, i
 - The feedback email address.
 - The release signing key (Claude gives the commands).
 - Creating `NgohCH/sawitclean` (empty) and making it public at rc.1; at v0.1.0 making the old repository private and protecting `main` on `sawitclean`.
-- The organisation domain and short form for the history rewrite, given in chat at that time only.
+- The organisation domain and short form for the history rewrite, typed by the Product Owner at the tool's hidden prompt at that time only, never in chat.
 - Permission for Claude to drive NVDA and Hyper-V on their PC; a few free hours of the PC for the load test.
 
 ## 8. Left to the builder

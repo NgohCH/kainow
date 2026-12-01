@@ -62,74 +62,131 @@ export class Terms {
   }
 }
 
-function termsFromText(text) {
-  const out = [];
-  for (const line of text.split(/\r?\n/)) {
-    const t = line.trim();
-    if (!t) break;
-    out.push(t);
+/**
+ * Splits typed characters into lines. Enter may send \r, \n or \r\n, and a paste may hold any
+ * of them: a \n straight after a \r ends the same line, never an extra (input-ending) empty line.
+ * Backspace removes the last character; other control characters are dropped.
+ */
+export class LineSplitter {
+  constructor() {
+    this.cur = '';
+    this.afterCR = false;
+    this.lines = [];
   }
-  return out;
+  /** Feeds characters; returns 'interrupt' on Ctrl+C, 'eof' on Ctrl+D, otherwise null. */
+  feed(chunk) {
+    for (const ch of chunk) {
+      const wasCR = this.afterCR;
+      this.afterCR = ch === '\r';
+      if (ch === '\u0003') return 'interrupt';
+      if (ch === '\u0004') {
+        if (this.cur) this.lines.push(this.cur);
+        this.cur = '';
+        return 'eof';
+      }
+      if (ch === '\n' && wasCR) continue;
+      if (ch === '\r' || ch === '\n') {
+        this.lines.push(this.cur);
+        this.cur = '';
+      } else if (ch === '\u007f' || ch === '\b') {
+        this.cur = this.cur.slice(0, -1);
+      } else if (ch >= ' ') {
+        this.cur += ch;
+      }
+    }
+    return null;
+  }
 }
 
-function readHidden() {
+/** Terms up to the first empty line, then the answer to the confirmation (the next line). */
+export function parseInput(lines) {
+  const terms = [];
+  let i = 0;
+  for (; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (!t) break;
+    terms.push(t);
+  }
+  return { terms, answer: (lines[i + 1] ?? '').trim() };
+}
+
+const confirmPrompt = (n) => process.stderr.write(`${n} term(s) read. Continue with ${n} term(s)? [y/N] `);
+
+/** On a terminal: hidden term prompts (nothing echoed), then a visible y/N answer. */
+function readFromTerminal() {
   return new Promise((resolve) => {
-    const terms = [];
-    let cur = '';
-    const ask = () => process.stderr.write(`Term ${terms.length + 1} (hidden; an empty line to finish): `);
     const stdin = process.stdin;
-    stdin.setRawMode(true);
-    stdin.setEncoding('utf8');
-    stdin.resume();
-    ask();
-    const done = () => {
+    const split = new LineSplitter();
+    const terms = [];
+    let answering = false;
+    let shown = 0;
+    const ask = () => process.stderr.write(`Term ${terms.length + 1} (hidden; an empty line to finish): `);
+    const finish = (answer) => {
       stdin.setRawMode(false);
       stdin.pause();
       stdin.removeListener('data', onData);
-      resolve(terms);
+      resolve({ terms, answer });
     };
     function onData(chunk) {
-      for (const ch of chunk) {
-        if (ch === '\u0003') {
-          stdin.setRawMode(false);
-          process.stderr.write('\nStopped.\n');
-          process.exit(130);
+      const state = split.feed(chunk);
+      if (state === 'interrupt') {
+        stdin.setRawMode(false);
+        process.stderr.write('\nStopped.\n');
+        process.exit(130);
+      }
+      while (split.lines.length) {
+        const line = split.lines.shift();
+        if (answering) {
+          process.stderr.write(`${line.slice(shown)}\n`);
+          return finish(line.trim());
         }
-        if (ch === '\r' || ch === '\n' || ch === '\u0004') {
-          process.stderr.write('\n');
-          const t = cur.trim();
-          cur = '';
-          if (!t || ch === '\u0004') {
-            if (t) terms.push(t);
-            return done();
-          }
-          terms.push(t);
+        process.stderr.write('\n');
+        if (line.trim()) {
+          terms.push(line.trim());
           ask();
-        } else if (ch === '\u007f' || ch === '\b') {
-          cur = cur.slice(0, -1);
-        } else if (ch >= ' ') {
-          cur += ch;
+        } else {
+          answering = true;
+          shown = 0;
+          confirmPrompt(terms.length);
         }
       }
+      if (answering) {
+        // The answer is not secret: echo what has been typed of it.
+        if (split.cur.length > shown) process.stderr.write(split.cur.slice(shown));
+        shown = split.cur.length;
+      }
+      if (state === 'eof') return finish('');
     }
+    stdin.setRawMode(true);
+    stdin.setEncoding('utf8');
     stdin.on('data', onData);
+    stdin.resume();
+    ask();
   });
 }
 
-async function readPiped() {
+async function readFromPipe() {
   const chunks = [];
   for await (const c of process.stdin) chunks.push(c);
-  return termsFromText(Buffer.concat(chunks).toString('utf8'));
+  const parsed = parseInput(Buffer.concat(chunks).toString('utf8').split(/\r\n|\r|\n/));
+  confirmPrompt(parsed.terms.length);
+  process.stderr.write(parsed.answer ? '(answered from input)\n' : '(no answer)\n');
+  return parsed;
 }
 
-/** Reads the terms from standard input: hidden on a terminal, lines from a pipe. Never echoes them. */
+/**
+ * Reads the terms from standard input: hidden prompts on a terminal, lines from a pipe; an
+ * empty line ends them. Then shows the count and asks to continue (the next line must be y).
+ * Never echoes a term; no error message holds one.
+ */
 export async function readTerms() {
-  const raw = process.stdin.isTTY ? await readHidden() : await readPiped();
+  const { terms: raw, answer } = process.stdin.isTTY ? await readFromTerminal() : await readFromPipe();
   const seen = new Set();
   const list = [];
   for (const t of raw) {
     if (t.length < 2) throw new Usage('every term must be at least 2 characters long');
-    if (/[\u0000-\u001f]/.test(t)) throw new Usage('a term contains a control character');
+    if (/[\u0000-\u001f\u007f]/.test(t)) throw new Usage('a term contains a control character');
+    if (t.includes('==>')) throw new Usage('a term contains "==>", which the rewrite rules cannot carry');
     if (seen.has(t.toLowerCase())) continue;
     seen.add(t.toLowerCase());
     list.push(t);
@@ -139,6 +196,7 @@ export async function readTerms() {
   for (const ph of [DOMAIN_PLACEHOLDER, SHORT_PLACEHOLDER]) {
     if (terms.test(ph)) throw new Usage(`a term matches the placeholder "${ph}" used in its place; the result could never scan clean`);
   }
+  if (!/^y(es)?$/i.test(answer)) throw new Refusal(`stopped: ${list.length} term(s) not confirmed; nothing was done.`);
   return terms;
 }
 

@@ -6,15 +6,17 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { crc32, deflateRawSync, deflateSync } from 'node:zlib';
+import { LineSplitter, parseInput } from './terms.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REWRITE = join(HERE, 'rewrite.mjs');
 const SCAN = join(HERE, 'scan.mjs');
 const NULL_DEVICE = process.platform === 'win32' ? 'NUL' : '/dev/null';
 const BASE_ENV = { ...process.env, GIT_CONFIG_GLOBAL: NULL_DEVICE, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
-const TERMS_IN = 'examplecorp.test\nEXC\n\n';
+// Two terms, the empty line that ends them, and y to the count confirmation.
+const TERMS_IN = 'examplecorp.test\nEXC\n\ny\n';
 const NOREPLY = '12345+NgohCH@users.noreply.github.com';
 // The same matching the tools use: the domain anywhere, the short form not inside a longer word.
 const TRACE = /examplecorp\.test|(?<![A-Za-z])EXC(?![A-Za-z])/i;
@@ -137,6 +139,7 @@ function makeRepo(root, name = 'clone') {
   const tagger = { ...BASE_ENV, GIT_COMMITTER_NAME: 'Release Bot', GIT_COMMITTER_EMAIL: 'rel@examplecorp.test' };
   assert.equal(sh('git', ['tag', '-a', 'v0.0.1', '-m', 'First tag'], { cwd: repo, env: tagger }).code, 0);
   git(repo, 'tag', 'other-tag');
+  git(repo, 'tag', 'vendor-x'); // starts with v but is not a release tag
   git(repo, 'branch', 'exc-feature');
   return repo;
 }
@@ -208,6 +211,56 @@ describe('scan.mjs', { skip: noGit }, () => {
   });
 });
 
+describe('term input', { skip: noGit }, () => {
+  it('treats \\r\\n (Enter on some terminals, or a paste) as one line end, also split across chunks', () => {
+    const split = new LineSplitter();
+    split.feed('examplecorp.test\r');
+    split.feed('\nEXC\r\n');
+    split.feed('\r\ny\r\n');
+    assert.deepEqual(split.lines, ['examplecorp.test', 'EXC', '', 'y']);
+    assert.deepEqual(parseInput(split.lines), { terms: ['examplecorp.test', 'EXC'], answer: 'y' });
+    const lone = new LineSplitter();
+    lone.feed('a\rb\n\n');
+    assert.deepEqual(lone.lines, ['a', 'b', '']);
+    assert.equal(new LineSplitter().feed('x\u0003'), 'interrupt');
+  });
+
+  it('reads every term from CRLF input, shows the count, and uses them all', () => {
+    const repo = makeRepo(root, 'input-crlf');
+    const r = sh('node', [SCAN, repo], { input: 'examplecorp.test\r\nEXC\r\n\r\ny\r\n' });
+    assert.equal(r.code, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /2 term\(s\) read\. Continue with 2 term\(s\)\? \[y\/N\]/);
+    const rolloutC = git(repo, 'log', '--all', '--format=%H', '--grep=^Rollout for exc users$');
+    assert.match(r.stdout, new RegExp(`${rolloutC} message`), 'the second term (only in that message) was used');
+    noTerm(r.stdout + r.stderr, 'scan output');
+  });
+
+  it('stops with nothing done unless the count is confirmed with y', () => {
+    const repo = makeRepo(root, 'input-unconfirmed');
+    for (const answer of ['n\n', '', 'yes please\n']) {
+      const scan = sh('node', [SCAN, repo], { input: `examplecorp.test\nEXC\n\n${answer}` });
+      assert.equal(scan.code, 1);
+      assert.match(scan.stderr, /2 term\(s\) not confirmed/);
+      assert.doesNotMatch(scan.stdout, /Scanned/);
+    }
+    if (!noFilterRepo) {
+      const before = git(repo, 'for-each-ref', '--format=%(refname) %(objectname)');
+      const r = sh('node', [REWRITE, repo, '--noreply', NOREPLY], { input: 'examplecorp.test\nEXC\n\nn\n' });
+      assert.equal(r.code, 1);
+      assert.match(r.stderr, /not confirmed/);
+      assert.equal(git(repo, 'for-each-ref', '--format=%(refname) %(objectname)'), before, 'no ref was changed');
+    }
+  });
+
+  it('refuses a term holding ==> without echoing it', () => {
+    const repo = makeRepo(root, 'input-arrow');
+    const r = sh('node', [SCAN, repo], { input: 'examplecorp.test==>zzsecretzz\n\ny\n' });
+    assert.equal(r.code, 2);
+    assert.match(r.stderr, /"==>"/);
+    assert.doesNotMatch(r.stdout + r.stderr, /zzsecretzz/);
+  });
+});
+
 describe('rewrite.mjs', { skip: noFilterRepo }, () => {
   it('rewrites a clone so the scan exits 0; emails become the no-reply address; terms never stored', () => {
     const repo = makeRepo(root, 'rewrite-ok');
@@ -222,7 +275,7 @@ describe('rewrite.mjs', { skip: noFilterRepo }, () => {
     assert.deepEqual(readdirSync(tmp), [], 'the temp folder is empty after the run');
 
     const refs = git(repo, 'for-each-ref', '--format=%(refname)').split('\n').sort();
-    assert.deepEqual(refs, ['refs/heads/main', 'refs/tags/v0.0.1']);
+    assert.deepEqual(refs, ['refs/heads/main', 'refs/tags/v0.0.1'], 'vendor-x, other-tag and exc-feature are gone');
 
     const authors = git(repo, 'log', '--all', '--format=%an <%ae>|%cn <%ce>').split('\n');
     assert.ok(authors.includes(`Ada Lovelace <${NOREPLY}>|Ada Lovelace <${NOREPLY}>`), authors.join('\n'));
@@ -247,7 +300,7 @@ describe('rewrite.mjs', { skip: noFilterRepo }, () => {
     noTerm(objects.stdout, 'a git object');
   });
 
-  it('refuses a clone whose origin is NgohCH/kainow (by URL or local path), a checkout with worktrees, and its own repository', () => {
+  it('refuses a clone whose remote is NgohCH/kainow (URL, insteadOf alias, local path, file:// URL, relative path), a checkout with worktrees, and its own repository', () => {
     const viaOrigin = makeRepo(root, 'refuse-origin');
     git(viaOrigin, 'remote', 'add', 'origin', 'https://github.com/NgohCH/kainow.git');
     const withWorktree = makeRepo(root, 'refuse-worktree');
@@ -258,12 +311,24 @@ describe('rewrite.mjs', { skip: noFilterRepo }, () => {
     commit(own, 'Add the scripts');
     const viaLocal = join(root, 'refuse-local');
     git(root, 'clone', '-q', own, viaLocal); // origin is a local path to the script's own repository
+    const viaFileUrl = join(root, 'refuse-file-url');
+    git(root, 'clone', '-q', own, viaFileUrl);
+    git(viaFileUrl, 'remote', 'set-url', 'origin', pathToFileURL(own).href); // file:///C:/... on Windows
+    const viaRelative = join(root, 'refuse-relative');
+    git(root, 'clone', '-q', own, viaRelative);
+    git(viaRelative, 'remote', 'set-url', 'origin', '../refuse-own'); // relative to the clone, not to the cwd
+    const viaAlias = makeRepo(root, 'refuse-alias');
+    git(viaAlias, 'config', 'url.https://github.com/.insteadOf', 'gh:');
+    git(viaAlias, 'remote', 'add', 'upstream', 'gh:NgohCH/kainow.git');
 
     for (const [repo, script, why] of [
       [viaOrigin, REWRITE, /NgohCH\/kainow/],
       [withWorktree, REWRITE, /worktree/i],
       [own, join(own, 'scripts', 'history', 'rewrite.mjs'), /repository this script lives in/],
       [viaLocal, join(own, 'scripts', 'history', 'rewrite.mjs'), /NgohCH\/kainow/],
+      [viaFileUrl, join(own, 'scripts', 'history', 'rewrite.mjs'), /NgohCH\/kainow/],
+      [viaRelative, join(own, 'scripts', 'history', 'rewrite.mjs'), /NgohCH\/kainow/],
+      [viaAlias, REWRITE, /remote "upstream" points at NgohCH\/kainow/],
     ]) {
       const before = git(repo, 'rev-parse', 'HEAD');
       const r = sh('node', [script, repo, '--noreply', NOREPLY], { input: TERMS_IN });
