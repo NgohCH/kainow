@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -35,11 +35,12 @@ test('each input is sent with the product prompt, the product token limit and th
   assert.equal(seen[0].timeoutMs, REQUEST_TIMEOUT_MS);
   assert.equal(seen[0].user, text);
   assert.equal(seen[0].modelId, 'm1');
-  const saved = JSON.parse(readFileSync(join(d.out, 'SYN-01-a.json'), 'utf8'));
+  const saved = JSON.parse(readFileSync(join(d.out, 'SYN-01-a.md.json'), 'utf8'));
   assert.equal(saved.input, 'SYN-01-a.md');
   assert.equal(saved.provider, 'openai');
   assert.equal(saved.model, 'm1');
   assert.deepEqual(saved.settings, { maxOutputTokens: MAX_OUTPUT_TOKENS, timeoutMs: REQUEST_TIMEOUT_MS });
+  assert.equal(saved.sentText, text);
   assert.equal(saved.meetingDate, '2026-11-02');
   assert.equal(saved.items.length, 1);
   assert.equal(saved.error, undefined);
@@ -67,9 +68,18 @@ test('a failed call is saved with its error and the run continues', async () => 
   };
   const r = await assessInputs({ client, provider: 'openai', modelId: 'm', inputsDir: d.inputs, outDir: d.out });
   assert.equal(r.failed, 1);
-  const a = JSON.parse(readFileSync(join(d.out, 'SYN-01-a.json'), 'utf8'));
+  const a = JSON.parse(readFileSync(join(d.out, 'SYN-01-a.md.json'), 'utf8'));
   assert.match(a.error, /500/);
   assert.deepEqual(a.items, []);
-  const b = JSON.parse(readFileSync(join(d.out, 'SYN-02-b.json'), 'utf8'));
+  const b = JSON.parse(readFileSync(join(d.out, 'SYN-02-b.md.json'), 'utf8'));
   assert.equal(b.error, undefined);
+});
+
+test('inputs that differ only by extension are saved under different names', async () => {
+  const d = dirs();
+  writeFileSync(join(d.inputs, 'SYN-01-a.md'), 'One.\n');
+  writeFileSync(join(d.inputs, 'SYN-01-a.txt'), 'Two.\n');
+  const client: ModelClient = { async extract() { return { meetingDate: null, usage, items: [] }; } };
+  await assessInputs({ client, provider: 'openai', modelId: 'm', inputsDir: d.inputs, outDir: d.out });
+  assert.equal(readdirSync(d.out).length, 2);
 });

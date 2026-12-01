@@ -51,7 +51,7 @@ test("passes only when both thresholds are met", () => {
 });
 
 // ---- Scoring saved assessment outputs (run.mjs --from <dir>) ----
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { scoreRunDir, renderReport, sizeBucket } from "./report.mjs";
@@ -120,4 +120,45 @@ test("size buckets: under 5, 5 to 20, 21 to 40 expected items, with a flag for 5
   assert.equal(sizeBucket(10, 5000).longInput, true);
   assert.equal(sizeBucket(10, 8000).longInput, true);
   assert.equal(sizeBucket(10, 8001).longInput, false);
+});
+
+test("the report names provider, settings, time and tokens, and says cost is not computed when there is no price", () => {
+  const f = fixture();
+  const rows = scoreRunDir(f.out, f.inputs, f.expected, thresholds);
+  const md = renderReport(rows, thresholds);
+  assert.match(md, /Provider: openai\. Model: m\. Settings: max output tokens 1, timeout 1 ms/);
+  assert.match(md, /Totals: time 3 ms/);
+  assert.match(md, /Cost: not computed \(no price for m in tests\/extraction\/config\.json\)/);
+});
+
+test("with a price the report shows the cost the product formula gives, per input and in total", () => {
+  const f = fixture();
+  const file = join(f.out, "SYN-01-a.json");
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  saved.usage = { inputTokens: 1000000, cachedInputTokens: 0, outputTokens: 500000 };
+  writeFileSync(file, JSON.stringify(saved));
+  const rows = scoreRunDir(f.out, f.inputs, f.expected, thresholds);
+  // 1M in at 2,000,000 micro-USD + 0.5M out at 8,000,000 micro-USD = USD 6; at 4.5 MYR per USD = MYR 27
+  const prices = { m: { inputMicroUsdPerMillion: 2000000, outputMicroUsdPerMillion: 8000000, myrPerUsdMicro: 4500000 } };
+  const md = renderReport(rows, thresholds, prices);
+  assert.match(md, /SYN-01-a\.md[^\n]*MYR 27\.0000/);
+  assert.match(md, /Total cost: MYR 27\.0000/);
+  assert.doesNotMatch(md, /not computed/);
+});
+
+test("quotes are scored against the text the model saw: a BOM and CRLF in the file do not matter", () => {
+  const f = fixture();
+  writeFileSync(join(f.inputs, "SYN-02-b.md"), "\ufeffSam will send\r\nthe budget by Friday.\r\n");
+  const file = join(f.out, "SYN-02-b.json");
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  saved.items = [{ ...saved.items[0], source_quote: "Sam will send\nthe budget by Friday." }];
+  writeFileSync(file, JSON.stringify(saved));
+  const row = scoreRunDir(f.out, f.inputs, f.expected, thresholds).find((r) => r.input === "SYN-02-b.md");
+  assert.equal(row.supported.rate, 1);
+  // with sentText saved, that text is used even if the file has since changed
+  saved.sentText = "Different text holding Sam will send\nthe budget by Friday. only";
+  writeFileSync(file, JSON.stringify(saved));
+  writeFileSync(join(f.inputs, "SYN-02-b.md"), "unrelated");
+  const row2 = scoreRunDir(f.out, f.inputs, f.expected, thresholds).find((r) => r.input === "SYN-02-b.md");
+  assert.equal(row2.supported.rate, 1);
 });

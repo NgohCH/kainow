@@ -24,6 +24,8 @@ export interface SavedOutput {
   startedAt: string;
   ms: number;
   usage: unknown;
+  /** The exact text sent to the model (the stored form of the note). Scoring checks quotes against this. */
+  sentText?: string;
   items: RawItem[];
   meetingDate: string | null;
   error?: string;
@@ -53,6 +55,7 @@ export async function assessInputs(o: AssessOptions): Promise<{ total: number; f
     };
     try {
       const { text } = await readUpload(file, readFileSync(join(o.inputsDir, file)));
+      saved.sentText = text;
       const result = await o.client.extract({
         modelId: o.modelId,
         system: EXTRACTION_SYSTEM_PROMPT,
@@ -69,7 +72,7 @@ export async function assessInputs(o: AssessOptions): Promise<{ total: number; f
       if (err instanceof ModelBadResponse) saved.usage = err.usage;
     }
     saved.ms = Date.now() - startedAt.getTime();
-    writeFileSync(join(o.outDir, `${basename(file).replace(/\.[^.]+$/, '')}.json`), JSON.stringify(saved, null, 2) + '\n', 'utf8');
+    writeFileSync(join(o.outDir, `${basename(file)}.json`), JSON.stringify(saved, null, 2) + '\n', 'utf8');
     o.onDone?.(file, saved);
   }
   return { total: files.length, failed };

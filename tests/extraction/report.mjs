@@ -1,12 +1,37 @@
 // Scores saved assessment outputs (written by `npm run assess-extraction`). No network access.
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { scoreSupported, scoreCaptured, passes } from "./score.mjs";
 
 export function sizeBucket(expectedCount, words) {
   const bucket = expectedCount < 5 ? "short (under 5 items)" : expectedCount <= 20 ? "5-20 items" : expectedCount <= 40 ? "21-40 items" : "over 40 items";
   return { bucket, longInput: words >= 5000 && words <= 8000 };
 }
+
+// The note text as the product stores it: the same steps as normaliseText in app/src/notes/text.ts (BOM, CRLF/CR to LF, NFC).
+export const storedForm = (raw) => (raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw).replace(/\r\n?/g, "\n").normalize("NFC");
+
+// Cost uses the product's own formula (costMicroMyr in app/src/spend/cost.ts) from the compiled app/dist.
+// Prices are in config.json under "prices", in the product's units: micro-USD per million tokens, micro-MYR per USD.
+function productCost() {
+  const require = createRequire(import.meta.url);
+  return require(join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "app", "dist", "spend", "cost.js")).costMicroMyr;
+}
+function costOf(usage, price) {
+  if (!price || !usage) return null;
+  const big = (v) => BigInt(v ?? 0);
+  const prices = {
+    inputMicroUsdPerMillion: big(price.inputMicroUsdPerMillion),
+    cachedInputMicroUsdPerMillion: big(price.cachedInputMicroUsdPerMillion ?? price.inputMicroUsdPerMillion),
+    cacheWriteMicroUsdPerMillion: big(price.cacheWriteMicroUsdPerMillion),
+    outputMicroUsdPerMillion: big(price.outputMicroUsdPerMillion),
+    myrPerUsdMicro: big(price.myrPerUsdMicro),
+  };
+  return productCost()({ inputTokens: usage.inputTokens ?? 0, cachedInputTokens: usage.cachedInputTokens ?? 0, outputTokens: usage.outputTokens ?? 0 }, prices);
+}
+const myr = (micro) => `MYR ${(Number(micro) / 1e6).toFixed(4)}`;
 
 const wordCount = (t) => (t.trim() ? t.trim().split(/\s+/).length : 0);
 const pct = (r) => `${(r * 100).toFixed(0)}%`;
@@ -18,11 +43,11 @@ export function scoreRunDir(outDir, inputsDir, expectedDir, thresholds) {
     if (typeof saved.input !== "string") continue;
     const id = saved.input.slice(0, 6);
     const inputPath = join(inputsDir, saved.input);
-    const text = existsSync(inputPath) ? readFileSync(inputPath, "utf8") : null;
+    const text = typeof saved.sentText === "string" ? saved.sentText : existsSync(inputPath) ? storedForm(readFileSync(inputPath, "utf8")) : null;
     const expPath = join(expectedDir, `${id}.json`);
     const expected = existsSync(expPath) ? JSON.parse(readFileSync(expPath, "utf8")).items : null;
     const items = saved.items ?? [];
-    const row = { input: saved.input, model: saved.model, items, error: saved.error ?? null, failed: false, notes: [] };
+    const row = { input: saved.input, model: saved.model, provider: saved.provider, settings: saved.settings, startedAt: saved.startedAt, ms: saved.ms ?? null, usage: saved.usage ?? null, items, error: saved.error ?? null, failed: false, notes: [] };
     row.words = text === null ? 0 : wordCount(text);
     Object.assign(row, sizeBucket(expected ? expected.length : 0, row.words));
     row.supported = text === null ? { total: items.length, supported: 0, rate: 0, unsupported: [] } : scoreSupported(items, text);
@@ -48,18 +73,32 @@ export function scoreRunDir(outDir, inputsDir, expectedDir, thresholds) {
   return rows;
 }
 
-export function renderReport(rows, thresholds) {
+export function renderReport(rows, thresholds, prices = {}) {
   const L = [];
   const verdict = (r) => (r.failed ? "Failed" : r.pass ? "PASS" : "FAIL");
   L.push("# Extraction assessment report", "");
   L.push(`Each input must reach ${pct(thresholds.supportedProposals)} supported proposals and ${pct(thresholds.expectedItemsCaptured)} expected items captured on its own.`, "");
+  const first = rows.find((r) => r.model) ?? {};
+  const settings = first.settings ? `max output tokens ${first.settings.maxOutputTokens}, timeout ${first.settings.timeoutMs} ms` : "not recorded";
+  const dates = rows.map((r) => r.startedAt).filter(Boolean).sort();
+  L.push(`Provider: ${first.provider ?? "not recorded"}. Model: ${first.model ?? "not recorded"}. Settings: ${settings}. Run: ${dates[0] ?? "not recorded"}.`, "");
   L.push(`Result: ${rows.filter((r) => r.pass).length} of ${rows.length} inputs pass.`, "");
-  L.push("## Per input", "", "| Input | Model | Size | Words | Supported | Captured | Verdict |", "|---|---|---|---|---|---|---|");
+  L.push("## Per input", "", "| Input | Model | Size | Words | Supported | Captured | Time | Tokens in/out | Cost | Verdict |", "|---|---|---|---|---|---|---|---|---|---|");
+  let totalMs = 0, totalIn = 0, totalOut = 0, totalCost = 0n, priced = true;
   for (const r of rows) {
     const cap = r.captured.total ? `${pct(r.captured.rate)} (${r.captured.captured}/${r.captured.total})` : "NOT SCORED";
     const sup = r.error ? "n/a" : `${pct(r.supported.rate)} (${r.supported.supported}/${r.supported.total})`;
-    L.push(`| ${r.input} | ${r.model ?? ""} | ${r.bucket}${r.longInput ? " + long input (5,000-8,000 words)" : ""} | ${r.words} | ${sup} | ${cap} | ${verdict(r)} |`);
+    const cost = costOf(r.usage, prices[r.model]);
+    totalMs += r.ms ?? 0;
+    if (r.usage) { totalIn += r.usage.inputTokens ?? 0; totalOut += r.usage.outputTokens ?? 0; }
+    if (cost === null) priced = priced && !r.usage; else totalCost += cost;
+    L.push(`| ${r.input} | ${r.model ?? ""} | ${r.bucket}${r.longInput ? " + long input (5,000-8,000 words)" : ""} | ${r.words} | ${sup} | ${cap} | ${r.ms ?? "n/a"} ms | ${r.usage ? `${r.usage.inputTokens}/${r.usage.outputTokens}` : "n/a"} | ${cost === null ? "n/a" : myr(cost)} | ${verdict(r)} |`);
   }
+  L.push("", `Totals: time ${totalMs} ms, tokens ${totalIn} in / ${totalOut} out.`);
+  const models = [...new Set(rows.map((r) => r.model).filter(Boolean))];
+  const unpriced = models.filter((m) => !prices[m]);
+  if (unpriced.length) L.push("", ...unpriced.map((m) => `Cost: not computed (no price for ${m} in tests/extraction/config.json).`));
+  else L.push("", `Total cost: ${myr(totalCost)}${priced ? "" : " (some inputs had no usage recorded)"}.`);
   L.push("");
   for (const r of rows) {
     const bits = [...r.notes];

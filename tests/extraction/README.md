@@ -52,3 +52,7 @@ The prompt also requires one contiguous passage per quote. Quotes built from sep
 ```
 node --test tests/extraction/score.test.mjs
 ```
+
+## Cost in the report
+
+The report header names provider, model, settings and run date; each input shows time, tokens and cost, with totals. Cost uses the product formula (`costMicroMyr`, read from `app/dist`, so build the app first). Prices are not in the repo. To get a cost, add to `config.json`: `"prices": { "<model id>": { "inputMicroUsdPerMillion": N, "outputMicroUsdPerMillion": N, "myrPerUsdMicro": N } }` (the product units: micro-USD per million tokens, micro-MYR per USD). Without a price the report says "Cost: not computed".

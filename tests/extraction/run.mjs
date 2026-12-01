@@ -27,7 +27,7 @@ for (const r of rows) {
       (r.captured.missed.length ? `, missed ${r.captured.missed.join(",")}` : "") + (r.error ? `, error: ${r.error}` : ""),
   );
 }
-writeFileSync(join(from, "report.md"), renderReport(rows, config.thresholds), "utf8");
+writeFileSync(join(from, "report.md"), renderReport(rows, config.thresholds, config.prices ?? {}), "utf8");
 // Same shape the earlier runner wrote, so make-review.mjs and make-marking.mjs keep working.
 mkdirSync(join(here, "out"), { recursive: true });
 writeFileSync(join(here, "out", `run-${Date.now()}.json`), JSON.stringify(rows.map((r) => ({ file: r.input, model: r.model, supported: r.supported, captured: r.captured, pass: r.pass, items: r.items })), null, 2));
