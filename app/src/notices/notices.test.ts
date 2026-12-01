@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
@@ -52,8 +52,13 @@ test('a bundled file that is not a package carries its own licence file, listed 
   assert.match(renderNotices([{ title: 'Other bundled files', packages: [n] }]), /--- Some Sans fonts \(OFL-1\.1\) ---/);
 });
 
-test("the web app's production dependencies are what its bundle ships, without the build tools", () => {
-  const web = join(__dirname, '..', '..', 'web');
+// Needs the web app's packages installed (npm ci in app/web); the server CI job installs only the server's. The image build
+// runs the generator over both, and the web CI job checks the bundle.
+const WEB_DIR = join(__dirname, '..', '..', 'web');
+const SKIP_NO_WEB = existsSync(join(WEB_DIR, 'node_modules')) ? false : "app/web's packages are not installed";
+
+test("the web app's production dependencies are what its bundle ships, without the build tools", { skip: SKIP_NO_WEB }, () => {
+  const web = WEB_DIR;
   const names = productionPackageDirs(web).map((d) => noticeFor(d).name).sort();
   for (const n of ['react', 'react-dom', 'scheduler', '@fontsource-variable/instrument-sans', '@fontsource-variable/literata']) assert.ok(names.includes(n), `${n} listed`);
   assert.ok(!names.includes('vite') && !names.includes('typescript'), 'build tools are not listed');
