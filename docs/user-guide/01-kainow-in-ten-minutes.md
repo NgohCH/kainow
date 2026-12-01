@@ -75,15 +75,13 @@ Separately, a project has a **stage**, such as Initiation, Planning or Execution
 1. **Side menu** (left). Under **Work**: **Home**, **My tasks**, **Reviews** (a number shows how many things wait for you) and **Projects**. Then **Your projects**: the current projects you belong to, so you can jump straight in. Then **Organisation** and, for Administrators, **Administration**. You only see the items you can use. On a narrow screen, the side menu folds away behind the **Menu** button.
 2. **Search** (top bar). Finds words in the projects you can see: notes, discussion, records and proposals. Inside a project, it searches that project only.
 3. **Notifications bell.** Shows how many notices you have not read. Your email choices and away dates are on the same page.
-4. **Your name** (top right) opens the person menu: **My profile**, **Customise**, **Sign out** and **Sign out everywhere**. Your colour scheme, light or dark, and other display choices are on **My profile**.
+4. **Your name** (top right) opens the person menu: **My profile**, **Arrange my Home page**, **Sign out** and **Sign out everywhere**. Your colour scheme, light or dark, and other display choices are on **My profile**.
 
 Inside a project, the AI spending meter may also appear in the top bar, showing how much AI allowance is left this month.
 
 ### The pages you will use most
 
-- **Home** greets you and starts with **Needs you**: what is overdue, waiting for your review or decision, blocked, or due soon, grouped by project. Below it are **My tasks** and **My projects**.
-
-  > **Home is changing.** A customisable Home, with number tiles, charts and lists you arrange yourself, is coming in a later update. This guide will describe it once it arrives.
+- **Home** greets you with number boxes, charts and short lists: **Needs you** (what is overdue, waiting for your review or decision, blocked, or due soon), **My tasks** and **My projects**. Every number opens the list behind it, and you can arrange the page yourself.
 
 - **My tasks** lists your tasks in every project, overdue first, as a board or by project or by due date.
 - **Reviews** lists everything waiting for your review or decision: changes to approve, minutes to publish, answered questions to confirm. New proposals wait on each project's **Proposals** tab.

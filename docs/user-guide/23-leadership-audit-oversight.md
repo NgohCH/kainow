@@ -35,7 +35,7 @@ If you hold leadership access, **Leadership** appears in the side menu under **O
   - overdue and blocked tasks, significant risks;
   - resources, budget and next dates;
   - when the figures were last refreshed.
-- **Choose fields** (or **Customise** in the person menu) shows, hides and orders the fields. Project name, Attention flags and Last refreshed always stay.
+- **Choose fields** shows, hides and orders the fields. Project name, Attention flags and Last refreshed always stay.
 - **Expand all** and **Collapse all** open or close the cards.
 
 A card links to the project only if you can already open that project in your own right. Leadership access gives no project access, no notes, discussion or quotes, and no management actions.

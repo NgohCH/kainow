@@ -86,7 +86,7 @@ The **Work** tab shows the tasks as a board: **Not started**, **In progress**, *
 
 - You and your Deputies can **Start**, **Block**, **Unblock** and **Complete** any task, not only your own, and **Reopen** a completed one.
 - To change an authorised task's wording, assignee or dates, use **Propose a change**. The Owner or a Sponsor approves it.
-- Your Home's **Needs you** shows every blocked task in your projects; the reason is on the task's page and on its box on the board.
+- The **Needs you** page (**All … ›** under Needs you on Home) shows every blocked task in your projects; the reason is on the task's page and on its box on the board.
 - Kainow reminds assignees 7 days and 1 day before a due date, and tells you when a Member's task is 3 days overdue (these are the defaults).
 
 ## 7. When the project pauses or ends

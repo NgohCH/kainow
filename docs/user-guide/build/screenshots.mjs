@@ -58,9 +58,19 @@ const SHOTS = {
     await open(page, '');
     return page;
   },
+  // Taller than the others, so the three bands (boxes, charts, lists) are all in the picture.
   home: async () => {
     const page = await pageAs('pm');
-    await open(page, '#/');
+    await page.setViewportSize({ width: 1280, height: 1400 });
+    await open(page, '#/', 'Needs you');
+    return page;
+  },
+  'home-arrange': async () => {
+    const page = await pageAs('pm');
+    await open(page, '#/', 'Needs you');
+    await page.getByRole('button', { name: 'Arrange my page' }).click();
+    await page.getByText('Arranging your page').first().waitFor();
+    await page.waitForTimeout(300);
     return page;
   },
   'work-board': async () => {

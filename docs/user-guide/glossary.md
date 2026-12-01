@@ -60,7 +60,7 @@
 
 **Member.** Does the project's work: starts, blocks and completes their own tasks, proposes things and takes part in discussion.
 
-**Needs you.** The first part of Home. It shows what is overdue, waiting for your review or decision, blocked, or due soon.
+**Needs you.** A list on Home, and a page of its own, of what is waiting on you: what is overdue, waiting for your review or decision, blocked, or due soon. It can be moved on Home but never removed.
 
 **On Hold.** A role that gives no access for now, because the person's account was disabled. Enabling the account does not lift the hold by itself: the role is restored on the People tab.
 

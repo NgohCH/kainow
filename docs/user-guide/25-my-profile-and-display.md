@@ -34,20 +34,16 @@ These choices change only how Kainow looks for you. Each one is saved as soon as
 | **Side menu** | **Light**, or **Dark, in the scheme colour** | Light |
 | **Spacing** | **Comfortable**, or **Compact** (more rows of lists, tables and boards on the screen) | Comfortable |
 
-**Reset colour scheme, light or dark, tab style, side menu and spacing** puts all five back to the defaults.
+**Reset colour scheme, light or dark, tab style, side menu, spacing and the arrangement of your Home page** puts all five back to the defaults, and brings back the starting page of your Home.
 
 Colours that mark a state (for example overdue, blocked or done) do not change with your scheme. Each state always shows a word and a symbol too, so colour is never the only signal.
 
 Kainow does not follow your device's light or dark setting. Choose it here.
 
-## Customise: Home sections and Leadership fields
+## Your Home page and Leadership fields
 
-The person menu's **Customise** panel sets two more things:
-
-- **Home sections**: show or hide **My tasks** and **My projects**, and use **Move up** and **Move down** to order them. **Needs you** is always first.
-- **Leadership card fields**: which summary fields the Leadership page shows. This matters only if you hold Leadership access. Project name, Attention flags and Last refreshed can be moved but not hidden.
-
-**Reset to defaults** in that panel resets these two only.
+- **Your Home page**: choose **Arrange my Home page** in the person menu, or **Arrange my page** on Home, to add, remove and move its boxes, charts and lists. See [Home and Needs you](03-home.md).
+- **Leadership card fields**: if you hold Leadership access, **Choose fields** on the Leadership page sets which summary fields it shows. Project name, Attention flags and Last refreshed can be moved but not hidden. **Reset to defaults** there resets the fields only.
 
 ## Other personal settings
 
