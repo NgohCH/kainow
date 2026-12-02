@@ -1,0 +1,12 @@
+{ "input": "SYN-11-bahasa-melayu-procurement-committee.md", "status": "DRAFT, not adjudicated", "items": [
+  { "id": "D1", "kind": "decision", "key": "dibuat secara tender terbuka, menggantikan keputusan mesyuarat lepas" },
+  { "id": "D2", "kind": "decision", "key": "melanjutkan kontrak selama enam bulan sahaja" },
+  { "id": "A1", "kind": "action", "key": "menyediakan dokumen tender dan mengiklankan tender", "owner": "Ketua Unit Perolehan", "due": "8 Jan 2027" },
+  { "id": "A2", "kind": "action", "key": "10 unit komputer riba pinjaman", "owner": "Ketua Unit Teknologi Maklumat", "due": "1 Feb 2027" },
+  { "id": "A3", "kind": "action", "key": "menyemak draf perjanjian pelanjutan", "owner": "Pegawai Undang-Undang", "due": "before it is signed (event)" },
+  { "id": "A4", "kind": "action", "key": "berunding dengan syarikat tersebut mengenai harga", "owner": "Ketua Unit Perolehan", "due": "15 Jan 2027" },
+  { "id": "A5", "kind": "action", "key": "menghantar senarai aset unit masing-masing", "owner": "Semua ketua unit", "due": "31 Dec 2026" },
+  { "id": "Q1", "kind": "question", "key": "Adakah langganan ini boleh diteruskan" },
+  { "id": "R1", "kind": "risk", "key": "mungkin tidak sampai sebelum staf baharu melapor diri" },
+  { "id": "R2", "kind": "risk", "key": "mungkin melanggar dasar perlindungan data" }
+] }

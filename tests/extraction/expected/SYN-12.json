@@ -1,0 +1,8 @@
+{ "input": "SYN-12-mixed-short-lab-walkabout.md", "status": "DRAFT, not adjudicated", "items": [
+  { "id": "D1", "kind": "decision", "key": "Lab 4 ditutup untuk kerja kimia" },
+  { "id": "A1", "kind": "action", "key": "get them replaced by next Friday", "owner": "Safety Officer", "due": "next Friday (18/12)" },
+  { "id": "A2", "kind": "action", "key": "buat work order untuk eyewash", "owner": "Technician E", "due": "hari ini" },
+  { "id": "A3", "kind": "action", "key": "refresher session on spill kits", "owner": "Technician F", "due": "first two weeks of January (range)" },
+  { "id": "Q1", "kind": "question", "key": "guna Lab 2 after 6 pm without a technician" },
+  { "id": "R1", "kind": "risk", "key": "waste kena simpan dalam corridor" }
+] }

@@ -1,0 +1,5 @@
+{ "input": "SYN-04-english-short-newsletter-checkin.md", "status": "DRAFT, not adjudicated", "items": [
+  { "id": "D1", "kind": "decision", "key": "the newsletter will go monthly from January 2027" },
+  { "id": "A1", "kind": "action", "key": "send the December issue to all staff", "owner": "Communications Officer", "due": "18 Dec" },
+  { "id": "Q1", "kind": "question", "key": "whether to keep printing" }
+] }

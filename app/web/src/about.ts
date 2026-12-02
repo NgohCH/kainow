@@ -7,7 +7,7 @@
 export const ABOUT_HREF = '#/about';
 
 /** The public repository: the source link when the server's own answer cannot be read. */
-export const PUBLIC_SOURCE_URL = 'https://github.com/NgohCH/kainow';
+export const PUBLIC_SOURCE_URL = 'https://github.com/NgohCH/sawitclean';
 
 export const COPYRIGHT = 'Copyright (C) 2026 Ngoh Chee Hung';
 

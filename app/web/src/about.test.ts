@@ -7,7 +7,7 @@ const served = {
   name: 'Kainow',
   version: '1.2.3',
   licence: 'AGPL-3.0-only',
-  sourceUrl: 'https://github.com/NgohCH/kainow/tree/v1.2.3',
+  sourceUrl: 'https://github.com/NgohCH/sawitclean/tree/v1.2.3',
   notices: { licence: '/LICENSE.txt', notice: '/NOTICE.txt', thirdParty: '/THIRD-PARTY-NOTICES.txt' },
 };
 
@@ -16,7 +16,7 @@ test('the page offers the source code first, then the licence and the notices (A
   assert.deepEqual(
     aboutLinks(readAbout(served)).map((l) => [l.label, l.href, l.external]),
     [
-      ['Source code', 'https://github.com/NgohCH/kainow/tree/v1.2.3', true],
+      ['Source code', 'https://github.com/NgohCH/sawitclean/tree/v1.2.3', true],
       ['Licence (GNU AGPL-3.0)', '/LICENSE.txt', false],
       ['Copyright notice', '/NOTICE.txt', false],
       ['Third-party notices', '/THIRD-PARTY-NOTICES.txt', false],

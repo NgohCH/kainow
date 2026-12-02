@@ -1,16 +1,150 @@
 # Installing Kainow on one computer (December 2026 MVP)
 
-This starts Kainow with Docker Compose: a PostgreSQL database, the Kainow server (which also serves the review screen) and the background worker that talks to the AI. It is for one computer, reached at `http://localhost:3000`. There is no HTTPS and nothing is reachable from other computers.
+This starts Kainow with Docker Compose: a PostgreSQL database, the Kainow server (which also serves the review screen) and the background worker that talks to the AI. It is for one computer, reached at `http://localhost:3000`. There is no HTTPS and nothing is reachable from other computers until you give Kainow an HTTPS address (see "Giving Kainow an HTTPS address"). Which computer to use, and how to prepare it, is in "Where to install".
 
 **Status: first built and run on 8 November 2026** on Windows 11, with Docker Desktop 29.9.2 (WSL 2 engine) and Compose 5.6.1. These steps worked as written: the build, the migrations, creating the administrator, saving the spend settings, signing in at `http://localhost:3000` in a browser, uploading a Word document, the Windows backup, and every step of "Check that it works" below. One extraction of a synthetic note with the real `gpt-6.1-sol` returned 11 proposals, all quotes found, for MYR 0.06. If a step fails on your computer, I want to hear about it. The projects steps (6 and "Check that it works" 2–6) were walked through on the same install later that day, with four test accounts.
 
 ## Windows
 
-The PowerShell lines in this guide were run in Windows PowerShell 5.1 on 8 November 2026 and work as written. The repository now forces Linux line endings (`.gitattributes`), so a Windows checkout does not break files inside the containers. If you cloned before that was added and see odd errors such as `\r` in a message, clone again. Use Docker Desktop with the WSL 2 engine (its default).
+The PowerShell lines in this guide were run in Windows PowerShell 5.1 on 8 November 2026 and work as written. The repository now forces Linux line endings (`.gitattributes`), so a Windows checkout does not break files inside the containers. If you cloned before that was added and see odd errors such as `\r` in a message, clone again. These PowerShell lines are for Docker Desktop (see "Docker Desktop instead (an alternative)" below). On a Windows VM set up as in "Where to install" (WSL 2 with Docker Engine inside Ubuntu), every command in this guide is typed in the Ubuntu shell, as on Linux, and the Mac or Linux form of each command applies.
+
+## Where to install
+
+Kainow v0.1 is supported on two kinds of computer (decision D157). Both run the same Compose stack; only the preparation differs.
+
+- **A Linux VM**: Ubuntu Server 24.04 LTS with Docker Engine and its Compose plugin.
+- **A Windows VM**: Windows Server 2025 or Windows 11, with WSL 2 and Docker Engine **inside** its Ubuntu 24.04 distribution (not Docker Desktop). This is the setup the release checks use for Windows.
+
+Docker Desktop stays possible for a trial, with its licence condition (below). Managed container services are not supported: Kainow is a Compose stack on one VM.
+
+**Recommended VM size:** see Task 12 results. (The container load test sets this line before v0.1.0; it starts from 4 virtual CPUs and 8 GB of memory.) Keep the database disk well above the safe floor (see "Disk space and protective read-only mode"), and give the backups a second disk or a network share.
+
+**Status (1 December 2026):** the commands below follow Docker's and Microsoft's published steps for these versions. They have not yet been run end to end on a clean VM; the release checks for v0.1.0 do that and correct this section where needed.
+
+### Linux VM (Ubuntu 24.04 LTS)
+
+1. **Docker Engine and the Compose plugin**, from Docker's own package repository (Ubuntu's `docker.io` package has no Compose plugin of the right version). On a VM where Docker was installed some other way, remove it first: `for pkg in docker.io docker-doc docker-compose docker-compose-v2 podman-docker containerd runc; do sudo apt-get remove -y $pkg; done`. Then:
+
+   ```
+   sudo apt-get update
+   sudo apt-get install -y ca-certificates curl git cron
+   sudo install -m 0755 -d /etc/apt/keyrings
+   sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+   sudo chmod a+r /etc/apt/keyrings/docker.asc
+   echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+   sudo apt-get update
+   sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+   sudo systemctl enable --now docker cron
+   ```
+
+2. **Let your own account use Docker**, so that you and your crontab run `docker compose` without `sudo`. Membership of the `docker` group is root-equivalent on this VM: give it only to the people who administer Kainow.
+
+   ```
+   sudo usermod -aG docker "$USER"
+   ```
+
+   Sign out and back in (close the SSH session and connect again), then check. The first prints `Docker Compose version v2.` and a number; the second prints `Hello from Docker!`:
+
+   ```
+   docker compose version
+   docker run --rm hello-world
+   ```
+
+3. **The folder and the log file.** Kainow lives in `/opt/kainow` in this guide (the crontab lines use that path). Make it, owned by you, and make the log file the crontab lines write to, also owned by you (a crontab runs as you, and cannot write a new file in `/var/log`):
+
+   ```
+   sudo mkdir -p /opt/kainow && sudo chown "$(id -u):$(id -g)" /opt/kainow
+   sudo touch /var/log/kainow-ops.log && sudo chown "$(id -u):$(id -g)" /var/log/kainow-ops.log
+   ```
+
+Nothing needs opening in the VM's firewall for Kainow: its port is bound to `127.0.0.1`, and an HTTPS address through Cloudflare Tunnel needs no inbound port either. Then continue with "Install".
+
+### Windows VM (WSL 2 with Docker Engine inside Ubuntu)
+
+WSL 2 is itself a small virtual machine, so a Windows **VM** must be allowed to run one inside it (nested virtualisation). Without it, `wsl --install` fails with error `0x80370102`.
+
+1. **Allow nested virtualisation**, on the Hyper-V host (not inside the VM), in PowerShell as administrator. The VM must be off. Replace `<name>` with the VM's name in Hyper-V Manager:
+
+   ```
+   Stop-VM -Name <name>
+   Set-VMProcessor -VMName <name> -ExposeVirtualizationExtensions $true
+   Set-VMMemory -VMName <name> -DynamicMemoryEnabled $false
+   Start-VM -Name <name>
+   ```
+
+   On a cloud provider, choose a VM size the provider lists as supporting nested virtualisation, and turn it on as the provider describes.
+
+2. **Install WSL 2 and Ubuntu 24.04**, inside the Windows VM, in PowerShell as administrator:
+
+   ```
+   wsl --install -d Ubuntu-24.04
+   ```
+
+   Restart Windows when asked. Ubuntu then opens (or start it with `wsl -d Ubuntu-24.04`) and asks for a new Linux user name and password; these are for Ubuntu only. Check in PowerShell that it is WSL 2: `wsl -l -v` must list `Ubuntu-24.04` with `VERSION` `2`.
+
+3. **Turn on systemd** (so Docker and cron start by themselves) and let Linux file owners work on Windows drives (needed for a backup folder on a Windows disk). In Ubuntu, open the file with `sudo nano /etc/wsl.conf` and make sure it holds these lines, keeping any others already there (for example a `[user]` section):
+
+   ```
+   [boot]
+   systemd=true
+
+   [automount]
+   options = "metadata"
+   ```
+
+   Save, then in PowerShell run `wsl --shutdown`, and open Ubuntu again with `wsl -d Ubuntu-24.04`. In Ubuntu, `systemctl is-system-running` must print `running` or `degraded` (not `offline`).
+
+4. **Docker Engine inside Ubuntu, the Kainow folder and the log file**: in the Ubuntu shell, do steps 1 to 3 of "Linux VM" above, exactly as written. To sign out and back in after step 2, type `exit`, run `wsl --terminate Ubuntu-24.04` in PowerShell, and open Ubuntu again.
+
+   **Keep Kainow inside Ubuntu's own file system** (`/opt/kainow`), never under `/mnt/c`: Windows drives seen from Ubuntu are slow for the database build, and their file owners are not what the updater checks.
+
+5. **How much of the VM WSL may use.** WSL takes up to half of Windows' memory by default. To set it, in PowerShell run `notepad "$env:USERPROFILE\.wslconfig"` and write (with the numbers for your VM, leaving Windows about 2 GB):
+
+   ```
+   [wsl2]
+   memory=6GB
+   processors=4
+   ```
+
+   Then `wsl --shutdown` and open Ubuntu again.
+
+6. **Keep Ubuntu running without anyone signed in.** WSL stops a distribution when no Windows program is using it, and with it Docker, the crontab and Kainow. A scheduled task that starts at boot and keeps one idle process running in Ubuntu prevents that. In PowerShell as administrator, signed in as the Windows user who installed Ubuntu:
+
+   ```
+   $action = New-ScheduledTaskAction -Execute "$env:WINDIR\System32\wsl.exe" -Argument "-d Ubuntu-24.04 --exec sleep infinity"
+   $trigger = New-ScheduledTaskTrigger -AtStartup
+   $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType S4U
+   $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+   Register-ScheduledTask -TaskName "Kainow WSL" -Action $action -Trigger $trigger -Principal $principal -Settings $settings
+   ```
+
+   No password is stored: `S4U` runs the task as you without one. To check, restart the VM and do not sign in for ten minutes; then sign in and open the Operations page in Kainow (once installed): storage readings must be listed for those ten minutes. If they are missing, WSL did not start without a signed-in user on this Windows version: change the trigger to `New-ScheduledTaskTrigger -AtLogOn`, re-register the task, and leave the account signed in (from Remote Desktop, disconnect rather than sign out).
+
+7. **Reaching Kainow from Windows.** Compose publishes Kainow on `127.0.0.1:3000` inside Ubuntu. WSL forwards Windows' own `localhost` to Ubuntu, so the browser in the Windows VM opens `http://localhost:3000`. Other computers cannot reach it, as on Linux: give Kainow an HTTPS address for that. If `http://localhost:3000` does not answer from Windows while `curl -sI http://127.0.0.1:3000/health` answers in Ubuntu, check that `.wslconfig` does not say `localhostForwarding=false`; on Windows 11 22H2 or later you can instead add `networkingMode=mirrored` under `[wsl2]` and run `wsl --shutdown`.
+
+8. **Backups.** The backup folder must be on another disk than the database, which lives inside WSL's virtual disk on `C:`. Add a second disk to the Windows VM (for example `D:`) and use a folder on it seen from Ubuntu, such as `/mnt/d/kainow-backups`, in "Backups", step 1 (the `chown` there works because of the `metadata` option in step 3). Every other step in "Backups" and "Updates", the crontab included, is done in the Ubuntu shell as on Linux.
+
+Then continue with "Install", in the Ubuntu shell. Windows Update restarts the VM from time to time: the scheduled task starts Ubuntu again, Docker starts Kainow's containers again by itself, and cron resumes.
+
+### Docker Desktop instead (an alternative)
+
+Docker Desktop on Windows (with its WSL 2 engine) or on a Mac runs Kainow too, and is the easiest way to try it on a desk. It is not a release check for v0.1, and the updater's settings in "Updates" are written for Linux. **Licence:** Docker Desktop is free for personal use, education, non-commercial open-source projects and small businesses; an organisation with more than 250 employees **or** more than USD 10 million in annual revenue needs a paid Docker subscription to use it. Docker Engine, as above, has no such condition. On a Windows VM, Docker Desktop needs nested virtualisation as well (step 1 above). Its published ports reach Windows' `localhost` directly, and the PowerShell lines in this guide ("Windows" above, and "Windows test computer" under "Backups") apply.
+
+### Creating the key files without Node.js
+
+Two steps later in this guide create a key file with `npm` in the `app` folder: the backup key ("Backups", step 2) and the protected key ("Protected key", step 1). On a VM without Node.js, run the same commands in Kainow's own image instead, after the first `docker compose up -d --build`, in the Kainow folder. The `secrets` folder must belong to uid 1000, the user inside the containers:
+
+```
+mkdir -p secrets && sudo chown 1000:1000 secrets
+docker compose run --rm --no-deps -v "$PWD/secrets:/out" migrate node dist/ops/backup-key-cli.js --create /out/kainow-backup.key
+docker compose run --rm --no-deps -v "$PWD/secrets:/out" migrate node dist/quarantine/protected-key-cli.js --create /out/kainow-protected.key
+```
+
+(The `migrate` service is used only for its image; the command runs instead of the migration.) Each prints only the path inside the container (`/out/...`, which is `secrets/...` in the Kainow folder) and a short key id, never the key, and refuses to overwrite a file. Keep the recovery copies as those sections say.
 
 ## What you need
 
-- Docker Desktop (or Docker Engine with the Compose plugin), version 24 or later.
+- Docker Engine with the Compose plugin (see "Where to install"), or Docker Desktop, version 24 or later.
 - About 2 GB of free disk space for the first build.
 - An OpenAI or Anthropic API key for each project that will use AI, if you want AI to run. Keys are entered per project in Kainow itself, never in `.env` (see "Set up AI" below). Without one everything else works and AI requests end with a clear message, sending and costing nothing.
 - A way to send email, if you want sign-in codes emailed. To try Kainow alone, codes can be printed in the server log instead.
@@ -21,17 +155,21 @@ The PowerShell lines in this guide were run in Windows PowerShell 5.1 on 8 Novem
 
 A real installation runs a **release**: a tag `vX.Y.Z` signed with the Product Owner's release key (decision D119; how releases are made: `docs/operations/releasing.md`). The updater (see "Updates") installs only signed releases, and refuses a folder that is not at one (`not_on_release`).
 
-**No release has been published yet.** The first release, `v1.0.0`, comes after the go-live history rewrite; until then there is no tag to check out and no key to compare, and installations run from a plain clone as before. Once releases exist, on the server:
+Releases are published at `https://github.com/NgohCH/sawitclean/releases`. The first is the test release **`v0.1.0`**. Before it, release candidates (`v0.1.0-rc.1`, `v0.1.0-rc.2`, …) are published there as GitHub pre-releases for testing: an installation made from a release candidate is a test installation and may need reinstalling. From `v0.1.0` on, every later version upgrades your database in place, through the updater, without a reinstall (decision D154).
 
-1. Clone the product repository and check out the latest release (its name is on the repository's GitHub releases page):
+On the server (on a Windows VM, in the Ubuntu shell), in the folder prepared in "Where to install":
+
+1. Clone the product repository and check out the release (replace `v0.1.0` with the newest release on the releases page):
 
    ```
-   git clone https://github.com/<owner>/<repository>.git /opt/kainow
+   git clone https://github.com/NgohCH/sawitclean.git /opt/kainow
    cd /opt/kainow
-   git -c advice.detachedHead=false checkout --detach vX.Y.Z
+   git -c advice.detachedHead=false checkout --detach v0.1.0
    ```
 
-2. Compare the key in `release/release-signers` with the release key published here and on the release's GitHub page. **Release key: not yet published** (it is created before `v1.0.0`; this line will then show the key and its `SHA256:` fingerprint). If they differ, stop: do not install. Then make the installation's own trusted copy, which is kept outside git and which the updater checks every release against:
+   The commands below say `vX.Y.Z` for the release you checked out.
+
+2. Compare the key in `release/release-signers` with the release key published here and on the release's GitHub page. **Release key: not yet published** (it is created for the first release candidate, `v0.1.0-rc.1`; this line will then show the key and its `SHA256:` fingerprint). If they differ, stop: do not install. Then make the installation's own trusted copy, which is kept outside git and which the updater checks every release against:
 
    ```
    cp release/release-signers release-signers
@@ -43,7 +181,7 @@ A real installation runs a **release**: a tag `vX.Y.Z` signed with the Product O
    git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=release-signers verify-tag vX.Y.Z
    ```
 
-Then continue with step 1 below. **An installation made before the first release** keeps working. To let the updater take it over, put it on a release tag once, from the Kainow folder: `git fetch --tags origin` and `git -c advice.detachedHead=false checkout --detach vX.Y.Z` (as in step 1, so that `release/release-signers` is the release's own file), then steps 2 and 3 above, then `docker compose up -d --build`. Move any change you made to `compose.yaml` into `compose.override.yaml` first (see "Local changes" below), because the checkout needs a clean folder.
+Then continue with step 1 below. **An installation made before the first release** keeps working. To let the updater take it over, put it on a release tag once, from the Kainow folder, with `origin` set to the release repository (see "Updates", "Where updates come from"): `git fetch --tags origin` and `git -c advice.detachedHead=false checkout --detach vX.Y.Z` (as in step 1, so that `release/release-signers` is the release's own file), then steps 2 and 3 above, then `docker compose up -d --build`. Move any change you made to `compose.yaml` into `compose.override.yaml` first (see "Local changes" below), because the checkout needs a clean folder.
 
 1. **Make your settings file.** In this folder (the one with `compose.yaml`):
 
@@ -146,6 +284,61 @@ The walkthrough changes (sub-project 11a.1) add migrations 0040 and 0041: new em
 
 Cross-project search adds migration 0019, which creates the `pg_trgm` extension. That needs the CREATE privilege on the database; under the provided Compose setup the database user already has it. The migration also builds its search indexes while it runs, which can take a while on a large existing database, so expect `docker compose up -d --build` to wait for it.
 
+## Giving Kainow an HTTPS address
+
+Out of the box only the VM itself reaches Kainow, at `http://localhost:3000`. For other people to use it, put HTTPS in front of it, with an address such as `https://kainow.example.org` (use your own). Two ways are documented; choose one.
+
+- **Caddy**, a web server in the Compose stack that gets and renews a certificate by itself. It needs the VM reachable from the internet (or your network) on ports 80 and 443. See "HTTPS with the proxy profile" later in this guide.
+- **Cloudflare Tunnel**, below. It opens **no inbound port** on the VM: a small program, `cloudflared`, connects out to Cloudflare, and Cloudflare serves the HTTPS address. This suits a VM behind a firewall or NAT, such as a Windows VM on a desk PC.
+
+**What Cloudflare sees.** Cloudflare ends the HTTPS connection at its own servers and passes the traffic on through the tunnel, so it can read everything that passes: sign-in codes, notes, proposals and records. Decide whether your organisation accepts that before choosing it; Caddy keeps the certificate on your own VM.
+
+### Cloudflare Tunnel
+
+You need a Cloudflare account with your domain (here `example.org`) on Cloudflare's DNS. **Status: written from Cloudflare's documentation; not yet run against a real Kainow installation.**
+
+1. **Create the tunnel.** In the Cloudflare dashboard open **Zero Trust**, **Networks**, **Tunnels**, choose **Create a tunnel**, type **Cloudflared**, and name it (for example `kainow`). The next page shows install commands that contain the tunnel's **token**, the long value after `--token` or `install`. Copy only the token. It is a secret: anyone who has it can run your tunnel. Do not run the commands shown there.
+2. **Give it the address.** On the tunnel's **Public Hostname** tab, add the hostname (`kainow` on `example.org`), with service type **HTTP** and URL **`localhost:3000`** (your `KAINOW_PORT`, if you changed it).
+3. **Put the token and the address in `.env`**, which is never committed:
+
+   ```
+   CLOUDFLARE_TUNNEL_TOKEN=<the token>
+   APP_URL=https://kainow.example.org
+   TRUST_PROXY=1
+   ```
+
+   `APP_URL` makes invitation links and the Microsoft and Google redirect addresses use the HTTPS address. `TRUST_PROXY=1` tells Kainow that one proxy (Cloudflare) sits in front of it, so the sign-in limits count each person's own address rather than Cloudflare's.
+4. **Run `cloudflared` as a Compose service.** Add it to `compose.override.yaml` (never to `compose.yaml`; see "Local changes"), beside what is already there. Replace `<version>` with the newest version number on `cloudflared`'s GitHub releases page (`https://github.com/cloudflare/cloudflared/releases`), not `latest`, so the program changes only when you change it:
+
+   ```
+   services:
+     cloudflared:
+       image: cloudflare/cloudflared:<version>
+       command: ["tunnel", "--no-autoupdate", "run"]
+       environment:
+         TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN in .env}
+       network_mode: host
+       restart: unless-stopped
+       read_only: true
+       cap_drop: [ALL]
+       security_opt: ["no-new-privileges:true"]
+   ```
+
+   `network_mode: host` lets it reach `localhost:3000` on the VM, which is whatever answers on Kainow's port: Kainow itself, or the notice page while an update has failed (see "After a failed update"). Check the files with `docker compose config -q` (it prints nothing when they are valid), then start everything:
+
+   ```
+   docker compose up -d
+   ```
+
+   The tunnel's status in the Cloudflare dashboard turns **Healthy**, and `https://kainow.example.org` opens Kainow's sign-in page. `docker compose logs cloudflared --tail 20` shows the connections it made (it does not print the token).
+
+**`cloudflared` on the VM itself instead.** You can install `cloudflared` as a system service on the Linux VM (or, on a Windows VM, on Windows, where WSL's forwarding makes `localhost:3000` reach Kainow) using the install command the dashboard shows in step 1, and skip step 4. Keep steps 2 and 3. Then `cloudflared` is updated with the VM's own packages, apart from Kainow.
+
+**Also:**
+
+- Add a limit for sign-in requests at Cloudflare too (**Security**, **WAF**, **Rate limiting rules**, on the paths starting `/api/auth/`): Kainow's own limits are per `api` process and held in memory (see "What this does and does not protect").
+- If you later remove the tunnel, set `APP_URL` back and remove `TRUST_PROXY` as well: with `TRUST_PROXY=1` and no proxy in front, a client can send its own `X-Forwarded-For` header, pick any address, and get round the sign-in limits. The opposite mistake, removing `TRUST_PROXY` while the tunnel stays, makes every sign-in request appear to come from one address, so everyone shares one limit.
+
 ## Everyday use
 
 | To | Run |
@@ -209,7 +402,7 @@ The first run builds the `ops` image, which takes a few minutes. It prints `run 
 
 ### 4. Schedule it
 
-Put these three lines in the server's crontab (`crontab -e`), exactly as given. `/opt/kainow` is a placeholder: use the folder that holds `compose.yaml`. Times are the server's time. Kainow does not need to know the backup time; it judges freshness against the 24-hour target alone.
+Put these three lines in the server's crontab (`crontab -e`), exactly as given. `/opt/kainow` is a placeholder: use the folder that holds `compose.yaml`. Times are the server's time. Kainow does not need to know the backup time; it judges freshness against the 24-hour target alone. The log file `/var/log/kainow-ops.log` must already exist and belong to you ("Where to install", "Linux VM", step 3): otherwise each line fails before its command starts.
 
 ```
 # Daily backup at 02:00 server time
@@ -324,7 +517,7 @@ A stopped worker cannot report itself, so `api` checks these every minute (and t
 
 ### Windows test computer
 
-Real installations run on Linux. On a Windows test computer, the matching Task Scheduler action for the daily backup is one line (change `C:\kainow` to your Kainow folder, and set `KAINOW_BACKUP_DIR` in `.env` to a folder path such as `C:/kainow-backups`):
+Real installations run on Linux. A Windows VM set up as in "Where to install" (WSL 2 with Docker Engine inside Ubuntu) is Linux for this purpose: use the steps above, crontab included, in the Ubuntu shell. This subsection is for Docker Desktop. On a Windows test computer with Docker Desktop, the matching Task Scheduler action for the daily backup is one line (change `C:\kainow` to your Kainow folder, and set `KAINOW_BACKUP_DIR` in `.env` to a folder path such as `C:/kainow-backups`):
 
 ```
 schtasks /Create /SC DAILY /ST 02:00 /TN "Kainow backup" /TR "cmd /c cd /d C:\kainow && docker compose --profile ops run --rm ops node dist/ops/backup-cli.js --kind daily >> C:\kainow\kainow-ops.log 2>&1"
@@ -402,6 +595,12 @@ docker compose exec -T db psql -U kainow -d postgres -c "DROP DATABASE kainow WI
 An Enterprise Administrator approves each release in Kainow, and the **updater** installs it at the approved time (decisions D119–D123). Nothing is installed without an approval, an approval covers one release only, and only a release signed with the release key is installed. **Status: written on 23 November 2026 against the code and its automated tests. A real update has not yet been run end to end on a Linux server.**
 
 **What the updater can do.** The updater is a one-shot container (the Compose service `updater`, profile `updater`) that the server's cron starts every five minutes; it does its work and exits, and `docker compose up` never starts it. **It holds the Docker socket, which is root-equivalent control of this server**: anything that controls Docker can take over the machine. That is why it is never left running, has no ports, holds no keys and no email settings, and acts only on an update an Enterprise Administrator approved, for the exact release and commit approved, after checking the release's signature against this installation's own `release-signers` file. It runs as the owner of the Kainow folder, which it sees at the same path as on the server. If you do not want any container to have that power, do not schedule it (see "Turning the updater off") and update by hand.
+
+**Where updates come from.** Kainow looks for new releases on `NgohCH/sawitclean`, and the updater fetches them from the folder's git remote `origin`. So `origin` must be `https://github.com/NgohCH/sawitclean.git`; check with `git remote get-url origin` in the Kainow folder. An installation cloned from the older repository changes it once, before its next update:
+
+```
+git remote set-url origin https://github.com/NgohCH/sawitclean.git
+```
 
 ### 1. Fill in the updater's settings
 
@@ -629,7 +828,7 @@ Kainow is licensed under the GNU Affero General Public License, version 3 only (
 - `/LICENSE.txt`, `/NOTICE.txt` and `/THIRD-PARTY-NOTICES.txt` (for example `http://localhost:3000/THIRD-PARTY-NOTICES.txt`). In the image they are `/app/LICENSE`, `/app/NOTICE` and `/app/THIRD-PARTY-NOTICES.txt`; the third-party notices are generated when the image is built, from the production dependencies of the server and the web app and the PDF fonts.
 - The **About Kainow** page (`#/about`), linked from the footer of every page and from under the sign-in box, shows the running version, the licence, a link to the source code and links to the three files.
 
-The source code link is the offer of source that AGPL-3.0 section 13 asks of anyone who lets people use Kainow over a network. By default it is the repository the release check reads (`KAINOW_RELEASE_REPO`, normally `NgohCH/kainow`) at the tag of the running release, for example `https://github.com/NgohCH/kainow/tree/v1.0.2`, or the repository itself for a build that is not a release. **If you change Kainow's code and let others use it, publish your changed source and point the link at it** with `KAINOW_SOURCE_URL` (an `http` or `https` address) in `.env`, for example `KAINOW_SOURCE_URL=https://git.example.test/your-kainow`.
+The source code link is the offer of source that AGPL-3.0 section 13 asks of anyone who lets people use Kainow over a network. By default it is the repository the release check reads (`KAINOW_RELEASE_REPO`, normally `NgohCH/sawitclean`) at the tag of the running release, for example `https://github.com/NgohCH/sawitclean/tree/v1.0.2`, or the repository itself for a build that is not a release. **If you change Kainow's code and let others use it, publish your changed source and point the link at it** with `KAINOW_SOURCE_URL` (an `http` or `https` address) in `.env`, for example `KAINOW_SOURCE_URL=https://git.example.test/your-kainow`.
 
 An unchanged installation sets nothing. Kainow refuses to start if `KAINOW_SOURCE_URL` is not a web address.
 
@@ -639,7 +838,13 @@ An unchanged installation sets nothing. Kainow refuses to start if `KAINOW_SOURC
 
 ## Going live
 
-Go live on a new, empty database so nothing from development or testing comes with you. Under the provided Compose setup the database address is fixed to the `db` service in `compose.yaml`, so the new database comes from a new Compose project with its own database volume.
+Going live is done on the installation you already have. Sign in as an Enterprise Administrator and work through **Settings** › **Go-live checklist**. Everything entered before go-live stays: users, projects, tasks and notes are kept. Reminders and notices count from the moment the checklist closes, so nothing created earlier produces a late flood of reminders.
+
+The checklist closes only once every step except the optional ones (logos, storage) is done: launching the first project does not close it while the Microsoft sign-in, second Administrator, recovery, mailbox, test email, calendar or backup step is still open, nor until `api` and `worker` both hold the protected key (see "Protected key"). When it closes, Kainow records that moment as the start of notices.
+
+### Optional: a clean start on a new, empty database
+
+`golive-init` is optional. Use it only when you want nothing from development or testing to come with you, on a new empty database. Under the provided Compose setup the database address is fixed to the `db` service in `compose.yaml`, so the new database comes from a new Compose project with its own database volume.
 
 1. **Stop the old installation**, in this folder, before changing `.env`:
 
@@ -684,7 +889,7 @@ Go live on a new, empty database so nothing from development or testing comes wi
 
 6. From now on every `docker compose` command in this folder, the backup commands included, acts on the new `kainow-live` project, because `.env` names it. Removing the line from `.env` would point them back at the old installation.
 7. Development and test databases and old backup dump files are not carried over. Delete them yourself, by hand, outside Kainow.
-8. The first Administrator opens the emailed link and follows the **Go-live checklist**. The checklist closes only once every step except the optional ones (logos, storage) is done: launching the first project does not close it while the Microsoft sign-in, second Administrator, recovery, mailbox, test email, calendar or backup step is still open, nor until `api` and `worker` both hold the protected key (see "Protected key").
+8. The first Administrator opens the emailed link and follows the **Go-live checklist** as described above. The notice start `golive-init` sets is replaced by the close time when the checklist closes.
 
 ## Recovery custodian
 

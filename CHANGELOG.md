@@ -2,6 +2,13 @@
 
 Each release has a section headed `## X.Y.Z`. The release script (`scripts/release.mjs`) uses that section as the release notes and as the message of the signed tag.
 
+## 0.1.0-rc.1
+
+- First release candidate of the v0.1.0 test release, published as a GitHub pre-release from the public repository NgohCH/sawitclean. Installations check this repository for updates and install only a release whose signature verifies against their trusted signers file.
+- Release candidates are named vX.Y.Z-rc.N and are offered only to installations that are themselves on a candidate; the final v0.1.0 follows once the candidates have been tried.
+- The web app has an "About this test release" page with the known issues and where to send feedback.
+- Everything under Unreleased below is part of this test release.
+
 ## Unreleased
 
 - New look and navigation (D128): a side menu (Home, My tasks, Reviews, Projects and, for those who may use them, Leadership, Analytics, My AI use, Resource catalogue, Settings, Operations and Security review), a slim top bar, and a person menu with Customise, colour scheme, light or dark and Sign out. Home starts with a "Needs you" queue grouped by urgency (overdue, review and decisions, blocked, due soon and risk reviews). New pages: My tasks and Reviews.

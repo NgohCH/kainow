@@ -34,7 +34,7 @@ test('missing image', async () => {
 });
 
 test('email or web address at another domain', async () => {
-  const dir = await guide({ 'a.md': 'Mail someone@acme.com or open https://acme.com/x. ada@example.org, pat@partnerco.example and https://github.com/NgohCH/kainow are fine.\n' });
+  const dir = await guide({ 'a.md': 'Mail someone@acme.com or open https://acme.com/x. ada@example.org, pat@partnerco.example and https://github.com/NgohCH/sawitclean are fine.\n' });
   assert.deepEqual(rules(await checkGuide(dir)), ['domain', 'domain']);
 });
 
@@ -54,6 +54,6 @@ test('unfinished markers', async () => {
 });
 
 test('external links are not checked as files', async () => {
-  const dir = await guide({ 'a.md': 'Repo: [code](https://github.com/NgohCH/kainow).\n' });
+  const dir = await guide({ 'a.md': 'Repo: [code](https://github.com/NgohCH/sawitclean).\n' });
   assert.deepEqual(await checkGuide(dir), []);
 });

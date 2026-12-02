@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { uuidv7 } from '../common/uuid7';
 import { Sweep } from '../notifications/sweep';
+import { refreshChecklist } from './checklist';
 import { SKIP_NO_DB } from '../testing/db';
 import { type Client, type TestApp, startTestApp } from '../testing/http';
 import { pngHeader } from '../testing/images';
@@ -473,6 +474,43 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
     const last = await admin.request('POST', '/go-live/steps/calendar/tick', { note: 'Calendar checked' });
     assert.equal(last.status, 200);
     assert.ok(last.body.closedAt);
+  });
+
+  // D153 (11b): go live in place. Reminders count from the moment the checklist closes.
+  const noticesFrom = async () => (await t.pool.query(`SELECT notices_from FROM notification_settings WHERE id = 1`)).rows[0].notices_from as Date | null;
+  const closedAt = async () => (await t.pool.query(`SELECT closed_at FROM golive_checklist WHERE id = 1`)).rows[0].closed_at as Date | null;
+  /** Everything done, then the close undone, so the next refresh closes at a time the test chooses. */
+  const readyToCloseAt = async (earlierNoticeStart: Date | null) => {
+    await reachClose();
+    await t.pool.query(`UPDATE golive_checklist SET closed_at = NULL`);
+    await t.pool.query(`UPDATE notification_settings SET notices_from = $1 WHERE id = 1`, [earlierNoticeStart]);
+  };
+
+  test('closing the checklist on a used installation starts notices at the close time', async () => {
+    await readyToCloseAt(null);
+    const projects = (await t.pool.query(`SELECT count(*)::int AS n FROM projects`)).rows[0].n;
+    const users = (await t.pool.query(`SELECT count(*)::int AS n FROM users`)).rows[0].n;
+    const closeAt = new Date(Date.now() + 60_000);
+    await refreshChecklist(t.pool, closeAt);
+    assert.equal((await closedAt())?.getTime(), closeAt.getTime());
+    assert.equal((await noticesFrom())?.getTime(), closeAt.getTime());
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM projects`)).rows[0].n, projects, 'projects stay');
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM users`)).rows[0].n, users, 'users stay');
+  });
+
+  test('a later refresh does not move the notice start', async () => {
+    await readyToCloseAt(null);
+    const closeAt = new Date(Date.now() + 60_000);
+    await refreshChecklist(t.pool, closeAt);
+    await refreshChecklist(t.pool, new Date(closeAt.getTime() + 3_600_000));
+    assert.equal((await noticesFrom())?.getTime(), closeAt.getTime());
+  });
+
+  test("golive-init's earlier notice start is replaced by the close time", async () => {
+    await readyToCloseAt(new Date('2026-01-01T00:00:00Z'));
+    const closeAt = new Date(Date.now() + 60_000);
+    await refreshChecklist(t.pool, closeAt);
+    assert.equal((await noticesFrom())?.getTime(), closeAt.getTime());
   });
 
   test('after closing, tick, untick and skip are refused', async () => {

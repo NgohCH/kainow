@@ -2,12 +2,13 @@
 /**
  * Kainow release script (10b spec 4.2). Run from the repository root:
  *
- *   node scripts/release.mjs <X.Y.Z> [--dry-run] [--clone-dir <dir>]
+ *   node scripts/release.mjs <X.Y.Z | X.Y.Z-rc.N> [--dry-run] [--clone-dir <dir>]
  *
- * Checks, sets the version, commits "Release vX.Y.Z", makes an SSH-signed annotated
+ * Checks (origin must be NgohCH/sawitclean, https or ssh), sets the version, commits "Release vX.Y.Z", makes an SSH-signed annotated
  * tag whose message is the CHANGELOG.md section, verifies it exactly as an
  * installation will, then (without --dry-run) asks before pushing and creating the
- * GitHub release. --dry-run does the work in a throwaway clone and pushes nothing.
+ * GitHub release (a pre-release for a candidate X.Y.Z-rc.N; a final release also needs the
+ * feedback email in app/web/src/release-info.ts and in SECURITY.md). --dry-run does the work in a throwaway clone and pushes nothing.
  * No dependencies. Exit 0 ok, 1 refused or failed, 2 usage.
  */
 import { spawnSync } from 'node:child_process';
@@ -21,6 +22,10 @@ const NAMESPACE = 'git';
 const SIGNERS = 'release/release-signers';
 const GOOD = new RegExp(`^Good "${NAMESPACE}" signature for ${PRINCIPAL} with \\S+ key \\S+`, 'm');
 const KEY_RE = /(ssh-[a-z0-9-]+|ecdsa-sha2-[a-z0-9]+|sk-[a-z0-9@.-]+)\s+([A-Za-z0-9+/=]+)/;
+
+const SECURITY_PLACEHOLDER = '`<feedback email: to be added before v0.1.0>`';
+// Releases are published from NgohCH/sawitclean only (D155), over https or ssh.
+const RELEASE_REMOTE = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)NgohCH\/sawitclean(?:\.git)?\/?$/i;
 
 class Refusal extends Error {}
 const refuse = (m) => {
@@ -39,11 +44,24 @@ function must(cwd, args) {
 }
 
 const slash = (p) => p.replace(/\\/g, '/');
+// X.Y.Z or X.Y.Z-rc.N (N >= 1, no leading zeros); the same pattern as migration 0053 and app/src/updater/version.ts.
+const VERSION_RE = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-rc\.([1-9][0-9]*))?$/;
+/** [major, minor, patch, rc]; rc is Infinity for a final, so a final sorts after its candidates. */
 const parseV = (s) => {
-  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(s);
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+  const m = VERSION_RE.exec(s);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? Infinity : Number(m[4])] : null;
 };
-const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+const fmtV = (v) => `${v[0]}.${v[1]}.${v[2]}${v[3] === Infinity ? '' : `-rc.${v[3]}`}`;
+const isRc = (version) => /-rc\./.test(version);
+const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || (a[3] === b[3] ? 0 : a[3] < b[3] ? -1 : 1);
+
+/** The feedback email in app/web/src/release-info.ts, read as text (no TypeScript import); '' when empty, null when unreadable. */
+function feedbackEmail(repo) {
+  const file = join(repo, 'app/web/src/release-info.ts');
+  if (!existsSync(file)) return null;
+  const m = /email:\s*(['"`])([^'"`]*)\1/.exec(readFileSync(file, 'utf8'));
+  return m ? m[2].trim() : null;
+}
 
 /** The text of the `## X.Y.Z` (or `## vX.Y.Z`, `## X.Y.Z - date`) section, or null when absent or empty. */
 function changelogSection(text, version) {
@@ -109,7 +127,7 @@ function setJsonVersion(file, version, alsoRoot) {
  * build the release over the running version's images (final review I2; the installation refuses it too).
  */
 function setComposeTags(text, version) {
-  const out = text.replace(/^(\s*image:\s*kainow-[a-z0-9-]+:)\d+\.\d+\.\d+(\s*)$/gm, `$1${version}$2`);
+  const out = text.replace(/^(\s*image:\s*kainow-[a-z0-9-]+:)(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-rc\.[1-9][0-9]*)?(\s*)$/gm, `$1${version}$2`);
   const lines = out.split(/\r?\n/).filter((l) => /^\s*image:\s*["']?kainow-/.test(l));
   const want = new RegExp(String.raw`^\s*image:\s*kainow-[a-z0-9-]+:` + version.replace(/\./g, String.raw`\.`) + String.raw`\s*$`);
   const stale = lines.filter((l) => !want.test(l));
@@ -126,6 +144,14 @@ function checks(repo, version) {
   if (must(repo, ['status', '--porcelain', '--untracked-files=no']) !== '') {
     refuse('The working tree has uncommitted changes. Commit or discard them first.');
   }
+  // The URL as configured (before any insteadOf), so the check is on what the person set up.
+  for (const key of ['remote.origin.url', 'remote.origin.pushurl']) {
+    const url = git(repo, ['config', '--get-all', key]).stdout.trim();
+    if (key === 'remote.origin.url' && !url) refuse('This repository has no remote "origin". Releases are pushed to NgohCH/sawitclean.');
+    for (const u of url ? url.split(/\r?\n/).map((l) => l.trim()) : []) {
+      if (!RELEASE_REMOTE.test(u)) refuse(`origin (${key}) is ${u}, not NgohCH/sawitclean. Releases are published from NgohCH/sawitclean only.`);
+    }
+  }
   const f = git(repo, ['fetch', '-q', 'origin', 'main']);
   if (f.code !== 0) refuse(`Cannot fetch origin/main: ${f.stderr.trim()}`);
   if (must(repo, ['rev-parse', 'HEAD']) !== must(repo, ['rev-parse', 'origin/main'])) {
@@ -134,13 +160,14 @@ function checks(repo, version) {
   const want = parseV(version);
   const tags = must(repo, ['tag', '-l', 'v*'])
     .split('\n')
-    .map((t) => /^v(\d+\.\d+\.\d+)$/.exec(t.trim()))
+    .map((t) => /^v(.+)$/.exec(t.trim()))
     .filter(Boolean)
-    .map((m) => parseV(m[1]));
+    .map((m) => parseV(m[1]))
+    .filter(Boolean);
   for (const t of tags) {
-    if (cmp(want, t) <= 0) refuse(`Version ${version} is not greater than the existing release v${t.join('.')}.`);
+    if (cmp(want, t) <= 0) refuse(`Version ${version} is not greater than the existing release v${fmtV(t)}.`);
   }
-  const previous = tags.length ? `v${tags.sort(cmp).at(-1).join('.')}` : null;
+  const previous = tags.length ? `v${fmtV(tags.sort(cmp).at(-1))}` : null;
   const signers = join(repo, SIGNERS);
   if (!existsSync(signers)) refuse(`${SIGNERS} is missing.`);
   const signingKey = git(repo, ['config', '--get', 'user.signingkey']).stdout.trim();
@@ -148,6 +175,16 @@ function checks(repo, version) {
   const pub = signingPublicKey(repo, signingKey);
   if (!pub) refuse('Cannot read the public key for git user.signingkey.');
   if (!signerKeys(signers).includes(pub)) refuse(`The signing key is not listed in ${SIGNERS}.`);
+  if (!isRc(version) && !feedbackEmail(repo)) {
+    refuse('Set the feedback email in app/web/src/release-info.ts before a final release.');
+  }
+  if (!isRc(version)) {
+    const file = join(repo, 'SECURITY.md');
+    const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+    if (text.includes(SECURITY_PLACEHOLDER) || !text.includes(feedbackEmail(repo))) {
+      refuse('Put the feedback email in SECURITY.md before a final release (the same address as in app/web/src/release-info.ts).');
+    }
+  }
   const log = join(repo, 'CHANGELOG.md');
   const section = existsSync(log) ? changelogSection(readFileSync(log, 'utf8'), version) : null;
   if (section === null) refuse(`CHANGELOG.md has no section "## ${version}" with content.`);
@@ -172,9 +209,14 @@ function release(work, version, signingKey, section, identity, notesDir, previou
   setJsonVersion(join(work, 'app/package.json'), version, false);
   setJsonVersion(join(work, 'app/package-lock.json'), version, true);
   setJsonVersion(join(work, 'app/web/package.json'), version, false);
+  const versioned = ['app/package.json', 'app/package-lock.json', 'app/web/package.json', 'compose.yaml'];
+  if (existsSync(join(work, 'app/web/package-lock.json'))) {
+    setJsonVersion(join(work, 'app/web/package-lock.json'), version, true);
+    versioned.push('app/web/package-lock.json');
+  }
   writeFileSync(compose, composeText);
   const id = ['-c', `user.name=${identity.name}`, '-c', `user.email=${identity.email}`];
-  must(work, ['add', 'app/package.json', 'app/package-lock.json', 'app/web/package.json', 'compose.yaml']);
+  must(work, ['add', ...versioned]);
   must(work, [...id, 'commit', '-q', '--allow-empty', '-m', `Release ${tag}`]);
   const notes = join(notesDir, 'notes.md');
   writeFileSync(notes, section + '\n');
@@ -223,7 +265,7 @@ async function main(argv) {
   const cloneDir = ci === -1 ? null : args[ci + 1];
   const rest = args.filter((a, i) => a !== '--dry-run' && a !== '--clone-dir' && !(ci !== -1 && i === ci + 1));
   if (rest.length !== 1 || !parseV(rest[0]) || (ci !== -1 && !cloneDir)) {
-    console.error('Usage: node scripts/release.mjs <X.Y.Z> [--dry-run] [--clone-dir <dir>]');
+    console.error('Usage: node scripts/release.mjs <X.Y.Z | X.Y.Z-rc.N> [--dry-run] [--clone-dir <dir>]');
     return 2;
   }
   const version = rest[0];
@@ -257,7 +299,10 @@ async function main(argv) {
       return 1;
     }
     must(repo, ['push', 'origin', 'main', tag]);
-    const gh = run('gh', ['release', 'create', tag, '--notes-file', notes], repo, { stdio: ['inherit', 'inherit', 'inherit'] });
+    const ghArgs = ['release', 'create', tag, '--notes-file', notes, ...(isRc(version) ? ['--prerelease'] : [])];
+    // KAINOW_RELEASE_GH_SCRIPT: a node script standing in for gh (tests only).
+    const fake = process.env.KAINOW_RELEASE_GH_SCRIPT;
+    const gh = run(fake ? process.execPath : 'gh', fake ? [fake, ...ghArgs] : ghArgs, repo, { stdio: ['inherit', 'inherit', 'inherit'] });
     if (gh.code !== 0) {
       console.error(`Pushed, but "gh release create ${tag}" failed. Create the GitHub release by hand.`);
       return 1;
