@@ -9,6 +9,7 @@ import { isCalendarDate } from '../extraction/due';
 import { todayUtc8 } from '../projects/membership';
 import { LEADERSHIP_SCOPE_KINDS, type LeadershipScopeKind, leadershipGrantState } from './grants';
 import { assertNotOutside } from '../people/outside';
+import { personSql } from '../people/person-sql';
 
 const DATE = 'Dates must be in the form YYYY-MM-DD.';
 const SELF = 'Nobody can grant leadership access to themselves.';
@@ -28,7 +29,7 @@ export interface GrantInput {
 }
 
 const SELECT = `
-  SELECT g.id, g.user_id AS "userId", u.display_name AS "userName", u.email, u.status AS "accountStatus", g.scope_kind AS "scopeKind",
+  SELECT g.id, g.user_id AS "userId", u.display_name AS "userName", ${personSql('u', 'userName')}, u.email, u.status AS "accountStatus", g.scope_kind AS "scopeKind",
          to_char(g.starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(g.expires_on, 'YYYY-MM-DD') AS "expiresOn", g.reason,
          g.granted_by AS "grantedBy", g.granted_at AS "grantedAt", g.revoked_at AS "revokedAt", g.revoked_by AS "revokedBy", g.revoke_reason AS "revokeReason",
          COALESCE((SELECT jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name) ORDER BY lower(d.name), d.id)

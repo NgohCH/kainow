@@ -12,6 +12,7 @@ import {
 import { formatWhen } from '../format.ts';
 import { FeedbackButton } from './Feedback.tsx';
 import { Markdown } from './Markdown.tsx';
+import { PersonName } from '../ui/PersonName.tsx';
 import { QuarantineNote, ReportSecret } from './ReportSecret.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
@@ -56,6 +57,7 @@ export function AnswerBody({
               <li key={s.marker} id={sourceId(s.marker)} tabIndex={-1}>
                 <strong>{s.marker}</strong>{' '}
                 {safeHref(s.href) ? <a href={safeHref(s.href)!}>{s.location ?? 'Open source'}</a> : (s.location ?? 'Source')}
+                {s.author?.outside && <> — <PersonName person={s.author} /></>}
                 {s.cited ? ' (cited in the answer)' : ' (looked at, not cited)'}
               </li>
             ))}
@@ -111,7 +113,7 @@ export function ThreadAnswerItem({
     <li id={`answer-${answer.id}`} tabIndex={-1} className="message ai-proposed ai-answer">
       <p className="meta byline">
         <span className="ai-label">AI answer</span>
-        Asked by {answer.askedBy.displayName} · shared {formatWhen(answer.sharedAt)}
+        Asked by <PersonName person={answer.askedBy} /> · shared {formatWhen(answer.sharedAt)}
       </p>
       {answer.question !== null && <p className="answer-question"><strong>Question:</strong> {answer.question}</p>}
       <QuarantineNote text={answer.quarantineLabel} />

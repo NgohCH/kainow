@@ -632,6 +632,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                   due={item.dueReading}
                   people={people}
                   meId={meId}
+                  projectId={view.projectId}
                   onSubmit={(body) => authorise(item, body)}
                   onCancel={() => setAuthorising(null)}
                 />

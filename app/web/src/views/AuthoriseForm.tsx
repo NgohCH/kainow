@@ -6,6 +6,7 @@ import { PlannedStartField, StartsAfterField } from './ChangeForms.tsx';
 import { type PickerTask, shownChoices } from '../ui/startsAfterPicker.ts';
 import { SEVERITY_LABEL, type Severity, defaultDueOn, likelyAssignee, splitNames } from '../records.ts';
 import { personLabel } from '../person.ts';
+import { OutsideAddressNotice } from '../ui/OutsideInviteNotice.tsx';
 
 export interface Person {
   userId: string;
@@ -17,7 +18,10 @@ export interface Person {
 
 type Kind = 'action' | 'decision' | 'question' | 'risk';
 
-/** A person picker with "Invite by email" for tasks. Returns the body fields for that person. */
+/**
+ * A person picker with "Invite by email" for tasks. Returns the body fields for that person. With `projectId`, a typed
+ * address outside the organisation shows the invite form's notice (spec 5.2), decided the same way.
+ */
 export function Assignee({
   label,
   people,
@@ -25,6 +29,7 @@ export function Assignee({
   onChange,
   email,
   onEmail,
+  projectId,
 }: {
   label: string;
   people: Person[];
@@ -32,6 +37,7 @@ export function Assignee({
   onChange: (v: string) => void;
   email: string;
   onEmail: (v: string) => void;
+  projectId?: string;
 }) {
   return (
     <>
@@ -53,6 +59,7 @@ export function Assignee({
           <input type="email" required value={email} onChange={(e) => onEmail(e.target.value)} />
         </label>
       )}
+      {value === INVITE && <OutsideAddressNotice projectId={projectId} email={email} />}
     </>
   );
 }
@@ -88,6 +95,7 @@ export function AuthoriseForm({
   plannedStart: proposedStart = null,
   startsAfter: proposedLinks = [],
   tasks,
+  projectId,
   onSubmit,
   onCancel,
 }: {
@@ -106,6 +114,8 @@ export function AuthoriseForm({
   startsAfter?: string[];
   /** The project's tasks, for "Starts after"; without them the proposed links are kept as they are. */
   tasks?: readonly PickerTask[];
+  /** The proposal's project, for the outside-address notice of "Invite by email". */
+  projectId?: string;
   onSubmit: (body: Record<string, unknown>) => Promise<boolean>;
   onCancel: () => void;
 }) {
@@ -159,7 +169,7 @@ export function AuthoriseForm({
       {kind === 'action' && (
         <>
           {owner && <p className="meta">The notes name: {owner}</p>}
-          <Assignee label="Accountable person" people={people} value={lead} onChange={setLead} email={leadEmail} onEmail={setLeadEmail} />
+          <Assignee label="Accountable person" people={people} value={lead} onChange={setLead} email={leadEmail} onEmail={setLeadEmail} projectId={projectId} />
           <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={dueOn} warnPast={false} />
           <label>
             Due date
@@ -193,6 +203,7 @@ export function AuthoriseForm({
                 {s.copied && <DescriptionField value={s.description ?? ''} onChange={(d) => setSubs(subs.map((x, j) => (j === i ? { ...x, description: d } : x)))} />}
                 <Assignee
                   label="Assignee"
+                  projectId={projectId}
                   people={people}
                   value={s.assignee}
                   onChange={(v) => setSubs(subs.map((x, j) => (j === i ? { ...x, assignee: v } : x)))}

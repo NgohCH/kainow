@@ -119,6 +119,10 @@ describe('extraction over HTTP', { skip: SKIP_NO_DB }, () => {
       const id = await note();
       const r = await api('POST', `/notes/${id}/versions/1/extractions`);
       assert.ok(r.body.run.requestedByLabel.length > 0 && !r.body.run.requestedByLabel.startsWith('Automatic'));
+      // A person outside the organisation is named with the mark (D147 known issue (i), fixed).
+      await pool.query('UPDATE users SET outside = true WHERE id = $1', [userId]);
+      assert.equal((await api('GET', `/extractions/${r.body.run.id}`)).body.run.requestedByLabel, `${r.body.run.requestedByLabel} · Outside · example.org`);
+      await pool.query('UPDATE users SET outside = false WHERE id = $1', [userId]);
       await pool.query('UPDATE extraction_runs SET requested_by = NULL, trigger = $2 WHERE id = $1', [r.body.run.id, 'minutes_published']);
       assert.equal((await api('GET', `/extractions/${r.body.run.id}`)).body.run.requestedByLabel, 'Automatic: minutes published');
       await pool.query("UPDATE extraction_runs SET trigger = 'discussion' WHERE id = $1", [r.body.run.id]);

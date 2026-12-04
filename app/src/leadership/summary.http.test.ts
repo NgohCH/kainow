@@ -82,12 +82,21 @@ describe('leadership summary', { skip: SKIP_NO_DB }, () => {
     assert.equal(a.name, 'Alpha works');
     assert.equal(a.owningDepartment, 'Alpha Unit');
     assert.equal(a.projectManager, 'pm');
+    assert.deepEqual([a.projectManagerOutside, a.projectManagerOutsideDomain], [false, null]);
     assert.equal(a.status, 'active');
     assert.equal(a.link, false);
     assert.equal(a.refresh, t.clock.now().toISOString());
     // The department filter narrows within scope; a department outside scope shows nothing.
     assert.deepEqual((await cards(`?department=${deptC}`)).map((c) => c.id), [pc]);
     assert.deepEqual(await cards(`?department=${deptB}`), []);
+  });
+
+  test("the Project Manager's name carries the outside mark beside it (D147 known issue (i), fixed)", async () => {
+    assert.equal((await grant({ kind: 'departments', departmentIds: [deptA] })).status, 201);
+    // Not reachable through the screens (an outside member is never appointed PM); set here to show the mark is sent.
+    await t.pool.query(`UPDATE users SET outside = true WHERE id = $1`, [pmId]);
+    const a = (await cards()).find((c) => c.id === pa) as Card;
+    assert.deepEqual([a.projectManager, a.projectManagerOutside, a.projectManagerOutsideDomain], ['pm', true, 'example.org']);
   });
 
   test('status filter defaults to Planned, Active and Deferred; Draft and Closed are options', async () => {

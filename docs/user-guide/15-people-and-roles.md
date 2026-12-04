@@ -110,7 +110,7 @@ An invitation cannot be accepted while the project is Deferred or Closed. It can
 
 ### Awaiting Membership on tasks
 
-A task can be given to someone who is not yet in the project: choose **Invite by email…** as its assignee when the task is authorised or changed (see [Proposals and authorising](08-proposals-and-authorising.md) and [Changing approved work](09-changing-approved-work.md)). Kainow sends that person an invitation.
+A task can be given to someone who is not yet in the project: choose **Invite by email…** as its assignee when the task is authorised or changed (see [Proposals and authorising](08-proposals-and-authorising.md) and [Changing approved work](09-changing-approved-work.md)). Kainow sends that person an invitation. As on the invite form, when the address is outside the organisation the form says so before sending ("**This person is outside your organisation.** …"), for the people who may invite Members (the Project Manager, the Owner or a Sponsor).
 
 Until they accept and their role is Active, the task shows **Awaiting Membership**, with the invitation's state when there is one, for example **Awaiting Membership (invitation declined)**. The same label shows when the assignee's role has expired, been removed or put On Hold. Meanwhile the assignee cannot start the task; the Project Manager or a Deputy can still complete it.
 
@@ -124,7 +124,7 @@ Outside members can be invited only while an Enterprise Administrator has turned
 
 **Only the Member role.** An outside member can be invited only as a Member, in an ordinary project or a sub-project. Any other appointment (Project Manager, Deputy, Owner, Sponsor, sub-project lead, Audit or Oversight access, Leadership access, Administrator) is refused with "Outside members can only be Members."
 
-**How they are shown.** Wherever a project names them (the People tab, task assignees, discussion authors, history, audience pickers, invitation lists) their name carries "Outside" and their address's domain, for example "Jane Tan · Outside · partnerco.example". Screen readers hear "Jane Tan, outside member, partnerco.example".
+**How they are shown.** Wherever a project names them (the People tab, task assignees, discussion authors, history, audience pickers, invitation lists, proposers and approvers of changes, AI answers and their sources, summaries and report drafts, the "not shared in SharePoint" list on an output, and leadership pages) their name carries "Outside" and their address's domain, for example "Jane Tan · Outside · partnerco.example". Screen readers hear "Jane Tan, outside member, partnerco.example".
 
 **The reminder when sharing.** While a project has an outside member (or an open invitation to one), the screens that share something with the whole project show, above the confirm button: "**This project includes outside members.** People from other organisations will be able to read this. Choose Restricted if they should not." It is a reminder only; no extra click is needed. It shows when publishing notes or minutes, starting a meeting or a discussion thread, sharing an AI answer into a thread, approving a summary for the whole project, setting an output Project-wide and approving submitted minutes.
 

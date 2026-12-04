@@ -75,7 +75,8 @@ import { SharedItems, SharedItemsCommon } from './SharedItems.tsx';
 import { SubProjects } from './SubProjects.tsx';
 import { forecastLine } from './Gantt.tsx';
 import { PersonName } from '../ui/PersonName.tsx';
-import { OUTSIDE_INVITE_NOTICE, OUTSIDE_NOT_ALLOWED, askableAddress, rolesFor, secondCheckText, type AddressCheck, type PersonMark } from '../person.ts';
+import { rolesFor, secondCheckText, type PersonMark } from '../person.ts';
+import { OutsideInviteNotice, useAddressCheck } from '../ui/OutsideInviteNotice.tsx';
 
 /** What the address shows: a tab's key (`resources/report` sits under Resources), `run`, one run's review under Proposals, or `task`, one task's page under Work. */
 export type ProjectView = 'overview' | 'grid' | 'sub-projects' | 'shared-items' | 'announcements' | 'resources' | 'resources/report' | 'people' | 'discussion' | 'notes' | 'proposals' | 'work' | 'drafts' | 'review' | 'settings' | 'ai' | 'feedback' | 'closing' | 'deadline-review' | 'deleted' | 'timeline' | 'outputs' | 'run' | 'task';
@@ -1160,27 +1161,7 @@ function InviteForm({ project, roles, act }: { project: Project; roles: ProjectR
   const [startsOn, setStartsOn] = useState(today);
   const [expiresOn, setExpiresOn] = useState('');
   // Whether the typed address is outside the organisation (spec 5.2), asked of the server once it looks like an address.
-  const [check, setCheck] = useState<{ email: string } & AddressCheck | null>(null);
-  useEffect(() => {
-    const typed = email.trim().toLowerCase();
-    if (!askableAddress(typed)) {
-      setCheck(null);
-      return;
-    }
-    let stale = false;
-    const timer = setTimeout(() => {
-      api.post<AddressCheck>(`/projects/${project.id}/invitations/check`, { email: typed }).then(
-        (r) => !stale && setCheck({ email: typed, ...r }),
-        // The send is checked again by the server; without an answer the form simply says nothing extra.
-        () => !stale && setCheck(null),
-      );
-    }, 400);
-    return () => {
-      stale = true;
-      clearTimeout(timer);
-    };
-  }, [email, project.id]);
-  const asked = check && check.email === email.trim().toLowerCase() ? check : null;
+  const asked = useAddressCheck(project.id, email);
   const offered = rolesFor(roles, asked);
   const chosenRole = offered.includes(role) ? role : (offered[0] ?? role);
   async function submit(e: FormEvent) {
@@ -1224,8 +1205,7 @@ function InviteForm({ project, roles, act }: { project: Project; roles: ProjectR
           <input type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
         </label>
       </div>
-      {asked?.outside && asked.allowed && <p className="sharing-notice" role="status"><strong>{OUTSIDE_INVITE_NOTICE.lead}</strong> {OUTSIDE_INVITE_NOTICE.body}</p>}
-      {asked?.outside && !asked.allowed && <p className="warn" role="status">{OUTSIDE_NOT_ALLOWED}</p>}
+      <OutsideInviteNotice check={asked} />
       <button className="primary">Send invitation</button>
       <p className="meta">The person signs in, then accepts. An outside Member signs in with a Microsoft or Google account that uses this email address.{asked?.outside && asked.allowed ? '' : ' Unless outside members are allowed, only addresses in an eligible organisation domain can be invited.'}</p>
     </form>

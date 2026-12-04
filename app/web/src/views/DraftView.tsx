@@ -27,6 +27,7 @@ import { Markdown } from './Markdown.tsx';
 import { QuarantineNote, ReportSecret } from './ReportSecret.tsx';
 import { SubmitDraftAsOutput } from './ProjectOutputs.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
+import { PersonName } from '../ui/PersonName.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -218,7 +219,7 @@ export function DraftDetail({ projectId, draftId }: { projectId: string; draftId
         </span>
       </div>
       <p className="meta">
-        {draft.kindLabel} · requested by {draft.requestedBy.displayName} · {formatWhen(draft.createdAt)}
+        {draft.kindLabel} · requested by <PersonName person={draft.requestedBy} /> · {formatWhen(draft.createdAt)}
         {draft.period ? ` · period ${formatDay(draft.period.from)} to ${formatDay(draft.period.to)}` : ''}
       </p>
       <p><ReportSecret projectId={projectId} kind="report_draft" id={draftId} label="this draft" onReported={() => setTick((n) => n + 1)} /></p>

@@ -550,6 +550,19 @@ describe('folder sharing kept in step with readers', { skip: SKIP_NO_DB }, () =>
       ]);
     }
     assert.equal((await c.ada.request('GET', url(`/${out}`))).body.notShared, undefined, 'a Member does not see it');
+    // Each person named carries the outside mark (D147 known issue (i), fixed): an outside member's line reads "Outside".
+    await t.pool.query(`UPDATE users SET outside = true WHERE id = $1`, [people.nobody]);
+    const marks = (await c.pm.request('GET', url(`/${out}`))).body.notShared.map((x: { person: { id: string; outside: boolean; outsideDomain: string | null } }) => [
+      x.person.id,
+      x.person.outside,
+      x.person.outsideDomain,
+    ]);
+    assert.deepEqual(marks, [
+      [people.gone, false, null],
+      [people.guest, false, null],
+      [people.nobody, true, 'example.org'],
+    ]);
+    await t.pool.query(`UPDATE users SET outside = false WHERE id = $1`, [people.nobody]);
 
     // Lookup off: only approved domains are shared with.
     connector = graphConnector(false);

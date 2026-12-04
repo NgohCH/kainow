@@ -249,6 +249,7 @@ export function HumanProposals({
                   due={p.dueReading}
                   people={people}
                   meId={meId}
+                  projectId={projectId}
                   onSubmit={async (body) => {
                     const ok = await run(
                       () => api.post<{ request?: RequestView }>(`/proposals/${p.id}/authorise`, body),

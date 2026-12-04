@@ -279,6 +279,24 @@ describe('shareable summaries', { skip: SKIP_NO_DB }, () => {
     assert.equal(again.body.message, 'A shareable summary cannot itself be summarised.');
   });
 
+  test('an outside member is labelled in the name marks and the people the audience covers (D147 known issue (i), fixed)', async () => {
+    const original = await boardNote();
+    const id = await drafted(dep, original);
+    let v = (await view(pm, id)).body;
+    const name = () => v.current.marks.find((m: { kind: string }) => m.kind === 'name');
+    const leave = () => v.current.marks.find((m: { kind: string }) => m.kind === 'leave_out');
+    assert.deepEqual([name().phrase, name().outside, name().outsideDomain], ['Ada Lim', false, null]);
+    assert.equal('outside' in leave(), false, 'a Leave out phrase is not a person');
+    const ben = () => v.intendedAudience.covers.find((p: { displayName: string }) => p.displayName === 'Ben Tan');
+    assert.deepEqual([ben().outside, ben().outsideDomain], [false, null]);
+    // The model's text is not changed; the list beside it says the member of that name is outside.
+    await t.pool.query(`UPDATE users SET outside = true WHERE id = ANY($1::uuid[])`, [[ids.ada, ids.ben]]);
+    v = (await view(pm, id)).body;
+    assert.deepEqual([name().phrase, name().outside, name().outsideDomain], ['Ada Lim', true, 'example.org']);
+    assert.deepEqual([ben().outside, ben().outsideDomain], [true, 'example.org']);
+    assert.ok(v.current.body.includes('Ada Lim follows up.') && !v.current.body.includes('Outside'));
+  });
+
   test('approve blocked while a mark is open', async () => {
     const original = await boardNote();
     const id = await drafted(dep, original);

@@ -39,7 +39,7 @@ import { formatWhen } from '../format.ts';
 import { AudienceChoice, namablePeople } from './AudiencePanel.tsx';
 import { ReasonForm } from './AssistReview.tsx';
 import { Box } from '../ui/Box.tsx';
-import { PersonName } from '../ui/PersonName.tsx';
+import { OutsideMark, PersonName } from '../ui/PersonName.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { personLabel } from '../person.ts';
 import { SharingNotice } from '../ui/SharingNotice.tsx';
@@ -392,6 +392,7 @@ export function SummaryPage({ summaryId }: { summaryId: string }) {
               {marks.map((m) => (
                 <li key={m.id}>
                   <strong>{markKindText(m.kind)}</strong>: <q>{m.phrase}</q>
+                  {m.kind === 'name' && m.outside && <> <span className="meta"><OutsideMark mark={m} /></span></>}
                   {' — '}
                   {m.intended ? <span>Intended{m.intendedBy ? <>, ticked by <PersonName person={m.intendedBy} /></> : ''}</span> : <span>not yet resolved</span>}
                   {m.places.length > 1 ? ` · appears ${m.places.length} times` : ''}

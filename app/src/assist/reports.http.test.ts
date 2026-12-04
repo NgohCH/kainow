@@ -224,6 +224,22 @@ describe('draft reports and specifications', { skip: SKIP_NO_DB }, () => {
     assert.equal((await request(ada, { kind: 'free_form', title: 'Pump plan', brief: 'b'.repeat(2_000), chosen: { sourceIds: [pump] } })).status, 201);
   });
 
+  test('an outside requester is labelled in the list, the draft, its heading and the edit line (D147 known issue (i), fixed)', async () => {
+    const pump = await note('Pump notes', 'The pump must deliver 40 litres a minute.');
+    // Set before the draft is written, so Kainow's own heading names them with the mark; the AI's narrative is untouched.
+    await t.pool.query(`UPDATE users SET outside = true WHERE id = $1`, [ids.ada]);
+    const id = await drafted(ada, { sourceIds: [pump] });
+    const v = (await view(ada, id)).body;
+    assert.deepEqual([v.requestedBy.displayName, v.requestedBy.outside, v.requestedBy.outsideDomain], ['Ada Lim', true, 'example.org']);
+    assert.match(v.current.body, /Drafted by AI for Ada Lim · Outside · example\.org on 2026-11-09/);
+    assert.deepEqual([v.current.createdBy.outside, v.current.createdBy.outsideDomain], [true, 'example.org']);
+    const row = (await ada.request('GET', `/projects/${project}/reports`)).body.items.find((d: { id: string }) => d.id === id);
+    assert.deepEqual([row.requestedBy.outside, row.requestedBy.outsideDomain], [true, 'example.org']);
+    const edited = await ada.request('PUT', `/reports/${id}`, { body: '# Pump specification\n\nEdited by hand.', basedOnVersion: 1 });
+    assert.equal(edited.status, 200, JSON.stringify(edited.body));
+    assert.equal(edited.body.current.editedByLabel, 'Edited by Ada Lim · Outside · example.org');
+  });
+
   test('edit creates a human version; stale edit 409', async () => {
     const pump = await note('Pump notes', 'The pump must deliver 40 litres a minute.');
     const id = await drafted(ada, { sourceIds: [pump] });

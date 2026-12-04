@@ -743,6 +743,7 @@ export function TaskActions({
         )}
         {open === 'assign' && (
           <AssignForm
+            projectId={projectId}
             task={t}
             people={work.people}
             onCancel={cancel}
@@ -754,8 +755,8 @@ export function TaskActions({
           />
         )}
         {open === 'own-dates' && <OwnDatesForm task={t} onSubmit={send('set_own_dates')} onCancel={cancel} />}
-        {open === 'amend' && <AmendForm task={t} people={work.people} tasks={work.tasks} onSubmit={send('amend_task')} onCancel={cancel} />}
-        {open === 'subtask' && <AddSubtaskForm task={t} people={work.people} onSubmit={send('amend_task')} onCancel={cancel} />}
+        {open === 'amend' && <AmendForm task={t} people={work.people} tasks={work.tasks} projectId={projectId} onSubmit={send('amend_task')} onCancel={cancel} />}
+        {open === 'subtask' && <AddSubtaskForm task={t} people={work.people} projectId={projectId} onSubmit={send('amend_task')} onCancel={cancel} />}
         {open === 'cancel' && <CancelForm task={t} tasks={work.tasks} onSubmit={send('cancel_task')} onCancel={cancel} />}
         {open === 'followup' && (
           <FollowUpForm
@@ -777,13 +778,13 @@ export function TaskActions({
  * A shared copy's first assignee (D144, spec §6): given by the sub-project's lead or its Project Manager without approval,
  * to someone with an Active role in the sub-project or invited by email. Any later change is a proposal, as for any task.
  */
-function AssignForm({ task, people, onSubmit, onCancel }: { task: TaskView; people: Person[]; onSubmit: (body: Record<string, unknown>) => Promise<boolean>; onCancel: () => void }) {
+function AssignForm({ projectId, task, people, onSubmit, onCancel }: { projectId: string; task: TaskView; people: Person[]; onSubmit: (body: Record<string, unknown>) => Promise<boolean>; onCancel: () => void }) {
   const [value, setValue] = useState('');
   const [email, setEmail] = useState('');
   return (
     <form className="inline-form stack change-form" aria-label={`Assign ${task.title}`} onSubmit={(e) => { e.preventDefault(); void onSubmit(who(value, email)); }}>
       <p className="meta">This task is shared from the parent project and has no assignee yet. Giving it its first one needs no approval; a later change does.</p>
-      <Assignee label="Assignee" people={people} value={value} onChange={setValue} email={email} onEmail={setEmail} />
+      <Assignee label="Assignee" people={people} value={value} onChange={setValue} email={email} onEmail={setEmail} projectId={projectId} />
       <div className="decision">
         <button className="primary">Assign</button>
         <button type="button" onClick={onCancel}>Cancel</button>

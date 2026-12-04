@@ -1,4 +1,5 @@
 import { money } from './finance.ts';
+import { type PersonMark, personLabel } from './person.ts';
 import { NO_DESCRIPTION } from './taskPage.ts';
 import { nameStartIds } from './ui/startsAfterPicker.ts';
 /**
@@ -30,7 +31,7 @@ export interface RequestView {
   version: number;
   status: 'pending' | 'authorised' | 'rejected' | 'withdrawn' | string;
   requiredApprovals: number;
-  approvals: Array<{ name: string; at: string }>;
+  approvals: Array<{ name: string; at: string } & PersonMark>;
   terms: Record<string, unknown>;
   currentTerms?: Record<string, unknown>;
   reason: string | null;
@@ -72,10 +73,10 @@ const LABELS: Record<ChangeKind, string> = {
 
 export const kindLabel = (kind: ChangeKind): string => LABELS[kind] ?? kind;
 
-/** "Approvals 1 of 2: Ann" (no names yet: "Approvals 0 of 2"). */
-export function approvalsLine(view: { requiredApprovals: number; approvals: Array<{ name: string }> }): string {
+/** "Approvals 1 of 2: Ann" (no names yet: "Approvals 0 of 2"); an outside approver reads "Jane Tan · Outside · domain". */
+export function approvalsLine(view: { requiredApprovals: number; approvals: Array<{ name: string } & PersonMark> }): string {
   const have = view.approvals.length;
-  const names = view.approvals.map((a) => a.name).join(', ');
+  const names = view.approvals.map((a) => personLabel({ displayName: a.name, outside: a.outside, outsideDomain: a.outsideDomain })).join(', ');
   return `Approvals ${have} of ${view.requiredApprovals}${names ? `: ${names}` : ''}`;
 }
 

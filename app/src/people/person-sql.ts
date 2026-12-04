@@ -33,6 +33,10 @@ export const rowMark = (r: Record<string, any>, prefix = ''): PersonMark => ({
 export const markedName = (name: string, m: PersonMark): string =>
   m.outside ? (m.outsideDomain ? `${name} · Outside · ${m.outsideDomain}` : `${name} · Outside`) : name;
 
+/** markedName in SQL, for a users row aliased `alias`: a label the server builds inside a query. */
+export const markedNameSql = (alias: string): string =>
+  `CASE WHEN ${alias}.outside THEN ${alias}.display_name || ' · Outside · ' || split_part(${alias}.email,'@',2) ELSE ${alias}.display_name END`;
+
 /** The latest provider sign-in's phone check, for a users row aliased `alias` (null when the person never signed in through a provider). */
 export const secondCheckSql = (alias: string): string =>
   `(SELECT CASE WHEN s.second_check_reported THEN 'confirmed' ELSE 'not_reported' END

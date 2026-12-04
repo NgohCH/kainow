@@ -6,6 +6,7 @@ import { NonWorkingDayNote } from './ProjectCalendar.tsx';
 import { amendDescription } from '../taskPage.ts';
 import { useTaskDescription } from './useTaskDescription.ts';
 import { personLabel } from '../person.ts';
+import { OutsideAddressNotice } from '../ui/OutsideInviteNotice.tsx';
 
 export interface WorkTask {
   id: string;
@@ -152,9 +153,12 @@ export function StartsAfterField({ tasks, selfId, chosen, onChange }: { tasks: r
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
-/** A person to choose, or an email to invite. `keepLabel` set means choosing nobody is allowed ("keep the current assignee"). */
-function PersonField({ label, people, value, email, onChange, onEmail, keepLabel }: {
-  label: string; people: Person[]; value: string; email: string; onChange: (v: string) => void; onEmail: (v: string) => void; keepLabel?: string;
+/**
+ * A person to choose, or an email to invite. `keepLabel` set means choosing nobody is allowed ("keep the current assignee").
+ * With `projectId`, a typed address outside the organisation shows the invite form's notice (spec 5.2).
+ */
+function PersonField({ label, people, value, email, onChange, onEmail, keepLabel, projectId }: {
+  label: string; people: Person[]; value: string; email: string; onChange: (v: string) => void; onEmail: (v: string) => void; keepLabel?: string; projectId?: string;
 }) {
   return (
     <>
@@ -174,6 +178,7 @@ function PersonField({ label, people, value, email, onChange, onEmail, keepLabel
           <input type="email" required value={email} onChange={(e) => onEmail(e.target.value)} />
         </label>
       )}
+      {value === INVITE && <OutsideAddressNotice projectId={projectId} email={email} />}
     </>
   );
 }
@@ -182,8 +187,10 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
 /** Propose a change to a task's wording, assignee or due date. */
-export function AmendForm({ task, people, tasks, initial, onSubmit, onCancel }: {
+export function AmendForm({ task, people, tasks, initial, projectId, onSubmit, onCancel }: {
   task: WorkTask; people: Person[]; initial?: Record<string, unknown>; onSubmit: Submit; onCancel: () => void;
+  /** The task's project, for the outside-address notice of "Invite by email". */
+  projectId?: string;
   /** The project's tasks, for "Starts after"; without them the links are left as they are. */
   tasks?: readonly PickerTask[];
 }) {
@@ -224,7 +231,7 @@ export function AmendForm({ task, people, tasks, initial, onSubmit, onCancel }: 
       <label>Wording <input required value={title} onChange={(e) => setTitle(e.target.value)} /></label>
       {description.known && <DescriptionField value={description.value} onChange={setTyped} hint="Clear it to remove the task's description." />}
       {!description.known && <p className="meta" role="status">{failed ? 'The description could not be read, so it stays as it is.' : 'Reading the description'}</p>}
-      <PersonField label="Assignee" people={people} value={assignee} email={email} onChange={setAssignee} onEmail={setEmail} keepLabel={`Keep ${task.assignee.displayName}`} />
+      <PersonField label="Assignee" people={people} value={assignee} email={email} onChange={setAssignee} onEmail={setEmail} keepLabel={`Keep ${task.assignee.displayName}`} projectId={projectId} />
       {knowsStart && <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={dueOn} changed={plannedStart !== startNow} />}
       <label>Due date <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} /></label>
       {dueOn !== task.dueOn && <PastWarning day={dueOn} />}
@@ -236,7 +243,7 @@ export function AmendForm({ task, people, tasks, initial, onSubmit, onCancel }: 
 }
 
 /** Propose a new subtask under a task. */
-export function AddSubtaskForm({ task, people, initial, onSubmit, onCancel }: { task: WorkTask; people: Person[]; initial?: Record<string, unknown>; onSubmit: Submit; onCancel: () => void }) {
+export function AddSubtaskForm({ task, people, initial, projectId, onSubmit, onCancel }: { task: WorkTask; people: Person[]; initial?: Record<string, unknown>; projectId?: string; onSubmit: Submit; onCancel: () => void }) {
   const add = obj(initial?.addSubtask);
   const [title, setTitle] = useState(str(add.title));
   const [description, setDescription] = useState(str(add.description));
@@ -253,7 +260,7 @@ export function AddSubtaskForm({ task, people, initial, onSubmit, onCancel }: { 
     >
       <label>Wording <input required value={title} onChange={(e) => setTitle(e.target.value)} /></label>
       <DescriptionField value={description} onChange={setDescription} />
-      <PersonField label="Assignee" people={people} value={assignee} email={email} onChange={setAssignee} onEmail={setEmail} />
+      <PersonField label="Assignee" people={people} value={assignee} email={email} onChange={setAssignee} onEmail={setEmail} projectId={projectId} />
       <label>Due date <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} /></label>
       <PastWarning day={dueOn} />
       <NonWorkingDayNote date={dueOn} />

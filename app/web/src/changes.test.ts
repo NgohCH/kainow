@@ -5,6 +5,11 @@ import { type ChangeKind, approvalsLine, isPastDay, kindLabel, sharedItemCurrent
 test('the approvals line counts approvals and names who gave them', () => {
   assert.equal(approvalsLine({ requiredApprovals: 2, approvals: [{ name: 'Ann' }] }), 'Approvals 1 of 2: Ann');
   assert.equal(approvalsLine({ requiredApprovals: 3, approvals: [{ name: 'Ann' }, { name: 'Bo' }] }), 'Approvals 2 of 3: Ann, Bo');
+  // An outside approver carries the mark in text (D147 known issue (i), fixed).
+  assert.equal(
+    approvalsLine({ requiredApprovals: 3, approvals: [{ name: 'Ann', outside: false, outsideDomain: null }, { name: 'Jane Tan', outside: true, outsideDomain: 'partnerco.example' }] }),
+    'Approvals 2 of 3: Ann, Jane Tan · Outside · partnerco.example',
+  );
   assert.equal(approvalsLine({ requiredApprovals: 2, approvals: [] }), 'Approvals 0 of 2');
 });
 

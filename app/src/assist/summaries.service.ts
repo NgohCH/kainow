@@ -320,6 +320,12 @@ export interface MarkView {
   intended: boolean;
   intendedBy: Person | null;
   intendedAt: Date | null;
+  /**
+   * A member name (kind 'name') whose project members of that name are all outside the organisation: the list labels it
+   * "Outside" (spec 4.5). The domain is given when they share one. Absent for Leave out phrases.
+   */
+  outside?: boolean;
+  outsideDomain?: string | null;
 }
 
 export interface SummaryVersionView {
@@ -446,9 +452,17 @@ async function latestRequest(db: Db, summaryId: string): Promise<LatestRequest |
 const statusOf = (r: LatestRequest | undefined): SummaryStatus => (!r || r.status === 'succeeded' ? 'ready' : r.status);
 
 async function marksOf(db: Db, versionId: string, body: string): Promise<MarkView[]> {
-  const { rows } = await db.query<{ phrase: string; kind: MarkKind; intendedById: string | null; intendedByName: string | null; intendedAt: Date | null }>(
-    `SELECT k.phrase, k.kind, k.intended_by AS "intendedById", u.display_name AS "intendedByName", ${personSql('u', 'intendedBy')}, k.intended_at AS "intendedAt"
-       FROM summary_marks k LEFT JOIN users u ON u.id = k.intended_by WHERE k.version_id = $1 ORDER BY k.kind, k.phrase`,
+  // The members a name mark was found from (memberNames): not revoked, of this summary's project, with that display name.
+  const named = `FROM memberships m JOIN users mu ON mu.id = m.user_id
+                  WHERE m.project_id = sm.project_id AND m.revoked_at IS NULL AND mu.display_name = k.phrase`;
+  const { rows } = await db.query<{ phrase: string; kind: MarkKind; intendedById: string | null; intendedByName: string | null; intendedAt: Date | null; nameOutside: boolean; nameOutsideDomain: string | null }>(
+    `SELECT k.phrase, k.kind, k.intended_by AS "intendedById", u.display_name AS "intendedByName", ${personSql('u', 'intendedBy')}, k.intended_at AS "intendedAt",
+            (k.kind = 'name' AND EXISTS (SELECT 1 ${named}) AND NOT EXISTS (SELECT 1 ${named} AND NOT mu.outside)) AS "nameOutside",
+            (SELECT CASE WHEN count(DISTINCT lower(split_part(mu.email,'@',2))) = 1 THEN min(lower(split_part(mu.email,'@',2))) END ${named} AND mu.outside) AS "nameOutsideDomain"
+       FROM summary_marks k
+       JOIN summary_versions sv ON sv.id = k.version_id JOIN summaries sm ON sm.id = sv.summary_id
+       LEFT JOIN users u ON u.id = k.intended_by
+      WHERE k.version_id = $1 ORDER BY k.kind, k.phrase`,
     [versionId],
   );
   return rows.map((r) => {
@@ -461,6 +475,7 @@ async function marksOf(db: Db, versionId: string, body: string): Promise<MarkVie
       intended: r.intendedById !== null,
       intendedBy: r.intendedById ? { id: r.intendedById, displayName: r.intendedByName ?? '', ...rowMark(r, 'intendedBy') } : null,
       intendedAt: r.intendedAt,
+      ...(r.kind === 'name' ? { outside: r.nameOutside, outsideDomain: r.nameOutside ? r.nameOutsideDomain : null } : {}),
     };
   });
 }
@@ -483,7 +498,7 @@ const reviewReasonText = (code: string | null) => (code && SUMMARY_REVIEW_REASON
 /** Everyone among the project's current readers who would be in the audience `change` (spec 7.1: shown with the people it covers). */
 async function coveredBy(db: Db, ctx: ProjectContext, change: AudienceChange): Promise<Person[]> {
   const ids = new Set<string>([...ctx.rows.map((r) => r.userId), ...ctx.grants.map((g) => g.userId)]);
-  const { rows } = await db.query<Person>(`SELECT id, display_name AS "displayName" FROM users WHERE id = ANY($1::uuid[]) ORDER BY display_name, id`, [[...ids]]);
+  const { rows } = await db.query<Person>(`SELECT id, display_name AS "displayName", ${personSql('users')} FROM users WHERE id = ANY($1::uuid[]) ORDER BY display_name, id`, [[...ids]]);
   const audience: AudienceRow = { id: '', projectId: ctx.project.id, mode: change.mode, namedUserIds: change.namedUserIds };
   return rows.filter((p) =>
     inAudience(
