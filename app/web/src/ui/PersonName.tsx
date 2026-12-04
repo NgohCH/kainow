@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { personLabel, personSpokenName, type NamedPerson } from '../person.ts';
+import { outsideTag, personLabel, personSpokenName, type NamedPerson, type PersonMark } from '../person.ts';
 
 /**
  * A person's name wherever a project names one. An outside member reads "Name · Outside · domain" in text (never colour
@@ -12,6 +12,18 @@ export function PersonName({ person }: { person: NamedPerson }) {
       <span aria-hidden="true">{personLabel(person)}</span>
       {' '}
       <span className="visually-hidden">{personSpokenName(person)}</span>
+    </>
+  );
+}
+
+/** The mark alone, beside a name the page shows as quoted or stored text; nothing for a person from the organisation. */
+export function OutsideMark({ mark }: { mark: PersonMark }) {
+  const tag = outsideTag(mark);
+  if (!tag) return null;
+  return (
+    <>
+      <span aria-hidden="true">{tag.text}</span>
+      <span className="visually-hidden">{tag.spoken}</span>
     </>
   );
 }

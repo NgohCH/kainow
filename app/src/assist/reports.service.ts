@@ -9,6 +9,7 @@ import { type Person, audienceVisibleSql } from '../discussion/audience';
 import { refuseSecrets } from '../discussion/messages';
 import { STALE_EDIT } from '../discussion/threads.service';
 import { NoteTextError, normaliseText, sha256Hex } from '../notes/text';
+import { markedName, personSql, rowMark } from '../people/person-sql';
 import { type ProjectContext, ProjectAccess, canReadContent } from '../projects/access.service';
 import { todayUtc8 } from '../projects/membership';
 import { decide } from '../projects/matrix';
@@ -320,7 +321,9 @@ export async function completeReport(db: PoolClient, request: AssistRequest, out
   if (!draftId) throw new Error(`assist ${request.id}: no draft for this report request`);
   const draft = (await loadDraftRow(db, draftId, true)) as DraftRow;
   if (draft.reviewState === 'withdrawn' || draft.reviewState === 'review_required' || draft.heldCaseId) return;
-  const requester = (await db.query<{ name: string }>(`SELECT display_name AS name FROM users WHERE id = $1`, [request.requestedBy])).rows[0]?.name ?? 'someone';
+  const asker = (await db.query(`SELECT display_name AS name, ${personSql('users')} FROM users WHERE id = $1`, [request.requestedBy])).rows[0];
+  // Kainow's own heading names the requester with the outside mark, as the page does; the AI's narrative is not touched.
+  const requester = asker?.name ? markedName(asker.name, rowMark(asker)) : 'someone';
   const period = periodOf(draft);
   const facts = period ? renderFacts(draft.kind, await loadReportRecords(db, draft.projectId), period) : {};
   const sources = (await answerSources(db, request.id, draft.projectId)).filter((s) => !s.dropped && s.location !== null && s.href !== null);
@@ -328,7 +331,7 @@ export async function completeReport(db: PoolClient, request: AssistRequest, out
     { title: draft.title, kind: draft.kind, period, requester, date: todayUtc8(at) },
     facts,
     output as ReportOutput,
-    sources.map((s) => ({ marker: s.marker, location: s.location as string, href: s.href as string })),
+    sources.map((s) => ({ marker: s.marker, location: s.author?.outside ? `${s.location} — ${markedName(s.author.displayName, s.author)}` : (s.location as string), href: s.href as string })),
   );
   // Asking again would not help: the request ends failed now (no retry, no second charge), and nothing is kept.
   if (body.length > MAX_BODY) {
@@ -447,12 +450,14 @@ interface VersionRow {
   body: string;
   createdById: string | null;
   createdByName: string | null;
+  createdByOutside: boolean | null;
+  createdByOutsideDomain: string | null;
   createdAt: Date;
 }
 
 async function versionRows(db: Db, draftId: string): Promise<VersionRow[]> {
   const { rows } = await db.query(
-    `SELECT v.id, v.version_no AS no, v.origin, v.body, v.created_by AS "createdById", u.display_name AS "createdByName", v.created_at AS "createdAt"
+    `SELECT v.id, v.version_no AS no, v.origin, v.body, v.created_by AS "createdById", u.display_name AS "createdByName", ${personSql('u', 'createdBy')}, v.created_at AS "createdAt"
        FROM report_draft_versions v LEFT JOIN users u ON u.id = v.created_by WHERE v.draft_id = $1 ORDER BY v.version_no`,
     [draftId],
   );
@@ -463,8 +468,8 @@ const versionView = (v: VersionRow): DraftVersionView => ({
   id: v.id,
   no: v.no,
   origin: v.origin,
-  createdBy: v.createdById ? { id: v.createdById, displayName: v.createdByName ?? '' } : null,
-  editedByLabel: v.origin === 'human' ? `Edited by ${v.createdByName ?? 'someone'}` : null,
+  createdBy: v.createdById ? { id: v.createdById, displayName: v.createdByName ?? '', ...rowMark(v, 'createdBy') } : null,
+  editedByLabel: v.origin === 'human' ? `Edited by ${v.createdByName ? markedName(v.createdByName, rowMark(v, 'createdBy')) : 'someone'}` : null,
   createdAt: v.createdAt,
 });
 
@@ -664,7 +669,7 @@ export class ReportsService {
   async list(user: AuthUser, projectId: string): Promise<ReportListItem[]> {
     const ctx = await this.access.authorize(user, 'note.view', projectId);
     const { rows } = await this.pool.query(
-      `SELECT ${DRAFT_ROW}, u.display_name AS "byName",
+      `SELECT ${DRAFT_ROW}, u.display_name AS "byName", ${personSql('u', 'byName')},
               (SELECT count(*) FROM report_draft_versions v WHERE v.draft_id = d.id)::int AS "versionCount",
               coalesce((SELECT max(v.created_at) FROM report_draft_versions v WHERE v.draft_id = d.id), d.created_at) AS "updatedAt"
          FROM report_drafts d JOIN users u ON u.id = d.created_by
@@ -673,7 +678,7 @@ export class ReportsService {
       [projectId, user.id],
     );
     const out: ReportListItem[] = [];
-    for (const row of rows as Array<DraftRow & { byName: string; versionCount: number; updatedAt: Date }>) {
+    for (const row of rows as Array<DraftRow & { byName: string; byNameOutside: boolean; byNameOutsideDomain: string | null; versionCount: number; updatedAt: Date }>) {
       const seen = await draftAccess(this.pool, ctx, row);
       if (seen === 'none') continue;
       const latest = await latestRequest(this.pool, row.id);
@@ -682,7 +687,7 @@ export class ReportsService {
         kind: row.kind,
         kindLabel: KIND_LABELS[row.kind],
         title: row.title,
-        requestedBy: { id: row.createdBy, displayName: row.byName },
+        requestedBy: { id: row.createdBy, displayName: row.byName, ...rowMark(row, 'byName') },
         createdAt: row.createdAt,
         shared: row.shared,
         inReview: row.reviewState === 'review_required',
@@ -828,7 +833,7 @@ export class ReportsService {
     if (!row) return undefined;
     const seen = await draftAccess(db, ctx, row);
     if (seen === 'none') return undefined;
-    const by = (await db.query<{ name: string }>(`SELECT display_name AS name FROM users WHERE id = $1`, [row.createdBy])).rows[0]?.name ?? '';
+    const byRow = (await db.query(`SELECT display_name AS name, ${personSql('users')} FROM users WHERE id = $1`, [row.createdBy])).rows[0];
     const latest = await latestRequest(db, row.id);
     const status = statusOf(latest);
     const ended = status === 'failed' || status === 'blocked';
@@ -848,7 +853,7 @@ export class ReportsService {
       brief: readable ? row.brief : null,
       // Only the chosen items this viewer can read: the ids of others are not revealed.
       chosen: await readableChosen(db, ctx, chosenOf(row)),
-      requestedBy: { id: row.createdBy, displayName: by },
+      requestedBy: { id: row.createdBy, displayName: byRow?.name ?? '', ...rowMark(byRow ?? {}) },
       createdAt: row.createdAt,
       shared: row.shared,
       sharedAt: row.sharedAt,

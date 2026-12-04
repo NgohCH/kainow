@@ -19,6 +19,8 @@ export interface AnswerSource {
   href: string | null;
   cited: boolean;
   dropped: boolean;
+  /** A message passage's author with the outside mark; the location names them as plain text. */
+  author?: Person;
 }
 
 export interface AnswerView {
@@ -511,6 +513,9 @@ export interface SummaryMark {
   intended: boolean;
   intendedBy: Person | null;
   intendedAt: string | null;
+  /** A member name whose project members of that name are all outside the organisation. */
+  outside?: boolean;
+  outsideDomain?: string | null;
 }
 export interface SummaryVersion {
   id: string;

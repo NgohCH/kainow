@@ -16,6 +16,9 @@ export interface Grant {
   id: string;
   userId: string;
   userName: string;
+  /** The person's outside mark beside the plain-string name (read with markOfField). */
+  userNameOutside?: boolean;
+  userNameOutsideDomain?: string | null;
   email: string;
   accountStatus: string;
   scopeKind: ScopeKind;
@@ -51,6 +54,9 @@ export interface LeadershipCard {
   owningDepartment?: string;
   contributingDepartments?: string[];
   projectManager?: string | null;
+  /** The Project Manager's outside mark beside the plain-string name (read with markOfField), sent with projectManager. */
+  projectManagerOutside?: boolean;
+  projectManagerOutsideDomain?: string | null;
   status?: string;
   stage?: MeasuredStage | null;
   taskCompletion?: Completion;

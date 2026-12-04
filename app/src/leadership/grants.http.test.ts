@@ -59,6 +59,8 @@ describe('leadership grants (D89)', { skip: SKIP_NO_DB }, () => {
     const list = await admin.request('GET', URL);
     assert.equal(list.body.grants.length, 1);
     assert.equal(list.body.grants[0].departments[0].name, 'Alpha Unit');
+    // The person's name carries the outside mark beside it, as everywhere else (D147 known issue (i), fixed).
+    assert.deepEqual([list.body.grants[0].userNameOutside, list.body.grants[0].userNameOutsideDomain], [false, null]);
     // A leadership grant adds no project access.
     assert.equal((await t.pool.query(`SELECT 1 FROM memberships WHERE user_id = $1`, [leader])).rowCount, 0);
   });

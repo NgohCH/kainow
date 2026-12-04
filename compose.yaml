@@ -24,6 +24,22 @@ services:
   db:
     image: postgres:16
     restart: unless-stopped
+    # Memory settings sized for the recommended VM (8 GB shared with the api and worker); PostgreSQL's own defaults
+    # assume 128 MB. Change them in .env (INSTALL.md, "Database memory") for a larger or smaller VM.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${KAINOW_PG_SHARED_BUFFERS:-2GB}
+      - -c
+      - effective_cache_size=${KAINOW_PG_EFFECTIVE_CACHE_SIZE:-4GB}
+      - -c
+      - work_mem=${KAINOW_PG_WORK_MEM:-16MB}
+      - -c
+      - maintenance_work_mem=${KAINOW_PG_MAINTENANCE_WORK_MEM:-256MB}
+      - -c
+      - random_page_cost=1.1
+    # Room for parallel queries; Docker's default of 64 MB is too small for them.
+    shm_size: 256mb
     environment:
       POSTGRES_USER: kainow
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the .env file}

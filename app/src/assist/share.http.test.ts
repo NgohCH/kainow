@@ -267,7 +267,7 @@ describe('sharing AI answers into threads', { skip: SKIP_NO_DB }, () => {
     assert.equal(items.length, 1);
     const item = items[0] as Record<string, unknown> & { sources: Source[] };
     assert.equal(item.id, a.id);
-    assert.deepEqual(item.askedBy, { id: ids.ada, displayName: 'ada' });
+    assert.deepEqual(item.askedBy, { id: ids.ada, displayName: 'ada', outside: false, outsideDomain: null });
     assert.equal(item.question, QUESTION);
     assert.equal(item.answerMarkdown, ANSWER_TEXT(a.marker));
     assert.equal(item.hidden, false);
@@ -455,7 +455,7 @@ describe('sharing AI answers into threads', { skip: SKIP_NO_DB }, () => {
     const seen = (await aiAnswers(ben))[0];
     assert.deepEqual(
       { ...seen, sharedAt: undefined },
-      { id: a.id, askedBy: { id: ids.ada, displayName: 'ada' }, question: null, answerMarkdown: null, sources: [], droppedCount: 0, sharedAt: undefined, hidden: true, notice, quarantineLabel: null },
+      { id: a.id, askedBy: { id: ids.ada, displayName: 'ada', outside: false, outsideDomain: null }, question: null, answerMarkdown: null, sources: [], droppedCount: 0, sharedAt: undefined, hidden: true, notice, quarantineLabel: null },
     );
     const direct = await ben.request('GET', `/questions/${a.id}`);
     assert.equal(direct.status, 200);

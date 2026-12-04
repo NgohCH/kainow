@@ -6,6 +6,7 @@ import { UUID, uuidv7 } from '../common/uuid7';
 import { PG_POOL } from '../db/database.module';
 import { refuseHeld } from '../history/deleted-sql';
 import type { Person } from '../discussion/audience';
+import { personSql, rowMark } from '../people/person-sql';
 import { ProjectAccess, canReadContent } from '../projects/access.service';
 import { decide } from '../projects/matrix';
 import { answerAccess, loadAnswerRow } from './questions.service';
@@ -72,13 +73,13 @@ export class ReviewService {
       `(SELECT e.at FROM ai_assist_events e WHERE e.target_kind = '${kind}' AND e.target_id = ${idExpr} AND e.action = 'review_required' ORDER BY e.at DESC, e.id DESC LIMIT 1)`;
     const { rows } = await this.pool.query(
       `SELECT 'answer' AS kind, a.request_id AS id, a.question AS title, a.review_reason AS "reviewReason", ${cause('answer', 'a.request_id')} AS cause,
-              u.id AS "byId", u.display_name AS "byName", a.shared_thread_id AS "sharedThreadId", a.shared_at AS "sharedAt",
+              u.id AS "byId", u.display_name AS "byName", ${personSql('u', 'by')}, a.shared_thread_id AS "sharedThreadId", a.shared_at AS "sharedAt",
               ${flagged('answer', 'a.request_id')} AS "flaggedAt"
          FROM ai_answers a JOIN ai_requests r ON r.id = a.request_id JOIN users u ON u.id = r.requested_by
         WHERE a.project_id = $1 AND r.kind = 'question' AND a.visibility = 'shared' AND a.review_state = 'review_required' AND a.held_case_id IS NULL
        UNION ALL
        SELECT 'draft', d.id, d.title, d.review_reason, ${cause('report_draft', 'd.id')},
-              u.id, u.display_name, NULL::uuid, d.shared_at, ${flagged('report_draft', 'd.id')}
+              u.id, u.display_name, ${personSql('u', 'by')}, NULL::uuid, d.shared_at, ${flagged('report_draft', 'd.id')}
          FROM report_drafts d JOIN users u ON u.id = d.created_by
         WHERE d.project_id = $1 AND d.shared AND d.review_state = 'review_required' AND d.held_case_id IS NULL
         ORDER BY "flaggedAt" NULLS LAST, id`,
@@ -90,7 +91,7 @@ export class ReviewService {
       title: r.title,
       reviewReason: r.reviewReason,
       reason: CAUSES[r.cause as RemovalReason] ?? UNKNOWN_CAUSE,
-      by: { id: r.byId, displayName: r.byName },
+      by: { id: r.byId, displayName: r.byName, ...rowMark(r, 'by') },
       sharedThreadId: r.sharedThreadId,
       sharedAt: r.sharedAt,
       flaggedAt: r.flaggedAt,

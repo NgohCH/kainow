@@ -104,7 +104,7 @@ describe('AI questions', { skip: SKIP_NO_DB }, () => {
     assert.equal(v.answerMarkdown, null);
     assert.equal(v.unavailableReason, null);
     assert.equal(v.label, 'AI answer — check the sources');
-    assert.deepEqual(v.askedBy, { id: ids.ada, displayName: 'ada' });
+    assert.deepEqual(v.askedBy, { id: ids.ada, displayName: 'ada', outside: false, outsideDomain: null });
     assert.equal(v.askedByLabel, 'Asked by ada');
     assert.equal(v.visibility, 'private');
     assert.equal(v.sharedThreadId, null);
@@ -145,6 +145,32 @@ describe('AI questions', { skip: SKIP_NO_DB }, () => {
     assert.equal(second.status, 201);
     const again = await ada.request('GET', `/projects/${project}/questions`);
     assert.deepEqual(again.body.items.map((i: { id: string }) => i.id), [second.body.id, v.id]);
+  });
+
+  test('an outside member is labelled: who asked, and the author of a message the answer drew on (D147 known issue (i), fixed)', async () => {
+    ids.out = await seedUser(t.pool, 'out@partnerco.example');
+    await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'member', '2026-11-01')`, [uuidv7(), project, ids.out]);
+    const out = await t.signIn('out@partnerco.example'); // signed in first: an outside account gets no emailed code
+    await t.pool.query(`UPDATE users SET outside = true WHERE id = $1`, [ids.out]);
+    const th = await out.request('POST', `/projects/${project}/threads`, { kind: 'discussion', title: 'Site access' });
+    assert.equal(th.status, 201, JSON.stringify(th.body));
+    assert.equal((await out.request('POST', `/threads/${th.body.id}/messages`, { body: 'The pump room gate code changes on Monday.' })).status, 201);
+
+    const r = await ask(out, 'When does the pump room gate code change?');
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.deepEqual(r.body.askedBy, { id: ids.out, displayName: 'out', outside: true, outsideDomain: 'partnerco.example' });
+    assert.equal(r.body.askedByLabel, 'Asked by out · Outside · partnerco.example');
+    const message = r.body.sources.find((s: { location: string | null }) => s.location?.includes('Message'));
+    assert.ok(message, JSON.stringify(r.body.sources));
+    assert.deepEqual(message.author, { id: ids.out, displayName: 'out', outside: true, outsideDomain: 'partnerco.example' });
+    const note = r.body.sources.find((s: { href: string | null }) => s.href === `#/notes/${noteId}`);
+    assert.ok(note, 'the note passage is found too');
+    assert.equal(note.author, undefined, 'a document passage names no author');
+
+    // A staff member's message carries the mark as false.
+    assert.equal((await pm.request('POST', `/threads/${th.body.id}/messages`, { body: 'Noted; the pump room key is with security.' })).status, 201);
+    const staff = (await ask(pm, 'Where is the pump room key?')).body.sources.find((s: { location: string | null }) => s.location?.includes('Message #2'));
+    assert.deepEqual([staff?.author?.displayName, staff?.author?.outside, staff?.author?.outsideDomain], ['pm', false, null]);
   });
 
   test('question with no terms makes no AI call', async () => {

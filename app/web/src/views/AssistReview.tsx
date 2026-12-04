@@ -173,7 +173,7 @@ export function AssistReview({ projectId, roles }: { projectId: string; roles: s
                     {href ? <a href={href}><strong>{i.title}</strong></a> : <strong>{i.title}</strong>}{' '}
                     <StatusLabel meaning="review" />
                   </p>
-                  <p className="meta">By {i.by.displayName}{i.flaggedAt ? ` · flagged ${formatWhen(i.flaggedAt)}` : ''}</p>
+                  <p className="meta">By <PersonName person={i.by} />{i.flaggedAt ? ` · flagged ${formatWhen(i.flaggedAt)}` : ''}</p>
                   <p><strong>Why it needs review:</strong> {i.reason}</p>
                   {pending?.key === key ? (
                     <ReasonForm

@@ -24,6 +24,7 @@ import { AiSettingsLink } from './AiLink.tsx';
 import { QuarantineNote, ReportSecret } from './ReportSecret.tsx';
 import { FeedbackButton } from './Feedback.tsx';
 import { SharingNotice } from '../ui/SharingNotice.tsx';
+import { PersonName } from '../ui/PersonName.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -227,7 +228,7 @@ function AskCard({ a, projectId, threads, onNew, onChanged }: { a: AnswerView; p
     <li className="ask-card ai-proposed">
       <p className="meta">
         {done && <span className="ai-label">AI answer</span>}
-        Asked by {a.askedBy.displayName} · {formatWhen(a.askedAt)}
+        Asked by <PersonName person={a.askedBy} /> · {formatWhen(a.askedAt)}
         {a.answeredAt ? ` · answered ${formatWhen(a.answeredAt)}` : ''}
         {a.model ? ` · ${a.model}` : ''}
       </p>

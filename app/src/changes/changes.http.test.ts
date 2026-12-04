@@ -227,6 +227,22 @@ describe('change requests', { skip: SKIP_NO_DB }, () => {
     assert.equal((await sponsor2.request('GET', `/projects/${projectId}/changes?status=nonsense`)).status, 400);
   });
 
+  test('the proposer and each approver carry the outside mark beside their names (D147 known issue (i), fixed)', async () => {
+    await setCount(3);
+    const id = (await authorise(owner)).body.request.id;
+    t.clock.advanceSeconds(60);
+    assert.equal((await approve(sponsor, id)).body.request.status, 'pending');
+    const read = async () => (await sponsor2.request('GET', `/projects/${projectId}/changes?status=pending`)).body.requests.find((r: { id: string }) => r.id === id);
+    let w = await read();
+    assert.deepEqual([w.submittedByOutside, w.submittedByOutsideDomain], [false, null]);
+    assert.deepEqual(w.approvals.map((a: { name: string; outside: boolean; outsideDomain: string | null }) => [a.name, a.outside, a.outsideDomain]), [['owner', false, null], ['sponsor', false, null]]);
+    // Not reachable through the screens (an outside member holds no approving role); set here to show the mark is sent.
+    await t.pool.query(`UPDATE users SET outside = true WHERE id = ANY($1::uuid[])`, [[ids.owner, ids.sponsor]]);
+    w = await read();
+    assert.deepEqual([w.submittedBy, w.submittedByOutside, w.submittedByOutsideDomain], ['owner', true, 'example.org']);
+    assert.deepEqual(w.approvals.map((a: { name: string; outside: boolean; outsideDomain: string | null }) => [a.name, a.outside, a.outsideDomain]), [['owner', true, 'example.org'], ['sponsor', true, 'example.org']]);
+  });
+
   test('withdrawal by the submitter', async () => {
     await setCount(2);
     const id = (await authorise(owner)).body.request.id;

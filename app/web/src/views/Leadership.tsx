@@ -10,6 +10,8 @@ import { PageHeader } from '../ui/PageHeader.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { projectMeaning } from '../ui/meanings.ts';
+import { PersonName } from '../ui/PersonName.tsx';
+import { markOfField } from '../person.ts';
 import type { ProjectStatus } from '../projects.ts';
 import { filterChip, leadershipFilter, parseRoute } from '../route.ts';
 import { FilterChip } from '../ui/FilterChip.tsx';
@@ -44,7 +46,7 @@ function FieldRow({ k, c }: { k: string; c: LeadershipCard }) {
         <><dt>Contributing departments</dt><dd>{c.contributingDepartments.length > 0 ? c.contributingDepartments.join(', ') : 'None'}</dd></>
       );
     case 'projectManager':
-      return c.projectManager === undefined ? null : <><dt>Project Manager</dt><dd>{c.projectManager ?? 'None'}</dd></>;
+      return c.projectManager === undefined ? null : <><dt>Project Manager</dt><dd>{c.projectManager ? <PersonName person={markOfField(c, 'projectManager')} /> : 'None'}</dd></>;
     case 'status':
       return c.status === undefined ? null : (
         <><dt>Status</dt><dd>{isProjectStatus(c.status) ? <StatusLabel meaning={projectMeaning(c.status)} word={STATUS_LABEL[c.status]} /> : c.status}</dd></>

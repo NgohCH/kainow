@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { IS_TEST_RELEASE, RELEASE_FEEDBACK, testReleaseContent } from './release-info.ts';
+import { IS_TEST_RELEASE, RELEASE_FEEDBACK, testReleaseContent, userGuideLinks } from './release-info.ts';
 
 const md = '# v0.1 known issues\n\n- One thing is slow.\n';
 const build = (feedback: { issuesUrl: string; email: string } = RELEASE_FEEDBACK) => testReleaseContent({ version: '0.1.0', feedback, knownIssuesMarkdown: md });
@@ -57,4 +57,14 @@ test('it states what is and is not sent by itself and warns about what not to in
   const c = build();
   assert.ok(section(c, 'What this test release is').paragraphs.includes('Kainow sends no usage data or feedback anywhere by itself. It checks GitHub for new releases, and sends email and AI requests only as you set it up.'));
   assert.ok(section(c, 'How to send feedback').paragraphs.some((p) => /meeting content/.test(p) && /keys/.test(p) && /personal data/.test(p)));
+});
+
+test('What to try links the user guide in the release source at its tag, or on main for a build that is not a release', () => {
+  const s = section(build(), 'What to try');
+  assert.deepEqual((s.links ?? []).map((l) => l.href), [
+    'https://github.com/NgohCH/sawitclean/blob/v0.1.0/docs/user-guide/README.md',
+    'https://github.com/NgohCH/sawitclean/blob/v0.1.0/docs/user-guide/Kainow-User-Guide.pdf',
+  ]);
+  assert.match(userGuideLinks('0.1.0-rc.2')[0].href, /\/blob\/v0\.1\.0-rc\.2\/docs\/user-guide\/README\.md$/);
+  for (const v of ['0.0.0', 'unknown', '']) assert.match(userGuideLinks(v)[0].href, /\/blob\/main\/docs\/user-guide\/README\.md$/, v);
 });

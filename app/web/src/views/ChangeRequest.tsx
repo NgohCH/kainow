@@ -112,9 +112,9 @@ export function ChangeRequestPanel({ request, work, current, onChanged, projectI
     const initial = request.terms;
     if (task && request.kind === 'amend_task') {
       return initial.addSubtask !== undefined ? (
-        <AddSubtaskForm task={task} people={work.people} initial={initial} onSubmit={onSubmit} onCancel={onCancel} />
+        <AddSubtaskForm task={task} people={work.people} initial={initial} projectId={projectId} onSubmit={onSubmit} onCancel={onCancel} />
       ) : (
-        <AmendForm task={task} people={work.people} tasks={work.tasks} initial={initial} onSubmit={onSubmit} onCancel={onCancel} />
+        <AmendForm task={task} people={work.people} tasks={work.tasks} initial={initial} projectId={projectId} onSubmit={onSubmit} onCancel={onCancel} />
       );
     }
     if (task && request.kind === 'cancel_task') return <CancelForm task={task} tasks={work.tasks} initial={initial} onSubmit={onSubmit} onCancel={onCancel} />;

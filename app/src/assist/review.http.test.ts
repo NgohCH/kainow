@@ -158,7 +158,7 @@ describe('removal of material and review of shared AI outputs', { skip: SKIP_NO_
       assert.equal(item.title, QUESTION);
       assert.equal(item.reviewReason, 'material_removed');
       assert.equal(item.reason, 'Something it used was hidden.');
-      assert.deepEqual(item.by, { id: ids.ada, displayName: 'ada' });
+      assert.deepEqual(item.by, { id: ids.ada, displayName: 'ada', outside: false, outsideDomain: null });
       assert.equal(item.sharedThreadId, thread);
       assert.equal(new Date(item.flaggedAt).getTime(), t.clock.now().getTime());
       assert.equal(item.href, `#/projects/${project}/threads/${thread}?answer=${id}`);

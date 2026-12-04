@@ -1,7 +1,8 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api, type AdminProjectRow, type Department } from '../api.ts';
 import { formatWhen } from '../format.ts';
-import { byDisplayName } from '../person.ts';
+import { byDisplayName, markOfField, personLabel } from '../person.ts';
+import { PersonName } from '../ui/PersonName.tsx';
 import { dayLabel } from '../dashboard.ts';
 import { type Grant, type ScopeKind, grantStateLabel, reasonProblem, scopeLabel } from '../leadership.ts';
 import { todayUtc8 } from '../changes.ts';
@@ -16,6 +17,7 @@ interface Person {
   displayName: string;
   email: string;
   status: string;
+  outside?: boolean;
 }
 
 const EVENT_LABEL = { granted: 'Granted', end_changed: 'End date changed', revoked: 'Revoked' } as const;
@@ -75,7 +77,7 @@ function GrantForm({ meId, onDone }: { meId: string; onDone: () => void }) {
         Person
         <select required value={userId} onChange={(e) => setUserId(e.target.value)}>
           <option value="">Choose a person</option>
-          {people.map((p) => <option key={p.id} value={p.id}>{p.displayName} ({p.email})</option>)}
+          {people.map((p) => <option key={p.id} value={p.id}>{personLabel({ displayName: p.displayName, outside: p.outside, outsideDomain: p.outside ? p.email.split('@')[1] : null })} ({p.email})</option>)}
         </select>
       </label>
       <fieldset>
@@ -158,7 +160,7 @@ function GrantRow({ g, onDone }: { g: Grant; onDone: () => void }) {
 
   return (
     <li className="home-project">
-      <h3>{g.userName} <span className="chip-quiet">{grantStateLabel(g.state)}</span></h3>
+      <h3><PersonName person={markOfField(g, 'userName')} /> <span className="chip-quiet">{grantStateLabel(g.state)}</span></h3>
       <p className="meta">{g.email}</p>
       <dl className="facts">
         <dt>Scope</dt>
@@ -233,7 +235,7 @@ export function LeadershipGrants({ meId }: { meId: string }) {
   const live = (grants ?? []).filter((g) => g.state === 'active' || g.state === 'scheduled');
   const notActive = live.filter((g) => g.accountStatus !== 'active');
   const columns: Column<Grant>[] = [
-    { key: 'person', header: 'Person', sortValue: (g) => g.userName.toLowerCase(), cell: (g) => <>{g.userName} <span className="meta">{g.email}</span></> },
+    { key: 'person', header: 'Person', sortValue: (g) => g.userName.toLowerCase(), cell: (g) => <><PersonName person={markOfField(g, 'userName')} /> <span className="meta">{g.email}</span></> },
     { key: 'scope', header: 'Scope', cell: (g) => scopeLabel(g) },
     { key: 'account', header: 'Account', sortValue: (g) => g.accountStatus, cell: (g) => g.accountStatus.replace(/_/g, ' ') },
     { key: 'from', header: 'First day', sortValue: (g) => g.startsOn, cell: (g) => dayLabel(g.startsOn) },

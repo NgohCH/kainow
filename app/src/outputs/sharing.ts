@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 import { uuidv7 } from '../common/uuid7';
+import { type PersonMark, personSql, rowMark } from '../people/person-sql';
 import type { StorageConnector } from '../storage/connector';
 import { type StorageDeps, registerStorageDailyTask, registerStorageFinalFailure, registerStorageHandler } from '../storage/jobs';
 import { type DestinationRef, type PermissionInfo, StorageError, type StoredRef } from '../storage/types';
@@ -674,9 +675,9 @@ export async function reconcileSharing(deps: StorageDeps, at: Date = deps.clock(
  * The people Kainow could not share an output's files with (`not_found` on the folder its files are in), for the PM,
  * Deputies, Owner and Sponsors. They can still read the output in Kainow.
  */
-export async function notSharedFor(db: Db, outputId: string): Promise<Array<{ person: { id: string; displayName: string }; message: string }>> {
-  const { rows } = await db.query<{ id: string; displayName: string; email: string }>(
-    `SELECT u.id, u.display_name AS "displayName", u.email
+export async function notSharedFor(db: Db, outputId: string): Promise<Array<{ person: { id: string; displayName: string } & PersonMark; message: string }>> {
+  const { rows } = await db.query<{ id: string; displayName: string; email: string } & PersonMark>(
+    `SELECT u.id, u.display_name AS "displayName", u.email, ${personSql('u')}
        FROM outputs o
        JOIN storage_folders pf ON pf.id = o.placement_folder_id
        JOIN storage_folders sf ON sf.destination_id = pf.destination_id
@@ -688,7 +689,8 @@ export async function notSharedFor(db: Db, outputId: string): Promise<Array<{ pe
       ORDER BY u.display_name, u.id`,
     [outputId],
   );
-  return rows.map((r) => ({ person: { id: r.id, displayName: r.displayName }, message: notSharedLabel(r.email) }));
+  // Each person carries the outside mark (spec 4.5), as the page names people everywhere else.
+  return rows.map((r) => ({ person: { id: r.id, displayName: r.displayName, ...rowMark(r) }, message: notSharedLabel(r.email) }));
 }
 
 /**

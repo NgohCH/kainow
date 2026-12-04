@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { OUTSIDE_INVITE_NOTICE, askableAddress, byDisplayName, rolesFor, SHARING_NOTICE, secondCheckText, personLabel, personSpokenName, markOfField, showSharingNotice } from './person.ts';
+import { OUTSIDE_INVITE_NOTICE, askableAddress, byDisplayName, outsideInviteNotice, outsideTag, rolesFor, SHARING_NOTICE, secondCheckText, personLabel, personSpokenName, markOfField, showSharingNotice } from './person.ts';
 
 const jane = { displayName: 'Jane Tan', outside: true, outsideDomain: 'partnerco.example' };
 
@@ -15,6 +15,19 @@ test('an outside member carries Outside and the domain, in text', () => {
   assert.equal(personSpokenName(jane), 'Jane Tan, outside member, partnerco.example');
   assert.equal(personLabel({ displayName: 'Jane Tan', outside: true, outsideDomain: null }), 'Jane Tan · Outside');
   assert.equal(personSpokenName({ displayName: 'Jane Tan', outside: true, outsideDomain: null }), 'Jane Tan, outside member');
+});
+
+test('the mark alone, beside a quoted name or a stored location, reads as the full label does', () => {
+  assert.deepEqual(outsideTag(jane), { text: 'Outside · partnerco.example', spoken: 'outside member, partnerco.example' });
+  assert.deepEqual(outsideTag({ outside: true, outsideDomain: null }), { text: 'Outside', spoken: 'outside member' });
+  assert.equal(outsideTag({ outside: false, outsideDomain: null }), null);
+  assert.equal(outsideTag({}), null);
+});
+
+test('a leadership card or grant names its person through sibling keys', () => {
+  const card = { projectManager: 'Jane Tan', projectManagerOutside: true, projectManagerOutsideDomain: 'partnerco.example' };
+  assert.equal(personLabel(markOfField(card, 'projectManager')), 'Jane Tan · Outside · partnerco.example');
+  assert.equal(personLabel(markOfField({ userName: 'Ada Lim', userNameOutside: false, userNameOutsideDomain: null }, 'userName')), 'Ada Lim');
 });
 
 test('a plain-string name takes its mark from the sibling keys', () => {
@@ -47,6 +60,13 @@ test('the invite form offers only Member for an outside address, and says so bef
   assert.equal(askableAddress('jane@partnerco.example'), true);
   assert.equal(askableAddress('jane@partnerco'), false);
   assert.equal(askableAddress(''), false);
+});
+
+test('the invite form and every "Invite by email" task picker decide the notice the same way (D148 known issue (i), fixed)', () => {
+  assert.equal(outsideInviteNotice({ outside: true, allowed: true }), 'notice');
+  assert.equal(outsideInviteNotice({ outside: true, allowed: false }), 'not_allowed');
+  assert.equal(outsideInviteNotice({ outside: false, allowed: true }), null);
+  assert.equal(outsideInviteNotice(null), null, 'no answer yet, or none: nothing extra');
 });
 
 test('people in a picker go by display name: locale-aware, case ignored, numbers in order, then by id', () => {

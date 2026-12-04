@@ -20,7 +20,7 @@ interface Draft { on: boolean; terms: ItemTerms }
 type Edit = (id: string, change: (d: Draft) => Draft) => void;
 
 /** One waiting action: its terms show once it is ticked. Drawn again only when it changes itself. */
-const Item = memo(function Item({ proposal: p, draft, people, error, showNeeds, edit }: { proposal: SeveralProposal; draft: Draft; people: Person[]; error: string | undefined; showNeeds: boolean; edit: Edit }) {
+const Item = memo(function Item({ projectId, proposal: p, draft, people, error, showNeeds, edit }: { projectId: string; proposal: SeveralProposal; draft: Draft; people: Person[]; error: string | undefined; showNeeds: boolean; edit: Edit }) {
   const terms = (change: Partial<ItemTerms>) => edit(p.id, (d) => ({ ...d, terms: { ...d.terms, ...change } }));
   const sub = (i: number, change: Partial<SubtaskTerms>) => edit(p.id, (d) => ({ ...d, terms: { ...d.terms, subtasks: d.terms.subtasks.map((x, j) => (j === i ? { ...x, ...change } : x)) } }));
   const needs = draft.on ? itemProblem(draft.terms) : null;
@@ -42,7 +42,7 @@ const Item = memo(function Item({ proposal: p, draft, people, error, showNeeds, 
         <>
           {p.description && <p className="task-description">{p.description}</p>}
           <div className="grid-2">
-            <Assignee label="Assignee" people={people} value={draft.terms.assignee} onChange={(assignee) => terms({ assignee })} email={draft.terms.email} onEmail={(email) => terms({ email })} />
+            <Assignee label="Assignee" projectId={projectId} people={people} value={draft.terms.assignee} onChange={(assignee) => terms({ assignee })} email={draft.terms.email} onEmail={(email) => terms({ email })} />
             <label>
               Due date
               <input type="date" required value={draft.terms.dueOn} onChange={(e) => terms({ dueOn: e.target.value })} />
@@ -58,7 +58,7 @@ const Item = memo(function Item({ proposal: p, draft, people, error, showNeeds, 
                 <>
                   {s.description && <p className="task-description">{s.description}</p>}
                   <div className="grid-2">
-                    <Assignee label="Assignee of the subtask" people={people} value={s.assignee} onChange={(assignee) => sub(i, { assignee })} email={s.email} onEmail={(email) => sub(i, { email })} />
+                    <Assignee label="Assignee of the subtask" projectId={projectId} people={people} value={s.assignee} onChange={(assignee) => sub(i, { assignee })} email={s.email} onEmail={(email) => sub(i, { email })} />
                     <label>
                       Due date of the subtask
                       <input type="date" required value={s.dueOn} onChange={(e) => sub(i, { dueOn: e.target.value })} />
@@ -170,7 +170,7 @@ export function AuthoriseSeveral({ projectId, proposals, people, onDone, onClose
           </div>
           <ul className="plain">
             {proposals.map((p) => (
-              <Item key={p.id} proposal={p} draft={draftOf(p.id)} people={people} error={failures.get(p.id)} showNeeds={tried} edit={edit} />
+              <Item key={p.id} projectId={projectId} proposal={p} draft={draftOf(p.id)} people={people} error={failures.get(p.id)} showNeeds={tried} edit={edit} />
             ))}
           </ul>
         </>

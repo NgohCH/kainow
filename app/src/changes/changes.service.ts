@@ -12,6 +12,7 @@ import { FINANCE_KINDS, financeRequestVisibleSql, loadProjectFinanceSettings, ma
 import { type ProjectContext, ProjectAccess, canReadContent } from '../projects/access.service';
 import { GRANT_READ_ONLY, type ProjectStatus } from '../projects/matrix';
 import { membershipState } from '../projects/membership';
+import { type PersonMark, NOT_OUTSIDE, personSql, rowMark } from '../people/person-sql';
 import { DOES_NOT_APPROVE_COMMITMENTS } from '../outputs/approval-handler';
 import { loadOutputAccessRow, readsOutput } from '../outputs/readers';
 import type { Created } from '../records/records.service';
@@ -84,7 +85,8 @@ export interface RequestView {
   version: number;
   status: RequestRow['status'];
   requiredApprovals: number;
-  approvals: Array<{ name: string; at: Date }>;
+  /** Who approved this version so far, each with the outside mark (spec 4.5). */
+  approvals: Array<{ name: string; at: Date } & PersonMark>;
   terms: Record<string, unknown>;
   currentTerms?: Record<string, unknown>;
   /** The proposer's reason for the current version. */
@@ -92,6 +94,8 @@ export interface RequestView {
   /** Why it was rejected or withdrawn. */
   outcomeReason: string | null;
   submittedBy: string;
+  submittedByOutside: boolean;
+  submittedByOutsideDomain: string | null;
   submittedAt: Date;
   /** For a risk hand-over: where the risk comes from and what it says. */
   offer?: { fromProject: { id: string; name: string }; risk: { id: string; description: string; severity: string } };
@@ -608,21 +612,24 @@ export class ChangesService {
         [ids],
       )
     ).rows) versions.set(v.requestId, { terms: v.terms, reason: v.reason });
-    const approvals = new Map<string, Array<{ userId: string; name: string; at: Date }>>();
+    const approvals = new Map<string, Array<{ userId: string; name: string; at: Date } & PersonMark>>();
     for (const a of (
       await db.query(
-        `SELECT a.request_id AS "requestId", a.approver_id AS "userId", u.display_name AS name, a.at
+        `SELECT a.request_id AS "requestId", a.approver_id AS "userId", u.display_name AS name, ${personSql('u')}, a.at
            FROM approvals a JOIN change_requests r ON r.id = a.request_id AND r.version = a.version JOIN users u ON u.id = a.approver_id
           WHERE a.request_id = ANY($1::uuid[]) ORDER BY a.at, a.id`,
         [ids],
       )
     ).rows) {
       const list = approvals.get(a.requestId) ?? [];
-      list.push({ userId: a.userId, name: a.name, at: a.at });
+      list.push({ userId: a.userId, name: a.name, at: a.at, ...rowMark(a) });
       approvals.set(a.requestId, list);
     }
-    const names = new Map<string, string>(
-      (await db.query(`SELECT id, display_name FROM users WHERE id = ANY($1::uuid[])`, [[...new Set(rows.map((r) => r.submittedBy))]])).rows.map((u) => [u.id, u.display_name]),
+    const people = new Map<string, { name: string } & PersonMark>(
+      (await db.query(`SELECT u.id, u.display_name, ${personSql('u')} FROM users u WHERE u.id = ANY($1::uuid[])`, [[...new Set(rows.map((r) => r.submittedBy))]])).rows.map((u) => [
+        u.id,
+        { name: u.display_name, ...rowMark(u) },
+      ]),
     );
     const riskIds = [...new Set(rows.filter((r) => r.kind === 'risk_handover').map((r) => r.targetId))];
     const offers = new Map<string, NonNullable<RequestView['offer']>>();
@@ -671,11 +678,14 @@ export class ChangesService {
         version: r.version,
         status: r.status,
         requiredApprovals: r.requiredApprovals,
-        approvals: given.map((a) => ({ name: a.name, at: a.at })),
+        approvals: given.map((a) => ({ name: a.name, at: a.at, outside: a.outside, outsideDomain: a.outsideDomain })),
         terms: cause ? { ...version.terms, cause: cause.cause } : parentCauses.has(r.id) ? { ...version.terms, cause: parentCauses.get(r.id) } : version.terms,
         reason: version.reason,
         outcomeReason: r.reason,
-        submittedBy: names.get(r.submittedBy) as string,
+        submittedBy: people.get(r.submittedBy)?.name as string,
+        // The proposer's mark as sibling keys of the plain-string name (the page reads them with markOfField).
+        submittedByOutside: (people.get(r.submittedBy) ?? NOT_OUTSIDE).outside,
+        submittedByOutsideDomain: (people.get(r.submittedBy) ?? NOT_OUTSIDE).outsideDomain,
         submittedAt: r.submittedAt,
         ...(offer ? { offer } : {}),
         ...(proposalKinds.has(r.targetId) && r.targetKind === 'extraction_item' ? { proposal: { kind: proposalKinds.get(r.targetId) as string } } : {}),

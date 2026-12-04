@@ -34,6 +34,8 @@ The prompt also requires one contiguous passage per quote. Quotes built from sep
 
 ## Human marking
 
+Before any run, the two reviewers agree the expected items themselves. `make-reference-pack.mjs` writes `out/reference-pack/reference-pack.html` (each input's notes with every item's phrase marked, its draft items, and the deliberate non-items to decide) and `reference-marking.csv` (one row per item, a column for each reviewer, and one row per input for items the drafts missed). It needs no model run and no key.
+
 `make-marking.mjs` creates a CSV for each run (the `out/run-*.json` file `run.mjs` writes). A reviewer marks every expected item as captured, partly captured or missed, by meaning, with a reason. The key-phrase matcher is only a rough proxy.
 
 ## What the score means

@@ -24,6 +24,7 @@ import { AiSettingsLink } from './AiLink.tsx';
 import { QuarantineNote } from './ReportSecret.tsx';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
+import { PersonName } from '../ui/PersonName.tsx';
 import type { Meaning } from '../ui/meanings.ts';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
@@ -85,7 +86,7 @@ function DraftList({ projectId }: { projectId: string }) {
         </div>
       ),
     },
-    { key: 'requested', header: 'Requested by', sortValue: (d) => d.requestedBy.displayName.toLowerCase(), cell: (d) => d.requestedBy.displayName },
+    { key: 'requested', header: 'Requested by', sortValue: (d) => d.requestedBy.displayName.toLowerCase(), cell: (d) => <PersonName person={d.requestedBy} /> },
     { key: 'updated', header: 'Updated', sortValue: (d) => d.updatedAt, cell: (d) => formatWhen(d.updatedAt) },
     { key: 'versions', header: 'Versions', sortValue: (d) => d.versionCount, cell: (d) => String(d.versionCount) },
   ];

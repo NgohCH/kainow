@@ -459,7 +459,18 @@ A backup run refuses with `key_changed` when the key differs from the last succe
 
 Source files are kept once per backup key in the backup folder (`kainow/files/<key id>/`), shared by every backup made with that key. After a key change the next backup copies every source file again into the new key's folder; the earlier key's folder is left as it is, so earlier backups still drill and restore their source files with the earlier key. Expect the backup folder to hold both copies until the last backup made with the earlier key has expired; Kainow then removes the earlier key's folder.
 
-### Disk space and protective read-only mode
+### Database memory
+
+`compose.yaml` gives PostgreSQL memory settings for the recommended VM (8 GB, shared with the api and worker): `shared_buffers` 2 GB, `effective_cache_size` 4 GB, `work_mem` 16 MB and `maintenance_work_mem` 256 MB. PostgreSQL's own defaults assume 128 MB and leave most of the VM's memory unused. On a VM of another size, set them in `.env` and run `docker compose up -d`, which restarts the database:
+
+```
+KAINOW_PG_SHARED_BUFFERS=4GB
+KAINOW_PG_EFFECTIVE_CACHE_SIZE=8GB
+```
+
+As a rule, `shared_buffers` about a quarter of the VM's memory and `effective_cache_size` about half. Raise `work_mem` only with care: each sort in each query may use that much. Check the values in use with `docker compose exec db psql -U kainow -d kainow -c "SHOW shared_buffers"`.
+
+## Disk space and protective read-only mode
 
 `storage-check` records free space for the database disk and the backup disk every five minutes (the `worker` also reads the database disk itself every five minutes, through the same read-only volume mount as `ops`, so protective mode does not depend on the crontab alone), and, once the source area is in use, its size and the provider's quota as the Storage page shows them ("Unavailable" when the provider reports none). An Enterprise Administrator sets, with a reason, the warning level (default 80%, 50 to 95), the critical level (default 90%, above the warning level, up to 99) and the safe floor (default 5 GB free on the database disk, 1 to 1,000 GB). Reaching a level sends one urgent notice per episode, and no reading for 30 minutes shows as a warning.
 

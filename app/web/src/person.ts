@@ -19,6 +19,15 @@ export function personSpokenName(p: NamedPerson): string {
   return p.outsideDomain ? `${p.displayName}, outside member, ${p.outsideDomain}` : `${p.displayName}, outside member`;
 }
 
+/**
+ * The mark alone, for a name the page cannot wrap (a quoted phrase, a stored location): "Outside · partnerco.example",
+ * heard as "outside member, partnerco.example"; null for a person from the organisation.
+ */
+export function outsideTag(m: PersonMark): { text: string; spoken: string } | null {
+  if (m.outside !== true) return null;
+  return m.outsideDomain ? { text: `Outside · ${m.outsideDomain}`, spoken: `outside member, ${m.outsideDomain}` } : { text: 'Outside', spoken: 'outside member' };
+}
+
 /** A name sent as a plain string with sibling `<field>Outside` / `<field>OutsideDomain` keys, read as one person. */
 export function markOfField(source: object, field: string): { displayName: string; outside: boolean; outsideDomain: string | null } {
   const row = source as Record<string, unknown>;
@@ -49,6 +58,10 @@ export const OUTSIDE_INVITE_NOTICE = {
 export const OUTSIDE_NOT_ALLOWED = 'That address is not in an eligible organisation domain. Outside members are not allowed in this organisation.';
 
 export interface AddressCheck { outside: boolean; allowed: boolean }
+
+/** Which line an invite form or an "Invite by email" task picker shows for the server's answer about the typed address. */
+export const outsideInviteNotice = (check: AddressCheck | null): 'notice' | 'not_allowed' | null =>
+  !check?.outside ? null : check.allowed ? 'notice' : 'not_allowed';
 
 /** Only Member is offered for an outside address. */
 export const rolesFor = <R extends string>(roles: readonly R[], check: AddressCheck | null): R[] =>

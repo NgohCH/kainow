@@ -11,6 +11,7 @@ import { type ProjectMeasures, type Severity, loadProjectMeasures } from '../das
 import { archivedAmong, groupBy, loadProjectContexts } from '../dashboards/project-contexts';
 import { shown } from '../dashboards/project-dashboard.service';
 import { PreferencesService } from '../dashboards/preferences.service';
+import { markFor, marksOf } from '../people/person-sql';
 import { canReadContent } from '../projects/access.service';
 import { type ProjectStatus } from '../projects/matrix';
 import { membershipState, todayUtc8 } from '../projects/membership';
@@ -131,11 +132,14 @@ export class LeadershipSummaryService {
     const wants = (k: string) => shownKeys.includes(k);
     const lineCounts = wants('resources') ? await this.lineCounts(ids, today) : new Map<string, ResourcesValue>();
     const figs = wants('budget') ? await loadFiguresMany(this.pool, ids) : new Map();
+    const pmOf = (id: string) => contexts.get(id)?.ctx?.rows.find((r) => r.role === 'pm' && membershipState(r, today) === 'active');
+    // The Project Manager's outside mark (spec 4.5), read only when the field is shown.
+    const pmMarks = wants('projectManager') ? await marksOf(this.pool, ids.map((id) => pmOf(id)?.userId)) : new Map();
 
     const cards = picked.map((p) => {
       const m = measures.get(p.id) as ProjectMeasures;
       const ctx = contexts.get(p.id)?.ctx;
-      const pm = ctx?.rows.find((r) => r.role === 'pm' && membershipState(r, today) === 'active');
+      const pm = pmOf(p.id);
       const values: Record<string, unknown> = {
         name: p.name,
         owningDepartment: p.owningDepartment,
@@ -160,6 +164,12 @@ export class LeadershipSummaryService {
       };
       const card: LeadershipCard = { id: p.id, link: ctx ? canReadContent(ctx) : false };
       for (const f of fields) card[f.key] = values[f.key];
+      if (wants('projectManager') && pm) {
+        // Sibling keys of the plain-string name, as the page reads them (markOfField).
+        const mark = markFor(pmMarks, pm.userId);
+        card.projectManagerOutside = mark.outside;
+        card.projectManagerOutsideDomain = mark.outsideDomain;
+      }
       return card;
     });
 

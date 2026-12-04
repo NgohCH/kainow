@@ -13,6 +13,7 @@ import { POSSIBLE_COPY_TEXT, possibleCopyLabelSql, possibleCopySql } from '../qu
 import { audienceVisibleSql } from '../discussion/audience';
 import { listedSourceSql } from '../notes/notes.service';
 import { locateQuote } from '../notes/text';
+import { markedNameSql } from '../people/person-sql';
 import { activeMembershipSql } from '../projects/access-sql';
 import { ROLE_LABEL } from '../projects/matrix';
 import { type ProjectRole, todayUtc8 } from '../projects/membership';
@@ -146,7 +147,7 @@ const RUN_COLUMNS = `id, source_version_id AS "sourceVersionId", status, failure
 /** Who asked for a run, for display: the person's name, or why the system started it. Run table aliased r. */
 const REQUESTER_LABEL = `${triggerLabelSql(
   `COALESCE((SELECT ar.trigger FROM analysis_runs ar WHERE ar.extraction_run_id = r.id LIMIT 1), r.trigger)`,
-  `(SELECT display_name FROM users WHERE id = r.requested_by)`,
+  `(SELECT ${markedNameSql('ru')} FROM users ru WHERE ru.id = r.requested_by)`,
 )} AS "requestedByLabel"`;
 
 /** One extraction run as the project's Proposals tab lists it (11a spec 6.3). */

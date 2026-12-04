@@ -9,6 +9,7 @@ import { notHeldSql, refuseHeld } from '../history/deleted-sql';
 import { type AudienceMode, type Person, inAudience, viewerMessageNoSql } from '../discussion/audience';
 import { refuseSecrets } from '../discussion/messages';
 import { NoteTextError, normaliseText, sha256Hex } from '../notes/text';
+import { type PersonMark, markedName, personSql, rowMark } from '../people/person-sql';
 import { type ProjectContext, ProjectAccess, canReadContent } from '../projects/access.service';
 import { decide } from '../projects/matrix';
 import { hrefFor } from '../search/query';
@@ -41,6 +42,11 @@ export interface AnswerSource {
   href: string | null;
   cited: boolean;
   dropped: boolean;
+  /**
+   * A message passage's author with the outside mark (spec 4.5), so the screen can label an outside member's name that
+   * the stored location ("Message #3 by <name>, <time>") carries as plain text. Absent for documents, records and dropped material.
+   */
+  author?: { id: string; displayName: string } & PersonMark;
 }
 
 export interface AnswerView {
@@ -85,6 +91,8 @@ export interface AnswerRow {
   hidden: boolean;
   hiddenReason: string | null;
   hiddenByName: string | null;
+  hiddenByOutside?: boolean | null;
+  hiddenByOutsideDomain?: string | null;
   sharedAt: Date | null;
   reviewState: 'none' | 'review_required' | 'cleared' | 'withdrawn';
   answerMarkdown: string | null;
@@ -101,6 +109,8 @@ export type AnswerAccess = 'none' | 'hidden' | 'readable' | 'no_longer_readable'
 const ANSWER_ROW = `a.request_id AS "requestId", a.project_id AS "projectId", r.requested_by AS "requestedBy", a.visibility,
   a.shared_thread_id AS "sharedThreadId", a.shared_at AS "sharedAt", a.hidden, a.hidden_reason AS "hiddenReason",
   (SELECT hu.display_name FROM users hu WHERE hu.id = a.hidden_by) AS "hiddenByName",
+  (SELECT hu.outside FROM users hu WHERE hu.id = a.hidden_by) AS "hiddenByOutside",
+  (SELECT CASE WHEN hu.outside THEN split_part(hu.email,'@',2) END FROM users hu WHERE hu.id = a.hidden_by) AS "hiddenByOutsideDomain",
   a.review_state AS "reviewState", a.answer_markdown AS "answerMarkdown", a.held_case_id AS "heldCaseId"`;
 
 /** A question's answer row, or undefined. With `lock`, the answer row is locked for the transaction. */
@@ -114,8 +124,8 @@ export async function loadAnswerRow(db: Db, requestId: string, lock = false): Pr
   return rows[0] as AnswerRow | undefined;
 }
 
-export const hiddenNotice = (row: Pick<AnswerRow, 'hiddenByName' | 'hiddenReason'>): string =>
-  `Hidden by ${row.hiddenByName ?? 'a moderator'}: ${row.hiddenReason ?? 'no reason recorded'}`;
+export const hiddenNotice = (row: Pick<AnswerRow, 'hiddenByName' | 'hiddenReason' | 'hiddenByOutside' | 'hiddenByOutsideDomain'>): string =>
+  `Hidden by ${row.hiddenByName ? markedName(row.hiddenByName, rowMark(row, 'hiddenBy')) : 'a moderator'}: ${row.hiddenReason ?? 'no reason recorded'}`;
 
 const mayReview = (ctx: ProjectContext) => decide({ action: 'assist.review', roles: ctx.roles, status: ctx.project.status }).allowed;
 
@@ -206,6 +216,8 @@ export function cleanQuestion(raw: unknown): string {
 
 interface ViewRow extends AnswerRow {
   askedByName: string;
+  askedByOutside: boolean;
+  askedByOutsideDomain: string | null;
   status: RequestStatus;
   failureCode: string | null;
   failureDetail: string | null;
@@ -217,7 +229,7 @@ interface ViewRow extends AnswerRow {
   notFound: boolean;
 }
 
-const VIEW_SELECT = `SELECT ${ANSWER_ROW}, u.display_name AS "askedByName", r.status, r.failure_code AS "failureCode",
+const VIEW_SELECT = `SELECT ${ANSWER_ROW}, u.display_name AS "askedByName", ${personSql('u', 'askedBy')}, r.status, r.failure_code AS "failureCode",
        r.failure_detail AS "failureDetail", r.model_id AS "modelId", r.created_at AS "createdAt", r.finished_at AS "finishedAt",
        a.question, a.not_found AS "notFound", ${possibleCopyLabelSql('answer', 'a.request_id')}
   FROM ai_answers a JOIN ai_requests r ON r.id = a.request_id JOIN users u ON u.id = r.requested_by`;
@@ -234,7 +246,8 @@ export async function answerSources(db: Db, requestId: string, projectId: string
   const messageNo = viewer ? viewerMessageNoSql('dm', 'dt.project_id', 'da.mode', '$2', '$3') : 'dm.message_no';
   const { rows } = await db.query(
     `SELECT m.marker, m.location, m.cited, m.dropped_at_start AS dropped, m.passage_id AS "passageId", m.record_kind AS "recordKind",
-            m.record_id AS "recordId", sv.source_id AS "sourceId", dm.thread_id AS "threadId", ${messageNo} AS "messageNo", x.run_id AS "runId"
+            m.record_id AS "recordId", sv.source_id AS "sourceId", dm.thread_id AS "threadId", ${messageNo} AS "messageNo", x.run_id AS "runId",
+            au.id AS "authorId", au.display_name AS "authorName", ${personSql('au', 'author')}
        FROM ai_request_material m
        LEFT JOIN passages p ON p.id = m.passage_id
        LEFT JOIN source_versions sv ON p.owner_kind = 'source_version' AND sv.id = p.owner_id
@@ -242,6 +255,7 @@ export async function answerSources(db: Db, requestId: string, projectId: string
        LEFT JOIN discussion_messages dm ON dm.id = mv.message_id
        LEFT JOIN discussion_threads dt ON dt.id = dm.thread_id
        LEFT JOIN audiences da ON da.id = dt.audience_id
+       LEFT JOIN users au ON au.id = dm.author_id
        LEFT JOIN extraction_items x ON m.record_kind = 'ai_proposal' AND x.id = m.record_id
       WHERE m.request_id = $1 ORDER BY m.ordinal`,
     viewer ? [requestId, viewer.id, viewer.today] : [requestId],
@@ -253,7 +267,10 @@ export async function answerSources(db: Db, requestId: string, projectId: string
     if (r.passageId && r.threadId) href = hrefFor({ ...common, kind: 'message', itemId: r.passageId, threadId: r.threadId, messageNo: r.messageNo });
     else if (r.passageId) href = hrefFor({ ...common, kind: 'note', itemId: r.sourceId });
     else href = hrefFor({ ...common, kind: r.recordKind, itemId: r.recordId, runId: r.runId ?? null });
-    return { marker: r.marker, location: r.location, href, cited: r.cited, dropped: false };
+    const out: AnswerSource = { marker: r.marker, location: r.location, href, cited: r.cited, dropped: false };
+    // The author of a message passage: the viewer already reads their name in the location, so the mark adds nothing new.
+    if (r.passageId && r.threadId && r.authorId) out.author = { id: r.authorId, displayName: r.authorName, ...rowMark(r, 'author') };
+    return out;
   });
 }
 
@@ -271,8 +288,8 @@ async function buildView(db: Db, ctx: ProjectContext, row: ViewRow): Promise<Ans
     status,
     searchedWords: buildTerms(row.question),
     label: ANSWER_LABEL,
-    askedBy: { id: row.requestedBy, displayName: row.askedByName },
-    askedByLabel: `Asked by ${row.askedByName}`,
+    askedBy: { id: row.requestedBy, displayName: row.askedByName, ...rowMark(row, 'askedBy') },
+    askedByLabel: `Asked by ${markedName(row.askedByName, rowMark(row, 'askedBy'))}`,
     askedAt: row.createdAt,
     answeredAt: status === 'answered' || status === 'not_found' ? row.finishedAt : null,
     model: row.status === 'succeeded' ? row.modelId : null,
