@@ -31,5 +31,5 @@ All are permissive and may be combined with AGPL-3.0-only code. No Apache-2.0 pa
 ## Still open
 
 - SPDX headers in source files (optional).
-- The web bundle contains a few lines of Vite's own runtime helpers (MIT); Vite is a build tool and is not listed.
+- The web bundle contains a few lines of Vite's own runtime helpers (MIT). Vite is a build tool and is not listed as a dependency; since 4 December 2026 its licence is listed under "Other bundled files" (`app/assets/licences/vite-MIT.txt`).
 - Not covered: the `technical-baseline/` spike (not shipped); the PostgreSQL 16 and Node.js base images, whose licences come with those images; any terms attached to the content people put into Kainow.
