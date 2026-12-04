@@ -17,6 +17,16 @@ export interface ReleaseSection {
   /** The known issues, as Markdown, without the file's own title (the box has one). */
   markdown?: string;
 }
+/** Where the user guide is published: in the release's own source at its tag, or on main for a build that is not a release. */
+export function userGuideLinks(version: string): { text: string; href: string }[] {
+  const ref = /^\d+\.\d+\.\d+(-rc\.[1-9]\d*)?$/.test(version) && version !== '0.0.0' ? `v${version}` : 'main';
+  const base = `https://github.com/NgohCH/sawitclean/blob/${ref}/docs/user-guide`;
+  return [
+    { text: 'The user guide (chapters and quick starts by role)', href: `${base}/README.md` },
+    { text: 'The user guide as one PDF', href: `${base}/Kainow-User-Guide.pdf` },
+  ];
+}
+
 export interface ReleaseContent { title: string; intro: string; versionLine: string; sections: ReleaseSection[] }
 
 export function testReleaseContent({ version, feedback, knownIssuesMarkdown }: {
@@ -55,6 +65,7 @@ export function testReleaseContent({ version, feedback, knownIssuesMarkdown }: {
           'Look at Home, My tasks and the project timeline, and see whether they show what you expect.',
           'Try it on a phone-sized screen and with the keyboard alone.',
         ],
+        links: userGuideLinks(version),
       },
       {
         heading: 'How to send feedback',
