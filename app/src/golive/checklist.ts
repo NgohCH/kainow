@@ -17,7 +17,7 @@ export interface StepDef {
 /** Order and keys are fixed; positions 1 to 14 follow this order. */
 export const STEPS: readonly StepDef[] = [
   { key: 'organisation', mode: 'auto', link: '#/organisation', text: 'Register your organisation: its name and email domains', explanation: "Kainow needs the organisation's name and email domains before anyone can be invited." },
-  { key: 'signin', mode: 'auto', link: '#/settings/sign-in', text: 'Set up Microsoft sign-in and turn off everyday emailed codes', explanation: "Staff sign in with your organisation's Microsoft account; emailed codes then remain only for setup and recovery." },
+  { key: 'signin', mode: 'auto_or_skip', link: '#/settings/sign-in', text: 'Set up Microsoft sign-in and turn off everyday emailed codes (optional)', explanation: "Staff sign in with your organisation's Microsoft account. Skip this if you do not use Microsoft 365: everyone then signs in with an emailed code." },
   { key: 'logos', mode: 'auto_or_skip', link: '#/organisation', text: "Upload your organisation's logos (optional)", explanation: 'Logos appear on sign-in and on exported documents. Upload one, or confirm that you are skipping it.' },
   { key: 'second_admin', mode: 'auto', link: '#/people', text: 'Appoint a second Enterprise Administrator', explanation: 'A second Administrator means the organisation is never locked out if one is unavailable.' },
   { key: 'recovery', mode: 'confirm', link: '#/organisation', text: 'Nominate the recovery custodian and test the recovery procedure', explanation: 'Record the custodian on the Organisation page, then test recovery on the server with recover-admin --dry-run.' },
@@ -27,7 +27,7 @@ export const STEPS: readonly StepDef[] = [
   { key: 'backups', mode: 'auto', link: 'INSTALL.md, the section on Backups', text: 'Configure daily encrypted backups and complete a test restore', explanation: 'Kainow ticks this once a full restore drill of a successful backup has passed, and unticks it when a new drill is needed.' },
   { key: 'department', mode: 'auto', link: '#/departments', text: 'Create a real department', explanation: 'Projects and people belong to a department.' },
   { key: 'users', mode: 'auto', link: '#/', text: 'Admit real users', explanation: 'At least one person who is not an Enterprise Administrator has accepted their invitation and is Active.' },
-  { key: 'project', mode: 'auto', link: '#/', text: 'Launch the first real project', explanation: 'A real project has reached Active. The checklist closes once every step except the optional ones (logos, storage) is done.' },
+  { key: 'project', mode: 'auto', link: '#/', text: 'Launch the first real project', explanation: 'A real project has reached Active. The checklist closes once every step except the optional ones (sign-in, logos, storage) is done.' },
   { key: 'storage', mode: 'auto_or_skip', link: '#/storage', text: 'Connect storage and approve the source area', explanation: 'Kainow keeps source files and filed outputs in your own SharePoint or OneDrive. Connect it and approve the source area, or skip this step.' },
   { key: 'updates', mode: 'auto', link: 'INSTALL.md, the section on Updates', text: 'Schedule the updater', explanation: 'Kainow ticks this once the updater has run in the last 24 hours on a release.' },
 ];
@@ -49,7 +49,7 @@ export const INFORMATION: ReadonlyArray<{ key: string; text: string; explanation
   },
 ];
 /**
- * The checklist closes only when every step except the optional ones (mode auto_or_skip: logos, storage) is done
+ * The checklist closes only when every step except the optional ones (mode auto_or_skip: sign-in, logos, storage; sign-in optional for v0.1 by the Product Owner, 5 December 2026) is done
  * (review G01). A launched project alone does not close it: the safeguards (second Administrator, recovery, mailbox,
  * test email, calendar, backups) must be done first, because once closed no step can be ticked and the record would
  * show go-live without them.
@@ -136,10 +136,11 @@ export async function refreshChecklist(db: Pool, now: Date): Promise<void> {
     // An automatic tick in the closing set is withdrawn when its condition no longer holds (review G01): for example the
     // second Administrator was disabled after Kainow ticked the step, or the backups step's drill no longer counts (spec 10a 8.1), or the updater has not run on a release for 24 hours (the updates step, 10b). Read in this transaction, under the checklist lock,
     // so the close below rests on the current state and not on an old tick.
-    const lapsed = STEPS.filter((s) => s.mode === 'auto' && CLOSING_KEYS.includes(s.key) && !holds[s.key]).map((s) => s.key);
+    // Kainow's own tick on an optional step (sign-in, logos, storage) lapses the same way; a person's skip stays.
+    const lapsed = STEPS.filter((s) => s.mode !== 'confirm' && !holds[s.key]).map((s) => s.key);
     const unticked = (await c.query(
       `UPDATE golive_steps SET ticked_at = NULL, ticked_by = NULL, note = NULL, skipped = false
-        WHERE key = ANY($1::text[]) AND ticked_at IS NOT NULL RETURNING key`,
+        WHERE key = ANY($1::text[]) AND ticked_at IS NOT NULL AND ticked_by IS NULL AND NOT skipped RETURNING key`,
       [lapsed],
     )).rows as { key: string }[];
     for (const { key } of unticked) {

@@ -35,7 +35,7 @@ export class GoLiveController {
     return this.service.change(who(req), 'logos', 'skip', body(b));
   }
 
-  /** Any step that can be skipped (logos, storage). */
+  /** Any step that can be skipped (sign-in, logos, storage). */
   @Post('steps/:key/skip')
   @HttpCode(200)
   @AnySignedInUser()

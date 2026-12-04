@@ -851,7 +851,7 @@ An unchanged installation sets nothing. Kainow refuses to start if `KAINOW_SOURC
 
 Going live is done on the installation you already have. Sign in as an Enterprise Administrator and work through **Settings** › **Go-live checklist**. Everything entered before go-live stays: users, projects, tasks and notes are kept. Reminders and notices count from the moment the checklist closes, so nothing created earlier produces a late flood of reminders.
 
-The checklist closes only once every step except the optional ones (logos, storage) is done: launching the first project does not close it while the Microsoft sign-in, second Administrator, recovery, mailbox, test email, calendar or backup step is still open, nor until `api` and `worker` both hold the protected key (see "Protected key"). When it closes, Kainow records that moment as the start of notices.
+The checklist closes only once every step except the optional ones (Microsoft sign-in, logos, storage) is done: launching the first project does not close it while the second Administrator, recovery, mailbox, test email, calendar or backup step is still open, nor until `api` and `worker` both hold the protected key (see "Protected key"). When it closes, Kainow records that moment as the start of notices.
 
 ### Optional: a clean start on a new, empty database
 
@@ -1081,7 +1081,7 @@ Start a sign-in (or a Test) in one tab at a time: starting one in two tabs at on
 
 ### 4. Turn off everyday emailed codes
 
-After the update, everyday sign-in with emailed codes stays **On**, so nobody is locked out before Microsoft sign-in works. Once the Microsoft test has passed, on the same page turn **Everyday emailed codes** Off with a reason. Kainow refuses unless Microsoft sign-in is set up and you signed in to this session with Microsoft ("Sign in with Microsoft first, so we know it works for you."). From then on a code is sent only for a setup invitation or a recovery link. The go-live checklist step 2, **Set up Microsoft sign-in and turn off everyday emailed codes**, then ticks itself.
+After the update, everyday sign-in with emailed codes stays **On**, so nobody is locked out before Microsoft sign-in works. Once the Microsoft test has passed, on the same page turn **Everyday emailed codes** Off with a reason. Kainow refuses unless Microsoft sign-in is set up and you signed in to this session with Microsoft ("Sign in with Microsoft first, so we know it works for you."). From then on a code is sent only for a setup invitation or a recovery link. The go-live checklist step 2, **Set up Microsoft sign-in and turn off everyday emailed codes (optional)**, then ticks itself. An organisation without Microsoft 365 skips that step: everyone keeps signing in with an emailed code, and go-live still closes (Product Owner decision for v0.1, 5 December 2026).
 
 If a later change to the tenant or application ID is mistyped, staff cannot sign in. Recover with the emailed recovery link (see "Recovery custodian") and correct it.
 

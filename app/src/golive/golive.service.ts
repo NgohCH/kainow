@@ -90,7 +90,7 @@ export class GoLiveService {
     return t === '' ? null : t;
   }
 
-  /** action: tick | untick | skip (skip is for the steps that can be skipped: logos and storage). */
+  /** action: tick | untick | skip (skip is for the steps that can be skipped: sign-in, logos and storage). */
   async change(user: AuthUser, key: string, action: 'tick' | 'untick' | 'skip', body: Record<string, unknown>) {
     await this.admin(user);
     const def = STEPS.find((s) => s.key === key);

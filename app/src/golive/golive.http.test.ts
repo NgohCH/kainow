@@ -57,15 +57,15 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
     assert.equal(step(body, 'organisation').text, 'Register your organisation: its name and email domains');
     assert.equal(step(body, 'organisation').link, '#/organisation');
     assert.ok(body.steps.every((s: any) => s.explanation.length > 0 && s.explanation.length <= 160));
-    assert.deepEqual(body.steps.map((s: any) => s.mode), ['auto', 'auto', 'auto_or_skip', 'auto', 'confirm', 'confirm', 'confirm', 'confirm', 'auto', 'auto', 'auto', 'auto', 'auto_or_skip', 'auto']);
+    assert.deepEqual(body.steps.map((s: any) => s.mode), ['auto', 'auto_or_skip', 'auto_or_skip', 'auto', 'confirm', 'confirm', 'confirm', 'confirm', 'auto', 'auto', 'auto', 'auto', 'auto_or_skip', 'auto']);
     assert.deepEqual([body.closedAt, body.notDoneAtClose], [null, []]);
   });
 
-  test('the signin step is position 2, ticks itself when Microsoft is set up and everyday codes are Off', async () => {
+  test('the signin step is position 2, optional, and ticks itself when Microsoft is set up and everyday codes are Off', async () => {
     let body = await get();
-    assert.deepEqual([step(body, 'signin').position, step(body, 'signin').mode, step(body, 'signin').link], [2, 'auto', '#/settings/sign-in']);
-    assert.equal(step(body, 'signin').text, 'Set up Microsoft sign-in and turn off everyday emailed codes');
-    assert.equal(step(body, 'signin').explanation, "Staff sign in with your organisation's Microsoft account; emailed codes then remain only for setup and recovery.");
+    assert.deepEqual([step(body, 'signin').position, step(body, 'signin').mode, step(body, 'signin').link], [2, 'auto_or_skip', '#/settings/sign-in']);
+    assert.equal(step(body, 'signin').text, 'Set up Microsoft sign-in and turn off everyday emailed codes (optional)');
+    assert.equal(step(body, 'signin').explanation, "Staff sign in with your organisation's Microsoft account. Skip this if you do not use Microsoft 365: everyone then signs in with an emailed code.");
     assert.equal(step(body, 'signin').done, false);
     await t.pool.query(`UPDATE sign_in_settings SET email_codes_everyday = false`);
     assert.equal(step(await get(), 'signin').done, false, 'codes Off without Microsoft is not enough');
@@ -78,6 +78,18 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual([step(body, 'signin').done, step(body, 'signin').tickedBy], [true, 'kainow']);
     await t.pool.query(`UPDATE sign_in_settings SET email_codes_everyday = true`);
     assert.equal(step(await get(), 'signin').done, false, 'Kainow withdraws its tick when the condition lapses');
+  });
+
+  test('the signin step can be skipped, a skip stays when nothing is set up, and Kainow ticks it over a skip once set up', async () => {
+    assert.equal(step(await get(), 'signin').canTick, true, 'an Administrator may skip it');
+    assert.equal((await admin.request('POST', '/go-live/steps/signin/tick', {})).status, 409, 'it cannot be marked done by hand');
+    const skipped = await admin.request('POST', '/go-live/steps/signin/skip', { note: 'No Microsoft 365 here' });
+    assert.equal(skipped.status, 200);
+    assert.deepEqual([step(skipped.body, 'signin').done, step(skipped.body, 'signin').skipped, step(skipped.body, 'signin').tickedBy.id], [true, true, adminId]);
+    assert.equal(step(await get(), 'signin').skipped, true, 'a refresh keeps the skip');
+    await signInSetUp();
+    const body = await get();
+    assert.deepEqual([step(body, 'signin').done, step(body, 'signin').skipped, step(body, 'signin').tickedBy], [true, false, 'kainow']);
   });
 
   test('the AI item is for information only: shown after the steps, not counted, never blocking', async () => {
@@ -442,6 +454,15 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
     } finally {
       other.release();
     }
+  });
+
+  test('without Microsoft sign-in the checklist still closes, and lists sign-in as not done (optional for v0.1)', async () => {
+    await completeSafeguards();
+    await t.pool.query(`UPDATE sign_in_settings SET microsoft_tenant_id = NULL, microsoft_client_id = NULL, email_codes_everyday = true`);
+    await reachLaunch();
+    const body = await get();
+    assert.ok(body.closedAt, 'closes with everyday emailed codes still On');
+    assert.deepEqual(body.notDoneAtClose, ['signin', 'logos', 'storage']);
   });
 
   test('the checklist closes once every step but the optional ones (logos, storage) is done, and lists what is open', async () => {
