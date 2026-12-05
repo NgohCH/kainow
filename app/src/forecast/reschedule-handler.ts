@@ -43,7 +43,8 @@ export function rescheduleHandler(): ChangeHandler {
     kind: 'reschedule_task',
     targetKind: 'task',
     mayPropose: (ctx) => (mayReschedule(ctx.roles) ? null : NOT_A_RESCHEDULER),
-    // Run when it is proposed and again at every approval, on the task locked as it is then.
+    // Run when it is proposed and again at the approval that completes the count (not a second time when the
+    // submission is itself that approval: it ran a moment before, in the same transaction), on the task locked as it is then.
     async validate(c, ctx, target, terms) {
       if (target.status === 'completed' || target.status === 'cancelled') throw new ConflictException(TASK_FINISHED);
       const from = datesOf(terms.from);

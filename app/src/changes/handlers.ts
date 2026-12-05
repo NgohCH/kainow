@@ -7,6 +7,7 @@ import { type ProjectContext } from '../projects/access.service';
 import { decide } from '../projects/matrix';
 import { liveRecordSql } from '../history/deleted-sql';
 import type { Created, RecordsService } from '../records/records.service';
+import { NO_TASKS_ON_PARENT } from '../records/parent-rule';
 import { ESTIMATE_FOR_ACTIONS, readEffortHours } from '../records/estimate';
 import { DESCRIPTION_FOR_ACTIONS, readTaskDescription } from '../records/task-description';
 import type { ChangeKind } from './rules';
@@ -65,6 +66,11 @@ export interface ChangeHandler {
    * submitted it: for what must be recorded whenever this kind of change is asked for.
    */
   afterSubmit?(c: PoolClient, ctx: ProjectContext, target: Row, request: RequestRow, at: Date): Promise<void>;
+  /**
+   * `validate` for the moment just before `apply`, in the same transaction (the approval that completes the count):
+   * it may leave out the checks `apply` makes anyway with the same words (authorising: building the record twice).
+   */
+  validateBeforeApply?(c: PoolClient, ctx: ProjectContext, target: Row, terms: Record<string, unknown>, user: AuthUser, at: Date): Promise<Record<string, unknown>>;
   /** The refusal (400) when the terms are not complete enough to approve, else null. Checked on every approval. */
   readyToApprove?(terms: Record<string, unknown>): string | null;
   /**
@@ -194,6 +200,33 @@ export function authoriseProposalHandler(deps: { records: RecordsService; extrac
     return made;
   };
 
+  /** The checks of authorising; `build` also builds the record and undoes it, so its refusal comes before any approval. */
+  const check = async (c: PoolClient, ctx: ProjectContext, target: Row, terms: Record<string, unknown>, user: AuthUser, at: Date, build: boolean) => {
+    const existing = await deps.records.existingRecord(c, origin(target));
+    if (existing) throw new AlreadyAuthorised(existing);
+    // A people's proposal stays rejected; an Owner may change their mind on a rejected AI proposal (2a).
+    if (target.targetKind === 'human_proposal' && target.reviewStatus === 'rejected') throw new ConflictException('This proposal was rejected.');
+    if (target.targetKind === 'human_proposal' && target.reviewStatus === 'withdrawn') throw new ConflictException(PROPOSAL_WITHDRAWN);
+    if (imported(target)) {
+      // An imported row is a task, never a parent's shared item: a project that became a parent takes none (D144).
+      if (ctx.project.isParent) throw new ConflictException(NO_TASKS_ON_PARENT);
+      // Everything is checked but the links: a row it starts after may get its task later in the same batch.
+      const own = await importedTerms(c, target.id);
+      if (build) await dryRun(c, () => make(c, ctx, target, { ...own, startsAfter: [] }, user, at));
+      return own;
+    }
+    const out: Record<string, unknown> = {};
+    for (const k of AUTHORISE_TERMS) if (terms[k] !== undefined) out[k] = terms[k];
+    if (out.description !== undefined) {
+      out.description = readTaskDescription(out.description);
+      if (out.description !== null && target.kind !== 'action') throw new BadRequestException(DESCRIPTION_FOR_ACTIONS);
+    }
+    if (readEffortHours(out.effortHours) !== null && target.kind !== 'action') throw new BadRequestException(ESTIMATE_FOR_ACTIONS);
+    // The same checks as creating the record, with nothing kept: the refusal and its wording are exactly 2a's.
+    if (build) await dryRun(c, () => make(c, ctx, target, out, user, at));
+    return out;
+  };
+
   return {
     kind: 'authorise_proposal',
     targetKind: 'extraction_item',
@@ -202,32 +235,17 @@ export function authoriseProposalHandler(deps: { records: RecordsService; extrac
       const v = decide({ action: 'proposal.review', roles: ctx.roles, status: ctx.project.status });
       return v.allowed ? null : v.reason;
     },
-    async validate(c, ctx, target, terms, user, at) {
-      const existing = await deps.records.existingRecord(c, origin(target));
-      if (existing) throw new AlreadyAuthorised(existing);
-      // A people's proposal stays rejected; an Owner may change their mind on a rejected AI proposal (2a).
-      if (target.targetKind === 'human_proposal' && target.reviewStatus === 'rejected') throw new ConflictException('This proposal was rejected.');
-      if (target.targetKind === 'human_proposal' && target.reviewStatus === 'withdrawn') throw new ConflictException(PROPOSAL_WITHDRAWN);
-      if (imported(target)) {
-        // Everything is checked but the links: a row it starts after may get its task later in the same batch.
-        const own = await importedTerms(c, target.id);
-        await dryRun(c, () => make(c, ctx, target, { ...own, startsAfter: [] }, user, at));
-        return own;
-      }
-      const out: Record<string, unknown> = {};
-      for (const k of AUTHORISE_TERMS) if (terms[k] !== undefined) out[k] = terms[k];
-      if (out.description !== undefined) {
-        out.description = readTaskDescription(out.description);
-        if (out.description !== null && target.kind !== 'action') throw new BadRequestException(DESCRIPTION_FOR_ACTIONS);
-      }
-      if (readEffortHours(out.effortHours) !== null && target.kind !== 'action') throw new BadRequestException(ESTIMATE_FOR_ACTIONS);
-      // The same checks as creating the record, with nothing kept: the refusal and its wording are exactly 2a's.
-      await dryRun(c, () => make(c, ctx, target, out, user, at));
-      return out;
+    validate(c, ctx, target, terms, user, at) {
+      return check(c, ctx, target, terms, user, at, true);
+    },
+    // Apply builds the record right after, in the same transaction, with the same refusals: no dry run first.
+    validateBeforeApply(c, ctx, target, terms, user, at) {
+      return check(c, ctx, target, terms, user, at, false);
     },
     async apply(c, ctx, target, terms, request, at) {
       const by = await decidedBy(c, request);
       // An imported row is made from its row as it is now, its links resolved to the tasks made from the rows it starts after.
+      if (imported(target) && ctx.project.isParent) throw new ConflictException(NO_TASKS_ON_PARENT);
       const chosen = imported(target) ? { ...(await importedTerms(c, target.id)), startsAfter: await importedLinks(c, target.id) } : terms;
       const made = await make(c, ctx, target, chosen, by, at);
       return { record: made.record, ...(made.deliver ? { deliver: made.deliver } : {}) };

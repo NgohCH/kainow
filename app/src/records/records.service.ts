@@ -48,8 +48,9 @@ import { personJsonSql, personSql, rowMark } from '../people/person-sql';
 export const MISSING_ACCOUNTABILITY = 'The project is missing a required role, so proposals cannot be approved until it is repaired.';
 export const NEEDS_ASSIGNEE = 'A task needs one assignee and a due date before it can be authorised.';
 export const HUMAN_LABEL = 'Human proposal — no discussion source';
-/** A parent project has no tasks of its own (D144, spec §4): its actions become shared items. */
-export const NO_TASKS_ON_PARENT = 'A parent project has no tasks of its own. Propose the work as a shared item: each sub-project receives a copy.';
+// A parent project has no tasks of its own (D144): kept in a leaf module so the change handlers can use it too.
+import { NO_TASKS_ON_PARENT } from './parent-rule';
+export { NO_TASKS_ON_PARENT };
 export const SHARED_ITEM_NEEDS_DUE = 'A shared item needs a due date before it can be authorised.';
 export const SHARED_ITEM_NO_ASSIGNEE = 'A shared item has no assignee on the parent: each sub-project gives its own copy one.';
 export const SHARED_ITEM_NO_SUBTASKS = 'A shared item has no subtasks on the parent: each sub-project adds its own to its copy.';
@@ -809,7 +810,7 @@ export class RecordsService {
       await this.pool.query(
         `SELECT u.display_name AS name, ${personSql('u')}, a.at
            FROM tasks t JOIN change_requests r ON r.kind = 'authorise_proposal' AND r.status = 'authorised'
-                AND r.target_id = COALESCE(t.origin_proposal_id, t.origin_item_id)
+                AND r.target_kind IN ('human_proposal', 'extraction_item') AND r.target_id = COALESCE(t.origin_proposal_id, t.origin_item_id)
            JOIN approvals a ON a.request_id = r.id AND a.version = r.version JOIN users u ON u.id = a.approver_id
           WHERE t.id = $1 AND t.depth = 0 ORDER BY a.at, a.id`,
         [task.id],

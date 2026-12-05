@@ -117,6 +117,15 @@ export interface RequestView {
 
 export type Deliver = () => Promise<boolean>;
 
+/**
+ * What a caller that submits or approves many requests of one project in one transaction loads once (an import
+ * batch, D161): the project's context, already loaded and locked by it in that transaction, and the approval count.
+ */
+export interface Prepared {
+  ctx: ProjectContext;
+  required: number;
+}
+
 /** A project's closure batch is identified by the project's own id (one batch per project). */
 export const isClosureBatch = (batchId: string | null | undefined, projectId: string) => !!batchId && batchId.toLowerCase() === projectId.toLowerCase();
 
@@ -304,14 +313,17 @@ export class ChangesService {
 
   /**
    * Sets the request authorised by `by` and applies it: the terms are checked again against the target as it is
-   * now, so a change that no longer fits is refused (and the caller's approval rolled back with it).
+   * now, so a change that no longer fits is refused (and the caller's approval rolled back with it). The check is
+   * the handler's `validateBeforeApply` when it has one (apply, which follows at once, gives the rest of the refusals),
+   * and is skipped for a submission that is its own completing approval: it was checked a moment ago in this transaction.
    */
   private async complete(
     c: PoolClient, ctx: ProjectContext, request: RequestRow, target: Row, handler: ChangeHandler, user: AuthUser, at: Date, later: (d: Deliver) => void,
     checked?: Record<string, unknown>,
   ) {
     // `checked`: the terms validate() returned a moment ago in this transaction (a submission that is its own approval).
-    const terms = checked ?? (await handler.validate(c, ctx, target, await this.termsOf(c, request.id, request.version), user, at));
+    const check = handler.validateBeforeApply ?? handler.validate;
+    const terms = checked ?? (await check.call(handler, c, ctx, target, await this.termsOf(c, request.id, request.version), user, at));
     await c.query(`UPDATE change_requests SET status = 'authorised', decided_by = $2, decided_at = $3 WHERE id = $1`, [request.id, user.id, at]);
     const done: RequestRow = { ...request, status: 'authorised', decidedBy: user.id, decidedAt: at };
     const out = await handler.apply(c, ctx, target, terms, done, at);
@@ -360,6 +372,7 @@ export class ChangesService {
     input: { kind: ChangeKind; targetKind: TargetKind; targetId: string; terms: Record<string, unknown>; batchId?: string | null; reason?: string | null },
     opts: { approveNow?: boolean },
     later: (d: Deliver) => void,
+    prepared?: Prepared,
   ): Promise<{ ctx: ProjectContext; requestId: string; applied?: AppliedResult }> {
     if (!KINDS.includes(input.kind)) throw new BadRequestException('Choose a kind of change.');
     if (!TARGET_KINDS.includes(input.targetKind)) throw new BadRequestException('Choose what the change is for.');
@@ -369,7 +382,7 @@ export class ChangesService {
     refuseSecretsIn(terms);
     const reason = readOptionalReason(input.reason);
     const at = this.now();
-    const ctx = await this.actor(c, user, projectId);
+    const ctx = prepared?.ctx ?? (await this.actor(c, user, projectId));
     const target = await this.lockTarget(c, input.targetKind, input.targetId, projectId);
     const refusal = handler.mayPropose(ctx, target, user);
     if (refusal) ChangesService.refuse(refusal);
@@ -380,8 +393,12 @@ export class ChangesService {
     if (approving && ctx.missingAccountability) throw new ConflictException(MISSING_ACCOUNTABILITY);
     const open = await c.query(`SELECT 1 FROM change_requests WHERE target_kind = $1 AND target_id = $2 AND status = 'pending'`, [input.targetKind, target.id]);
     if (open.rowCount) throw new ConflictException(`This ${NOUN[input.targetKind]} already has a change waiting for authorisation.`);
-    const normalised = await handler.validate(c, ctx, target, terms, user, at);
-    const required = await this.policy.effectiveFor(c, projectId);
+    const required = prepared?.required ?? (await this.policy.effectiveFor(c, projectId));
+    // When this submission is also the approval that completes the count, apply follows at once in this transaction:
+    // the handler's lighter check is enough (apply gives the rest of the refusals, with the same words).
+    const completesNow = approving && required <= 1 && !handler.afterSubmit;
+    const check = completesNow && handler.validateBeforeApply ? handler.validateBeforeApply : handler.validate;
+    const normalised = await check.call(handler, c, ctx, target, terms, user, at);
     const id = uuidv7(at.getTime());
     await c.query(
       `INSERT INTO change_requests (id, project_id, kind, target_kind, target_id, batch_id, version, required_approvals, status, submitted_by, submitted_at)
@@ -434,6 +451,14 @@ export class ChangesService {
     return { ctx, request };
   }
 
+  /** The request, locked, in a project the caller already loaded and locked in this transaction (an import batch). */
+  private async loadPrepared(c: PoolClient, prepared: Prepared, requestId: string) {
+    if (!UUID.test(requestId)) throw new NotFoundException();
+    const request = await this.lockRequest(c, requestId);
+    if (request.projectId !== prepared.ctx.project.id) throw new NotFoundException();
+    return { ctx: prepared.ctx, request };
+  }
+
   /**
    * What the kind's handler says about approving in this project now (`approvalBlockedBy`), or null. For callers that
    * decide "may approve" outside this service (the personal dashboard), so they use the same check as the list.
@@ -471,10 +496,11 @@ export class ChangesService {
     version: unknown,
     later: (d: Deliver) => void,
     terms?: unknown,
+    prepared?: Prepared,
   ): Promise<{ ctx: ProjectContext; applied?: AppliedResult }> {
     const input = { version, terms };
     const at = this.now();
-    const { ctx, request } = await this.load(c, user, requestId, false);
+    const { ctx, request } = prepared ? await this.loadPrepared(c, prepared, requestId) : await this.load(c, user, requestId, false);
     if (!eligibleApprovers(ctx).includes(user.id)) throw new ForbiddenException(NOT_ELIGIBLE);
     if (request.status === 'authorised') return { ctx };
     if (request.status !== 'pending') throw new ConflictException(NOT_PENDING);

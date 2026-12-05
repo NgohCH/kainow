@@ -60,12 +60,12 @@ describe('authorising, correcting and withdrawing an imported batch', { skip: SK
   const linksOf = async (taskId: string) => (await t.pool.query(`SELECT after_task_id AS id FROM task_start_links WHERE task_id = $1`, [taskId])).rows.map((r) => r.id);
   const twoApprovals = () => t.pool.query(`UPDATE approval_policy SET required = 2`);
 
-  test(`a 120-row batch (over ${MAX_AUTHORISE_MANY}) is authorised in one call, links resolved, in under 10 s`, async (ctx) => {
+  test(`a 500-row batch (over ${MAX_AUTHORISE_MANY}) is authorised in one call, links resolved, in under 10 s`, async (ctx) => {
     const rows: Array<Record<string, string>> = [];
-    for (let i = 1; i <= 120; i += 1) {
+    for (let i = 1; i <= 500; i += 1) {
       // Every fourth row starts after the row below it, so the order is by link, not by line.
       const over: Record<string, string> = { Ref: `R${i}`, Task: `Task ${i}` };
-      if (i % 4 === 0 && i < 120) over['Starts after'] = `R${i + 1}`;
+      if (i % 4 === 0 && i < 500) over['Starts after'] = `R${i + 1}`;
       if (i === 7) Object.assign(over, { Milestone: 'yes' });
       if (i === 9) Object.assign(over, { Estimate: '6 h' });
       rows.push(T(over));
@@ -75,13 +75,13 @@ describe('authorising, correcting and withdrawing an imported batch', { skip: SK
     const r = await authorise(c.own, batchId);
     const elapsed = Date.now() - started;
     assert.equal(r.status, 200, JSON.stringify(r.body));
-    ctx.diagnostic(`120 rows authorised in ${elapsed} ms`);
+    ctx.diagnostic(`500 rows authorised in ${elapsed} ms`);
     assert.ok(elapsed < 10_000, `took ${elapsed} ms`);
     const results = r.body.results as Result[];
-    assert.equal(results.length, 120);
+    assert.equal(results.length, 500);
     assert.ok(results.every((x) => x.outcome === 'created' && typeof x.taskId === 'string'), JSON.stringify(results.filter((x) => x.outcome !== 'created')));
-    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM tasks WHERE project_id = $1`, [project])).rows[0].n, 120);
-    for (let i = 4; i < 120; i += 4) {
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM tasks WHERE project_id = $1`, [project])).rows[0].n, 500);
+    for (let i = 4; i < 500; i += 4) {
       const after = await taskOf(lines.get(i + 2) as string); // Ref R(i+1) is on line i+2
       assert.deepEqual(await linksOf((await taskOf(lines.get(i + 1) as string)).id), [after.id], `row ${i + 1}`);
     }
@@ -89,14 +89,65 @@ describe('authorising, correcting and withdrawing an imported batch', { skip: SK
     assert.equal((await taskOf(lines.get(8) as string)).is_milestone, true);
     assert.equal((await taskOf(lines.get(10) as string)).effort, 6);
     // One batch line, one change request per row sharing the import's id.
-    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM change_requests WHERE batch_id = $1 AND status = 'authorised'`, [batchId])).rows[0].n, 120);
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM change_requests WHERE batch_id = $1 AND status = 'authorised'`, [batchId])).rows[0].n, 500);
     const label = (await t.pool.query(`SELECT kind, label FROM change_batches WHERE id = $1`, [batchId])).rows[0];
-    assert.deepEqual(label, { kind: 'import', label: 'Import from tasks.csv · 120 tasks' });
+    assert.deepEqual(label, { kind: 'import', label: 'Import from tasks.csv · 500 tasks' });
     const listed = (await c.own.request('GET', `/projects/${project}/changes?status=authorised`)).body;
     const requests = (Array.isArray(listed) ? listed : listed.requests) as Array<{ batchLabel: string | null }>;
-    assert.ok(requests.length > 0 && requests.every((x) => x.batchLabel === 'Import from tasks.csv · 120 tasks'));
+    assert.ok(requests.length > 0 && requests.every((x) => x.batchLabel === 'Import from tasks.csv · 500 tasks'));
     const imports = (await c.own.request('GET', `/projects/${project}/imports`)).body;
-    assert.deepEqual([imports[0].status, imports[0].pending, imports[0].created, imports[0].mayAuthorise], ['done', 0, 120, false]);
+    assert.deepEqual([imports[0].status, imports[0].pending, imports[0].created, imports[0].mayAuthorise], ['done', 0, 500, false]);
+  });
+
+  test('a row with subtasks is made with them: each subtask keeps its assignee, due date and estimate', async () => {
+    const { batchId, byLine: lines } = await importRows(
+      T({ Ref: 'P', Task: 'Prepare the site' }),
+      T({ Task: 'Fence it', 'Subtask of': 'P', 'Assignee email': 'dep@example.org', 'Due date': '2026-12-20', Estimate: '3 h' }),
+      T({ Task: 'Light it', 'Subtask of': 'P', 'Assignee email': 'sparky@example.org', 'Due date': '2026-12-22' }),
+    );
+    const r = await authorise(c.own, batchId);
+    assert.deepEqual((r.body.results as Result[]).map((x) => [x.line, x.outcome]), [[2, 'created']], JSON.stringify(r.body));
+    const parent = await taskOf(lines.get(2) as string);
+    const subs = (
+      await t.pool.query(
+        `SELECT t.title, u.email, to_char(t.due_on, 'YYYY-MM-DD') AS due, t.effort_hours::float8 AS effort, t.depth
+           FROM tasks t JOIN users u ON u.id = t.assignee_id WHERE t.parent_id = $1 ORDER BY t.title`,
+        [parent.id],
+      )
+    ).rows;
+    assert.deepEqual(subs, [
+      { title: 'Fence it', email: 'dep@example.org', due: '2026-12-20', effort: 3, depth: 1 },
+      { title: 'Light it', email: 'sparky@example.org', due: '2026-12-22', effort: null, depth: 1 },
+    ]);
+    // The address to invite became an Invited account with a Member invitation.
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM invitations WHERE email = 'sparky@example.org' AND project_id = $1`, [project])).rows[0].n, 1);
+  });
+
+  test('a project that became a parent after the import is refused (409): no task and no shared item', async () => {
+    const { batchId } = await importRows(T({ Task: 'One' }), T({ Task: 'Two' }));
+    await t.pool.query(`UPDATE projects SET is_parent = true WHERE id = $1`, [project]);
+    const r = await authorise(c.own, batchId);
+    assert.equal(r.status, 409);
+    assert.equal(r.body.message, 'A parent project has no tasks of its own. Propose the work as a shared item: each sub-project receives a copy.');
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM tasks`)).rows[0].n, 0);
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM shared_items`)).rows[0].n, 0);
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM change_requests WHERE batch_id = $1`, [batchId])).rows[0].n, 0);
+  });
+
+  test('a row whose description looks like a credential is held with the usual refusal; the rest are made', async () => {
+    const { batchId } = await importRows(T({ Task: 'One' }), T({ Task: 'Two', Description: 'password: hunter2hunter2' }), T({ Task: 'Three' }));
+    const out = byLine((await authorise(c.own, batchId)).body.results);
+    assert.equal(out.get(3)?.outcome, 'held');
+    assert.match(out.get(3)?.reason ?? '', /^Not posted: this looks like it contains .+\. Remove it and post again\.$/);
+    assert.deepEqual([out.get(2)?.outcome, out.get(4)?.outcome], ['created', 'created']);
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM tasks WHERE project_id = $1`, [project])).rows[0].n, 2);
+  });
+
+  test('a row to leave out that is not a waiting row of the batch is refused (400)', async () => {
+    const { batchId } = await importRows(T());
+    const r = await authorise(c.own, batchId, ['0190a0a0-0000-7000-8000-000000000000']);
+    assert.equal(r.status, 400);
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM tasks`)).rows[0].n, 0);
   });
 
   test('two approvals: the Owner leaves every row waiting, the Sponsor makes them; each task names both', async () => {

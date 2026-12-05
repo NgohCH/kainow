@@ -5,7 +5,7 @@ import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
 import { readReason, refuseSecretsIn } from '../common/reason';
 import { UUID, uuidv7 } from '../common/uuid7';
 import { PG_POOL } from '../db/database.module';
-import { type Deliver, ChangesService, NOT_ELIGIBLE, eligibleApprovers } from '../changes/changes.service';
+import { type Deliver, type Prepared, ChangesService, NOT_ELIGIBLE, eligibleApprovers } from '../changes/changes.service';
 import { AlreadyAuthorised, waitsForRow } from '../changes/handlers';
 import { PolicyService } from '../changes/policy.service';
 import { isCalendarDate } from '../extraction/due';
@@ -16,7 +16,7 @@ import { decide } from '../projects/matrix';
 import { membershipState } from '../projects/membership';
 import { readEffortHours } from '../records/estimate';
 import { checkMilestone, readMilestone } from '../records/milestone';
-import { NEEDS_ASSIGNEE } from '../records/records.service';
+import { NEEDS_ASSIGNEE, NO_TASKS_ON_PARENT } from '../records/records.service';
 import { readTaskDescription } from '../records/task-description';
 
 export const ONLY_IMPORTED = 'Only an imported proposal waiting for approval can be corrected here.';
@@ -182,6 +182,8 @@ export class ImportBatchesService {
       if (loaded.project.status === 'draft' && (loaded.roles.includes('owner') || loaded.roles.includes('sponsor'))) throw new ConflictException(DRAFT_WAITS);
       const ctx = this.access.allow(loaded, 'proposal.review');
       if (!eligibleApprovers(ctx).includes(user.id)) throw new ForbiddenException(NOT_ELIGIBLE);
+      // A project that became a parent after the import takes no tasks (D144): the whole call is refused, nothing made.
+      if (ctx.project.isParent) throw new ConflictException(NO_TASKS_ON_PARENT);
       const batch = await this.batch(c, projectId, batchId, true);
       const pending = (
         await c.query(
@@ -190,7 +192,22 @@ export class ImportBatchesService {
           [batch.id],
         )
       ).rows as Pending[];
+      // A row to leave out that is not one of the batch's waiting rows is a mistake, never ignored.
+      const unknown = [...leaveOut].filter((id) => !pending.some((p) => p.id === id));
+      if (unknown.length > 0) throw new BadRequestException('Some rows to leave out are not waiting rows of this import. Load the import again and choose again.');
       if (pending.length === 0) return [];
+      // Loaded once for the whole call: the project (locked above) and the approval count (call 7).
+      const prepared: Prepared = { ctx, required: await this.policy.effectiveFor(c, projectId) };
+      // Each row's waiting request, if it has one, read once.
+      const openOf = new Map<string, { id: string; version: number }>(
+        (
+          await c.query(
+            `SELECT r.target_id AS "proposalId", r.id, r.version FROM change_requests r JOIN human_proposals h ON h.id = r.target_id
+              WHERE r.target_kind = 'human_proposal' AND r.status = 'pending' AND h.import_batch_id = $1`,
+            [batch.id],
+          )
+        ).rows.map((r) => [r.proposalId, { id: r.id, version: r.version }]),
+      );
       await c.query(
         `INSERT INTO change_batches (id, project_id, kind, label, created_by, created_at) VALUES ($1, $2, 'import', $3, $4, $5) ON CONFLICT (id) DO NOTHING`,
         [batch.id, projectId, importLabel(batch.fileName, batch.rowCount), user.id, at],
@@ -212,6 +229,7 @@ export class ImportBatchesService {
       const inSet = new Set(pending.map((p) => p.id));
       const blocked = new Set<string>();
       const out: RowResult[] = [];
+      const faults: unknown[] = [];
       for (const row of linkOrder(pending)) {
         const base = { proposalId: row.id, line: row.line };
         if (leaveOut.has(row.id)) {
@@ -229,15 +247,13 @@ export class ImportBatchesService {
         const mine: Deliver[] = [];
         await c.query('SAVEPOINT import_row');
         try {
-          const open = (
-            await c.query(`SELECT id, version FROM change_requests WHERE target_kind = 'human_proposal' AND target_id = $1 AND status = 'pending'`, [row.id])
-          ).rows[0] as { id: string; version: number } | undefined;
+          const open = openOf.get(row.id);
           const done = open
-            ? await this.changes.approveBare(c, user, open.id, open.version, (d) => mine.push(d))
+            ? await this.changes.approveBare(c, user, open.id, open.version, (d) => mine.push(d), undefined, prepared)
             : await this.changes.submitBare(
                 c, user, projectId,
                 { kind: 'authorise_proposal', targetKind: 'human_proposal', targetId: row.id, terms: {}, batchId: batch.id },
-                { approveNow: true }, (d) => mine.push(d),
+                { approveNow: true }, (d) => mine.push(d), prepared,
               );
           await c.query('RELEASE SAVEPOINT import_row');
           delivers.push(...mine);
@@ -250,10 +266,14 @@ export class ImportBatchesService {
             out.push({ ...base, outcome: 'created', taskId: err.record.id });
             continue;
           }
+          if (!(err instanceof HttpException)) faults.push(err);
           out.push({ ...base, outcome: 'held', reason: reasonOf(err) });
           blocked.add(row.id);
         }
       }
+      // Every row tried failed with a fault, not a refusal: a failure of the call (rolled back), not N held rows.
+      const tried = out.filter((r) => r.outcome !== 'left_out' && !(r.outcome === 'held' && r.reason?.startsWith('Waits for row'))).length;
+      if (faults.length > 0 && faults.length === tried) throw faults[0];
       await this.settle(c, batch.id);
       const count = (o: RowOutcome) => out.filter((r) => r.outcome === o).length;
       const tally = { created: count('created'), waiting: count('waiting'), held: count('held'), leftOut: count('left_out') };
@@ -261,7 +281,9 @@ export class ImportBatchesService {
       await writeAudit(c, { at, action: 'import.authorised', actorUserId: user.id, subjectType: 'project', subjectId: projectId, detail: { batchId: batch.id, ...tally } });
       return out.sort((a, b) => a.line - b.line);
     });
-    for (const d of delivers) await d().catch(() => false);
+    // The emails were queued in the outbox inside the transaction; each Deliver only nudges the email worker (a
+    // singleton job), so they run together and never one after another.
+    await Promise.allSettled(delivers.map((d) => d()));
     return { results };
   }
 
