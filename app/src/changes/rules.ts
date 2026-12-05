@@ -17,7 +17,10 @@ export type ChangeKind =
   | 'remove_shared_item'
   | 'set_own_dates'
   // Forecasts turned into new approved dates, one per task, in one batch (11a.4, spec §7).
-  | 'reschedule_task';
+  | 'reschedule_task'
+  // A repeating task (D163): its terms changed for the copies still to come, or no more copies made.
+  | 'amend_series'
+  | 'stop_series';
 
 export function effectiveCount(
   org: { required: number; projectsMayOverride: boolean },
@@ -80,6 +83,10 @@ export function kindAllowedIn(
       return projectStatus === 'active';
     // Reschedule is offered on Active projects only; Deferred and Closed ones keep deadline review (Q05).
     case 'reschedule_task':
+      return projectStatus === 'active';
+    // A series changes as an approved task does: while the project is Active.
+    case 'amend_series':
+    case 'stop_series':
       return projectStatus === 'active';
   }
 }

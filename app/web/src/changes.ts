@@ -22,7 +22,9 @@ export type ChangeKind =
   | 'amend_shared_item'
   | 'remove_shared_item'
   | 'set_own_dates'
-  | 'reschedule_task';
+  | 'reschedule_task'
+  | 'amend_series'
+  | 'stop_series';
 
 export interface RequestView {
   id: string;
@@ -71,6 +73,8 @@ const LABELS: Record<ChangeKind, string> = {
   remove_shared_item: 'Remove a shared item',
   set_own_dates: 'Give this sub-project its own due date',
   reschedule_task: 'Reschedule a task',
+  amend_series: 'Change a repeating task',
+  stop_series: 'Stop a repeating task',
 };
 
 export const kindLabel = (kind: ChangeKind): string => LABELS[kind] ?? kind;

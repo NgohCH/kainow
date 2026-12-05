@@ -33,13 +33,13 @@ export const notEnough = (need: number, have: number) => `Not enough approvers: 
 const KINDS: readonly ChangeKind[] = [
   'authorise_proposal', 'amend_task', 'cancel_task', 'supersede_decision', 'withdraw_decision', 'deadline_review', 'reconcile_completion', 'risk_handover', 'approve_output',
   'set_budget', 'finance_adjustment', 'amend_shared_item', 'remove_shared_item', 'set_own_dates',
-  'reschedule_task',
+  'reschedule_task', 'amend_series', 'stop_series',
 ];
 const STATUSES: readonly RequestRow['status'][] = ['pending', 'authorised', 'rejected', 'withdrawn', 'superseded'];
-const TARGET_KINDS: readonly TargetKind[] = ['extraction_item', 'human_proposal', 'task', 'decision', 'risk', 'output_version', 'project_budget', 'expenditure', 'shared_item'];
+const TARGET_KINDS: readonly TargetKind[] = ['extraction_item', 'human_proposal', 'task', 'decision', 'risk', 'output_version', 'project_budget', 'expenditure', 'shared_item', 'task_series'];
 const NOUN: Record<TargetKind, string> = {
   extraction_item: 'proposal', human_proposal: 'proposal', task: 'task', decision: 'decision', risk: 'risk', output_version: 'output', project_budget: 'budget', expenditure: 'spending entry',
-  shared_item: 'shared item',
+  shared_item: 'shared item', task_series: 'repeating task',
 };
 const STATUS_LABEL: Record<ProjectStatus, string> = { draft: 'Draft', planned: 'Planned', active: 'Active', deferred: 'Deferred', closed: 'Closed' };
 
@@ -67,6 +67,8 @@ export const TARGET_SQL: Record<TargetKind, string> = {
   expenditure: `SELECT x.id, x.project_id AS "projectId", x.amount::text AS amount, x.currency FROM expenditures x WHERE x.id = $1 FOR UPDATE`,
   // A parent's shared item (D144): its project is the parent.
   shared_item: `SELECT x.*, x.parent_id AS "projectId", to_char(x.due_on, 'YYYY-MM-DD') AS "dueOn", to_char(x.planned_start, 'YYYY-MM-DD') AS "plannedStart" FROM shared_items x WHERE x.id = $1 FOR UPDATE`,
+  // A repeating task (D163): the series' rule and end are read back as the terms of a change.
+  task_series: `SELECT x.*, x.project_id AS "projectId", to_char(x.first_due, 'YYYY-MM-DD') AS "firstDue", to_char(x.until_on, 'YYYY-MM-DD') AS "untilOn", to_char(x.last_due, 'YYYY-MM-DD') AS "lastDue", x.effort_hours::float8 AS "effortHours" FROM task_series x WHERE x.id = $1 FOR UPDATE`,
 };
 
 const REQUEST_COLUMNS = `id, project_id AS "projectId", kind, target_kind AS "targetKind", target_id AS "targetId", batch_id AS "batchId", version,

@@ -294,6 +294,10 @@ const TABLES: TableDef[] = [
   { table: 'import_batches', project: `t.project_id ${P}`, text: ['file_name'], json: ['skipped_rows'] },
   // A batch's one line (it names the import's file) and a many-task change's reason (call 10); not reportable items.
   { table: 'change_batches', project: `t.project_id ${P}`, text: ['label', 'reason'] },
+  // A repeating task (D163): the title and description its copies are made with, and why it was stopped; a series is not a reportable item.
+  { table: 'task_series', project: `t.project_id ${P}`, text: ['title', 'description', 'stop_reason'] },
+  // What happened to a series (copies skipped, amended, stopped): the note is the server's words with names; the detail holds ids and counts.
+  { table: 'series_events', from: 'series_events t JOIN task_series s ON s.id = t.series_id', project: `s.project_id ${P}`, text: ['note'] },
   // The reason someone gave for withdrawing or correcting an import (the detail beside it holds ids and counts only).
   { table: 'project_events', project: `t.project_id ${P}`, text: ['reason'] },
   {
@@ -884,6 +888,11 @@ export const NO_USER_TEXT: Readonly<Record<string, string>> = {
   'project_stages.status': ENUM,
   'project_events.detail': 'counts and ids of what happened to the project (the import window closing, imports, withdrawals, corrections), no typed text; the file name of an import is read from its batch',
   'project_events.kind': ENUM,
+  'task_series.rule': 'weekdays, a day of the month and a number of working days from fixed ranges, never typed by a person',
+  'task_series.status': ENUM,
+  'series_events.detail': 'counts and ids of what happened to the series (copies made or skipped, what was amended), no typed text',
+  'series_events.kind': ENUM,
+  'human_proposals.recurrence': 'the rule, end and lead time from fixed ranges, checked on submission, never free text',
   'project_stage_changes.kind': ENUM,
   'storage_admin_events.kind': ENUM,
   'storage_admin_events.reason': 'an Administrator designating a person: organisation-level, no project scope (spec 7.4); credential-checked when typed',

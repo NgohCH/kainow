@@ -13,7 +13,7 @@ import { DESCRIPTION_FOR_ACTIONS, readTaskDescription } from '../records/task-de
 import type { ChangeKind } from './rules';
 
 export type TargetKind =
-  | 'extraction_item' | 'human_proposal' | 'task' | 'decision' | 'risk' | 'output_version' | 'project_budget' | 'expenditure' | 'shared_item';
+  | 'extraction_item' | 'human_proposal' | 'task' | 'decision' | 'risk' | 'output_version' | 'project_budget' | 'expenditure' | 'shared_item' | 'task_series';
 
 /** The target of a request as loaded (and locked) by ChangesService: its columns, camel-cased where named, plus projectId. */
 export type Row = Record<string, any>;
@@ -190,12 +190,12 @@ export function authoriseProposalHandler(deps: { records: RecordsService; extrac
   const imported = (target: Row): boolean => target.targetKind === 'human_proposal' && !!target.importBatchId;
   const origin = (target: Row) => (target.targetKind === 'extraction_item' ? { itemId: target.id as string } : { proposalId: target.id as string });
 
-  const make = async (c: PoolClient, ctx: ProjectContext, target: Row, terms: Record<string, unknown>, by: AuthUser, at: Date) => {
+  const make = async (c: PoolClient, ctx: ProjectContext, target: Row, terms: Record<string, unknown>, by: AuthUser, at: Date, requestId: string | null = null) => {
     if (target.targetKind === 'extraction_item') {
       const approved = await deps.extraction.approveInTx(c, target.runId, target.id, { sourceVersionId: terms.sourceVersionId, occurrence: terms.occurrence }, by.id, at);
       return deps.records.createFrom(c, ctx, { itemId: target.id }, approved, terms, by, at);
     }
-    const made = await deps.records.createFrom(c, ctx, { proposalId: target.id }, { kind: target.kind, text: target.text, owner: target.owner }, terms, by, at);
+    const made = await deps.records.createFrom(c, ctx, { proposalId: target.id }, { kind: target.kind, text: target.text, owner: target.owner }, terms, by, at, requestId);
     await c.query(`UPDATE human_proposals SET review_status = 'approved', reviewed_by = $2, reviewed_at = $3 WHERE id = $1`, [target.id, by.id, at]);
     return made;
   };
@@ -247,7 +247,7 @@ export function authoriseProposalHandler(deps: { records: RecordsService; extrac
       // An imported row is made from its row as it is now, its links resolved to the tasks made from the rows it starts after.
       if (imported(target) && ctx.project.isParent) throw new ConflictException(NO_TASKS_ON_PARENT);
       const chosen = imported(target) ? { ...(await importedTerms(c, target.id)), startsAfter: await importedLinks(c, target.id) } : terms;
-      const made = await make(c, ctx, target, chosen, by, at);
+      const made = await make(c, ctx, target, chosen, by, at, request.id);
       return { record: made.record, ...(made.deliver ? { deliver: made.deliver } : {}) };
     },
   };

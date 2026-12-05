@@ -123,3 +123,14 @@ test('checkReconciliation', () => {
   assert.equal(checkReconciliation({ ...ok, completedOn: '2026-10-31' }), 'The completion date cannot be before the pause began.');
   assert.equal(checkReconciliation({ ...ok, explanation: '   ' }), 'Explain how the work was completed.');
 });
+
+test('changing or stopping a repeating task is for Active projects only (D163)', () => {
+  for (const kind of ['amend_series', 'stop_series'] as const) {
+    for (const status of ['draft', 'planned', 'deferred', 'closed'] as const) {
+      assert.equal(kindAllowedIn(kind, status, 'submit'), false, `${kind} in ${status}`);
+      assert.equal(kindAllowedIn(kind, status, 'approve'), false, `${kind} approved in ${status}`);
+    }
+    assert.equal(kindAllowedIn(kind, 'active', 'submit'), true);
+    assert.equal(kindAllowedIn(kind, 'active', 'approve'), true);
+  }
+});

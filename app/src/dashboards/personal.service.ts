@@ -113,6 +113,8 @@ const KIND_LABEL: Record<ChangeKind, string> = {
   remove_shared_item: 'Remove a shared item',
   set_own_dates: "Set a sub-project's own due date",
   reschedule_task: 'Reschedule a task',
+  amend_series: 'Change a repeating task',
+  stop_series: 'Stop a repeating task',
 };
 
 const COMPLETED_DAYS = 30;

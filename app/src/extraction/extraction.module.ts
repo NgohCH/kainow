@@ -29,7 +29,7 @@ export class ExtractionModule {
       // Shared items (D144) live with the records: authorising a parent's action makes one.
       // Evidence on tasks (D144) uploads through the notes import path.
       providers: [ExtractionService, RecordsService, SharedItemsService, EvidenceService, TaskSummaryService, ...providers],
-      exports: [ExtractionService],
+      exports: [ExtractionService, RecordsService],
     };
   }
 }
