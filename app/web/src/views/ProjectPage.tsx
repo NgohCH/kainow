@@ -74,6 +74,7 @@ import { ParentOverview } from './ParentOverview.tsx';
 import { SharedItems, SharedItemsCommon } from './SharedItems.tsx';
 import { SubProjects } from './SubProjects.tsx';
 import { forecastLine } from './Gantt.tsx';
+import { type MilestoneSummary, missedMilestonesLine, nextMilestoneLine } from '../milestones.ts';
 import { PersonName } from '../ui/PersonName.tsx';
 import { rolesFor, secondCheckText, type PersonMark } from '../person.ts';
 import { OutsideInviteNotice, useAddressCheck } from '../ui/OutsideInviteNotice.tsx';
@@ -707,6 +708,8 @@ function OverviewGlance({ project, contentAllowed, dashboard }: { project: Proje
   const [attentionError, setAttentionError] = useState<string | null>(null);
   const [tasks, setTasks] = useState<OverviewTask[] | null>(null);
   const [tasksError, setTasksError] = useState<string | null>(null);
+  // The next milestone and how many are missed; left out when the summary cannot be read.
+  const [milestones, setMilestones] = useState<MilestoneSummary | null>(null);
   useEffect(() => {
     let stale = false;
     setAttention(null);
@@ -727,6 +730,18 @@ function OverviewGlance({ project, contentAllowed, dashboard }: { project: Proje
     api.get<{ tasks: OverviewTask[] }>(`/projects/${project.id}/records`).then(
       (r) => !stale && setTasks(r.tasks),
       (e: Error) => !stale && setTasksError(e.message),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [project.id, contentAllowed]);
+  useEffect(() => {
+    if (!contentAllowed) return;
+    let stale = false;
+    setMilestones(null);
+    api.get<MilestoneSummary>(`/projects/${project.id}/task-summary`).then(
+      (r) => !stale && setMilestones(r),
+      () => !stale && setMilestones(null),
     );
     return () => {
       stale = true;
@@ -793,6 +808,17 @@ function OverviewGlance({ project, contentAllowed, dashboard }: { project: Proje
               <>
                 <StackedBar parts={taskStatusParts(tasks)} />
                 {cancelled > 0 && <p className="meta">{cancelled} cancelled, not counted.</p>}
+                {milestones && (
+                  <p className="meta">
+                    {nextMilestoneLine(milestones)}
+                    {(milestones.milestones.next !== null || milestones.milestones.missed > 0) && (
+                      <>
+                        <br />
+                        <a href={`#/projects/${project.id}/work?filter=missed-milestones`}>{missedMilestonesLine(milestones.milestones.missed)}</a>
+                      </>
+                    )}
+                  </p>
+                )}
                 <p className="meta"><a href={`#/projects/${project.id}/work`}>Open Work</a></p>
               </>
             )}

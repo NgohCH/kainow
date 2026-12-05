@@ -4,6 +4,7 @@
  * Positions are in rem from the window's start; the plot is as wide as the zoom says (rem per week).
  */
 import { dayLabel, type ScheduleReply, type ScheduleRow } from '../dashboard.ts';
+import { MILESTONE_PREFIX, milestoneLabel, milestoneText } from '../milestones.ts';
 import { TASK_STATUS_LABEL, TASK_STATUS_MEANING } from '../records.ts';
 import { MEANINGS, type Meaning } from './meanings.ts';
 
@@ -42,6 +43,10 @@ export interface GanttRow {
   startsAfter: string[];
   /** Everything above, in the order the chart shows it beside the bars. */
   labels: string[];
+  /** A milestone: drawn as a diamond on its date, and always named with the word Milestone. */
+  milestone: boolean;
+  /** '◆ Milestone' on a milestone row, otherwise null. */
+  labelPrefix: string | null;
   /** The row's line in the drawing (stage headings take a line each). */
   line: number;
 }
@@ -77,6 +82,7 @@ function stageOf(periods: ScheduleReply['stagePeriods'], day: string): string {
 }
 
 function statusOf(r: ScheduleRow, today: string): GanttRow['status'] {
+  if (milestoneLabel(r, today) === 'Missed') return { meaning: 'overdue', symbol: MEANINGS.overdue.symbol, word: 'Missed' };
   if (r.status === 'completed') {
     return { meaning: 'ok', symbol: MEANINGS.ok.symbol, word: r.completedOn ? `Completed ${dayLabel(r.completedOn)}` : TASK_STATUS_LABEL.completed };
   }
@@ -161,10 +167,15 @@ export function ganttLayout(reply: ScheduleReply, zoom: Zoom): GanttLayout {
     }
     if (r.startsAfter.some((s) => s.state === 'cancelled')) warnings.push('Starts after a cancelled task');
     const startsAfter = r.startsAfter.flatMap((s) => (s.id !== r.id && byId.has(s.id) ? [byId.get(s.id)!.title] : []));
-    const labels = [forecastText, slackText, r.noStartDate ? 'No start date' : null, ...warnings].filter((l): l is string => l !== null);
+    const missed = milestoneLabel(r, today);
+    const labels = (missed
+      ? [milestoneText(r.title, r.dueOn), missed, ...warnings]
+      : [r.isMilestone ? milestoneText(r.title, r.dueOn) : null, forecastText, slackText, r.noStartDate && !r.isMilestone ? 'No start date' : null, ...warnings]
+    ).filter((l): l is string => l !== null);
     return {
-      id: r.id, title: r.title, depth, assignee: r.assignee?.name ?? null, status: statusOf(r, today), approved, forecast, critical,
-      forecastText, slackText, noStartDate: r.noStartDate, warnings, startsAfter, labels, line: 0,
+      id: r.id, title: r.title, depth, assignee: r.assignee?.name ?? null, status: statusOf(r, today), approved, forecast: missed ? null : forecast, critical,
+      forecastText: missed ? null : forecastText, slackText: missed ?? slackText, noStartDate: r.noStartDate, warnings, startsAfter, labels,
+      milestone: r.isMilestone, labelPrefix: r.isMilestone ? MILESTONE_PREFIX : null, line: 0,
     };
   };
 

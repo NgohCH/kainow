@@ -198,3 +198,37 @@ test('a stopped period ends on its day, is not current, and says why', () => {
   assert.equal(l.bars[1].text, 'Planning: 1 Oct 2026 to 2 Oct 2026, 1 day, stopped when closed.');
   assert.match(l.summary, /stopped when closed\.$/);
 });
+
+const dueWithMilestone = (day: string): TimelineLine => ({
+  day,
+  kind: 'tasks_due',
+  label: '3 tasks due',
+  detail: {
+    done: 0,
+    tasks: [
+      { id: 'a', title: 'Survey', status: 'not_started', isMilestone: false },
+      { id: 'b', title: 'Go live', status: 'not_started', isMilestone: true },
+      { id: 'c', title: 'Handover', status: 'not_started', isMilestone: false },
+    ],
+  },
+});
+
+test('a milestone due that day is its own marker, named with the word Milestone, and not counted as a task', () => {
+  const l = barsLayout({ ...WINDOW, periods: [], lines: [dueWithMilestone('2026-12-02')], hiddenKinds: [] });
+  assert.deepEqual(l.markers.map((m) => [m.kind, m.count, m.text]), [
+    ['tasks_due', 2, '2 tasks due on 2 Dec 2026'],
+    ['milestone', 1, '◆ Milestone · Go live · 2 Dec 2026'],
+  ]);
+  const row = l.markerRows.find((r) => r.kind === 'milestone')!;
+  assert.equal(row.items[0].milestone, true);
+  assert.equal(row.items[0].labelPrefix, '◆ Milestone');
+  assert.ok(l.summary.includes('Milestone'));
+  const tasksRow = l.markerRows.find((r) => r.kind === 'tasks_due')!;
+  assert.equal(tasksRow.items[0].milestone, false);
+  assert.equal(tasksRow.items[0].labelPrefix, null);
+});
+
+test('hiding task due dates hides the milestone markers too', () => {
+  const l = barsLayout({ ...WINDOW, periods: [], lines: [dueWithMilestone('2026-12-02')], hiddenKinds: ['tasks_due'] });
+  assert.deepEqual(l.markers, []);
+});

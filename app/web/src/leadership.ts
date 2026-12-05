@@ -65,7 +65,7 @@ export interface LeadershipCard {
   overdue?: number;
   blocked?: number;
   significantRisks?: { count: number; items: Array<{ description: string; severity: Severity; reviewOn: string | null }> };
-  nextDates?: { nextTaskDue: string | null; nextRiskReview: string | null };
+  nextDates?: { nextTaskDue: string | null; nextRiskReview: string | null; milestones?: Array<{ title: string; dueOn: string; state: 'upcoming' | 'missed' }> };
   attentionFlags?: { missingRole: boolean; noIndependentEscalation: boolean; deadlineReview: boolean };
   resources?: ResourcesCardValue;
   budget?: BudgetCardValue;

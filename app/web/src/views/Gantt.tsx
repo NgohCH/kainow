@@ -13,15 +13,25 @@ export function forecastLine(reply: Pick<ScheduleReply, 'forecastFinish' | 'plan
 }
 
 function Bars({ row, onOpen }: { row: GanttRow; onOpen: () => void }) {
-  const end = Math.max(row.approved.x + row.approved.width, row.forecast ? row.forecast.x + row.forecast.width : 0);
+  const end = Math.max(row.approved.x + row.approved.width + (row.milestone ? 0.5 : 0), row.forecast ? row.forecast.x + row.forecast.width : 0);
   return (
     <div className="gantt-track" aria-hidden="true">
-      <span
-        className={`gantt-bar m-${meaningVar(row.status.meaning)}${row.critical ? ' critical' : ''}`}
-        style={span(row.approved)}
-        title={`${row.title}: ${row.status.word}`}
-        onClick={onOpen}
-      />
+      {row.milestone ? (
+        <span
+          className={`gantt-diamond m-${meaningVar(row.status.meaning)}${row.critical ? ' critical' : ''}`}
+          style={{ '--x': row.approved.x + row.approved.width / 2 } as CSSProperties}
+          title={`${row.labelPrefix}: ${row.title}, ${row.status.word}`}
+          aria-hidden="true"
+          onClick={onOpen}
+        />
+      ) : (
+        <span
+          className={`gantt-bar m-${meaningVar(row.status.meaning)}${row.critical ? ' critical' : ''}`}
+          style={span(row.approved)}
+          title={`${row.title}: ${row.status.word}`}
+          onClick={onOpen}
+        />
+      )}
       {row.forecast && <span className="gantt-forecast-bar" style={span(row.forecast)} title={row.forecastText ?? undefined} onClick={onOpen} />}
       <span className="gantt-notes" style={{ '--x': end } as CSSProperties}>
         {row.status.symbol} {row.status.word}

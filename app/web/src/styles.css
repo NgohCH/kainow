@@ -821,13 +821,15 @@ fieldset { min-width: 0; }
 .gantt-bar, .gantt-forecast-bar { position: absolute; left: calc(var(--x) * 1rem); width: max(4px, calc(var(--w) * 1rem)); height: 0.8rem; border-radius: 3px; box-sizing: border-box; cursor: pointer; z-index: 1; }
 .gantt-bar { top: 0.35rem; background: var(--mw); border: 1px solid var(--mc); }
 .gantt-bar.critical { border-width: 3px; }
+.gantt-diamond { position: absolute; left: calc(var(--x) * 1rem - 0.4rem); top: 0.3rem; width: 0.8rem; height: 0.8rem; transform: rotate(45deg); background: var(--mw); border: 2px solid var(--mc); box-sizing: border-box; cursor: pointer; z-index: 1; }
+.gantt-diamond.critical { border-width: 3px; }
 /* The forecast: a dotted outline in the overdue colour, labelled in words beside it. */
 .gantt-forecast-bar { top: 1.35rem; background: none; border: 2px dotted var(--m-overdue); }
 .gantt-notes { position: absolute; top: 50%; transform: translateY(-50%); left: calc(var(--x) * 1rem + 0.5rem); font-size: 0.8rem; white-space: nowrap; color: var(--ink); background: var(--surface); padding: 0 0.2rem; border-radius: 3px; z-index: 1; }
 .schedule-sub { padding-left: 0.9rem; }
 @media (max-width: 40rem) { .gantt-plot { --label-w: 8.5rem; } }
 @media (forced-colors: active) {
-  .gantt-bar { border-color: CanvasText; }
+  .gantt-bar, .gantt-diamond { border-color: CanvasText; }
   .gantt-forecast-bar { border-color: Highlight; }
   .gantt-arrows path { stroke: CanvasText; }
   .gantt-head path { fill: CanvasText; }

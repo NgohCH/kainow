@@ -1,5 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { todayUtc8 } from '../changes.ts';
+import { MILESTONE_PREFIX, TASK_FILTERS, type TaskFilter, filterTasks, readTaskFilter } from '../milestones.ts';
+import { parseRoute } from '../route.ts';
 import { type Prefs, type Views, shownViews } from '../prefs.ts';
 import { boardTasks, byAssignee, byStatus } from '../ui/board.ts';
 import { taskLabelList } from '../ui/boardView.ts';
@@ -65,6 +67,8 @@ export interface TaskView {
   parentId: string | null;
   depth: number;
   title: string;
+  /** A milestone marks a moment, not a stretch of work (D159). */
+  isMilestone?: boolean;
   /** A shared copy with no assignee yet has id null and the name "Not assigned" (D144). */
   assignee: { id: string | null; displayName: string } & PersonMark;
   ownerAsWritten: string | null;
@@ -208,9 +212,16 @@ export function Work({
   // that only the list shows opens the list until the person chooses.
   const [localViews, setLocalViews] = useState<Partial<Views>>({});
   const views = shownViews(prefs, prefsReady, localViews);
+  // The tasks shown: all, milestones only, or missed milestones; an address may name one (`?filter=missed-milestones`).
+  const [taskFilter, setTaskFilter] = useState<TaskFilter>(() => readTaskFilter(parseRoute(window.location.hash).query.get('filter')));
+  useEffect(() => {
+    const on = () => setTaskFilter(readTaskFilter(parseRoute(window.location.hash).query.get('filter')));
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
   const [leftAddress, setLeftAddress] = useState<string | undefined>(undefined);
   const today = todayUtc8();
-  const tasks = records ? withProject(records.tasks, projectId, projectName) : [];
+  const tasks = records ? filterTasks(withProject(records.tasks, projectId, projectName), taskFilter, today) : [];
   const split = boardTasks(tasks, today);
   const columns = views.workBy === 'assignee' ? byAssignee(tasks, today) : byStatus(split.boxes);
   const drawn = columns.flatMap((c) => c.boxes);
@@ -440,6 +451,12 @@ export function Work({
                 <option value="list">List</option>
               </select>
             </label>
+            <label>
+              Show
+              <select value={taskFilter} onChange={(e) => setTaskFilter(readTaskFilter(e.target.value))}>
+                {TASK_FILTERS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+              </select>
+            </label>
             {view === 'board' && (
               <label>
                 Columns
@@ -454,7 +471,7 @@ export function Work({
         {records.tasks.length === 0 ? (
           <p className="empty">No tasks yet. Authorise an action on the review screen to create one.</p>
         ) : view === 'list' ? (
-          <DataTable caption="Tasks, each subtask under its parent task" columns={taskColumns} rows={records.tasks} rowKey={(t) => t.id} rowId={itemId} empty="No tasks yet." />
+          <DataTable caption="Tasks, each subtask under its parent task" columns={taskColumns} rows={filterTasks(records.tasks, taskFilter, today)} rowKey={(t) => t.id} rowId={itemId} empty={taskFilter === 'all' ? 'No tasks yet.' : 'No task matches this filter.'} />
         ) : (
           <div className={`work-board${selected ? ' has-panel' : ''}`}>
             <div className="work-board-main">
@@ -534,6 +551,7 @@ export function TaskLabels({ t }: { t: TaskLabelFields }) {
   return (
     <span className="label-stack">
       {taskLabelList(t).map((l) => <StatusLabel key={l.word} meaning={l.meaning} word={l.word} />)}
+      {t.isMilestone && <span className="meta">{MILESTONE_PREFIX}</span>}
     </span>
   );
 }

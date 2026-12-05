@@ -15,6 +15,7 @@ import { setHidden, shownViews, type Prefs, type TimelineKind, type Views } from
 import { Box } from '../ui/Box.tsx';
 import { taskHref } from '../taskPage.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
+import { MILESTONE_PREFIX } from '../milestones.ts';
 import { TimelineBars } from '../ui/TimelineBars.tsx';
 import { barsLayout } from '../ui/timelineBars.ts';
 import { leaveGuard } from '../ui/leaveGuard.ts';
@@ -27,7 +28,7 @@ import type { TaskDetailProps } from './TaskDetailParts.tsx';
 
 const KINDS = Object.keys(TIMELINE_KIND_LABELS) as TimelineKind[];
 
-type TaskDetail = { done: number; tasks: { id: string; title: string; status: string }[] };
+type TaskDetail = { done: number; tasks: { id: string; title: string; status: string; isMilestone?: boolean }[] };
 type RiskDetail = { risks: { id: string; description: string; severity: string }[] };
 
 /** What one dated line records. A due-date or risk-review line opens to list its items. */
@@ -36,7 +37,7 @@ function LineWhat({ line, projectId }: { line: TimelineLine; projectId: string }
   const detail = line.detail as (Partial<TaskDetail> & Partial<RiskDetail> & { durationDays?: number }) | undefined;
   const items =
     line.kind === 'tasks_due'
-      ? (detail?.tasks ?? []).map((t) => ({ id: t.id, text: `${t.title} (${t.status.replace(/_/g, ' ')})`, href: taskHref(projectId, t.id) }))
+      ? (detail?.tasks ?? []).map((t) => ({ id: t.id, text: `${t.isMilestone ? `${MILESTONE_PREFIX} · ` : ''}${t.title} (${t.status.replace(/_/g, ' ')})`, href: taskHref(projectId, t.id) }))
       : line.kind === 'risk_review'
         ? (detail?.risks ?? []).map((r) => ({ id: r.id, text: `${r.severity}: ${r.description}`, href: null as string | null }))
         : [];

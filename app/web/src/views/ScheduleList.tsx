@@ -3,6 +3,7 @@ import { dayLabel, type ScheduleReply, type ScheduleRow } from '../dashboard.ts'
 import { Box } from '../ui/Box.tsx';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { ganttLayout, type GanttRow } from '../ui/ganttLayout.ts';
+import { MILESTONE_PREFIX } from '../milestones.ts';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { forecastLine } from './Gantt.tsx';
 
@@ -28,6 +29,7 @@ export function ScheduleList({ reply, openId, onOpen }: { reply: ScheduleReply; 
           {l.depth > 0 && <span aria-hidden="true">↳ </span>}
           <button type="button" className="link-button" data-schedule-task={l.id} aria-expanded={openId === l.id} onClick={() => onOpen(l.id)}>{l.title}</button>
           {l.depth > 0 && <span className="visually-hidden"> (subtask)</span>}
+          {l.milestone && <span className="meta"> {MILESTONE_PREFIX}</span>}
         </span>
       ),
     },
@@ -37,7 +39,7 @@ export function ScheduleList({ reply, openId, onOpen }: { reply: ScheduleReply; 
       key: 'start',
       header: 'Start',
       sortValue: (l) => l.task.plannedStart ?? l.task.dueOn,
-      cell: (l) => (l.task.plannedStart ? dayLabel(l.task.plannedStart) : <span className="meta">No start date</span>),
+      cell: (l) => (l.task.plannedStart ? dayLabel(l.task.plannedStart) : <span className="meta">{l.milestone ? 'On its due date' : 'No start date'}</span>),
     },
     { key: 'due', header: 'Due', sortValue: (l) => l.task.dueOn, cell: (l) => dayLabel(l.task.dueOn) },
     {

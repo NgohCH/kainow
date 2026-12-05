@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { awaitingLabel, cancelledLabel, completionLabel, dayLabel, onTimeLabel, plannedEndLabel, stageLabel, updatedLabel } from '../dashboard.ts';
 import { DEFAULT_STATUSES, LEADERSHIP_FIELDS, type LeadershipCard, type LeadershipSummary, leadershipQuery, visibleFields } from '../leadership.ts';
 import { defaultPrefs, openChoice, type Prefs } from '../prefs.ts';
+import { milestoneDateLine } from '../milestones.ts';
 import { STATUS_LABEL } from '../projects.ts';
 import { budgetCardLines, resourcesCardText } from '../resourceScreens.ts';
 import { Customise } from './Customise.tsx';
@@ -109,6 +110,12 @@ function FieldRow({ k, c }: { k: string; c: LeadershipCard }) {
             Next task due: {c.nextDates.nextTaskDue ? dayLabel(c.nextDates.nextTaskDue) : 'None'}
             <br />
             Next risk review: {c.nextDates.nextRiskReview ? dayLabel(c.nextDates.nextRiskReview) : 'None'}
+            {(c.nextDates.milestones ?? []).map((m, i) => (
+              <Fragment key={i}>
+                <br />
+                {milestoneDateLine(m)}
+              </Fragment>
+            ))}
           </dd>
         </>
       );
