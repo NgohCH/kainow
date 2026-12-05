@@ -36,7 +36,8 @@ COPY --from=web /build/web/node_modules ./web/node_modules
 COPY --from=api /build/dist/notices ./notices
 COPY assets/fonts/OFL.txt ./fonts/OFL.txt
 COPY assets/licences/vite-MIT.txt ./licences/vite-MIT.txt
-RUN node notices/notices-cli.js "Server=/n/server" "Web app=/n/web" "file:Noto Sans fonts (PDF outputs)|OFL-1.1=/n/fonts/OFL.txt" "file:Vite module-preload helper (web app bundle)|MIT=/n/licences/vite-MIT.txt" > THIRD-PARTY-NOTICES.txt   && grep -q '^== Web app' THIRD-PARTY-NOTICES.txt
+COPY assets/licences/exceljs-MIT.txt ./licences/exceljs-MIT.txt
+RUN node notices/notices-cli.js "Server=/n/server" "Web app=/n/web" "file:Noto Sans fonts (PDF outputs)|OFL-1.1=/n/fonts/OFL.txt" "file:Vite module-preload helper (web app bundle)|MIT=/n/licences/vite-MIT.txt" "file:exceljs (spreadsheet import)|MIT=/n/licences/exceljs-MIT.txt" > THIRD-PARTY-NOTICES.txt   && grep -q '^== Web app' THIRD-PARTY-NOTICES.txt
 
 # --- what actually runs: production dependencies only, no compiler, no tests, not root ---
 FROM node:22.23.4-bookworm-slim AS runtime
