@@ -84,7 +84,7 @@ Inside a project, the AI spending meter may also appear in the top bar, showing 
 - **Home** greets you with number boxes, charts and short lists: **Needs you** (what is overdue, waiting for your review or decision, blocked, or due soon), **My tasks** and **My projects**. Every number opens the list behind it, and you can arrange the page yourself.
 
 - **My tasks** lists your tasks in every project, overdue first, as a board or by project or by due date.
-- **Reviews** lists everything waiting for your review or decision: changes to approve, minutes to publish, answered questions to confirm. New proposals wait on each project's **Proposals** tab.
+- **Reviews** lists everything waiting for your review or decision: for an Owner or Sponsor, proposals to authorise; changes to approve, minutes to publish, answered questions to confirm.
 - **Projects** lists your current projects and, under **History**, Deferred and Closed ones. **New project** is here too.
 
 ### Inside a project

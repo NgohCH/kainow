@@ -1,6 +1,7 @@
 /** The task page (11a.1, D133): its address, what each status means, and its history in plain words. The server decides who may read and act. */
 import { formatDay } from './due.ts';
 import { formatWhen } from './format.ts';
+import type { ProjectRole, ProjectStatus } from './projects.ts';
 import type { TaskHistoryEntry, TaskStatus } from './records.ts';
 
 export const taskHref = (projectId: string, taskId: string): string => `#/projects/${projectId}/tasks/${taskId}`;
@@ -78,3 +79,33 @@ export function historyChanges(detail: TaskHistoryEntry['detail'], names: Record
   if (typeof detail?.rescheduleReason === 'string' && detail.rescheduleReason !== '') out.push({ label: 'Why', from: '', to: detail.rescheduleReason });
   return out;
 }
+
+/*
+ * Who may use a task's proposal and evidence buttons, as the server decides it (D166 item 13): a button the server would
+ * refuse is not shown. The server still checks and says why when something changed meanwhile.
+ */
+type Role = ProjectRole;
+type Status = ProjectStatus;
+const MANAGING: readonly Role[] = ['pm', 'deputy_pm', 'owner', 'sponsor'];
+const manages = (roles: readonly Role[]) => roles.some((r) => MANAGING.includes(r));
+/** The assignee or a managing role (the server's mayProposeChange and the evidence service's rule). */
+const assigneeOrManager = (roles: readonly Role[], meId: string, task: { assignee: { id: string | null } }) =>
+  roles.length > 0 && (manages(roles) || (task.assignee.id !== null && task.assignee.id === meId));
+
+/**
+ * A change to the task, a subtask, a cancellation or its own due date (amend_task, cancel_task, set_own_dates): by its
+ * assignee, the Project Manager, a Deputy, the Owner or a Sponsor, and only while the project is Active.
+ */
+export const mayProposeTaskChange = (roles: readonly Role[], status: Status, meId: string, task: { assignee: { id: string | null } }): boolean =>
+  status === 'active' && assigneeOrManager(roles, meId, task);
+
+/** A follow-up to a cancelled task is a people's proposal (proposal.submit): anyone in the project, while it is Draft, Planned or Active. */
+export const mayProposeFollowUp = (roles: readonly Role[], status: Status): boolean =>
+  roles.length > 0 && (status === 'draft' || status === 'planned' || status === 'active');
+
+/**
+ * Adding or removing evidence (evidence.add): the task's assignee, the Project Manager, a Deputy, the Owner or a Sponsor,
+ * only while the project is Active, and never on a cancelled task.
+ */
+export const mayChangeEvidence = (roles: readonly Role[], status: Status, meId: string, task: { status: TaskStatus; assignee: { id: string | null } }): boolean =>
+  status === 'active' && task.status !== 'cancelled' && assigneeOrManager(roles, meId, task);

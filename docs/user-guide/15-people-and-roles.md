@@ -85,7 +85,7 @@ People join a project only by invitation. The **Invite someone** box shows when 
 
 When the address you type is not on one of the organisation's email domains and external partners are allowed, the form says before sending: "**This person is outside your organisation.** They will join as an external partner: they see this project like any Member and nothing else in Kainow." Only **Member** is then offered as the role.
 
-Kainow answers "Invitation sent to …. It expires in seven days." An invitation lasts 7 days by default; an Administrator can set 1 to 30 days. (The message always says seven days.) If the email could not be sent: "The email was not sent. Send again."
+Kainow answers "Invitation sent to …. It expires in N days.", where N is the number of days set for invitations: 7 by default; an Administrator can set 1 to 30 days. If the email could not be sent: "The email was not sent. Send again."
 
 A person who has no Kainow account yet gets one the first time they sign in to answer the invitation.
 
@@ -164,11 +164,11 @@ The account must be enabled by an Administrator before the role can be restored.
 The **Hand over** box shows only to the Active Project Manager, while the project is Draft, Planned or Active. "Name the new Project Manager. You stay Project Manager until they accept."
 
 1. Choose **Hand over the project**.
-2. Give the **Work email of the new Project Manager**.
+2. Give the **Work email of the new Project Manager**. They accept through an emailed link, which says when it expires: after the number of days set for invitations.
 3. Choose **Your role afterwards**: **Deputy Project Manager**, **Member** (the default) or **Leave the project**. A parent project has no Members, so there choose Deputy or Leave.
 4. Choose **Send handover**.
 
-"Handover sent to …. You stay Project Manager until they accept." The handover shows in the Invitations table as **Project Manager (handover)**, and you may **Withdraw** it while it waits. Only one handover can wait at a time.
+"Handover sent to …. It expires in N days. You stay Project Manager until they accept." The handover shows in the Invitations table as **Project Manager (handover)**, and you may **Withdraw** it while it waits. Only one handover can wait at a time.
 
 When the new Project Manager accepts:
 

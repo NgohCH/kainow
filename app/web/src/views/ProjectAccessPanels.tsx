@@ -3,7 +3,7 @@ import { ApiError, api, type Department, type Finding, type Grant, type Membersh
 import { formatWhen } from '../format.ts';
 import { type FolderChoice, MOVING_FILES, type TransferView, transferConfirmText } from '../outputs.ts';
 import { useReturnFocus } from './ProjectOutputSettings.tsx';
-import { GRANT_MEANING, type GrantKind, accessLabel, canArchive, canManageGrants, grantStateLabel, roleLabel } from '../projects.ts';
+import { GRANT_MEANING, type GrantKind, handoverHint, sentExpiry, accessLabel, canArchive, canManageGrants, grantStateLabel, roleLabel } from '../projects.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { personLabel } from '../person.ts';
@@ -276,7 +276,7 @@ export function HandoverForm({ project, act }: { project: Project; act: Act }) {
     e.preventDefault();
     const ok = await act(
       () => api.post(`/projects/${project.id}/handover`, { email, outgoingRole }),
-      (r) => ((r as { delivered?: boolean }).delivered === false ? 'The email was not sent. Send again.' : `Handover sent to ${email}. You stay Project Manager until they accept.`),
+      (r) => ((r as { delivered?: boolean }).delivered === false ? 'The email was not sent. Send again.' : `Handover sent to ${email}.${sentExpiry(r)} You stay Project Manager until they accept.`),
     );
     if (ok) {
       setOpen(false);
@@ -305,7 +305,7 @@ export function HandoverForm({ project, act }: { project: Project; act: Act }) {
             <button className="primary">Send handover</button>
             <button type="button" onClick={() => setOpen(false)}>Cancel</button>
           </div>
-          <p className="meta">They accept through an emailed link that expires in seven days. Until then you remain Project Manager.</p>
+          <p className="meta">{handoverHint(project.invitationValidDays)}</p>
         </form>
       ) : (
         <button onClick={() => setOpen(true)}>Hand over the project</button>

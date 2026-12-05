@@ -72,8 +72,8 @@ Columns:
 | --- | --- | --- |
 | **Start mitigating** (from Open) | The Risk Responsible Person, the Project Manager or a Deputy | **What is being done?**; optionally the **Mitigation**, responsible person and **Review date** |
 | **Update** (Open or Mitigating) | The same | The same |
-| **Accept exposure** (Open or Mitigating) | The Owner or a Sponsor | **Why accept the remaining exposure?**, plus a responsible person and a review date (both needed) |
-| **Approve resolution** | The Owner or a Sponsor | **How was it resolved?** |
+| **Accept exposure** (Open or Mitigating) | The Owner or a Sponsor | **Why accept the remaining exposure?**, plus a responsible person and a **Review date (required)** (both needed) |
+| **Approve resolution** | The Owner or a Sponsor | **How was it resolved?** (a note only; in this version you cannot attach evidence to a resolution) |
 | **Reopen** a resolved risk | The Risk Responsible Person, the Project Manager or a Deputy | **Why reopen it?** |
 | **Reopen** an accepted risk | The Owner or a Sponsor only | **Why reopen it?** |
 
@@ -82,7 +82,7 @@ A risk's review date brings reminders. The responsible person and the Project Ma
 When a project closes, each open risk is either finally accepted or **handed over** to another Active project. The receiving project accepts it by naming a responsible person and a review date. A risk's details then say "Handed over from …" or "Handed over to …".
 
 > **Kainow says:** "Accepting a risk needs a responsible person and a review date."\
-> **Why:** an accepted risk must still be looked at again. The form does not mark these fields as required, so fill them in before sending.
+> **Why:** an accepted risk must still be looked at again. The form marks the review date as required; choose a responsible person too.
 
 > **Kainow says:** "Only the Owner or a Sponsor can accept a risk."
 

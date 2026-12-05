@@ -10,6 +10,7 @@ import {
   type TransitionOption,
   canManage,
   formatExpiry,
+  sentExpiry,
   manageableRoles,
   INVITATION_MEANING,
   MEMBERSHIP_MEANING,
@@ -130,7 +131,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
       ['planned', 'active', 'deferred'].includes(status) && roles.length > 0
         ? api.get<ClosureView>(`/projects/${projectId}/closure`).catch(() => null)
         : null,
-      pmOrDeputy && ['active', 'deferred', 'closed'].includes(status)
+      (pmOrDeputy || roles.some((r) => r === 'owner' || r === 'sponsor')) && ['active', 'deferred', 'closed'].includes(status)
         ? api.get<{ tasks: unknown[] }>(`/projects/${projectId}/deadline-review`).catch(() => null)
         : null,
     ]).then(([dash, closure, review]) => {
@@ -337,7 +338,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           mayReschedule={project.status === 'active' && roles.some((r) => r === 'pm' || r === 'deputy_pm' || r === 'owner' || r === 'sponsor')}
           panel={{
             people,
-            canPropose: roles.length > 0,
+            meId,
             canClear: roles.some((r) => r === 'pm' || r === 'deputy_pm'),
             roles,
             status: project.status,
@@ -397,7 +398,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           projectId={project.id}
           taskId={itemId}
           people={people}
-          canPropose={roles.length > 0}
+          meId={meId}
           canClear={roles.some((r) => r === 'pm' || r === 'deputy_pm')}
           roles={roles}
           status={project.status}
@@ -413,7 +414,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           prefsFailed={prefsFailed}
           onPrefs={onPrefs}
           people={people}
-          canPropose={roles.length > 0}
+          meId={meId}
           canClear={roles.some((r) => r === 'pm' || r === 'deputy_pm')}
           focusId={itemId}
           roles={roles}
@@ -513,9 +514,9 @@ function Overview({ project, act, contentAllowed }: { project: Project; act: Act
     api.get<ClosureView>(`/projects/${project.id}/closure`).then((v) => setAtClosure(v.closedSummary ?? null), () => setAtClosure(null));
   }, [project.id, project.status]);
   useEffect(() => {
-    if (!isPmOrDeputy || !['active', 'deferred', 'closed'].includes(project.status)) return setMarkedTasks(0);
+    if (!(isPmOrDeputy || project.myRoles.some((r) => r === 'owner' || r === 'sponsor')) || !['active', 'deferred', 'closed'].includes(project.status)) return setMarkedTasks(0);
     api.get<{ tasks: unknown[] }>(`/projects/${project.id}/deadline-review`).then((r) => setMarkedTasks(r.tasks.length), () => setMarkedTasks(0));
-  }, [project.id, project.status, isPmOrDeputy]);
+  }, [project.id, project.status, isPmOrDeputy, project.myRoles.length]);
   const flags = project.openReviewFlags ?? 0;
   const dashboard = useProjectDashboard(project.id, contentAllowed);
 
@@ -1171,7 +1172,7 @@ function InviteForm({ project, roles, act }: { project: Project; roles: ProjectR
     e.preventDefault();
     const ok = await act(
       () => api.post(`/projects/${project.id}/invitations`, { email, displayName: displayName || null, role: chosenRole, startsOn, expiresOn: expiresOn || null }),
-      (r) => ((r as { delivered?: boolean }).delivered === false ? 'The email was not sent. Send again.' : `Invitation sent to ${email}. It expires in seven days.`),
+      (r) => ((r as { delivered?: boolean }).delivered === false ? 'The email was not sent. Send again.' : `Invitation sent to ${email}.${sentExpiry(r)}`),
     );
     if (ok) {
       setEmail('');

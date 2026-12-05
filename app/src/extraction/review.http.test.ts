@@ -94,6 +94,25 @@ describe('reviewing proposals', { skip: SKIP_NO_DB }, () => {
     assert.equal(rows[0].detail.sourceVersionId, versionId);
   });
 
+  test('a rejection can carry a reason, kept on the proposal; one over 500 characters is refused', async () => {
+    const r = await review('ok', { decision: 'rejected', reason: '  Duplicate of the earlier action ' });
+    assert.equal(r.status, 200);
+    assert.equal((await pool.query('SELECT reject_reason FROM extraction_items WHERE id = $1', [item.ok])).rows[0].reject_reason, 'Duplicate of the earlier action');
+    const { rows } = await pool.query("SELECT detail FROM audit_events WHERE action = 'proposal.rejected'");
+    assert.equal(rows.length, 1);
+    assert.equal(JSON.stringify(rows[0].detail).includes('Duplicate'), false);
+    const view = await api('GET', `/extractions/${runId}`);
+    assert.equal(view.body.items.find((i: { id: string }) => i.id === item.ok).rejectReason, 'Duplicate of the earlier action');
+    await review('ok', { decision: 'approved' });
+    assert.equal((await pool.query('SELECT reject_reason FROM extraction_items WHERE id = $1', [item.ok])).rows[0].reject_reason, null);
+    const none = await review('repeated', { decision: 'rejected', reason: '   ' });
+    assert.equal(none.status, 200);
+    assert.equal((await pool.query('SELECT reject_reason FROM extraction_items WHERE id = $1', [item.repeated])).rows[0].reject_reason, null);
+    const long = await review('invented', { decision: 'rejected', reason: 'x'.repeat(501) });
+    assert.equal(long.status, 400);
+    assert.equal((await pool.query('SELECT review_status FROM extraction_items WHERE id = $1', [item.invented])).rows[0].review_status, 'pending');
+  });
+
   test('a decision can be changed, and the audit trail keeps both', async () => {
     await review('ok', { decision: 'approved' });
     clock.advanceSeconds(1); // two events at the same instant would have no defined order

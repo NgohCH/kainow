@@ -151,6 +151,21 @@ describe('deadline review and completion reconciliation', { skip: SKIP_NO_DB }, 
     assert.equal((await row(a)).marked, true);
   });
 
+  test('a held-but-cleaned task shows its held label on the review, not its title (D166 item 31)', async () => {
+    const a = await task({ title: 'password=hunter2 Alpha' });
+    const caseId = uuidv7();
+    await t.pool.query(
+      `INSERT INTO quarantine_cases (id, project_id, item_kind, item_id, reason, marked_length, state, waiting_for_key, reported_at, cleaned_at)
+       VALUES ($1, $2, 'task', $3, 'Reported', 8, 'cleaned', false, now(), now())`,
+      [caseId, projectId, a],
+    );
+    await t.pool.query(`UPDATE tasks SET held_case_id = $2 WHERE id = $1`, [a, caseId]);
+    await defer();
+    const screen = await deputy.request('GET', `/projects/${projectId}/deadline-review`);
+    assert.equal(screen.status, 200, JSON.stringify(screen.body));
+    assert.equal(screen.body.tasks.find((x: { id: string }) => x.id === a).title, 'Credential removed — under review');
+  });
+
   test('the PM proposes new dates while Deferred and an Owner approves some', async () => {
     const a = await task({ title: 'Alpha' });
     const b = await task({ title: 'Beta', status: 'in_progress' });
@@ -304,6 +319,29 @@ describe('deadline review and completion reconciliation', { skip: SKIP_NO_DB }, 
       kind: 'reconcile_completion', targetKind: 'task', targetId: p, terms: { completedOn: '2026-11-09', explanation: 'Done' },
     });
     assert.deepEqual([r.status, r.body.message], [409, 'Finish the subtasks first, or record an override.']);
+  });
+
+  test('an Owner and a Sponsor open the review to approve; only the PM and Deputy prepare', async () => {
+    const a = await task();
+    const b = await task();
+    await defer();
+    const sub = await review(pm, [{ taskId: a, dueOn: '2026-11-30' }, { taskId: b, dueOn: '2026-12-01' }]);
+    assert.equal(sub.status, 201, JSON.stringify(sub.body));
+    for (const [who, c] of [['owner', owner], ['sponsor', sponsor]] as const) {
+      const view = await c.request('GET', `/projects/${projectId}/deadline-review`);
+      assert.equal(view.status, 200, who);
+      assert.equal(view.body.mayPrepare, false, who);
+      assert.deepEqual(view.body.tasks.map((x: { id: string }) => x.id).sort(), [a, b].sort(), who);
+      const post = await review(c, [{ taskId: a, dueOn: '2026-12-05' }]);
+      assert.deepEqual([post.status, post.body.message], [403, 'Only the Project Manager or a Deputy can prepare a deadline review.'], who);
+    }
+    for (const c of [pm, deputy]) assert.equal((await c.request('GET', `/projects/${projectId}/deadline-review`)).body.mayPrepare, true);
+    assert.equal((await ann.request('GET', `/projects/${projectId}/deadline-review`)).status, 403);
+    t.clock.advanceSeconds(60);
+    const all = await owner.request('POST', `/changes/batch/${sub.body.batchId}/approve`, {});
+    assert.equal(all.status, 200, JSON.stringify(all.body));
+    assert.deepEqual(all.body.results.map((x: { outcome: string }) => x.outcome), ['applied', 'applied']);
+    assert.equal((await row(a)).due, '2026-11-30');
   });
 
   test('approve all approves the batch', async () => {

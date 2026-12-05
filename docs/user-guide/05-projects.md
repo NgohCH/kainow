@@ -31,7 +31,7 @@ When you are in no project: "You are not in any project yet. Create one, or acce
 
 ## How to create a project
 
-1. Choose **New project**.
+1. Choose **New project**. It shows only if you may create a project now: the organisation's first project is created by an Enterprise Administrator, and later ones by an Administrator or anyone at an eligible email domain. External partners never see it.
 2. Fill in:
    - **Name** (required, up to 200 characters).
    - **Purpose** (required).

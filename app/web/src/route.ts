@@ -18,6 +18,18 @@ export function parseRoute(hash: string): { path: string; query: URLSearchParams
   return { path: h.slice(0, at) || '#/', query: new URLSearchParams(h.slice(at + 1)) };
 }
 
+/** What Home says when it is shown in place of a page this person cannot open, or that does not exist (D166 item 17). */
+export const REFUSED_PAGE = "You can't open that page. Ask the project's Project Manager if you need it.";
+
+/**
+ * Whether an address is Home's own: the empty address, `#/`, and the landing places of a sign-in (`#/signed-in`,
+ * `#/sign-in?failed=…`, `#/setup/<token>`). Any other address that ends on Home is a page the person cannot open.
+ */
+export function isHomeAddress(hash: string): boolean {
+  const { path } = parseRoute(hash);
+  return path === '#/' || path === '#/signed-in' || path === '#/sign-in' || path.startsWith('#/setup/');
+}
+
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** A real calendar day written YYYY-MM-DD (not 2026-02-30, and not year 0000: there is no year zero). */
 export const isDay = (d: string | null | undefined): d is string =>
@@ -67,6 +79,7 @@ export const KIND_WORDS: Record<NeedsYouKind, string> = {
   blocked: 'blocked items',
   due_soon: 'items due soon',
   risk_review: 'risk reviews due',
+  proposal: 'proposals to review',
 };
 
 // ---- Projects ---------------------------------------------------------------------------------------------------------

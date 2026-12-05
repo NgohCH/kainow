@@ -24,7 +24,7 @@ If you hold leadership access, **Leadership** appears in the side menu under **O
 
 "A leadership grant shows these summary fields only. It does not give access to a project's content."
 
-- **Tiles**: **Projects shown**, **With attention flags**, **Overdue tasks**, **Blocked tasks**.
+- **Tiles**: **Projects shown**, **Missing roles, escalations or deadline reviews** (how many projects carry one of those flags; overdue and blocked tasks are counted in their own tiles), **Overdue tasks**, **Blocked tasks**.
 - **Filters**:
   - **Status** (default Planned, Active and Deferred);
   - **Department** (within your scope);

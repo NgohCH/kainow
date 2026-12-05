@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULT_FILTERS } from './analytics.ts';
-import { analyticsFilter, isDay, filterChip, leadershipFilter, myTasksFilter, myTasksChip, needsYouFilter, parseRoute, projectsChip, projectsFilter } from './route.ts';
+import { REFUSED_PAGE, analyticsFilter, isDay, isHomeAddress, filterChip, leadershipFilter, myTasksFilter, myTasksChip, needsYouFilter, parseRoute, projectsChip, projectsFilter } from './route.ts';
 
 const P = '0b7a6c1e-2f4d-4a8b-9c3e-5d6f7a8b9c0d';
 const q = (s: string) => parseRoute(`#/x?${s}`).query;
@@ -35,7 +35,7 @@ test('myTasksFilter reads show, status, due and project; anything else is ignore
 });
 
 test('needsYouFilter accepts each Needs you kind only', () => {
-  for (const kind of ['approval', 'minutes', 'question', 'copies', 'deadline_review', 'resources', 'overdue', 'blocked', 'due_soon', 'risk_review'])
+  for (const kind of ['approval', 'minutes', 'question', 'copies', 'deadline_review', 'resources', 'overdue', 'blocked', 'due_soon', 'risk_review', 'proposal'])
     assert.deepEqual(needsYouFilter(q(`kind=${kind}`)), { kind });
   assert.deepEqual(needsYouFilter(q('kind=nonsense')), {});
   assert.deepEqual(needsYouFilter(q('kind=toString')), {});
@@ -99,4 +99,10 @@ test('isDay rejects year 0000 but accepts real days', () => {
   assert.equal(isDay('2026-02-28'), true);
   assert.equal(isDay('2026-02-30'), false);
   assert.equal(isDay(null), false);
+});
+
+test('isHomeAddress: Home and the sign-in landing places are Home; any other address on Home is a refused page (D166 item 17)', () => {
+  for (const h of ['#/', '', '#', '#/?arrange=1', '#/signed-in?returnTo=x', '#/signed-in', '#/sign-in?failed=x', '#/setup/abc123']) assert.equal(isHomeAddress(h), true, h);
+  for (const h of ['#/settings', '#/people', '#/leadership', '#/nonsense', '#/projects/x/y/z']) assert.equal(isHomeAddress(h), false, h);
+  assert.equal(REFUSED_PAGE, "You can't open that page. Ask the project's Project Manager if you need it.");
 });

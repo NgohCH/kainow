@@ -1484,6 +1484,9 @@ button.chart-toggle[aria-pressed="true"] { font-weight: 700; }
 .about-url { display: block; color: var(--muted); font-size: 0.8125rem; overflow-wrap: anywhere; }
 .about-card .box { margin: 1rem 0 0; }
 
+/* The idle warning (D166 item 1): a modal over the page. */
+.idle-warning-backdrop { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--ink) 55%, transparent); }
+.idle-warning { max-width: 28rem; margin: 1rem; background: var(--surface); color: var(--ink); }
 /* @mentions (D164): the list under a message box, and a mention inside a message. Never colour alone: the @ and the name say it. */
 .mention-box { position: relative; display: grid; gap: 0.35rem; }
 .mention-box > label { font-weight: 500; }

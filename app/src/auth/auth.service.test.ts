@@ -19,6 +19,8 @@ describe('passwordless sign-in', { skip: SKIP_NO_DB }, () => {
   let service: AuthService;
   let users: UsersService;
   const config = loadConfig(testEnv(testDatabaseUrl() ?? 'postgres://unused'));
+  // These tests move the clock by hours; the idle limit has its own tests (idle.http.test.ts).
+  config.auth.idleMinutes = 0;
 
   before(() => {
     pool = new Pool({ connectionString: testDatabaseUrl() });

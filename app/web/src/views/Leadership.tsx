@@ -224,7 +224,7 @@ export function Leadership({ hash = '#/leadership', prefs, ready, failed, onChan
       {data && (
         <div className="stat-grid">
           <StatTile label="Projects shown" value={String(cards.length)} />
-          <StatTile label="With attention flags" value={String(flagged)} meaning={flagged > 0 ? 'attention' : undefined} word={flagged > 0 ? 'Needs attention' : undefined} />
+          <StatTile label="Missing roles, escalations or deadline reviews" value={String(flagged)} meaning={flagged > 0 ? 'attention' : undefined} word={flagged > 0 ? 'Needs attention' : undefined} />
           {overdueTotal !== null && <StatTile label="Overdue tasks" value={String(overdueTotal)} meaning={overdueTotal > 0 ? 'overdue' : undefined} />}
           {blockedTotal !== null && <StatTile label="Blocked tasks" value={String(blockedTotal)} meaning={blockedTotal > 0 ? 'blocked' : undefined} />}
         </div>
@@ -260,7 +260,7 @@ export function Leadership({ hash = '#/leadership', prefs, ready, failed, onChan
         <button type="button" className="quiet" disabled={ids.length === 0} onClick={() => setAll(false)}>Collapse all</button>
         <button type="button" className="quiet" aria-expanded={fieldsOpen} onClick={() => setFieldsOpen((o) => !o)}>Choose fields</button>
       </div>
-      {fieldsOpen && <Customise prefs={prefs} ready={ready} failed={failed} onChange={onChange} onClose={() => setFieldsOpen(false)} show={['leadership']} />}
+      {fieldsOpen && <Customise prefs={prefs} ready={ready} failed={failed} onChange={onChange} onClose={() => setFieldsOpen(false)} show={['leadership']} hasGrant />}
 
       {!data && !error && <p className="loading">Loading</p>}
       {data && cards.length === 0 && <p className="empty">No projects in your leadership scope match these filters.</p>}

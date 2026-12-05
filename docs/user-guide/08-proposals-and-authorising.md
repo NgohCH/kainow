@@ -44,10 +44,10 @@ The heading reads **Review proposals**, with a running count: "3 to review, 1 ap
 **Keys:**
 
 - **j** and **k** move between proposals.
-- **a** opens the Authorise form for the selected proposal.
-- **r** rejects it at once, without asking for a reason.
+- **a** opens the Authorise form for the selected proposal. Nothing is authorised until you confirm it there.
+- **r** opens the reject form for the selected proposal (see below).
 
-The screen's hint says "a approves". In fact **a** only opens the form, and nothing is authorised until you confirm it there.
+The screen's hint says "Keys: j and k move, a opens Authorise, r rejects."
 
 ### Due dates in proposals
 
@@ -93,6 +93,8 @@ Anyone with a role in the project can propose something while the project is Dra
    - the tasks it **Starts after**.
 4. Choose **Propose**. "Proposed. The Owner or a Sponsor reviews it."
 
+The proposal appears in the **Reviews** page and **Needs you** of the project's Owner and Sponsors (while the project is Planned or Active), as "Authorise a proposal: …". An AI run's waiting proposals appear there too, as one row such as "Review 3 proposals from Kick-off notes".
+
 It is labelled "Human proposal — no discussion source" with your name. It becomes a record only when the Owner or a Sponsor authorises it.
 
 ## Authorising
@@ -118,7 +120,7 @@ More about the task fields:
 
 Choose **Authorise**. The record appears on the **Work** tab, linked both ways to its proposal and to the passage it came from.
 
-**Reject** on an AI proposal rejects it at once. Rejecting a person's proposal asks for a **Reason**. A rejected AI proposal can still be authorised later. A rejected person's proposal cannot: "This proposal was rejected."
+**Reject** on an AI proposal (or **r** on the review screen) opens a small form with a **Reason (optional)** box (up to 500 characters). The reason is shown on the rejected proposal, where other reviewers can read it. Choose **Reject** to reject it, or **Cancel** (or press Escape) to go back. Rejecting a person's proposal also asks for a **Reason**. A rejected AI proposal can still be authorised later. A rejected person's proposal cannot: "This proposal was rejected."
 
 ### Authorise several
 

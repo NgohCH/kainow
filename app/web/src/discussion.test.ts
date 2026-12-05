@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   analysisBox,
+  analysisLine,
   announcement,
   initialThread,
   messageActions,
@@ -339,4 +340,16 @@ test('a named person whose membership is not Active is not listed as a reader', 
   const all = [...team, lapsed];
   const names = readersOf(all, 'restricted', ['u-old', 'u-ada'], [{ id: 'u-old', displayName: 'Olly Lapsed' }, { id: 'u-grant', displayName: 'Gail Grant' }]);
   assert.ok(!names.some((p) => p.id === 'u-old'));
+});
+
+test('a blocked analysis with no approved AI spending says so plainly', () => {
+  const st: AnalysisStatusView = {
+    status: { state: 'blocked', reason: 'The AI spend settings have not been approved yet.' },
+    line: 'Blocked — The AI spend settings have not been approved yet.',
+    explanation: 'x',
+    lastFailure: null,
+  };
+  assert.equal(analysisLine(st), 'Blocked: AI spending is not set up.');
+  assert.equal(analysisBox(st)[0], 'Blocked: AI spending is not set up.');
+  assert.equal(analysisLine({ ...st, status: { state: 'blocked', reason: 'There is no AI allowance left.' }, line: 'Blocked — There is no AI allowance left.' }), 'Blocked — There is no AI allowance left.');
 });

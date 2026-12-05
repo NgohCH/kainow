@@ -63,7 +63,7 @@ const reply = async (p: Promise<{ status: number; body: unknown }>) => {
 };
 const part = async (label: string, shows: Part['shows'], read: Promise<string> | string): Promise<Part> => ({ label, shows, text: (await read).toLowerCase() });
 /** The Needs you kinds the Reviews page lists (web ui/attention.ts, group "review"). */
-const REVIEW_KINDS = ['approval', 'minutes', 'question', 'deadline_review'];
+const REVIEW_KINDS = ['approval', 'minutes', 'question', 'deadline_review', 'proposal'];
 
 describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
   let t: TestApp;

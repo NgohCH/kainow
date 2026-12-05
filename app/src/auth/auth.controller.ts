@@ -83,13 +83,29 @@ export class AuthController {
     const maxAge = this.config.auth.sessionHours * 3600;
     res.setHeader('Set-Cookie', sessionCookie(SESSION_COOKIE, result.token, maxAge, this.config.cookieSecure));
     const session = await this.auth.resolveSession(result.token);
-    return { user: result.user, csrfToken: session ? this.auth.csrfToken(session.sessionId) : null };
+    return { user: result.user, csrfToken: session ? this.auth.csrfToken(session.sessionId) : null, idleMinutes: this.config.auth.idleMinutes };
   }
 
   @Get('me')
   @AnySignedInUser()
   me(@Req() req: HttpRequest) {
-    return { user: req.auth?.user, csrfToken: req.auth ? this.auth.csrfToken(req.auth.sessionId) : null };
+    return { user: req.auth?.user, csrfToken: req.auth ? this.auth.csrfToken(req.auth.sessionId) : null, idleMinutes: this.config.auth.idleMinutes };
+  }
+
+  /** The page reports that the person is using it. The only request besides sign-in that keeps the session from going idle. */
+  @Post('activity')
+  @AllowedWhenProtective()
+  @AnySignedInUser()
+  @HttpCode(204)
+  async activity(@Req() req: HttpRequest): Promise<void> {
+    if (req.auth) await this.auth.touch(req.auth.sessionId);
+  }
+
+  /** When the session will end. Reading it never counts as activity. */
+  @Get('session')
+  @AnySignedInUser()
+  session(@Req() req: HttpRequest) {
+    return req.auth ? this.auth.sessionTimes(req.auth.sessionId) : { idleEndsAt: null, endsAt: this.clock().toISOString() };
   }
 
   @Post('logout-all')

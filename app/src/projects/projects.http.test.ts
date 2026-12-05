@@ -50,6 +50,19 @@ describe('projects', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(made.body.project.myRoles, ['pm']);
   });
 
+  test('the list says whether this person may create a project now, as creating would decide (D166 item 13)', async () => {
+    const may = async (c: Client) => (await c.request('GET', '/projects')).body.mayCreateProject;
+    assert.equal(await may(admin), true, 'an administrator creates the first project');
+    assert.equal(await may(sam), false, 'nobody else creates the first project');
+    await admin.request('POST', '/projects', body());
+    assert.equal(await may(sam), false, 'the email domain is not eligible yet');
+    assert.equal((await sam.request('POST', '/projects', body({ name: 'Refused' }))).status, 403);
+    await admin.request('POST', '/domains', { domain: 'example.org' });
+    assert.equal(await may(sam), true);
+    assert.equal(await may(admin), true);
+    assert.equal((await sam.request('POST', '/projects', body({ name: 'Allowed' }))).status, 201);
+  });
+
   test('a project needs a name, a purpose and an active owning department', async () => {
     const cases: Array<[object, string]> = [
       [{ name: ' ' }, 'Give the project a name.'],
@@ -94,6 +107,15 @@ describe('projects', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(asAdmin.body.project.myRoles, []);
     assert.equal(asAdmin.body.project.isAdmin, true);
     assert.equal((await sam.request('GET', '/projects/00000000-0000-7000-8000-000000000000')).status, 404);
+  });
+
+  test('those who invite are told how long an invitation stays valid; a Member is not (D166 item 5)', async () => {
+    const id = await seedProject(t.pool, { members: [{ userId: sam.userId, role: 'pm' }, { userId: lee.userId, role: 'member' }] });
+    assert.equal((await sam.request('GET', `/projects/${id}`)).body.project.invitationValidDays, 7);
+    assert.equal((await admin.request('GET', `/projects/${id}`)).body.project.invitationValidDays, 7);
+    assert.equal((await lee.request('GET', `/projects/${id}`)).body.project.invitationValidDays, undefined);
+    await t.pool.query('UPDATE access_settings SET invitation_valid_days = 14');
+    assert.equal((await sam.request('GET', `/projects/${id}`)).body.project.invitationValidDays, 14);
   });
 
   test('the Project Manager may edit the details; a Member may not', async () => {

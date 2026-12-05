@@ -13,7 +13,7 @@ const items = [
   { key: 'my.overdue', kind: 'tile', group: 'my', label: 'My overdue tasks', description: 'Tasks assigned to you that are past their due date.' },
   { key: 'my.dueSoon', kind: 'tile', group: 'my', label: 'Due soon', description: 'Your tasks due in the next 7 working days.' },
   { key: 'my.reviews', kind: 'tile', group: 'my', label: 'Waiting for my review', description: 'Approvals, minutes, questions and deadline reviews waiting for you.' },
-  { key: 'my.questions', kind: 'tile', group: 'my', label: 'Questions for me', description: 'Questions waiting for your answer.' },
+  { key: 'my.questions', kind: 'tile', group: 'my', label: 'Questions for me', description: 'Questions you asked that now have an answer for you to confirm.' },
   { key: 'my.riskReviews', kind: 'tile', group: 'my', label: 'Risk reviews due', description: 'Risk reviews that are due from you.' },
   { key: 'my.blocked', kind: 'tile', group: 'my', label: 'My blocked tasks', description: 'Tasks assigned to you that are blocked.' },
   { key: 'my.done30', kind: 'tile', group: 'my', label: 'Finished in 30 days', description: 'Tasks you finished in the last 30 days.' },

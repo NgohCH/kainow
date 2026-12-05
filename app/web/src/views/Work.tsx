@@ -31,7 +31,7 @@ import {
   type TaskStatus,
   historyLine,
 } from '../records.ts';
-import { type ProposalRef, proposalHref, taskHref } from '../taskPage.ts';
+import { type ProposalRef, mayProposeFollowUp, mayProposeTaskChange, proposalHref, taskHref } from '../taskPage.ts';
 import { flagSentence, mayDeleteRecord } from '../history.ts';
 import type { ProjectRole, ProjectStatus } from '../projects.ts';
 import { DeleteAction } from './DeleteRestore.tsx';
@@ -162,9 +162,9 @@ type Selected = { id: string; focusHeading: boolean };
  * questions, decisions and risks.
  */
 export function Work({
-  projectId, projectName, people, canPropose, canClear, focusId, roles, status, delegated, prefs, prefsReady, prefsFailed = false, onPrefs,
+  projectId, projectName, people, meId, canClear, focusId, roles, status, delegated, prefs, prefsReady, prefsFailed = false, onPrefs,
 }: {
-  projectId: string; projectName: string; people: Person[]; canPropose: boolean; canClear: boolean; focusId?: string;
+  projectId: string; projectName: string; people: Person[]; meId: string; canClear: boolean; focusId?: string;
   roles: ProjectRole[]; status: ProjectStatus; delegated: boolean;
   prefs: Prefs; prefsReady: boolean; prefsFailed?: boolean; onPrefs: (next: Prefs) => Promise<void>;
 }) {
@@ -365,7 +365,7 @@ export function Work({
       header: 'Details and actions',
       wide: true,
       cell: (t) => (
-        <TaskDetails projectId={projectId} t={t} hasChildren={hasChildren.has(t.id)} work={work} act={act} propose={propose} canPropose={canPropose} canClear={canClear} mayDelete={mayDelete} onChanged={changed} />
+        <TaskDetails projectId={projectId} t={t} hasChildren={hasChildren.has(t.id)} work={work} act={act} propose={propose} roles={roles} status={status} meId={meId} canClear={canClear} mayDelete={mayDelete} onChanged={changed} />
       ),
     },
   ];
@@ -480,7 +480,7 @@ export function Work({
                 projectId={projectId}
                 taskId={selected.id}
                 people={people}
-                canPropose={canPropose}
+                meId={meId}
                 canClear={canClear}
                 roles={roles}
                 status={status}
@@ -612,7 +612,9 @@ export function ProposalLink({ proposal, projectId, title }: { proposal: Proposa
 type TaskForm = TaskAction | 'amend' | 'subtask' | 'cancel' | 'followup' | 'assign' | 'own-dates';
 
 interface TaskActionsProps {
-  projectId: string; t: TaskView; hasChildren: boolean; work: WorkContext; act: Act; propose: Propose; canPropose: boolean; canClear: boolean;
+  projectId: string; t: TaskView; hasChildren: boolean; work: WorkContext; act: Act; propose: Propose; canClear: boolean;
+  /** Who is looking, with their roles, and the project's state: what decides which proposal buttons the server would accept. */
+  roles: ProjectRole[]; status: ProjectStatus; meId: string;
   mayDelete: boolean; onChanged: (message: string) => void;
 }
 
@@ -637,7 +639,7 @@ function TaskDetails(props: TaskActionsProps) {
 
 /** A task's report button, review flags, actions and their forms: in its row of the Work tab (with its history) and on its page. */
 export function TaskActions({
-  projectId, t, hasChildren, work, act, propose, canPropose, canClear, mayDelete, onChanged, withHistory = false,
+  projectId, t, hasChildren, work, act, propose, roles, status, meId, canClear, mayDelete, onChanged, withHistory = false,
 }: TaskActionsProps & { withHistory?: boolean }) {
   const [open, setOpen] = useState<TaskForm | null>(null);
   const [note, setNote] = useState('');
@@ -682,13 +684,15 @@ export function TaskActions({
     return ok;
   };
   const finished = t.status === 'completed' || t.status === 'cancelled';
-  // Whether the viewer may propose is the server's call (an assignee, PM, Deputy, Owner or Sponsor); it answers with the reason.
-  const mayProposeChange = canPropose && !finished && !t.changeWaiting;
+  // Only the buttons the server would accept (D166 item 13): a change by the assignee or a managing role while Active;
+  // a follow-up by anyone in the project while it is open. The server still checks and says why when it refuses.
+  const proposer = mayProposeTaskChange(roles, status, meId, t);
+  const mayProposeChange = proposer && !finished && !t.changeWaiting;
   const mayAddSubtask = mayProposeChange && t.depth < 2 && work.people.length > 0;
-  const mayFollowUp = canPropose && t.status === 'cancelled';
+  const mayFollowUp = mayProposeFollowUp(roles, status) && t.status === 'cancelled';
   // A copy of a parent's shared item (D144): its first assignee is given here without approval; its own due date is a proposal.
   const mayAssign = Boolean(t.mayAssign);
-  const mayOwnDates = Boolean(t.sharedItemId) && canPropose && !finished && !t.changeWaiting;
+  const mayOwnDates = Boolean(t.sharedItemId) && proposer && !finished && !t.changeWaiting;
   const cancel = () => setOpen(null);
   return (
     <>
@@ -977,7 +981,7 @@ function RiskDetails({ projectId, r, people, act, canClear, mayDelete, onChanged
                 </select>
               </label>
               <label>
-                Review date <input type="date" value={reviewOn} onChange={(e) => setReviewOn(e.target.value)} />
+                Review date{open === 'accept' ? ' (required)' : ''} <input type="date" required={open === 'accept'} value={reviewOn} onChange={(e) => setReviewOn(e.target.value)} />
               </label>
             </>
           )}

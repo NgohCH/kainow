@@ -55,7 +55,7 @@ Warnings appear under the header when needed:
 | **Feedback** | Feedback on AI output | Anyone with a role or a grant |
 | **Deleted items** | Deleted content, for inspection | Audit or Oversight holders whose grant includes it |
 | **Closing** | Preparing the project's closure | Whoever may prepare it (usually the Owner or a Sponsor) |
-| **Deadline review** | New due dates after a pause | Project Manager and Deputies, while tasks wait for one |
+| **Deadline review** | New due dates after a pause | Project Manager, Deputies, Owner and Sponsors, while tasks wait for one (only the Project Manager and Deputies prepare dates) |
 
 A **parent project** has its own set of tabs: Overview, Grid, Sub-projects, Shared items, Announcements, Timeline, Settings, People, Outputs and AI. See [Parent projects and sub-projects](20-sub-projects.md).
 

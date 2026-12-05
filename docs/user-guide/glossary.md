@@ -66,11 +66,11 @@
 
 **Mention.** Typing **@** in a discussion or meeting message and choosing someone from the list. They get a notice in their bell and their notice emails. You can mention only people who can already read the thread: a mention never lets anyone read more.
 
-**Needs you.** A list on Home, and a page of its own, of what is waiting on you: what is overdue, waiting for your review or decision, blocked, or due soon. It can be moved on Home but never removed.
+**Needs you.** A list on Home, and a page of its own, of what is waiting on you: what is overdue, waiting for your review or decision, blocked, or due soon. Home shows the five most urgent. It can be moved on Home but never removed.
 
 **On Hold.** A role that gives no access for now, because the person's account was disabled. Enabling the account does not lift the hold by itself: the role is restored on the People tab.
 
-**Overdue.** Past its due date and not finished. Kainow works this out; nobody sets it by hand.
+**Overdue.** Past its due date and not finished. Kainow works this out; nobody sets it by hand. The Gantt chart says by how many working days, for example "Overdue by 3 working days".
 
 **Owner.** Accountable for the project. The Owner authorises proposals, approves changes, accepts risks and closes the project. A project has at most one Owner, appointed by an Enterprise Administrator.
 
@@ -93,6 +93,8 @@
 **Reschedule.** When forecasts differ from approved dates, the Project Manager, a Deputy, the Owner or a Sponsor can send the new dates as one batch for the Owner or a Sponsor to approve.
 
 **Reviews.** The page listing everything waiting for your review or decision. The number beside it in the side menu counts them.
+
+**Session.** The time you stay signed in. It ends after 30 minutes without use (with a warning 2 minutes before), and in any case 12 hours after you sign in.
 
 **Small team.** A project with fewer than seven people. Only in a small team may one person hold more than one of the Project Manager, Owner and Sponsor roles.
 

@@ -107,7 +107,7 @@ export function ReportSecret({
       </button>
       {reported && (
         <p role="status" className="meta">
-          Reported. The item is held while the text is removed from every copy, and the Administrators and the project's reviewers have been told.
+          Reported. The item is held while the text is removed from every copy. The Administrators have been told, and so have the item's author and any named holder. If the text is found in other places, the Project Manager and Deputies are told too.
         </p>
       )}
       {open && (

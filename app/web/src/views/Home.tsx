@@ -4,6 +4,7 @@ import { updatedLabel } from '../dashboard.ts';
 import { GROUP_LABELS, HOME_ITEMS, itemOf, type HomeGroup, type HomeItemKey, type HomeLayout } from '../homeItems.ts';
 import { addKey, moveShown, removeKey, shownLayout, trayItems } from '../homeLayout.ts';
 import type { Prefs } from '../prefs.ts';
+import { REFUSED_PAGE } from '../route.ts';
 import { canArrange as prefsAllowArranging, shownIndexFor } from '../ui/arrange.ts';
 import { ArrangeBand, handleId, type ArrangeItem } from '../ui/Arrange.tsx';
 import { Chart } from '../ui/Chart.tsx';
@@ -66,7 +67,11 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
  * Arranging is off when the saved preferences or the page's figures could not be loaded. `#/?arrange=1` (the person
  * menu's "Arrange my Home page") opens the page arranging, and the address goes back to `#/`.
  */
-export function Home({ hash, userName, prefs, ready, failed, onChange }: { hash: string; userName: string; prefs: Prefs; ready: boolean; failed: boolean; onChange: Save }) {
+export function Home({ hash, userName, prefs, ready, failed, onChange, refused = false }: {
+  hash: string; userName: string; prefs: Prefs; ready: boolean; failed: boolean; onChange: Save;
+  /** Home is shown in place of a page this person cannot open (D166 item 17): it says so above its content. */
+  refused?: boolean;
+}) {
   const [reply, setReply] = useState<HomeReply | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [arranging, setArranging] = useState(false);
@@ -186,6 +191,7 @@ export function Home({ hash, userName, prefs, ready, failed, onChange }: { hash:
   return (
     <main className="page home">
       <PageHeader title={greetingFor(userName, new Date())} intro={`${todayLabel(new Date())}${reply ? ` · ${updatedLabel(reply.computedAt)}` : ''}`} action={arrange} />
+      {refused && <p role="alert" className="error">{REFUSED_PAGE}</p>}
       {error && <p role="alert" className="error">{error}</p>}
       {prefsFailed && (
         <p role="alert" id={PREFS_FAILED_ID} className="error">

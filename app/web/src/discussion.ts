@@ -79,7 +79,7 @@ export interface MessageVersion {
 }
 
 export interface AnalysisStatusView {
-  status: { state: string };
+  status: { state: string; reason?: string };
   line: string;
   explanation: string;
   lastFailure: string | null;
@@ -160,9 +160,21 @@ export function announcement(arrived: MessageView[], meId: string): string {
   return others.length === 1 ? `New message from ${personLabel(others[0].author)}` : `${others.length} new messages`;
 }
 
+/** The server's reason when AI spending has not been approved; the status shows it in plain words. */
+const SPEND_NOT_APPROVED = 'The AI spend settings have not been approved yet.';
+
+/** The status line: a blocked analysis whose reason is that AI spending is not set up says so plainly. */
+export function analysisLine(s: AnalysisStatusView): string {
+  const st = s.status as { state: string; reason?: string };
+  return st.state === 'blocked' && st.reason === SPEND_NOT_APPROVED ? 'Blocked: AI spending is not set up.' : s.line;
+}
+
+/** True when the analysis is blocked, whatever the reason. */
+export const analysisBlocked = (s: AnalysisStatusView): boolean => s.status.state === 'blocked';
+
 /** The lines of the status box: the status, the settings sentence, and the last failure when there was one. */
 export function analysisBox(s: AnalysisStatusView): string[] {
-  return [s.line, s.explanation, ...(s.lastFailure ? [`Last analysis failed: ${s.lastFailure}`] : [])];
+  return [analysisLine(s), s.explanation, ...(s.lastFailure ? [`Last analysis failed: ${s.lastFailure}`] : [])];
 }
 
 export interface ThreadState {

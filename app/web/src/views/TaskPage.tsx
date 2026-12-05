@@ -6,9 +6,9 @@ import { useTaskDetail } from './useTaskDetail.ts';
 
 /** One task in full, inside its project with the Work tab open: what it is, what it came from, and the same actions as its row in Work. */
 export function TaskPage({
-  projectId, taskId, people, canPropose, canClear, roles, status, delegated,
+  projectId, taskId, people, meId, canClear, roles, status, delegated,
 }: {
-  projectId: string; taskId: string; people: Person[]; canPropose: boolean; canClear: boolean;
+  projectId: string; taskId: string; people: Person[]; meId: string; canClear: boolean;
   roles: ProjectRole[]; status: ProjectStatus; delegated: boolean;
 }) {
   const { data, refused, loadError, error, notice, act, propose, changed, actionsHeading, message } = useTaskDetail(projectId, taskId);
@@ -49,7 +49,7 @@ export function TaskPage({
         detail={data}
         projectId={projectId}
         people={people}
-        canPropose={canPropose}
+        meId={meId}
         canClear={canClear}
         roles={roles}
         status={status}

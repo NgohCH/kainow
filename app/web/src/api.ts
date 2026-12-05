@@ -84,6 +84,31 @@ function noteMaintenance(path: string, data: unknown): void {
   lastWasUpdateMaintenance = d?.protective === true && d?.reason === 'update';
 }
 
+// --- When the session ends (D166 item 1) ---
+// A 401 from any path but /auth/* means the person's session ended (idle, expired, signed out elsewhere). The /auth/* paths
+// answer 401 for ordinary reasons (a wrong code, nobody signed in yet), so they never count.
+// The server's clock less this browser's, from the Date header of the latest answer. Times the server gives (when the session
+// ends) are measured against it, so a browser clock that is wrong does not end or warn early or late.
+let serverOffsetMs = 0;
+/** Now by the server's clock, as far as the latest answer says (the browser's own clock until then). */
+export const serverNow = (): number => Date.now() + serverOffsetMs;
+export function noteServerDate(header: string | null | undefined, localNow: number = Date.now()): void {
+  const t = header ? Date.parse(header) : NaN;
+  if (Number.isFinite(t)) serverOffsetMs = t - localNow;
+}
+export const resetServerClockForTests = (): void => {
+  serverOffsetMs = 0;
+};
+
+const sessionEndedListeners = new Set<() => void>();
+/** Called when a request outside /auth/* is refused as signed out. Returns the unsubscribe. */
+export function onSessionEnded(cb: () => void): () => void {
+  sessionEndedListeners.add(cb);
+  return () => {
+    sessionEndedListeners.delete(cb);
+  };
+}
+
 const isJson = (res: Response): boolean => (res.headers.get('Content-Type') ?? '').includes('application/json');
 
 function startRestartWatch(): void {
@@ -126,6 +151,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     }
     throw new ApiError('Cannot reach the Kainow server. Check that it is running, then try again.', 0);
   }
+  noteServerDate(res.headers.get('Date'));
   // Behind a proxy the stopped Kainow is a 502/503/504 from the proxy, not a network error; the notice page says itself.
   const kainowDown = res.status === 502 || res.status === 503 || res.status === 504;
   if (kainowDown && (res.headers.get(NOTICE_HEADER) === '1' || (lastWasUpdateMaintenance && !isJson(res)))) {
@@ -144,6 +170,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (!res.ok) {
     const m = (data as { message?: string | string[] } | undefined)?.message;
     const message = Array.isArray(m) ? m.join(' ') : m;
+    if (res.status === 401 && !path.startsWith('/auth/')) for (const cb of [...sessionEndedListeners]) cb();
     throw new ApiError(message || `The server answered ${res.status}.`, res.status, data);
   }
   return data as T;
@@ -285,6 +312,7 @@ export interface Item {
   occurrences?: Array<{ start: number; end: number; label?: string | null }>;
   /** Which of the occurrences the reviewer approved, 0-based. null unless approved and repeated. */
   chosenOccurrence: number | null;
+  rejectReason: string | null;
   reviewStatus: ReviewStatus;
   /** The record authorising created, if any. */
   record: { kind: 'task' | 'decision' | 'question' | 'risk'; id: string } | null;
@@ -470,6 +498,8 @@ export interface Project {
   invitations: InvitationRow[];
   myRoles: ProjectRole[];
   isAdmin: boolean;
+  /** Days a new invitation stays valid; sent only to those who invite or hand over. */
+  invitationValidDays?: number;
   missingAccountability: boolean;
   missingRoles: string[];
   onHold: boolean;

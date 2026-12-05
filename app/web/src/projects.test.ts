@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatExpiry, membershipStateLabel, proposalsStopped, roleLabel, rolesText, transitionsFor } from './projects.ts';
+import { formatExpiry, membershipStateLabel, proposalsStopped, roleLabel, rolesText, showNewProject, transitionsFor } from './projects.ts';
 
 test('where nothing can be authorised the Proposals tab says why and what to do', () => {
   assert.match(proposalsStopped('draft')!, /^Nothing can be authorised while the project is a Draft\. Start the project to authorise proposals/);
@@ -100,4 +100,27 @@ test('membership, grant and invitation states each have a meaning, never colour 
   assert.equal(INVITATION_MEANING.invited, 'planned');
   assert.equal(INVITATION_MEANING.accepted, 'ok');
   assert.equal(INVITATION_MEANING.expired, 'attention');
+});
+
+test('expiryText says days, and 1 day in the singular', async () => {
+  const { expiryText, validDays, sentExpiry } = await import('./projects.ts');
+  assert.equal(expiryText(7), 'It expires in 7 days.');
+  assert.equal(expiryText(1), 'It expires in 1 day.');
+  assert.equal(validDays('2026-12-01T00:00:00.000Z', '2026-12-08T00:00:00.000Z'), 7);
+  assert.equal(sentExpiry({ invitation: { issuedAt: '2026-12-01T00:00:00.000Z', expiresAt: '2026-12-02T00:00:00.000Z' } }), ' It expires in 1 day.');
+  assert.equal(sentExpiry({}), '');
+});
+
+test('New project is shown only when the /projects reply says the person may create one, and never to an external partner (D166 item 13)', () => {
+  assert.equal(showNewProject(false, true), true);
+  assert.equal(showNewProject(false, false), false);
+  assert.equal(showNewProject(false, undefined), false, 'hidden until the list has answered');
+  assert.equal(showNewProject(true, true), false);
+});
+
+test('handoverHint names the days the link lasts, and 1 day in the singular', async () => {
+  const { handoverHint } = await import('./projects.ts');
+  assert.equal(handoverHint(7), 'They accept through an emailed link that expires in 7 days. Until then you remain Project Manager.');
+  assert.match(handoverHint(1), /expires in 1 day\./);
+  assert.match(handoverHint(), /which says when it expires/);
 });
