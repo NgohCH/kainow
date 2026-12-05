@@ -337,7 +337,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           mayReschedule={project.status === 'active' && roles.some((r) => r === 'pm' || r === 'deputy_pm' || r === 'owner' || r === 'sponsor')}
           panel={{
             people,
-            canPropose: roles.length > 0,
+            meId,
             canClear: roles.some((r) => r === 'pm' || r === 'deputy_pm'),
             roles,
             status: project.status,
@@ -397,7 +397,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           projectId={project.id}
           taskId={itemId}
           people={people}
-          canPropose={roles.length > 0}
+          meId={meId}
           canClear={roles.some((r) => r === 'pm' || r === 'deputy_pm')}
           roles={roles}
           status={project.status}
@@ -413,7 +413,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           prefsFailed={prefsFailed}
           onPrefs={onPrefs}
           people={people}
-          canPropose={roles.length > 0}
+          meId={meId}
           canClear={roles.some((r) => r === 'pm' || r === 'deputy_pm')}
           focusId={itemId}
           roles={roles}

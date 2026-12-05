@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatExpiry, membershipStateLabel, proposalsStopped, roleLabel, rolesText, transitionsFor } from './projects.ts';
+import { formatExpiry, membershipStateLabel, proposalsStopped, roleLabel, rolesText, showNewProject, transitionsFor } from './projects.ts';
 
 test('where nothing can be authorised the Proposals tab says why and what to do', () => {
   assert.match(proposalsStopped('draft')!, /^Nothing can be authorised while the project is a Draft\. Start the project to authorise proposals/);
@@ -109,4 +109,11 @@ test('expiryText says days, and 1 day in the singular', async () => {
   assert.equal(validDays('2026-12-01T00:00:00.000Z', '2026-12-08T00:00:00.000Z'), 7);
   assert.equal(sentExpiry({ invitation: { issuedAt: '2026-12-01T00:00:00.000Z', expiresAt: '2026-12-02T00:00:00.000Z' } }), ' It expires in 1 day.');
   assert.equal(sentExpiry({}), '');
+});
+
+test('New project is shown only when the /projects reply says the person may create one, and never to an external partner (D166 item 13)', () => {
+  assert.equal(showNewProject(false, true), true);
+  assert.equal(showNewProject(false, false), false);
+  assert.equal(showNewProject(false, undefined), false, 'hidden until the list has answered');
+  assert.equal(showNewProject(true, true), false);
 });

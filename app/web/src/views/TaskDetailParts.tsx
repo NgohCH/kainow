@@ -5,7 +5,7 @@ import { formatWhen } from '../format.ts';
 import { mayDeleteRecord } from '../history.ts';
 import type { ProjectRole, ProjectStatus } from '../projects.ts';
 import { TASK_STATUS_LABEL, TASK_STATUS_MEANING, historyLine } from '../records.ts';
-import { NO_DESCRIPTION, blockedLine, historyChanges, statusMeaning, taskHref } from '../taskPage.ts';
+import { NO_DESCRIPTION, blockedLine, historyChanges, mayChangeEvidence, statusMeaning, taskHref } from '../taskPage.ts';
 import { startLinkWords } from '../ui/startsAfterPicker.ts';
 import { Box } from '../ui/Box.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
@@ -20,8 +20,10 @@ import { Evidence, ProposalLink, TaskActions } from './Work.tsx';
 import { PersonName } from '../ui/PersonName.tsx';
 
 export interface TaskDetailProps {
-  projectId: string; people: Person[]; canPropose: boolean; canClear: boolean;
+  projectId: string; people: Person[]; canClear: boolean;
   roles: ProjectRole[]; status: ProjectStatus; delegated: boolean;
+  /** The person looking: an assignee may propose changes to their own task and add its evidence. */
+  meId: string;
 }
 
 /**
@@ -29,7 +31,7 @@ export interface TaskDetailProps {
  * subtasks, waiting requests, actions with their forms, and history. `level` is the level of each part's heading.
  */
 export function TaskDetailParts({
-  detail, projectId, people, canPropose, canClear, roles, status, delegated, act, propose, changed, actionsHeading, actionsHeadingId, level = 3,
+  detail, projectId, people, canClear, roles, status, delegated, meId, act, propose, changed, actionsHeading, actionsHeadingId, level = 3,
 }: TaskDetailProps & {
   detail: TaskDetail; act: Act; propose: Propose; changed: (message: string) => void;
   actionsHeading: RefObject<HTMLHeadingElement | null>; actionsHeadingId: string; level?: 3 | 4;
@@ -137,7 +139,7 @@ export function TaskDetailParts({
         <ProposalLink proposal={reply.proposal} projectId={projectId} title={t.title} />
       </Box>
       <Box title="Evidence" headingLevel={level}>
-        <TaskEvidence projectId={projectId} taskId={t.id} lines={reply.evidence ?? []} mayAdd={canPropose && status === 'active'} onChanged={changed} />
+        <TaskEvidence projectId={projectId} taskId={t.id} lines={reply.evidence ?? []} mayAdd={mayChangeEvidence(roles, status, meId, t)} onChanged={changed} />
       </Box>
       <Box title="Subtasks" headingLevel={level}>
         {reply.subtasks.length === 0 ? (
@@ -167,7 +169,9 @@ export function TaskDetailParts({
           work={work}
           act={act}
           propose={propose}
-          canPropose={canPropose}
+          roles={roles}
+          status={status}
+          meId={meId}
           canClear={canClear}
           mayDelete={mayDeleteRecord(roles, status, delegated)}
           onChanged={changed}

@@ -6,7 +6,7 @@ import { behindCell, behindLine, behindQuery, type ProjectsFilter, parseRoute, p
 import { FilterChip } from '../ui/FilterChip.tsx';
 import { bannerText } from '../golive.ts';
 import { useGoLiveSummary } from './goLiveSummary.ts';
-import { OUTCOME_LABEL, STATUS_LABEL, type ProjectStatus, accessLabel, roleLabel } from '../projects.ts';
+import { OUTCOME_LABEL, STATUS_LABEL, type ProjectStatus, accessLabel, roleLabel, showNewProject } from '../projects.ts';
 import { Box } from '../ui/Box.tsx';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
@@ -131,6 +131,8 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
   const [measures, setMeasures] = useState<Map<string, PersonalProject>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  // "New project" only when the server would accept one now (D166 item 13); hidden until the list says so.
+  const [mayCreate, setMayCreate] = useState(false);
   const [state, setState] = useState<ProjectStatus | null>(filter.status ?? null);
   // A new address sets the state filter again (`status=`).
   useEffect(() => setState(filter.status ?? null), [filter.status]);
@@ -139,10 +141,11 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
   const goLive = useGoLiveSummary(isAdmin);
 
   useEffect(() => {
-    api.get<{ projects: ProjectSummary[]; all?: AdminProjectRow[] }>('/projects').then(
+    api.get<{ projects: ProjectSummary[]; all?: AdminProjectRow[]; mayCreateProject?: boolean }>('/projects').then(
       (r) => {
         setProjects(r.projects);
         setAll(r.all ?? null);
+        setMayCreate(r.mayCreateProject === true);
       },
       (e: Error) => setError(e.message),
     );
@@ -212,7 +215,7 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
         title="Projects"
         intro="The projects you are in, by state."
         action={
-          outside ? undefined : (
+          !showNewProject(outside, mayCreate) ? undefined : (
             <button className="primary" onClick={() => setCreating((c) => !c)} aria-expanded={creating}>
               {creating ? 'Close' : 'New project'}
             </button>

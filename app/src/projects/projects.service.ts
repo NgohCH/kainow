@@ -249,6 +249,17 @@ export class ProjectsService {
     return first;
   }
 
+  /**
+   * Whether "New project" would be accepted now, for the Projects page to show the button only then (D166 item 13): the
+   * rules of beginCreation and assertMayCreate, read without the creating lock.
+   */
+  async mayCreate(user: AuthUser): Promise<boolean> {
+    if (user.outside) return false;
+    if (user.role === 'enterprise_administrator') return true;
+    if (((await this.pool.query(`SELECT 1 FROM projects LIMIT 1`)).rowCount ?? 0) === 0) return false;
+    return this.org.isEligible(user.email);
+  }
+
   /** Later projects are created by eligible existing users; eligibility is checked again now (V1.0 D01). */
   async assertMayCreate(user: AuthUser): Promise<void> {
     if (user.outside) throw new ForbiddenException('External partners cannot create projects.');
@@ -377,7 +388,8 @@ export class ProjectsService {
       });
     }
     projects.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-    if (user.role !== 'enterprise_administrator') return { projects };
+    const mayCreateProject = await this.mayCreate(user);
+    if (user.role !== 'enterprise_administrator') return { projects, mayCreateProject };
     const { rows } = await this.pool.query(
       `SELECT p.id, p.name, p.status, d.name AS "owningDepartment",
               COALESCE(json_agg(json_build_object(
@@ -400,7 +412,7 @@ export class ProjectsService {
         .map((m) => ({ displayName: m.displayName, outside: m.outside, outsideDomain: m.outsideDomain, role: m.role, state: membershipState(m, today) }))
         .filter((m) => m.state === 'active' || m.state === 'scheduled'),
     }));
-    return { projects, all };
+    return { projects, all, mayCreateProject };
   }
 
   /**

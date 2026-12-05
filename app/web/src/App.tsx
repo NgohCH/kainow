@@ -26,7 +26,7 @@ import { Projects } from './views/Projects.tsx';
 import { Home } from './views/Home.tsx';
 import { MyTasks } from './views/MyTasks.tsx';
 import { NeedsYou } from './views/NeedsYou.tsx';
-import { parseRoute } from './route.ts';
+import { isHomeAddress, parseRoute } from './route.ts';
 import { Reviews } from './views/Reviews.tsx';
 import { isSearchHash, Search } from './views/Search.tsx';
 import { AiAdmin } from './views/AiAdmin.tsx';
@@ -416,10 +416,12 @@ export function App() {
 
   // "Leadership" shows only for someone holding an Active leadership grant.
   const [hasGrant, setHasGrant] = useState(false);
+  // Until it is known, Leadership's address does not yet say "You can't open that page".
+  const [grantRead, setGrantRead] = useState(false);
   useEffect(() => {
     if (!member) return setHasGrant(false);
     let stale = false;
-    api.get<{ hasGrant: boolean }>('/leadership/me').then((r) => !stale && setHasGrant(r.hasGrant), () => !stale && setHasGrant(false));
+    api.get<{ hasGrant: boolean }>('/leadership/me').then((r) => !stale && setHasGrant(r.hasGrant), () => !stale && setHasGrant(false)).finally(() => !stale && setGrantRead(true));
     return () => {
       stale = true;
     };
@@ -427,10 +429,11 @@ export function App() {
 
   // "Resource catalogue" shows for the Administrator and for people the Administrator named as catalogue maintainers.
   const [maintainer, setMaintainer] = useState(false);
+  const [maintainerRead, setMaintainerRead] = useState(false);
   useEffect(() => {
     if (!member) return setMaintainer(false);
     let stale = false;
-    api.get<{ maintainer: boolean }>('/resources/catalogue/me').then((r) => !stale && setMaintainer(r.maintainer), () => !stale && setMaintainer(false));
+    api.get<{ maintainer: boolean }>('/resources/catalogue/me').then((r) => !stale && setMaintainer(r.maintainer), () => !stale && setMaintainer(false)).finally(() => !stale && setMaintainerRead(true));
     return () => {
       stale = true;
     };
@@ -657,7 +660,12 @@ export function App() {
   else if (path === '#/needs-you') page = <NeedsYou hash={hash} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} />;
   else if (path === '#/reviews') page = <Reviews />;
   else if (path === ABOUT_HREF) page = <About />;
-  else page = <Home hash={hash} userName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onChange={savePrefs} />;
+  else {
+    // Any other address is a page this person cannot open, or one that does not exist (D166 item 17); Home says so,
+    // except while the answer that would open Leadership or the resource catalogue is still on its way.
+    const deciding = (path === '#/leadership' && !grantRead) || (hash === '#/resource-catalogue' && !maintainerRead);
+    page = <Home hash={hash} userName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onChange={savePrefs} refused={!isHomeAddress(path) && !deciding} />;
+  }
 
   const secondCheck = noticeSeen === 'no' && prefsLoaded && mustShowSecondCheckNotice(user, prefs);
   const dismissNotice = () => {

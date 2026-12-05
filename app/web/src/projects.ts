@@ -161,3 +161,10 @@ export function canArchive(status: ProjectStatus, roles: ProjectRole[]): boolean
 
 /** Role keys as the words people see; a key this build does not know stays as it is. */
 export const rolesText = (roles: readonly string[]): string => roles.map((r) => ROLE_LABEL[r as ProjectRole] ?? r).join(', ');
+
+/**
+ * Whether the Projects page shows "New project" (D166 item 13): only when the server's `/projects` reply says this
+ * person may create one now (the first project is the administrator's; later ones need an eligible email domain), and
+ * never for an external partner (spec 4.2).
+ */
+export const showNewProject = (outside: boolean, mayCreateProject: boolean | undefined): boolean => !outside && mayCreateProject === true;
