@@ -74,7 +74,7 @@ import { ParentOverview } from './ParentOverview.tsx';
 import { SharedItems, SharedItemsCommon } from './SharedItems.tsx';
 import { SubProjects } from './SubProjects.tsx';
 import { forecastLine } from './Gantt.tsx';
-import { type MilestoneSummary, missedMilestonesLine, nextMilestoneLine } from '../milestones.ts';
+import { type MilestoneSummary, overviewMilestoneLines } from '../milestones.ts';
 import { PersonName } from '../ui/PersonName.tsx';
 import { rolesFor, secondCheckText, type PersonMark } from '../person.ts';
 import { OutsideInviteNotice, useAddressCheck } from '../ui/OutsideInviteNotice.tsx';
@@ -808,17 +808,16 @@ function OverviewGlance({ project, contentAllowed, dashboard }: { project: Proje
               <>
                 <StackedBar parts={taskStatusParts(tasks)} />
                 {cancelled > 0 && <p className="meta">{cancelled} cancelled, not counted.</p>}
-                {milestones && (
-                  <p className="meta">
-                    {nextMilestoneLine(milestones)}
-                    {(milestones.milestones.next !== null || milestones.milestones.missed > 0) && (
-                      <>
-                        <br />
-                        <a href={`#/projects/${project.id}/work?filter=missed-milestones`}>{missedMilestonesLine(milestones.milestones.missed)}</a>
-                      </>
-                    )}
-                  </p>
-                )}
+                {milestones && (() => {
+                  const lines = overviewMilestoneLines(milestones);
+                  return (
+                    <p className="meta">
+                      {lines.next}
+                      {lines.next && lines.missed && <br />}
+                      {lines.missed && <a href={`#/projects/${project.id}/work?filter=missed-milestones`}>{lines.missed}</a>}
+                    </p>
+                  );
+                })()}
                 <p className="meta"><a href={`#/projects/${project.id}/work`}>Open Work</a></p>
               </>
             )}

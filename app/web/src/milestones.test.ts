@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { filterTasks, milestoneDateLine, milestoneLabel, milestoneText, missedMilestonesLine, nextMilestoneLine, readTaskFilter } from './milestones.ts';
+import { overviewMilestoneLines, filterTasks, milestoneDateLine, milestoneLabel, milestoneText, missedMilestonesLine, nextMilestoneLine, readTaskFilter } from './milestones.ts';
 
 const m = (status: string, dueOn: string, isMilestone = true) => ({ isMilestone, status, dueOn });
 
@@ -38,4 +38,12 @@ test('the filter named in the address', () => {
 test('a leadership line names the milestone and says Missed when it is', () => {
   assert.equal(milestoneDateLine({ title: 'Gate one', dueOn: '2026-11-12', state: 'upcoming' }), '◆ Milestone · Gate one · 12 Nov 2026');
   assert.equal(milestoneDateLine({ title: 'Kick-off', dueOn: '2026-11-02', state: 'missed' }), '◆ Milestone · Kick-off · 2 Nov 2026 · Missed');
+});
+
+test('the Overview never says No milestones beside a missed count', () => {
+  const next = { id: 'a', title: 'Go live', dueOn: '2026-11-13', workingDaysAway: 4 };
+  assert.deepEqual(overviewMilestoneLines({ milestones: { next: null, missed: 0 } }), { next: 'No milestones', missed: null });
+  assert.deepEqual(overviewMilestoneLines({ milestones: { next: null, missed: 2 } }), { next: null, missed: 'Missed milestones: 2' });
+  assert.deepEqual(overviewMilestoneLines({ milestones: { next, missed: 0 } }), { next: 'Next milestone: Go live, 13 Nov 2026 (in 4 working days)', missed: null });
+  assert.deepEqual(overviewMilestoneLines({ milestones: { next, missed: 1 } }).missed, 'Missed milestones: 1');
 });

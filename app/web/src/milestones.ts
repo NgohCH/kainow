@@ -46,3 +46,10 @@ export function filterTasks<T extends { isMilestone?: boolean; status: string; d
   if (filter === 'missed-milestones') return tasks.filter((t) => milestoneLabel({ isMilestone: t.isMilestone === true, status: t.status, dueOn: t.dueOn }, today) === 'Missed');
   return [...tasks];
 }
+
+/** What the Overview says: 'No milestones' only when there is none open at all; the missed line only when some are missed (it links to the Work filter). */
+export function overviewMilestoneLines(summary: MilestoneSummary): { next: string | null; missed: string | null } {
+  const { next, missed } = summary.milestones;
+  if (next === null && missed === 0) return { next: 'No milestones', missed: null };
+  return { next: next === null ? null : nextMilestoneLine(summary), missed: missed > 0 ? missedMilestonesLine(missed) : null };
+}

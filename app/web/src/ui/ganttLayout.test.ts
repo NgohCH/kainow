@@ -253,7 +253,7 @@ test('a milestone row is labelled with the word Milestone, its title and its dat
 test('an open milestone past its date shows Missed and no Can slip or late text', () => {
   const late = milestone('m', { dueOn: '2026-11-20', forecastStart: TODAY, forecastFinish: TODAY, lateDays: 3, slack: 2, status: 'in_progress' });
   const m = flat(ganttLayout(reply([late]), 'month'))[0];
-  assert.ok(m.labels.includes('Missed'));
+  assert.ok(!m.labels.includes('Missed'), 'said once, as the status word');
   assert.ok(!m.labels.some((l) => l.includes('Can slip') || l.startsWith('Forecast')));
   assert.equal(m.slackText, 'Missed');
   assert.equal(m.status.word, 'Missed');

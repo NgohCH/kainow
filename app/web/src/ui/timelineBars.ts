@@ -27,8 +27,8 @@ export interface TimelineBar {
 }
 
 export type MarkerKind = 'tasks_due' | 'milestone' | 'risk_review' | 'resource_needed_by' | 'planned_end';
-/** `title` is set on a milestone marker (a milestone is named, never only counted). */
-export interface TimelineMarker { kind: MarkerKind; day: string; atPct: number; count: number; text: string; title?: string }
+/** `titles` is set on a milestone marker: every milestone is named, never only counted. */
+export interface TimelineMarker { kind: MarkerKind; day: string; atPct: number; count: number; text: string; titles?: string[] }
 
 /** What is drawn in a marker row: one day's marker, or a run of days too close together to draw apart, as one total. */
 export interface DrawnMarker {
@@ -90,12 +90,15 @@ function markerText(kind: MarkerKind, count: number, first: string, last = first
   return `Planned end ${on}`;
 }
 
+/** Every milestone of these markers in words, '◆ Milestone · title · date' each. */
+const namedMilestones = (ms: TimelineMarker[]): string => ms.flatMap((m) => (m.titles ?? []).map((t) => milestoneText(t, m.day))).join('; ');
+
 function windowTotal(kind: MarkerKind, markers: TimelineMarker[]): string | null {
   const these = markers.filter((m) => m.kind === kind);
   if (these.length === 0) return null;
   const n = these.reduce((s, m) => s + m.count, 0);
   if (kind === 'tasks_due') return `${plural(n, 'task', 'tasks')} due in the window.`;
-  if (kind === 'milestone') return `${plural(n, 'milestone', 'milestones')} due in the window (${MILESTONE_PREFIX}): ${these.filter((m) => m.title).map((m) => milestoneText(m.title as string, m.day)).join('; ')}.`;
+  if (kind === 'milestone') return `${plural(n, 'milestone', 'milestones')} due in the window: ${namedMilestones(these)}.`;
   if (kind === 'risk_review') return `${plural(n, 'risk review', 'risk reviews')} due in the window.`;
   if (kind === 'resource_needed_by') return `${plural(n, 'resource', 'resources')} needed in the window.`;
   return `Planned end ${dayLabel(these[0].day)}.`;
@@ -142,7 +145,7 @@ function markerRow(kind: MarkerKind, markers: TimelineMarker[]): MarkerRow {
           endPct: g.endPct,
           lane: s.lanes[i],
           count: g.count,
-          text: g.count === 1 && g.days.length === 1 && g.days[0].title ? milestoneText(g.days[0].title, g.days[0].day) : markerText(kind, g.count, g.days[0].day, g.days[g.days.length - 1].day),
+          text: kind === 'milestone' && g.days.every((d) => d.titles && d.titles.length === d.count) ? namedMilestones(g.days) : markerText(kind, g.count, g.days[0].day, g.days[g.days.length - 1].day),
           milestone: kind === 'milestone',
           labelPrefix: kind === 'milestone' ? MILESTONE_PREFIX : null,
         })),
@@ -211,8 +214,10 @@ export function barsLayout(input: {
     const key = `${kind} ${day}`;
     const seen = grouped.get(key);
     const count = (seen?.count ?? 0) + n;
-    const named = kind === 'milestone' && count === 1 ? title : undefined;
-    grouped.set(key, { kind, day, atPct: at(day), count, text: named ? milestoneText(named, day) : markerText(kind, count, day), ...(named ? { title: named } : {}) });
+    const titles = kind === 'milestone' && title ? [...(seen?.titles ?? []), title] : undefined;
+    const marker: TimelineMarker = { kind, day, atPct: at(day), count, text: markerText(kind, count, day), ...(titles ? { titles } : {}) };
+    if (titles) marker.text = namedMilestones([marker]);
+    grouped.set(key, marker);
   };
   for (const line of input.lines) {
     const kind = line.kind as MarkerKind;

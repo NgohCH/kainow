@@ -232,3 +232,16 @@ test('hiding task due dates hides the milestone markers too', () => {
   const l = barsLayout({ ...WINDOW, periods: [], lines: [dueWithMilestone('2026-12-02')], hiddenKinds: ['tasks_due'] });
   assert.deepEqual(l.markers, []);
 });
+
+test('two milestones due on one day keep both titles in the marker text and the window summary', () => {
+  const line: TimelineLine = {
+    day: '2026-12-02', kind: 'tasks_due', label: '2 tasks due',
+    detail: { done: 0, tasks: [{ id: 'a', title: 'Gate one', status: 'not_started', isMilestone: true }, { id: 'b', title: 'Gate two', status: 'not_started', isMilestone: true }] },
+  };
+  const l = barsLayout({ ...WINDOW, periods: [], lines: [line], hiddenKinds: [] });
+  assert.deepEqual(l.markers.map((m) => [m.kind, m.count]), [['milestone', 2]]);
+  const text = '◆ Milestone · Gate one · 2 Dec 2026; ◆ Milestone · Gate two · 2 Dec 2026';
+  assert.equal(l.markers[0].text, text);
+  assert.equal(l.markerRows[0].items[0].text, text);
+  assert.ok(l.summary.includes(`2 milestones due in the window: ${text}.`), l.summary);
+});

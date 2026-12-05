@@ -244,3 +244,10 @@ test('a milestone after a late task moves to the predecessor finish day', () => 
   assert.equal(m.forecastStart, '2026-11-11');
   assert.equal(m.durationDays, 0);
 });
+
+test('a milestone that starts after a task not yet overdue moves to the predecessor finish day', () => {
+  // Today Mon 9 Nov; A planned Mon 9 to Fri 13; M due Wed 11 and starts after A: M falls on Fri 13, two working days late.
+  const r = run([open('A', '2026-11-09', '2026-11-13'), milestone('M', '2026-11-11')], [after('M', 'A')], '2026-11-09');
+  const m = r.tasks.get('M')!;
+  assert.deepEqual([m.forecastStart, m.forecastFinish, m.pushedBy, m.lateDays], ['2026-11-13', '2026-11-13', 'A', 2]);
+});

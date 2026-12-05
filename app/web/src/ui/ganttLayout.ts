@@ -169,7 +169,7 @@ export function ganttLayout(reply: ScheduleReply, zoom: Zoom): GanttLayout {
     const startsAfter = r.startsAfter.flatMap((s) => (s.id !== r.id && byId.has(s.id) ? [byId.get(s.id)!.title] : []));
     const missed = milestoneLabel(r, today);
     const labels = (missed
-      ? [milestoneText(r.title, r.dueOn), missed, ...warnings]
+      ? [milestoneText(r.title, r.dueOn), ...warnings] // 'Missed' is the status word, said once
       : [r.isMilestone ? milestoneText(r.title, r.dueOn) : null, forecastText, slackText, r.noStartDate && !r.isMilestone ? 'No start date' : null, ...warnings]
     ).filter((l): l is string => l !== null);
     return {
