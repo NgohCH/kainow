@@ -236,7 +236,7 @@ export function SignIn({
       ) : (
         <Heading className={embedded ? 'box-title' : 'wordmark'}>{embedded ? 'Sign in to answer' : 'Kainow'}</Heading>
       )}
-      {notice && !embedded && <p role="status" className="notice">{notice}</p>}
+      {notice && <p role="status" className="notice">{notice}</p>}
       <p className="lede">{intro ?? 'Turn meeting notes into decisions and actions you have checked against the page.'}</p>
       {!embedded && <ProtectiveLine />}
       {refused && <p role="alert" className="warn">{refused}</p>}
