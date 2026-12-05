@@ -50,7 +50,7 @@ export class DeadlineService {
     const ctx = await this.access.context(user, projectId);
     if (!isManager(ctx) && !isLeadership(ctx)) throw new ForbiddenException(NOT_A_REVIEWER);
     const { rows } = await this.pool.query(
-      `SELECT t.id, t.title, t.depth, t.parent_id AS "parentId", t.status, t.assignee_id AS "assigneeId", COALESCE(u.display_name, '${NOT_ASSIGNED_NAME}') AS "assigneeName", ${personSql('u', 'assignee')},
+      `SELECT t.id, ${shown('t', 'task', 'title')} AS title, t.depth, t.parent_id AS "parentId", t.status, t.assignee_id AS "assigneeId", COALESCE(u.display_name, '${NOT_ASSIGNED_NAME}') AS "assigneeName", ${personSql('u', 'assignee')},
               to_char(t.due_on, 'YYYY-MM-DD') AS "previousDueOn", to_char(p.due_on, 'YYYY-MM-DD') AS "parentDueOn",
               (SELECT json_build_object('id', r.id, 'kind', r.kind, 'version', r.version, 'dueOn', v.terms ->> 'dueOn')
                  FROM change_requests r JOIN change_request_versions v ON v.request_id = r.id AND v.version = r.version

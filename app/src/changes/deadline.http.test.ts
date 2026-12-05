@@ -151,6 +151,21 @@ describe('deadline review and completion reconciliation', { skip: SKIP_NO_DB }, 
     assert.equal((await row(a)).marked, true);
   });
 
+  test('a held-but-cleaned task shows its held label on the review, not its title (D166 item 31)', async () => {
+    const a = await task({ title: 'password=hunter2 Alpha' });
+    const caseId = uuidv7();
+    await t.pool.query(
+      `INSERT INTO quarantine_cases (id, project_id, item_kind, item_id, reason, marked_length, state, waiting_for_key, reported_at, cleaned_at)
+       VALUES ($1, $2, 'task', $3, 'Reported', 8, 'cleaned', false, now(), now())`,
+      [caseId, projectId, a],
+    );
+    await t.pool.query(`UPDATE tasks SET held_case_id = $2 WHERE id = $1`, [a, caseId]);
+    await defer();
+    const screen = await deputy.request('GET', `/projects/${projectId}/deadline-review`);
+    assert.equal(screen.status, 200, JSON.stringify(screen.body));
+    assert.equal(screen.body.tasks.find((x: { id: string }) => x.id === a).title, 'Credential removed — under review');
+  });
+
   test('the PM proposes new dates while Deferred and an Owner approves some', async () => {
     const a = await task({ title: 'Alpha' });
     const b = await task({ title: 'Beta', status: 'in_progress' });

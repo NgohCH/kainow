@@ -159,6 +159,7 @@ export function DeadlineReview({ project }: { project: Project }) {
       {notice && <p role="status" className="meta">{notice}</p>}
       {!review && !error && <p className="loading">Loading</p>}
       {review && review.tasks.length === 0 && <p className="empty">No tasks are waiting for a deadline review.</p>}
+      {review && review.tasks.length > 0 && !mayPrepare && waiting.length === 0 && <p className="empty">Nothing is waiting for your approval here.</p>}
       {review && review.tasks.length > 0 && mayPrepare && (
         <div className="stat-grid">
           <StatTile label="Need a new date" value={String(open.length)} meaning={open.length > 0 ? 'review' : undefined} />
