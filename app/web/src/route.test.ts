@@ -102,7 +102,7 @@ test('isDay rejects year 0000 but accepts real days', () => {
 });
 
 test('isHomeAddress: Home and the sign-in landing places are Home; any other address on Home is a refused page (D166 item 17)', () => {
-  for (const h of ['#/', '', '#', '#/?arrange=1', '#/signed-in?returnTo=x', '#/signed-in', '#/sign-in?failed=x']) assert.equal(isHomeAddress(h), true, h);
+  for (const h of ['#/', '', '#', '#/?arrange=1', '#/signed-in?returnTo=x', '#/signed-in', '#/sign-in?failed=x', '#/setup/abc123']) assert.equal(isHomeAddress(h), true, h);
   for (const h of ['#/settings', '#/people', '#/leadership', '#/nonsense', '#/projects/x/y/z']) assert.equal(isHomeAddress(h), false, h);
   assert.equal(REFUSED_PAGE, "You can't open that page. Ask the project's Project Manager if you need it.");
 });

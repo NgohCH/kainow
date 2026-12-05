@@ -23,11 +23,11 @@ export const REFUSED_PAGE = "You can't open that page. Ask the project's Project
 
 /**
  * Whether an address is Home's own: the empty address, `#/`, and the landing places of a sign-in (`#/signed-in`,
- * `#/sign-in?failed=…`). Any other address that ends on Home is a page the person cannot open.
+ * `#/sign-in?failed=…`, `#/setup/<token>`). Any other address that ends on Home is a page the person cannot open.
  */
 export function isHomeAddress(hash: string): boolean {
   const { path } = parseRoute(hash);
-  return path === '#/' || path === '#/signed-in' || path === '#/sign-in';
+  return path === '#/' || path === '#/signed-in' || path === '#/sign-in' || path.startsWith('#/setup/');
 }
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;

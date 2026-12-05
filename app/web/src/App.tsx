@@ -420,6 +420,7 @@ export function App() {
   const [grantRead, setGrantRead] = useState(false);
   useEffect(() => {
     if (!member) return setHasGrant(false);
+    setGrantRead(false);
     let stale = false;
     api.get<{ hasGrant: boolean }>('/leadership/me').then((r) => !stale && setHasGrant(r.hasGrant), () => !stale && setHasGrant(false)).finally(() => !stale && setGrantRead(true));
     return () => {
@@ -432,6 +433,7 @@ export function App() {
   const [maintainerRead, setMaintainerRead] = useState(false);
   useEffect(() => {
     if (!member) return setMaintainer(false);
+    setMaintainerRead(false);
     let stale = false;
     api.get<{ maintainer: boolean }>('/resources/catalogue/me').then((r) => !stale && setMaintainer(r.maintainer), () => !stale && setMaintainer(false)).finally(() => !stale && setMaintainerRead(true));
     return () => {
