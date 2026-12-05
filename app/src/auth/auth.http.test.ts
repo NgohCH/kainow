@@ -27,7 +27,9 @@ describe('sign-in over HTTP', { skip: SKIP_NO_DB }, () => {
   let clock: FakeClock;
 
   async function start(patch: Partial<AppConfig> = {}): Promise<void> {
-    const config = { ...loadConfig(testEnv(testDatabaseUrl() as string)), ...patch };
+    const loaded = loadConfig(testEnv(testDatabaseUrl() as string));
+    // These tests move the clock by hours; the idle limit has its own tests (idle.http.test.ts).
+    const config = { ...loaded, auth: { ...loaded.auth, idleMinutes: 0 }, ...patch };
     const pool = new Pool({ connectionString: config.databaseUrl });
     await resetPublicSchema(pool);
     await runMigrations(pool, config.migrationsDir);
@@ -114,7 +116,7 @@ describe('sign-in over HTTP', { skip: SKIP_NO_DB }, () => {
     await call('POST', '/auth/request-code', { email: EMAIL });
     const verify = await call('POST', '/auth/verify', { email: EMAIL, code: sender.lastCode(EMAIL) });
     assert.equal(verify.status, 200);
-    assert.deepEqual(Object.keys(verify.body), ['user', 'csrfToken']);
+    assert.deepEqual(Object.keys(verify.body), ['user', 'csrfToken', 'idleMinutes']);
     assert.match(verify.body.csrfToken, /^[0-9a-f]{64}$/);
     assert.equal(verify.body.user.email, EMAIL);
 

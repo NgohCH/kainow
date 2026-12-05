@@ -26,7 +26,7 @@ export async function startSession(
   const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(now.getTime() + sessionHours * 3_600_000);
   const sessionId = uuidv7(now.getTime());
-  await c.query('INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at, method) VALUES ($1, $2, $3, $4, $5, $6)', [
+  await c.query('INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at, method, last_active_at) VALUES ($1, $2, $3, $4, $5, $6, $4)', [
     sessionId,
     user.id,
     tokenHash(token),
