@@ -98,7 +98,7 @@ test("Starts after a Ref that isn't in the file", () => {
   assert.deepEqual(r.reasons, ["Starts after a Ref that isn't in the file: X", "Starts after a Ref that isn't in the file: Y"]);
 });
 
-test('starts after lists are split on commas and semicolons', () => {
+test('starts after lists are split on semicolons only', () => {
   const r = checkRows(mk({ ...GOOD, Ref: 'A' }, { ...GOOD, Ref: 'B' }, { ...GOOD, 'Starts after': 'A; B' }), ctx);
   assert.deepEqual(r[2].startsAfterRefs, ['A', 'B']);
   assert.equal(r[2].status, 'ready');

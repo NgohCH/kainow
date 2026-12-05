@@ -188,3 +188,35 @@ test('csv: text that is not UTF-8 is refused', async () => {
 test('csv: a quotation mark that is never closed names its row', async () => {
   assert.deepEqual(await readImportFile(csv('Task\nfine\n"open, never closed\nmore\n'), 500), { error: 'A quotation mark in row 3 is never closed.' });
 });
+
+test('xlsx: an entry count that lies is refused before exceljs sees it', async () => {
+  const zeros = Buffer.alloc(30 * 1024 * 1024);
+  const zip = craftZip([['a.xml', deflateRawSync(Buffer.from('x')), 1], ['b.xml', deflateRawSync(zeros), zeros.length]]);
+  zip.writeUInt16LE(1, zip.length - 22 + 8);
+  zip.writeUInt16LE(1, zip.length - 22 + 10);
+  const r = await neverLoaded(() => readImportFile({ originalname: 'a.xlsx', buffer: zip }, 500));
+  assert.ok('error' in r);
+});
+
+test('xlsx: bytes before the first part are refused before exceljs sees it', async () => {
+  const good = craftZip([['a.xml', deflateRawSync(Buffer.from('x')), 1]]);
+  const r = await neverLoaded(() => readImportFile({ originalname: 'a.xlsx', buffer: Buffer.concat([Buffer.alloc(64, 0x41), good]) }, 500));
+  assert.deepEqual(r, { error: "This file isn't a readable .xlsx file." });
+});
+
+test('xlsx: a part that declares 1 byte but holds 30 MB is refused before exceljs sees it', async () => {
+  const zeros = Buffer.alloc(30 * 1024 * 1024);
+  const r = await neverLoaded(() => readImportFile({ originalname: 'a.xlsx', buffer: craftZip([['b.xml', deflateRawSync(zeros), 1]]) }, 500));
+  assert.deepEqual(r, { error: "This file isn't a readable .xlsx file." });
+});
+
+test('xlsx: a hidden part between the listed parts is refused before exceljs sees it', async () => {
+  const a = craftZip([['a.xml', deflateRawSync(Buffer.from('x')), 1]]);
+  const eocd = a.subarray(a.length - 22);
+  const dirStart = a.length - 22 - 46 - 'a.xml'.length;
+  const withGap = Buffer.concat([a.subarray(0, dirStart), Buffer.alloc(100, 0x42), a.subarray(dirStart)]);
+  withGap.writeUInt32LE(dirStart + 100, withGap.length - 22 + 16);
+  assert.equal(eocd.length, 22);
+  const r = await neverLoaded(() => readImportFile({ originalname: 'a.xlsx', buffer: withGap }, 500));
+  assert.deepEqual(r, { error: "This file isn't a readable .xlsx file." });
+});
