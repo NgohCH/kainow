@@ -2,7 +2,11 @@
 // assignee lookup is passed in.
 import { MAX_START_LINKS } from '../forecast/links';
 import { parseEstimate } from '../records/estimate';
+import { MAX_TASK_DESCRIPTION } from '../records/task-description';
 import type { RawRow } from './parse';
+
+/** A task's wording is up to this long, as for a task proposed by hand. */
+export const MAX_IMPORT_TITLE = 2000;
 
 export type AssigneeCheck =
   | { kind: 'member'; userId: string }
@@ -91,6 +95,8 @@ export function checkRows(rows: RawRow[], ctx: { hoursPerDay: number; resolveAss
 
     const title = cell(r, 'Task');
     if (!title) reasons.push('Task missing');
+    else if (title.length > MAX_IMPORT_TITLE) reasons.push(`Task is too long (up to ${MAX_IMPORT_TITLE.toLocaleString('en-US')} characters)`);
+    if (cell(r, 'Description').length > MAX_TASK_DESCRIPTION) reasons.push(`Description is too long (up to ${MAX_TASK_DESCRIPTION.toLocaleString('en-US')} characters)`);
 
     const email = cell(r, 'Assignee email').toLowerCase();
     let note: string | null = null;

@@ -16,6 +16,7 @@ import { ExtractionModule } from './extraction/extraction.module';
 import type { ExtractionQueue } from './extraction/queue';
 import { GoLiveModule } from './golive/golive.module';
 import { HistoryModule } from './history/history.module';
+import { ImportsModule } from './imports/imports.module';
 import { NotesModule } from './notes/notes.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { DigestsModule } from './digests/digests.module';
@@ -107,6 +108,7 @@ export class AppModule {
         discussion,
         AssistModule.register(options.assistQueue),
         HistoryModule,
+        ImportsModule,
         QuarantineModule,
         DashboardsModule,
         HomeModule,

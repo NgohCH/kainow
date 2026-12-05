@@ -118,7 +118,7 @@ WITH hits AS (
      -- A register entry (title, report type, categories; never file content) is found by those who may read it (spec 4.7):
      -- not Deleted, held or Withdrawn, and within its audience. An output in access review is confirmed again below.
      AND (d.kind <> 'output' OR EXISTS (SELECT 1 FROM outputs ho WHERE ho.id = d.item_id AND ${outputListedSql('ho', user, '$3')}))
-     AND (d.kind <> 'human_proposal' OR EXISTS (SELECT 1 FROM human_proposals hh WHERE hh.id = d.item_id AND hh.held_case_id IS NULL))
+     AND (d.kind <> 'human_proposal' OR EXISTS (SELECT 1 FROM human_proposals hh WHERE hh.id = d.item_id AND hh.held_case_id IS NULL AND hh.review_status <> 'withdrawn'))
 ), best AS (
   SELECT DISTINCT ON (project_id, kind, item_id) * FROM hits
    -- Current wording first; among it, the item's own row (no match note) before a title or an answer row; then a
