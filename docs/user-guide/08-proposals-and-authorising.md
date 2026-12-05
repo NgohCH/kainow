@@ -90,7 +90,9 @@ Anyone with a role in the project can propose something while the project is Dra
    - a **Description**;
    - **Who (optional)** and **By when (optional)**, as free text;
    - a **Planned start**;
-   - the tasks it **Starts after**.
+   - the tasks it **Starts after**;
+   - an **Estimate**, such as "6 h" or "1.5 d" (see [Estimates](07-tasks-and-subtasks.md#estimates));
+   - **Repeats**, to make it a repeating task (see [Repeating tasks](07-tasks-and-subtasks.md#repeating-tasks)).
 4. Choose **Propose**. "Proposed. The Owner or a Sponsor reviews it."
 
 The proposal appears in the **Reviews** page and **Needs you** of the project's Owner and Sponsors (while the project is Planned or Active), as "Authorise a proposal: …". An AI run's waiting proposals appear there too, as one row such as "Review 3 proposals from Kick-off notes".
@@ -107,7 +109,7 @@ The form, **Authorise this proposal**, depends on the kind:
 
 | Kind | Fields |
 | --- | --- |
-| **Task** | **Accountable person** (required), **Due date** (required), **Planned start (optional)**, **Starts after (optional)**, **Description (optional)**. "The notes name: …" reminds you who the notes named. |
+| **Task** | **Accountable person** (required), **Due date** (required), **Planned start (optional)**, **Starts after (optional)**, **Estimate**, **Description (optional)**. "The notes name: …" reminds you who the notes named. |
 | **Question** | **Requester (who needs the answer)**. It defaults to you. |
 | **Risk** | **Severity** (Low, Medium, High or Critical), **Risk Responsible Person (optional)**. |
 | **Decision** | **Rationale (optional)**. |
@@ -120,6 +122,8 @@ More about the task fields:
 
 Choose **Authorise**. The record appears on the **Work** tab, linked both ways to its proposal and to the passage it came from.
 
+For a repeating task the form says "Repeats …. The due date is the first copy's." and the date is labelled **First due date**. The planned start, the **Starts after** list and the subtask choices are switched off. Authorising it authorises the whole series.
+
 **Reject** on an AI proposal (or **r** on the review screen) opens a small form with a **Reason (optional)** box (up to 500 characters). The reason is shown on the rejected proposal, where other reviewers can read it. Choose **Reject** to reject it, or **Cancel** (or press Escape) to go back. Rejecting a person's proposal also asks for a **Reason**. A rejected AI proposal can still be authorised later. A rejected person's proposal cannot: "This proposal was rejected."
 
 ### Authorise several
@@ -131,6 +135,46 @@ When more than one person's action proposal is waiting, the Owner or a Sponsor s
 3. Choose **Authorise … actions**.
 
 Each is authorised on its own: one that fails does not undo the others. The result says, for example, "4 of 5 accepted", and names the one that failed and why.
+
+## Reviewing an imported batch
+
+Tasks imported from a spreadsheet (see [Importing tasks](05-projects.md#importing-tasks)) are not listed one by one under **Proposals from people**. They sit together under **Imported task lists** on the Proposals tab, one line for each file:
+
+> Imported from tasks.xlsx · 48 tasks · by Aisyah Rahman, 5 Dec 2026, 10:00 am
+
+Under it Kainow says what is left, for example "48 waiting for approval." When the project needs more than one approval it adds "1 of 2 approvals given." After you approve, it says "You have approved this import."
+
+The Owner or a Sponsor chooses **Review import**. The Project Manager and Deputies can **Withdraw this import** (see below).
+
+### Authorising the whole batch
+
+**Review import** opens a table, **Tasks waiting in this import**. Each row shows its **Line**, **Task**, **Assignee**, **Due date**, **Planned start**, **Estimate** and **Starts after**, and **◆ Milestone** where it is one. You cannot change anything here: the file's values are the terms, and you authorise exactly what you see.
+
+1. Tick **Leave out** on any task that should stay waiting. A task that starts after a task you leave out waits as well.
+2. Choose **Authorise 46 tasks** (the number is the tasks not left out).
+
+Kainow does it in one step. Rows that start after others are made after them. Afterwards it lists each row:
+
+- **Authorised**: "It is now on the Work tab."
+- **Waiting for more approvals**: "Another Owner or Sponsor can approve it."
+- **Not authorised**, with the reason, for example when the assignee's invitation cannot be sent. That row stays waiting. Every row that starts after it stays waiting too and says "Waits for row 4".
+- **Left out**: "It stays waiting for a later decision."
+
+The summary reads, for example, "12 authorised, 2 waiting for more approvals, 1 not authorised, 3 left out." No task is made with a link dropped. When a held row is authorised later, the rows waiting for it can be authorised with their links.
+
+Tasks left out stay as proposals in the batch. Choose **Review import** again to authorise them, or correct, reject or withdraw them one at a time.
+
+**More than one approval.** Each approver approves the batch once. The tasks are made when the count is met, and each task's history names every approver. While the project is a Draft, "Imported tasks are authorised once the project is Planned or Active."
+
+### Correcting, rejecting and withdrawing one task
+
+Under **Correct, reject or withdraw a single task (N)**, each waiting row has:
+
+- **Correct**: change the **Task**, **Due date** or **Assignee**, give a **Reason**, and choose **Save the correction**. The Project Manager, the Owner or a Sponsor can do this.
+- **Reject**: for the Owner or a Sponsor. It asks for a **Reason**.
+- **Withdraw**: for the person who imported it, the Project Manager or a Deputy.
+
+A correction sets aside every approval already given to the batch, and Kainow says so: "This import changed after 2 approvals. It needs approving again." (For one approval: "This import changed after 1 approval. It needs approving again.") The Overview's **History** box lists imports, corrections and withdrawals under **Imports and corrections**.
 
 ## How many approvals a project needs
 
@@ -160,6 +204,20 @@ Each is authorised on its own: one that fails does not undo the others. The resu
 > **Kainow says:** "This person already has a Member appointment here; extend or restore it on the People tab, then choose them."
 
 > **Kainow says:** "Only the Project Manager, Owner or a Sponsor can edit proposals, and not while the project is Deferred or Closed."
+
+> **Kainow says:** "This import changed after 2 approvals. It needs approving again."> **Why:** someone corrected a task in the batch, so the approvals given to the old version no longer count.> **What to do:** approve the batch again.
+
+> **Kainow says:** "Imported tasks are authorised once the project is Planned or Active."
+
+> **Kainow says:** "Waits for row 4"> **Why:** this task starts after row 4 of the file, and row 4 has no task yet because it was left out or could not be authorised.
+
+> **Kainow says:** "Only an Owner or Sponsor of this project can approve."
+
+> **Kainow says:** "Some rows to leave out are not waiting rows of this import. Load the import again and choose again."
+
+> **Kainow says:** "Only an imported proposal waiting for approval can be corrected here." · "Only an imported proposal waiting for approval can be withdrawn here."
+
+> **Kainow says:** "Only the person who imported these tasks, the Project Manager or a Deputy can withdraw them." · "Nothing in this import is waiting for approval." · "This proposal was withdrawn."
 
 > **Kainow says:** "Give a reason for changing the type."
 

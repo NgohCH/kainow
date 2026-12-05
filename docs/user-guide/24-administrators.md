@@ -83,6 +83,7 @@ Choose a box to open its page. Each page starts with **At a glance**, then one b
 | **Approvals** | **Approvals needed**: 1, 2 or 3 (default 1). **Let a project's Owners and Sponsors set their own count** (default off). When you change the count, you choose whether waiting requests **keep** their approvals or **restart**. |
 | **Reminders and email** | **Day counting**: Working Days (default) or Calendar Days. **Working weekdays** (Monday to Friday). **Holidays**. **Reminder days before the due date** (default 7, 1). **Escalation delay** after the due date (default 3 days, 1–10). How often Kainow checks for notices (default every 15 minutes). **What projects may change for themselves**: the calendar, the reminders, the action-item email schedule (all off by default). You can preview a change before saving it. |
 | **Access and records** | **Automatic archive delay after closing** (12 months; 1–60). **Audit/Oversight default grant length** (30 days; 1–90). **Audit/Oversight maximum length per grant or extension** (90 days; 1–365). **Project invitations** validity (7 days; 1–30). **Allow external partners** (off). **Analytics export allowed** (on). **Project exports allowed** (off). Changing the archive delay first shows which Closed projects would be archived or unarchived. |
+| **Task settings** | **Hours in a working day** (default 8; 1 to 24): what "1 d" means when someone writes an estimate in days. Estimates already saved stay as they are. **Most rows in one import** (default 500; 1 to 2,000): a spreadsheet with more rows than this is refused. Choose the numbers, give a **Reason for the change** and choose **Save**. The page keeps a **Change history**. |
 | **Resources and finance** | The shared **resource catalogue** and who else may maintain it; **Projects may manage their own finance settings** (on); **Enabled currencies** (MYR, SGD, USD); **Default currency** (MYR); **Default warning thresholds** (80% and 100%). |
 | **Sign-in** | Microsoft and Google sign-in, everyday emailed codes, and the External partners state. See [Sign-in and external partners](#sign-in-and-external-partners). |
 | **Report types** | The kinds of report people file outputs under; the name is also the folder name. Seven come ready-made: Status reports, Decisions and actions, Risk summaries, Specifications, Minutes, Exports, Other. |
@@ -196,6 +197,8 @@ A reviewer with a grant may also **Release unchanged** when the text was not a s
 
 > **Kainow says:** "This person's email address is not on one of the organisation's approved domains."\
 > **Why:** only a person at one of the organisation's email domains can be changed to from the organisation.
+
+> **Kainow says:** "Hours in a working day must be 1–24, with at most two decimals." · "Most rows in one import must be a whole number, 1–2000."> **Why:** the Task settings page checks both numbers before it saves.
 
 > **Kainow says:** "The safe floor must be lower than the free space on the database disk now, or Kainow would turn read-only at once."
 

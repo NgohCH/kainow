@@ -174,6 +174,96 @@ If you open a page you are not allowed to see, Kainow shows your Home with the m
 
 > **Kainow says:** "Only the assignee, the Project Manager, a Deputy, an Owner or a Sponsor can propose changes to this task."
 
+## Milestones and estimates
+
+> **Kainow says:** "A milestone has no subtasks. Make it an ordinary task first."\
+> **Why:** a milestone is one point in time. **What to do:** make it an ordinary task, then add subtasks.
+
+> **Kainow says:** "Milestones have no planned start"\
+> **Why:** a milestone has a due date and nothing else. **What to do:** clear the planned start in the same change that marks it.
+
+> **Kainow says:** "A subtask cannot be a milestone." · "Only a task can be a milestone." · "A parent project's shared items cannot be milestones." · "A shared task from the parent project can't be a milestone." · "Choose whether this is a milestone."
+
+> **Kainow says:** "Write an estimate in hours or days, such as 6 h or 1.5 d." · "An estimate must be more than 0 and at most 9999 hours."
+
+> **Kainow says:** "Only a task can have an estimate." · "A parent project's shared items cannot have an estimate."
+
+> **Kainow says:** "Change at least one of the wording, the description, the assignee, the due date, the planned start, the tasks it starts after, the milestone mark or the estimate."
+
+See [Tasks and subtasks](07-tasks-and-subtasks.md#milestones).
+
+## Importing tasks
+
+> **Kainow says:** "Importing tasks is open for 24 hours after a project is created. Propose tasks one at a time instead."\
+> **Why:** the window has closed, for good.
+
+> **Kainow says:** "Only the Project Manager or a Deputy can import tasks, and not while the project is Deferred or Closed."
+
+> **Kainow says:** "A parent project has no tasks of its own. Propose the work as a shared item: each sub-project receives a copy."
+
+> **Kainow says:** "Choose an .xlsx or .csv file." · "The file is larger than 2 MB." · "This file isn't a readable .xlsx file." · "The file has no visible sheet." · "Save the file as CSV UTF-8 and try again." · "The first row needs a "Task" heading."\
+> **What to do:** download the template and use its headings. Save the file as .xlsx or as CSV UTF-8.
+
+> **Kainow says:** "The spreadsheet expands to more than 20 MB. Save it with fewer sheets or rows, or as .csv." · "The spreadsheet has too many parts to read. Save it again as a plain .xlsx or .csv."
+
+> **Kainow says:** "The file has more than 500 rows. Split it, or ask an Enterprise Administrator about the limit."
+
+> **Kainow says:** "No rows are ready to import. Fix the rows listed and try again."
+
+> **Kainow says:** "Imported tasks are authorised once the project is Planned or Active."\
+> **Why:** nothing can be authorised in a Draft.
+
+> **Kainow says:** "This import changed after 2 approvals. It needs approving again." (for one approval: "…after 1 approval…")\
+> **Why:** someone corrected a task in the batch, so earlier approvals no longer count.
+
+> **Kainow says:** "Waits for row 4"\
+> **Why:** this task starts after row 4 of the file, and that row has no task yet.
+
+> **Kainow says:** "Some rows to leave out are not waiting rows of this import. Load the import again and choose again."
+
+> **Kainow says:** "Only an imported proposal waiting for approval can be corrected here." · "Only an imported proposal waiting for approval can be withdrawn here."
+
+> **Kainow says:** "Only the person who imported these tasks, the Project Manager or a Deputy can withdraw them." · "Nothing in this import is waiting for approval." · "This proposal was withdrawn."
+
+The reasons a spreadsheet row "Needs fixing" are listed in [Projects](05-projects.md#importing-tasks), for example "Due date missing", "Ref used twice: A3" and "These rows start after each other in a circle: 4, 9, 12".
+
+## Changing many tasks at once
+
+> **Kainow says:** "Only the Project Manager or a Deputy can change many tasks at once, and only while the project is Active."
+
+> **Kainow says:** "Choose at most 100 tasks."
+
+> **Kainow says:** "None of the chosen tasks can be changed this way."\
+> **Why:** every chosen task was left out. **Check** gives the reason for each: "Has a change waiting already", "Planned start would be after the due date", "Milestones have no planned start", "Finished", "Has no planned start to move" or "Cancelled along with its parent task".
+
+> **Kainow says:** "Choose the tasks to change." · "Choose what to change." · "Choose the new assignee." · "Give either a new date or a number of working days to move by." · "A reason is required."
+
+See [Changing approved work](09-changing-approved-work.md#changing-many-tasks-at-once).
+
+## Repeating tasks
+
+> **Kainow says:** "A repeating task can't be a milestone." · "A repeating task can't have subtasks." · "A repeating task can't have a planned start." · "A repeating task can't start after other tasks."
+
+> **Kainow says:** "Only an action can repeat." · "Choose how often it repeats."
+
+> **Kainow says:** "Choose the days of the week it repeats on." · "Choose a day of the month from 1 to 28, or the last working day." · "Choose how many working days apart, from 1 to 60." · "Choose one end: until a date, or a number of times." · "Create each copy 0 to 30 working days before it's due."
+
+> **Kainow says:** "A repeating task can make at most 104 copies." · "A repeating task can make at most 104 copies. Choose an earlier end date."\
+> **Why:** one repeating task makes at most 104 copies. The first is for a number of times, the second for an end date.
+
+> **Kainow says:** "Choose a first due date that is not in the past." · "Choose an end date on or after the first due date."\
+> **Why:** the Owner or a Sponsor sees these when authorising. The first due date is the one chosen there, moved to the working day before it if it falls on a day off.
+
+> **Kainow says:** "Only the Project Manager, a Deputy, an Owner or a Sponsor can change or stop a repeating task."
+
+> **Kainow says:** "This repeating task has ended. Propose a new repeating task instead."
+
+> **Kainow says:** "Change at least one of the assignee, the estimate, the rule, the end, the lead time, the title or the description."
+
+> **Kainow says:** "A parent project has no tasks of its own. Propose the work as a shared item: each sub-project receives a copy."
+
+See [Repeating tasks](07-tasks-and-subtasks.md#repeating-tasks).
+
 ## Questions and risks
 
 > **Kainow says:** "Answered is not Resolved: the requester, Project Manager or a Deputy confirms the answer."\
@@ -271,10 +361,17 @@ The tables below show Kainow's defaults. Some depend on settings your Administra
 | Correct an AI proposal | Project Manager, Owner, Sponsor |
 | Propose something | Anyone with a role in the project |
 | Authorise or reject a proposal | Owner, Sponsor |
-| Propose a change to a task, add a subtask, propose cancellation | The assignee, Project Manager, Deputy, Owner, Sponsor |
+| Propose a change to a task (its estimate and milestone mark included), add a subtask, propose cancellation | The assignee, Project Manager, Deputy, Owner, Sponsor |
 | Approve or reject a change | Owner, Sponsor |
 | How many approvals are needed | 1 by default; 2 or 3 if the Administrator sets it† |
 | Withdraw a waiting change | The person who proposed it, or the Project Manager |
+| Import tasks from a spreadsheet (first 24 hours after the project is created) | Project Manager, Deputy |
+| Authorise an imported batch, or reject one imported task | Owner, Sponsor |
+| Correct an imported task | Project Manager, Owner, Sponsor |
+| Withdraw an import, or one imported task | The person who imported it, Project Manager, Deputy |
+| Change many tasks at once (Active project; up to 100) | Project Manager, Deputy |
+| Approve a many-task change | Owner, Sponsor |
+| Change or stop a repeating task | Project Manager, Deputy, Owner, Sponsor (approved by the Owner or a Sponsor) |
 
 ### Tasks, questions, risks, decisions
 

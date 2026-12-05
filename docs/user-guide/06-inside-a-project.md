@@ -67,7 +67,7 @@ From top to bottom:
 
 1. **Needs attention in this project.** Your own Needs you items for this project. "Nothing in this project needs you now." when there are none.
 2. **Stage.** The project's stages as a flow: ✓ done, ● current (with how many days), ○ still to do. Then the substage, the **Planned end**, and the **Forecast** ("Forecast finish … (planned end …)" with **See the Gantt chart**) when Kainow has one.
-3. **Tasks.** A bar of completed, in progress, blocked and not started tasks, and **Open Work**.
+3. **Tasks.** A bar of completed, in progress, blocked and not started tasks, and **Open Work**. Under the bar: "Next milestone: Go live, 13 Nov 2026 (in 3 working days)" or "No milestones"; "Missed milestones: 2", which opens the **Work** tab at **Missed milestones**; and, when tasks have estimates, "Estimated effort: 42 d open · 18 d done · 6 tasks without an estimate". See [Milestones](07-tasks-and-subtasks.md#milestones) and [Estimates](07-tasks-and-subtasks.md#estimates).
 4. **Due in the next 14 days.** The unfinished tasks due soon, with their assignee and status.
 5. **About.** The purpose, departments, planned end and, once closed, the outcome. **Edit details** lets the Project Manager, Owner or a Sponsor change the name, purpose and planned end (not while Deferred or Closed). Only an Enterprise Administrator can move a project to another department.
 6. **Figures**:
@@ -78,7 +78,7 @@ From top to bottom:
    - **About these figures** explains what was counted.
 7. **Change the project.** The buttons that move the project between statuses, such as **Move to Planned**, **Make Active**, **Defer**, **Resume**, **Close** and **Reopen**. For the Project Manager, while the project is Active, there is also **Change stage**. See [A project's life](19-project-lifecycle.md).
 8. **Closing and reviews.** Items flagged after a decision changed, tasks waiting for new due dates, **Prepare closure**, and whether the Project Manager may close the project.
-9. **History.** Every stage period and status change, with who made it and why.
+9. **History.** Every stage period and status change, with who made it and why. Under **Imports and corrections** it also lists task imports, their authorisation, corrections and withdrawals, and "The import window closed."
 
 Depending on your role, further boxes appear on the Overview. These include held items, deletion delegation, approvals, action-item email, email delivery, archiving and the department move. Each is described in its own chapter.
 

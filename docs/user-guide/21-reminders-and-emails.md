@@ -53,6 +53,8 @@ Completed and cancelled tasks, tasks waiting for a deadline review, and shared c
 
 **Mentions** are the one notice that isn't about a task or risk. The bell shows it at once, in any project state. By email it is not urgent: with the default choice it comes in your daily email, and with **Every notice immediately** at the next sweep. Like other notice emails, it waits while the project is not Active. If the message is hidden, deleted or held for a security check before the email goes, or you can no longer read the thread, the email is not sent. See [Discussion and meetings](12-discussion-and-meetings.md#mentioning-someone).
 
+**A repeating task's skipped copy** is one more notice that isn't about a due date. When a copy cannot be made because its assignee can no longer be assigned tasks, the Project Manager and Deputies get one bell notice a day for that series: "Library refurbishment: a copy of the repeating task 'Weekly stock check' was not made. Jo Tan can no longer be assigned tasks here; change the assignee." It is never emailed. See [Repeating tasks](07-tasks-and-subtasks.md#repeating-tasks).
+
 **While a project is Deferred or Closed**, reminders and escalations stop. When it becomes Active again, the Project Manager and each person with open tasks get one summary of the work to check, not a backlog of missed notices. Reminders restart from the new approved due dates.
 
 ## The action-item email
