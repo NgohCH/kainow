@@ -9,7 +9,7 @@ import type { ProjectContext } from '../projects/access.service';
 import { readEffortHours } from '../records/estimate';
 import type { RecordsService } from '../records/records.service';
 import { readTaskDescription } from '../records/task-description';
-import { type End, type Recurrence, type Rule, END_BEFORE_FIRST, dueDates, readRecurrence } from './rules';
+import { type End, type Recurrence, type Rule, END_BEFORE_FIRST, dueDates, readRecurrence, sameEnd, sameRule } from './rules';
 import { addSeriesEvent, listNames } from './series-handlers';
 
 export const SERIES_NOTHING_CHANGED = 'Change at least one of the assignee, the estimate, the rule, the end, the lead time, the title or the description.';
@@ -24,7 +24,7 @@ const reasonOf = (terms: Record<string, unknown>): string => {
   if (r === '') throw new BadRequestException(REASON_NEEDED);
   return r;
 };
-const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const sameRecurrence = (a: Recurrence, b: Recurrence) => sameRule(a.rule, b.rule) && sameEnd(a.end, b.end) && a.leadDays === b.leadDays;
 const endOf = (target: Row): End => (target.untilOn ? { until: target.untilOn as string } : { count: target.max_count as number });
 const recurrenceOf = (target: Row): Recurrence => ({ rule: target.rule as Rule, end: endOf(target), leadDays: target.lead_days as number });
 
@@ -78,7 +78,7 @@ export function seriesChangeHandlers(deps: { records: RecordsService }): ChangeH
       if (terms.recurrence !== undefined && terms.recurrence !== null) {
         const next = recurrenceFrom(target, terms.recurrence);
         const now = recurrenceOf(target);
-        if (!sameJson(next, now)) {
+        if (!sameRecurrence(next, now)) {
           // Checked as authorising checks it: an end before the first due date, or an "until" over 104 copies, is refused.
           const { cal } = await loadEffective(c, ctx.project.id);
           if (dueDates(next.rule, target.firstDue as string, next.end, cal).length === 0) throw new BadRequestException(END_BEFORE_FIRST);
@@ -118,8 +118,8 @@ export function seriesChangeHandlers(deps: { records: RecordsService }): ChangeH
       if (effortHours !== effortBefore) detail.effortHours = { from: effortBefore, to: effortHours };
       const before = recurrenceOf(target);
       const after = (terms.recurrence ?? before) as Recurrence;
-      if (!sameJson(after.rule, before.rule)) detail.rule = { from: before.rule, to: after.rule };
-      if (!sameJson(after.end, before.end)) detail.end = { from: before.end, to: after.end };
+      if (!sameRule(after.rule, before.rule)) detail.rule = { from: before.rule, to: after.rule };
+      if (!sameEnd(after.end, before.end)) detail.end = { from: before.end, to: after.end };
       if (after.leadDays !== before.leadDays) detail.leadDays = { from: before.leadDays, to: after.leadDays };
       const title = typeof terms.title === 'string' ? terms.title : (target.title as string);
       if (title !== target.title) detail.title = { from: target.title, to: title };
@@ -134,7 +134,7 @@ export function seriesChangeHandlers(deps: { records: RecordsService }): ChangeH
         ],
       );
       const parts = Object.keys(detail).map((k) => PART_WORDS[k] ?? k);
-      await addSeriesEvent(c, target.id as string, 'amended', `Changed the ${listNames(parts)}: ${terms.reason as string}`, { ...detail, requestId: request.id }, by.id, at);
+      await addSeriesEvent(c, target.id as string, 'amended', parts.length > 0 ? `Changed the ${listNames(parts)}: ${terms.reason as string}` : `Approved, already as asked: ${terms.reason as string}`, { ...detail, requestId: request.id }, by.id, at);
       await writeAudit(c, { at, action: 'series.amended', actorUserId: by.id, subjectType: 'project', subjectId: ctx.project.id, detail: { seriesId: target.id, requestId: request.id, fields: Object.keys(detail) } });
       return { record: { kind: 'series', id: target.id as string }, ...(deliver ? { deliver } : {}) };
     },

@@ -35,7 +35,7 @@ import { insertHumanProposal } from './human-proposal';
 import { ESTIMATE_FOR_ACTIONS, ESTIMATE_NOT_ON_PARENT, readEffortHours } from './estimate';
 import { MILESTONE_FOR_ACTIONS, MILESTONE_NOT_ON_PARENT, checkMilestone, readMilestone } from './milestone';
 import { loadTaskSettings } from '../organisation/task-settings';
-import { REPEATING_FOR_ACTIONS, REPEATING_NOT_MILESTONE, REPEATING_NO_START_LINKS, REPEATING_NO_SUBTASKS, type Rule, describeRule, readRecurrence } from '../series/rules';
+import { REPEATING_FOR_ACTIONS, REPEATING_NOT_MILESTONE, REPEATING_NO_START_LINKS, REPEATING_NO_PLANNED_START, REPEATING_NO_SUBTASKS, type Rule, describeRule, readRecurrence } from '../series/rules';
 import { createSeries } from '../series/series-handlers';
 import { seriesChangeHandlers } from '../series/change-handlers';
 import { type ProposalLink, proposalLinks } from './proposal-links';
@@ -107,6 +107,8 @@ const originColumns = (o: Origin) => ('itemId' in o ? { item: o.itemId, proposal
 export interface NewTask {
   parentId: string | null; depth: number; title: string; description?: string | null; assigneeId: string; ownerAsWritten: string | null; dueOn: string; invitationId: string | null;
   origin: Origin | null; followsTaskId?: string | null; plannedStart?: string | null; isMilestone?: boolean; effortHours?: number | null; seriesId?: string | null; seriesOn?: string | null;
+  /** When it was authorised, if not `at`: a repeating task's copy takes the series' time (spec §8). */
+  authorisedAt?: Date;
 }
 
 /**
@@ -122,7 +124,7 @@ export async function insertTaskRow(c: PoolClient, ctx: ProjectContext, t: NewTa
   await c.query(
     `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, owner_as_written, due_on, invitation_id, origin_item_id, origin_proposal_id, authorised_by, authorised_at, follows_task_id, description, planned_start, is_milestone, effort_hours, series_id, series_on)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
-    [id, ctx.project.id, t.parentId, t.depth, t.title, t.assigneeId, t.ownerAsWritten, t.dueOn, t.invitationId, o.item, o.proposal, user.id, at, t.followsTaskId ?? null, t.description ?? null, t.plannedStart ?? null, t.isMilestone === true, t.effortHours ?? null, t.seriesId ?? null, t.seriesOn ?? null],
+    [id, ctx.project.id, t.parentId, t.depth, t.title, t.assigneeId, t.ownerAsWritten, t.dueOn, t.invitationId, o.item, o.proposal, user.id, t.authorisedAt ?? at, t.followsTaskId ?? null, t.description ?? null, t.plannedStart ?? null, t.isMilestone === true, t.effortHours ?? null, t.seriesId ?? null, t.seriesOn ?? null],
   );
   await c.query(`INSERT INTO task_events (id, task_id, kind, to_status, note, actor_id, at) VALUES ($1, $2, 'authorised', 'not_started', $3, $4, $5)`, [
     uuidv7(at.getTime()), id, note, user.id, at,
@@ -378,6 +380,8 @@ export class RecordsService {
           if (isMilestone) throw new BadRequestException(REPEATING_NOT_MILESTONE);
           if (subs.length > 0) throw new BadRequestException(REPEATING_NO_SUBTASKS);
           if (startsAfter.length > 0) throw new BadRequestException(REPEATING_NO_START_LINKS);
+          // A copy's dates come from the series alone: a planned start would be dropped, so it is refused.
+          if (plannedStart !== null) throw new BadRequestException(REPEATING_NO_PLANNED_START);
           const made = await createSeries(
             this, c, ctx,
             { proposalId: (origin as { proposalId: string }).proposalId, title: content.text, description, assigneeId: who.userId, invitationId: who.invitationId, effortHours, recurrence: readRecurrence(proposed.recurrence), firstDue: dueOn, requestId },
@@ -508,6 +512,7 @@ export class RecordsService {
       if (isMilestone) throw new BadRequestException(REPEATING_NOT_MILESTONE);
       if (Array.isArray(input.subtasks) && input.subtasks.length > 0) throw new BadRequestException(REPEATING_NO_SUBTASKS);
       if (startsAfter.length > 0) throw new BadRequestException(REPEATING_NO_START_LINKS);
+      if (plannedStart !== null) throw new BadRequestException(REPEATING_NO_PLANNED_START);
     }
     const opt = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim().slice(0, 200) : null);
     const at = this.now();

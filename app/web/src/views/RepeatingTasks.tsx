@@ -6,7 +6,7 @@ import { estimateText, formatEstimate, readEstimateBox } from '../estimate.ts';
 import { formatWhen } from '../format.ts';
 import type { PersonMark } from '../person.ts';
 import {
-  type Recurrence, type RecurrenceForm, type SeriesEnd, type SeriesRule, WEEKDAY_CHOICES, describeRule, readRecurrenceForm, recurrenceForm, untilWarning,
+  type Recurrence, type RecurrenceForm, type SeriesEnd, type SeriesRule, WEEKDAY_CHOICES, describeRule, readRecurrenceForm, recurrenceForm, sameRecurrence, untilWarning,
 } from '../series.ts';
 import { PersonName } from '../ui/PersonName.tsx';
 import { Assignee, DescriptionField, type Person, who } from './AuthoriseForm.tsx';
@@ -58,7 +58,7 @@ export function RepeatsFields({ value, onChange, start }: { value: RecurrenceFor
       </label>
       {value.every === 'week' && (
         <fieldset>
-          <legend>On</legend>
+          <legend>Repeats on</legend>
           {WEEKDAY_CHOICES.map((d) => (
             <label key={d.day} className="choice">
               <input
@@ -249,7 +249,7 @@ function ChangeSeriesForm({
     if (hours.hours !== series.effortHours) terms.effortHours = hours.hours;
     if (title.trim() !== series.title) terms.title = title.trim();
     if ((description.trim() || null) !== series.description) terms.description = description;
-    if (JSON.stringify(read.recurrence) !== JSON.stringify(before)) terms.recurrence = read.recurrence;
+    if (!sameRecurrence(read.recurrence, before)) terms.recurrence = read.recurrence;
     await onSubmit(terms);
   }
 

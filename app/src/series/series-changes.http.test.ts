@@ -163,4 +163,25 @@ describe('Repeating tasks: changing and stopping a series (D163)', { skip: SKIP_
     const r = await change(owner, 'stop_series', { reason: 'Later' });
     assert.equal(r.status, 409, JSON.stringify(r.body));
   });
+
+  test('a monthly or every-N series: the same rule (stored with its keys reordered) is no change; a title alone changes the title only', async () => {
+    for (const recurrence of [
+      { rule: { every: 'month', day: 1 }, end: { count: 6 }, leadDays: 5 },
+      { rule: { every: 'working_days', n: 3 }, end: { until: '2027-03-31' }, leadDays: 2 },
+    ]) {
+      const p = await pm.request('POST', `/projects/${projectId}/proposals`, { kind: 'action', text: 'Meter reading', recurrence });
+      assert.equal(p.status, 201, JSON.stringify(p.body));
+      const a = await owner.request('POST', `/proposals/${p.body.proposal.id}/authorise`, { assigneeId: ids.ann, dueOn: '2026-12-01' });
+      assert.equal(a.status, 201, JSON.stringify(a.body));
+      seriesId = a.body.record.id;
+      const stored = (await t.pool.query(`SELECT rule::text AS r FROM task_series WHERE id = $1`, [seriesId])).rows[0].r as string;
+      assert.ok(!stored.startsWith('{"every"'), `jsonb reorders the keys: ${stored}`);
+      const same = await change(owner, 'amend_series', { recurrence, reason: 'No change' });
+      assert.deepEqual([same.status, same.body.message], [409, 'Change at least one of the assignee, the estimate, the rule, the end, the lead time, the title or the description.']);
+      const title = await change(owner, 'amend_series', { recurrence, title: 'Meter readings', reason: 'Plural' });
+      assert.equal(title.status, 201, JSON.stringify(title.body));
+      assert.equal((await notes()).slice(-1)[0], 'Changed the title: Plural');
+      assert.equal(JSON.stringify((await row()).rule), JSON.stringify(JSON.parse(stored)), 'the rule is untouched');
+    }
+  });
 });

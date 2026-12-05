@@ -11,6 +11,7 @@ import type { RecordsService } from '../records/records.service';
 import { type End, type Recurrence, type Rule, END_BEFORE_FIRST, copiesDue, dueDates } from './rules';
 
 export const SERIES_FINISHED = 'Finished: the last copy was made.';
+export const SERIES_FINISHED_NONE_LEFT = 'Finished: no copies are left to make.';
 export const FIRST_DUE_PAST = 'Choose a first due date that is not in the past.';
 
 /** One task_series row, camel-cased, with its end read back as an End. */
@@ -103,6 +104,8 @@ export async function pendingInvitation(c: PoolClient, series: Pick<SeriesRow, '
 /** What one pass over a series did: the copies made, the past dates passed over, and the dates held back for the assignee. */
 export interface SeriesPass {
   made: string[];
+  /** The due dates of `made`, in the same order. */
+  madeOn: string[];
   missed: string[];
   blocked: string[];
 }
@@ -127,6 +130,7 @@ export async function advanceSeries(
   const { make, missed } = copiesDue(series, cal, ctx.today);
   const dates = dueDates(series.rule, series.firstDue, series.end, cal, undefined, false);
   const made: string[] = [];
+  const madeOn: string[] = [];
   const blocked: string[] = [];
   // A copy is found by the date the series scheduled it for, so one rescheduled onto a later date never blocks that date's copy.
   const have = new Set(
@@ -142,10 +146,11 @@ export async function advanceSeries(
     const note = await seriesHistoryNote(c, series);
     const invitationId = await pendingInvitation(c, series);
     for (const dueOn of toMake) {
+      madeOn.push(dueOn);
       made.push(
         await writer.insertTask(
           c, ctx,
-          { parentId: null, depth: 0, title: series.title, description: series.description, assigneeId: series.assigneeId, ownerAsWritten: null, dueOn, invitationId, origin: null, effortHours: series.effortHours, seriesId: series.id, seriesOn: dueOn },
+          { parentId: null, depth: 0, title: series.title, description: series.description, assigneeId: series.assigneeId, ownerAsWritten: null, dueOn, invitationId, origin: null, effortHours: series.effortHours, seriesId: series.id, seriesOn: dueOn, authorisedAt: series.authorisedAt },
           user, at, note,
         ),
       );
@@ -160,10 +165,13 @@ export async function advanceSeries(
     series.lastDue = lastDue;
     if (finished) {
       series.status = 'finished';
-      await addSeriesEvent(c, series.id, 'finished', SERIES_FINISHED, {}, null, at);
+      // Only when its last date has a copy is the last copy said to be made; otherwise it was passed over or held back.
+      const last = dates[dates.length - 1];
+      const lastMade = last !== undefined && (have.has(last) || toMake.includes(last));
+      await addSeriesEvent(c, series.id, 'finished', lastMade ? SERIES_FINISHED : SERIES_FINISHED_NONE_LEFT, {}, null, at);
     }
   }
-  return { made, missed, blocked };
+  return { made, madeOn, missed, blocked };
 }
 
 /** `advanceSeries` for an assignee just checked (authorising): the ids made, in due-date order. */

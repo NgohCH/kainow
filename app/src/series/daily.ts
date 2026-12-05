@@ -18,6 +18,8 @@ export interface SeriesDailyDeps {
   pool: Pool;
   access: Pick<ProjectAccess, 'load'>;
   writer: TaskWriter;
+  /** Fixed messages only (a series id at most); never an error's text. */
+  log?: (message: string) => void;
 }
 
 const DAY_MS = 86_400_000;
@@ -27,6 +29,7 @@ const WINDOW_LOOKBACK_MS = 8 * DAY_MS;
 const copies = (n: number) => `${n} ${n === 1 ? 'copy' : 'copies'}`;
 export const skippedWhile = (n: number, status: 'deferred' | 'closed') => `Skipped ${copies(n)} while the project was ${status === 'deferred' ? 'Deferred' : 'Closed'}`;
 export const skippedPast = (n: number) => `Skipped ${copies(n)} that were already past due`;
+export const madeLate = (dueOn: string) => `Made the copy due ${dayWords(dueOn)}, held back earlier, now that its assignee can be assigned tasks here`;
 export const skippedAssignee = (dueOn: string, name: string) => `Skipped the copy due ${dayWords(dueOn)}: ${name} can no longer be assigned tasks here`;
 
 /**
@@ -118,6 +121,10 @@ async function runOne(deps: SeriesDailyDeps, id: string, now: Date): Promise<{ m
       await addSeriesEvent(c, series.id, 'missed', await missedNote(c, series.projectId, missed), { dates: missed }, null, now);
       skipped += missed.length;
     }
+    // A copy held back earlier and made now (the assignee changed, or may be assigned again): the history says so.
+    for (const dueOn of pass.madeOn.filter((d) => recorded.has(d))) {
+      await addSeriesEvent(c, series.id, 'copy_made_late', madeLate(dueOn), { dueOn }, null, now);
+    }
     if (pass.blocked.length > 0) {
       const name = (await c.query<{ name: string }>(`SELECT ${markedNameSql('u')} AS name FROM users u WHERE u.id = $1`, [series.assigneeId])).rows[0]?.name ?? 'The assignee';
       for (const dueOn of pass.blocked.filter((d) => !recorded.has(d))) {
@@ -142,7 +149,15 @@ export async function runSeriesDaily(deps: SeriesDailyDeps, now: Date): Promise<
       new Date(now.getTime() - WINDOW_LOOKBACK_MS), new Date(now.getTime() - IMPORT_WINDOW_MS),
     ])
   ).rows;
-  for (const p of fresh) await noteWindowClosed(deps.pool, p.id, now);
+  let failed = 0;
+  for (const p of fresh) {
+    try {
+      await noteWindowClosed(deps.pool, p.id, now);
+    } catch {
+      failed += 1;
+      deps.log?.(`The import window note for project ${p.id} could not be written; it is tried again tomorrow.`);
+    }
+  }
 
   const ids = (
     await deps.pool.query<{ id: string }>(
@@ -152,7 +167,6 @@ export async function runSeriesDaily(deps: SeriesDailyDeps, now: Date): Promise<
   ).rows.map((r) => r.id);
   let made = 0;
   let skipped = 0;
-  let failed = 0;
   for (const id of ids) {
     try {
       const one = await runOne(deps, id, now);
@@ -160,8 +174,9 @@ export async function runSeriesDaily(deps: SeriesDailyDeps, now: Date): Promise<
       skipped += one.skipped;
     } catch {
       failed += 1;
+      deps.log?.(`The repeating task ${id} could not be brought up to date; it is tried again tomorrow.`);
     }
   }
-  if (failed > 0) throw new Error(`${failed} repeating tasks could not be brought up to date`);
+  if (failed > 0) throw new Error(`${failed} repeating tasks or import notes failed`);
   return { made, skipped };
 }

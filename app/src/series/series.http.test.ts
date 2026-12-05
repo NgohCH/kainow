@@ -254,4 +254,13 @@ describe('Repeating tasks: authorising a recurring proposal once (D163)', { skip
     assert.equal((await stranger.request('GET', `/series/${a.body.record.id}`)).status, 404);
     assert.equal((await stranger.request('GET', `/series/${uuidv7()}`)).status, 404);
   });
+
+  test('a repeating task cannot have a planned start, proposed or authorised', async () => {
+    const r = await propose({ plannedStart: '2026-11-12' });
+    assert.deepEqual([r.status, r.body.message], [400, "A repeating task can't have a planned start."]);
+    const p = await propose();
+    const a = await authorise(owner, p.body.proposal.id, { plannedStart: '2026-11-12' });
+    assert.deepEqual([a.status, a.body.message], [400, "A repeating task can't have a planned start."]);
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM task_series`)).rows[0].n, 0);
+  });
 });

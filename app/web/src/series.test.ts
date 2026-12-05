@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { termsRows } from './changes.ts';
 import {
   PICK_LEAD_DAYS, PICK_ONE_END, PICK_WEEKDAYS, PICK_WORKING_DAYS, TOO_MANY_COPIES, TOO_MANY_UNTIL,
-  copiesUntil, describeRule, emptyRecurrence, readRecurrenceForm, recurrenceForm, untilWarning,
+  copiesUntil, describeRule, emptyRecurrence, readRecurrenceForm, recurrenceForm, sameEnd, sameRecurrence, sameRule, untilWarning,
 } from './series.ts';
 
 test('a rule and its end in words', () => {
@@ -60,4 +60,20 @@ test('a change to a series is set out term by term; a stop gives its reason', ()
     ['Reason', 'Why'],
   ]);
   assert.deepEqual(termsRows('stop_series', { reason: 'Done' }).map((r) => [r.label, r.to]), [['Reason', 'Done']]);
+});
+
+test('rules are compared by meaning: a rule read back from jsonb, keys reordered, is unchanged, so the Change form sends none', () => {
+  // Postgres jsonb puts shorter keys first: {"day":1,"every":"month"} and {"n":3,"every":"working_days"}.
+  const monthly = JSON.parse('{"rule":{"day":1,"every":"month"},"end":{"count":6},"leadDays":5}');
+  const everyThree = JSON.parse('{"rule":{"n":3,"every":"working_days"},"end":{"until":"2027-03-31"},"leadDays":2}');
+  for (const stored of [monthly, everyThree]) {
+    const typed = readRecurrenceForm(recurrenceForm(stored)).recurrence;
+    assert.ok(typed && JSON.stringify(typed.rule) !== JSON.stringify(stored.rule), 'the text differs');
+    assert.ok(typed && sameRecurrence(typed, stored), 'the meaning is the same: no rule is sent');
+  }
+  assert.ok(sameRule({ every: 'week', weekdays: [3, 1] }, { every: 'week', weekdays: [1, 3] }));
+  assert.ok(!sameRule({ every: 'month', day: 1 }, { every: 'month', day: 'last_working_day' }));
+  assert.ok(!sameRule({ every: 'working_days', n: 2 }, { every: 'working_days', n: 3 }));
+  assert.ok(!sameEnd({ count: 2 }, { until: '2027-01-01' }));
+  assert.ok(!sameRecurrence({ rule: { every: 'month', day: 1 }, end: { count: 6 }, leadDays: 5 }, { ...monthly, leadDays: 4 }));
 });

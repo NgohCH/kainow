@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Calendar } from '../notifications/calendar';
-import { type SeriesDates, copiesDue, describeRule, dueDates, readRecurrence } from './rules';
+import { type Rule, type SeriesDates, copiesDue, describeRule, dueDates, readRecurrence, sameEnd, sameRule } from './rules';
 
 const cal = (holidays: string[] = []): Calendar => ({ dayCounting: 'working', weekdays: [1, 2, 3, 4, 5], holidays: new Set(holidays) });
 const refusal = (fn: () => unknown): string => {
@@ -114,4 +114,14 @@ test('describeRule gives the words the web gives', () => {
   assert.equal(describeRule({ every: 'week', weekdays: [4, 1] }, { until: '2027-06-30' }), 'every Monday and Thursday, until 30 Jun 2027');
   assert.equal(describeRule({ every: 'month', day: 'last_working_day' }, { count: 1 }), 'monthly on the last working day, 1 time');
   assert.equal(describeRule({ every: 'working_days', n: 1 }, { count: 4 }), 'every working day, 4 times');
+});
+
+test('sameRule and sameEnd compare by meaning, whatever the key order', () => {
+  const stored = JSON.parse('{"day":1,"every":"month"}') as Rule;
+  assert.ok(sameRule(stored, { every: 'month', day: 1 }));
+  assert.ok(sameRule(JSON.parse('{"n":3,"every":"working_days"}') as Rule, { every: 'working_days', n: 3 }));
+  assert.ok(sameRule({ every: 'week', weekdays: [3, 1] }, { every: 'week', weekdays: [1, 3] }));
+  assert.ok(!sameRule(stored, { every: 'month', day: 2 }));
+  assert.ok(!sameRule(stored, { every: 'working_days', n: 1 }));
+  assert.ok(sameEnd({ count: 3 }, { count: 3 }) && !sameEnd({ count: 3 }, { until: '2027-01-01' }));
 });

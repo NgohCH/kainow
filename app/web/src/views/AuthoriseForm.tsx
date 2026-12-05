@@ -8,6 +8,7 @@ import { estimateText, readEstimateBox } from '../estimate.ts';
 import { type PickerTask, shownChoices } from '../ui/startsAfterPicker.ts';
 import { SEVERITY_LABEL, type Severity, defaultDueOn, likelyAssignee, splitNames } from '../records.ts';
 import { personLabel } from '../person.ts';
+import { REPEATING_LIMITS } from '../series.ts';
 import { OutsideAddressNotice } from '../ui/OutsideInviteNotice.tsx';
 
 export interface Person {
@@ -100,6 +101,7 @@ export function AuthoriseForm({
   hoursPerDay,
   tasks,
   projectId,
+  repeats = null,
   onSubmit,
   onCancel,
 }: {
@@ -124,6 +126,8 @@ export function AuthoriseForm({
   tasks?: readonly PickerTask[];
   /** The proposal's project, for the outside-address notice of "Invite by email". */
   projectId?: string;
+  /** A repeating proposal (D163): its rule in words. Its planned start, starts-after and subtasks are then disabled. */
+  repeats?: string | null;
   onSubmit: (body: Record<string, unknown>) => Promise<boolean>;
   onCancel: () => void;
 }) {
@@ -158,13 +162,13 @@ export function AuthoriseForm({
       body = {
         ...who(lead, leadEmail),
         dueOn,
-        plannedStart: plannedStart || null,
-        ...(tasks ? { startsAfter: links } : {}),
+        plannedStart: repeats ? null : plannedStart || null,
+        ...(tasks ? { startsAfter: repeats ? [] : links } : {}),
         // Left out when it is as proposed; sent blank, it removes the proposer's.
         ...(description.trim() !== (proposed ?? '') ? { description } : {}),
         // Sent when it differs from the proposal's; null removes the proposer's.
         ...(mine.hours !== proposedHours ? { effortHours: mine.hours } : {}),
-        subtasks: subs.filter((s) => (s.copied ? s.on : split)).map((s, i) => ({ title: s.title, ...(theirs[i].hours === null ? {} : { effortHours: theirs[i].hours }), ...(s.description === null ? {} : { description: s.description }), ...who(s.assignee, s.email), dueOn: s.dueOn })),
+        subtasks: repeats ? [] : subs.filter((s) => (s.copied ? s.on : split)).map((s, i) => ({ title: s.title, ...(theirs[i].hours === null ? {} : { effortHours: theirs[i].hours }), ...(s.description === null ? {} : { description: s.description }), ...who(s.assignee, s.email), dueOn: s.dueOn })),
       };
     } else if (kind === 'question') body = { requesterId: requester };
     else if (kind === 'risk') body = { severity, responsibleId: responsible || null };
@@ -185,21 +189,32 @@ export function AuthoriseForm({
         <>
           {owner && <p className="meta">The notes name: {owner}</p>}
           <Assignee label="Accountable person" people={people} value={lead} onChange={setLead} email={leadEmail} onEmail={setLeadEmail} projectId={projectId} />
-          <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={dueOn} warnPast={false} />
+          {repeats && (
+            <p id="authorise-repeats" className="meta">
+              Repeats {repeats}. The due date is the first copy&apos;s. {REPEATING_LIMITS}
+            </p>
+          )}
+          <fieldset className="plain-fieldset" disabled={!!repeats} aria-describedby={repeats ? 'authorise-repeats' : undefined}>
+            <PlannedStartField value={repeats ? '' : plannedStart} onChange={setPlannedStart} dueOn={dueOn} warnPast={false} />
+          </fieldset>
           <label>
-            Due date
+            {repeats ? 'First due date' : 'Due date'}
             <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
           </label>
           <NonWorkingDayNote date={dueOn} />
-          {tasks && <StartsAfterField tasks={tasks} selfId={null} chosen={links} onChange={setLinks} />}
+          {tasks && (
+            <fieldset className="plain-fieldset" disabled={!!repeats} aria-describedby={repeats ? 'authorise-repeats' : undefined}>
+              <StartsAfterField tasks={tasks} selfId={null} chosen={repeats ? [] : links} onChange={setLinks} />
+            </fieldset>
+          )}
           <EstimateField value={estimate} onChange={setEstimate} hoursPerDay={hoursPerDay} />
           <DescriptionField value={description} onChange={setDescription} hint={proposed ? "It is optional. Clear it to remove the proposer's description." : 'It is optional.'} />
-          {names.length > 1 && (
+          {!repeats && names.length > 1 && (
             <label className="check">
               <input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} /> Split into subtasks for the other people named
             </label>
           )}
-          {subs.map((s, i) =>
+          {!repeats && subs.map((s, i) =>
             !s.copied && !split ? null : s.copied && !s.on ? (
               <label key={i} className="check">
                 <input type="checkbox" checked={false} onChange={() => setSubs(subs.map((x, j) => (j === i ? { ...x, on: true } : x)))} /> Create the subtask “{s.title}”

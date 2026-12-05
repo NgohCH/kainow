@@ -131,7 +131,7 @@ export function HumanProposals({
     const body = {
       kind: form.kind, text: form.text, owner: form.owner, due: form.due,
       description: action ? form.description : undefined,
-      ...(action && form.plannedStart ? { plannedStart: form.plannedStart } : {}),
+      ...(action && !repeating && form.plannedStart ? { plannedStart: form.plannedStart } : {}),
       ...(action && !repeating && form.startsAfter.length > 0 ? { startsAfter: form.startsAfter } : {}),
       ...(estimate.hours !== null ? { effortHours: estimate.hours } : {}),
       ...(repeating?.recurrence ? { recurrence: repeating.recurrence } : {}),
@@ -202,14 +202,14 @@ export function HumanProposals({
           )}
           {form.kind === 'action' && (
             <>
-              <PlannedStartField value={form.plannedStart} onChange={(plannedStart) => setForm({ ...form, plannedStart })} dueOn="" warnPast={false} />
-              {/* A repeating task can't start after other tasks (nor be a milestone or have subtasks): shown disabled, with why. */}
+              {/* A repeating task has no planned start and can't start after other tasks: shown disabled, with why. */}
               <fieldset className="plain-fieldset" disabled={repeats} aria-describedby={repeats ? 'repeats-limits' : undefined}>
+                <PlannedStartField value={repeats ? '' : form.plannedStart} onChange={(plannedStart) => setForm({ ...form, plannedStart })} dueOn="" warnPast={false} />
                 <StartsAfterField tasks={tasks} selfId={null} chosen={repeats ? [] : form.startsAfter} onChange={(startsAfter) => setForm({ ...form, startsAfter })} />
               </fieldset>
               <EstimateField value={form.estimate} onChange={(estimate) => setForm({ ...form, estimate })} hoursPerDay={hoursPerDay} />
               <label className="choice">
-                <input type="checkbox" role="switch" checked={repeats} aria-checked={repeats} onChange={(e) => setRepeats(e.target.checked)} /> Repeats
+                <input type="checkbox" role="switch" checked={repeats} onChange={(e) => setRepeats(e.target.checked)} /> Repeats
               </label>
               {repeats && (
                 <>
@@ -290,6 +290,7 @@ export function HumanProposals({
                   people={people}
                   meId={meId}
                   projectId={projectId}
+                  repeats={p.recurrence ? describeRule(p.recurrence.rule, p.recurrence.end) : null}
                   onSubmit={async (body) => {
                     const ok = await run(
                       () => api.post<{ request?: RequestView }>(`/proposals/${p.id}/authorise`, body),

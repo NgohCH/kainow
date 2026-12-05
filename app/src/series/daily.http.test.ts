@@ -72,8 +72,11 @@ describe('Repeating tasks: the daily job (D163)', { skip: SKIP_NO_DB }, () => {
     assert.equal(await status(weekly), 'active');
 
     // Each copy is an authorised task with the series' assignee and the history line naming the approver.
-    const copy = (await t.pool.query(`SELECT assignee_id, authorised_by, status FROM tasks WHERE series_id = $1 AND series_on = '2026-11-23'`, [weekly])).rows[0];
+    const copy = (await t.pool.query(`SELECT assignee_id, authorised_by, authorised_at, status FROM tasks WHERE series_id = $1 AND series_on = '2026-11-23'`, [weekly])).rows[0];
     assert.deepEqual([copy.assignee_id, copy.authorised_by, copy.status], [ids.ann, ids.owner, 'not_started']);
+    // Spec §8: a copy's authorised_by and authorised_at are the series', not the time the job ran.
+    const authorisedAt = (await t.pool.query(`SELECT authorised_at FROM task_series WHERE id = $1`, [weekly])).rows[0].authorised_at as Date;
+    assert.equal((copy.authorised_at as Date).toISOString(), authorisedAt.toISOString());
     const lastDue = (await t.pool.query(`SELECT to_char(last_due, 'YYYY-MM-DD') AS d FROM task_series WHERE id = $1`, [weekly])).rows[0].d;
     assert.equal(lastDue, '2026-11-25');
   });
@@ -148,6 +151,9 @@ describe('Repeating tasks: the daily job (D163)', { skip: SKIP_NO_DB }, () => {
     await t.pool.query(`UPDATE task_series SET assignee_id = $2 WHERE id = $1`, [id, ids.bob]);
     await run();
     assert.deepEqual(await made(id), ['2026-11-23']);
+    assert.deepEqual((await events(id)).filter((e) => e.kind === 'copy_made_late').map((e) => e.note), [
+      'Made the copy due 23 Nov 2026, held back earlier, now that its assignee can be assigned tasks here',
+    ]);
   });
 
   test('an external partner while external partners are not allowed (C123 off) is held back; allowed again, the copy comes', async () => {
@@ -232,5 +238,16 @@ describe('Repeating tasks: the daily job (D163)', { skip: SKIP_NO_DB }, () => {
     assert.equal(await closed(fresh), 1);
     assert.equal(await closed(young), 0, 'its window is still open');
     assert.equal(await closed(projectId), 0, 'made more than 8 days ago');
+  });
+
+  test('a series whose last date is passed over finishes without saying its last copy was made', async () => {
+    const id = await series({ rule: { every: 'working_days', n: 1 }, end: { count: 3 }, leadDays: 0 }, '2026-11-09');
+    t.clock.advanceSeconds(7 * 86_400);
+    await run();
+    assert.deepEqual(await made(id), ['2026-11-09']);
+    assert.equal(await status(id), 'finished');
+    const notes = (await events(id)).map((e) => e.note);
+    assert.ok(notes.includes('Finished: no copies are left to make.'), notes.join(' | '));
+    assert.ok(!notes.includes('Finished: the last copy was made.'));
   });
 });

@@ -176,6 +176,30 @@ export const REPEATING_NOT_MILESTONE = "A repeating task can't be a milestone.";
 export const REPEATING_NO_SUBTASKS = "A repeating task can't have subtasks.";
 export const REPEATING_NO_START_LINKS = "A repeating task can't start after other tasks.";
 export const REPEATING_FOR_ACTIONS = 'Only an action can repeat.';
+export const REPEATING_NO_PLANNED_START = "A repeating task can't have a planned start.";
+
+/**
+ * Two rules mean the same: compared part by part, never as text (a rule read back from jsonb has its keys in another
+ * order). Weekdays are compared as a set.
+ */
+export function sameRule(a: Rule, b: Rule): boolean {
+  if (a.every !== b.every) return false;
+  if (a.every === 'week' && b.every === 'week') {
+    const x = [...new Set(a.weekdays)].sort((p, q) => p - q);
+    const y = [...new Set(b.weekdays)].sort((p, q) => p - q);
+    return x.length === y.length && x.every((d, i) => d === y[i]);
+  }
+  if (a.every === 'month' && b.every === 'month') return a.day === b.day;
+  if (a.every === 'working_days' && b.every === 'working_days') return a.n === b.n;
+  return false;
+}
+
+/** Two ends mean the same. */
+export function sameEnd(a: End, b: End): boolean {
+  if ('until' in a && 'until' in b) return a.until === b.until;
+  if ('count' in a && 'count' in b) return a.count === b.count;
+  return false;
+}
 
 const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

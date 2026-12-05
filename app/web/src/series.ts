@@ -57,7 +57,26 @@ export const PICK_LEAD_DAYS = "Create each copy 0 to 30 working days before it's
 export const MAX_COPIES = 104;
 export const DEFAULT_LEAD_DAYS = 5;
 /** Shown beside the parts a repeating task cannot have (spec §8). */
-export const REPEATING_LIMITS = "A repeating task can't be a milestone, have subtasks or start after other tasks.";
+export const REPEATING_LIMITS = "A repeating task can't be a milestone, have subtasks, have a planned start or start after other tasks.";
+
+/** Two rules mean the same, part by part (a stored rule may list its keys in another order); weekdays as a set. */
+export function sameRule(a: SeriesRule, b: SeriesRule): boolean {
+  if (a.every === 'week' && b.every === 'week') {
+    const x = [...new Set(a.weekdays)].sort((p, q) => p - q);
+    const y = [...new Set(b.weekdays)].sort((p, q) => p - q);
+    return x.length === y.length && x.every((d, i) => d === y[i]);
+  }
+  if (a.every === 'month' && b.every === 'month') return a.day === b.day;
+  if (a.every === 'working_days' && b.every === 'working_days') return a.n === b.n;
+  return false;
+}
+
+/** Two ends mean the same. */
+export const sameEnd = (a: SeriesEnd, b: SeriesEnd): boolean =>
+  'until' in a && 'until' in b ? a.until === b.until : 'count' in a && 'count' in b ? a.count === b.count : false;
+
+/** Two recurrences mean the same: rule, end and lead time. */
+export const sameRecurrence = (a: Recurrence, b: Recurrence): boolean => sameRule(a.rule, b.rule) && sameEnd(a.end, b.end) && a.leadDays === b.leadDays;
 
 export const WEEKDAY_CHOICES: ReadonlyArray<{ day: number; name: string }> = WEEKDAYS.slice(0, 5).map((name, i) => ({ day: i + 1, name }));
 
