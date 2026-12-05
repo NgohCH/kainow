@@ -254,4 +254,41 @@ describe('contract register Administrator (C133-C137, D168)', { skip: SKIP_NO_DB
     assert.equal((await events()).length, n + 1);
     assert.equal((await audits()).length, a + 1);
   });
+  test('malformed ids never 500: path ids 404, body ids 400', async () => {
+    await on();
+    const g = await group();
+    const bad = 'x'.repeat(36);
+    const dashes = '-'.repeat(36);
+    for (const id of [bad, dashes, 'not-a-uuid']) {
+      assert.equal((await admin.request('PATCH', `${BASE}/categories/${id}`, { name: 'Z', reason: 'x' })).status, 404);
+      assert.equal((await admin.request('PATCH', `${BASE}/groups/${id}`, { name: 'Z', reason: 'x' })).status, 404);
+      assert.equal((await admin.request('POST', `${BASE}/groups/${id}/members`, { userId: ids.ann, reason: 'x' })).status, 404);
+      assert.equal((await admin.request('POST', `${BASE}/groups/${g}/members/${id}/remove`, { reason: 'x' })).status, 404);
+      assert.equal((await admin.request('POST', `${BASE}/groups/${g}/rights/${id}/remove`, { reason: 'x' })).status, 404);
+      assert.equal((await admin.request('POST', `${BASE}/groups/${g}/members`, { userId: id, reason: 'x' })).status, 400);
+      assert.equal((await admin.request('POST', `${BASE}/groups/${g}/rights`, { scope: 'category', categoryId: id, level: 'read', reason: 'x' })).status, 400);
+    }
+  });
+
+  test('while Off, every route but settings is 404 before the body is looked at', async () => {
+    const g = uuidv7();
+    const nobody = { reason: '' };
+    for (const [m, u] of [
+      ['POST', `${BASE}/categories`], ['PATCH', `${BASE}/categories/${g}`], ['POST', `${BASE}/groups`], ['PATCH', `${BASE}/groups/${g}`],
+      ['POST', `${BASE}/groups/${g}/members`], ['POST', `${BASE}/groups/${g}/members/${g}/remove`],
+      ['POST', `${BASE}/groups/${g}/rights`], ['POST', `${BASE}/groups/${g}/rights/${g}/remove`],
+    ] as const) assert.equal((await admin.request(m, u, nobody)).status, 404, `${m} ${u}`);
+  });
+
+  test('a retired category cannot take a new right until restored', async () => {
+    await on();
+    const g = await group();
+    const cat = await category('Leases');
+    await admin.request('PATCH', `${BASE}/categories/${cat}`, { status: 'retired', reason: 'Old' });
+    const r = await admin.request('POST', `${BASE}/groups/${g}/rights`, { scope: 'category', categoryId: cat, level: 'read', reason: 'Grant' });
+    assert.equal(r.status, 400);
+    assert.equal(r.body.message, 'That category is retired. Restore it first.');
+    await admin.request('PATCH', `${BASE}/categories/${cat}`, { status: 'active', reason: 'Back' });
+    assert.equal((await admin.request('POST', `${BASE}/groups/${g}/rights`, { scope: 'category', categoryId: cat, level: 'read', reason: 'Grant' })).status, 201);
+  });
 });

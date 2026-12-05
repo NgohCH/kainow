@@ -2,7 +2,7 @@ import { Body, Controller, Get, NotFoundException, Param, Patch, Post, Put, Req,
 import { RequireAction } from '../auth/access';
 import type { HttpRequest } from '../auth/auth.guard';
 import type { AuthUser } from '../auth/tokens';
-import { ContractAdminService } from './admin.service';
+import { ContractAdminService, isUuid } from './admin.service';
 
 const body = (b: unknown): Record<string, unknown> => (b && typeof b === 'object' && !Array.isArray(b) ? (b as Record<string, unknown>) : {});
 const who = (req: HttpRequest): AuthUser => {
@@ -10,10 +10,9 @@ const who = (req: HttpRequest): AuthUser => {
   if (!user) throw new NotFoundException();
   return user;
 };
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A malformed id is treated as absent. */
 const id = (v: string): string => {
-  if (!UUID.test(v)) throw new NotFoundException();
+  if (!isUuid(v)) throw new NotFoundException();
   return v;
 };
 

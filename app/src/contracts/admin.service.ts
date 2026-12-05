@@ -25,6 +25,9 @@ type Kind =
   | 'member_added' | 'member_removed' | 'right_added' | 'right_removed';
 type Subject = 'settings' | 'category' | 'group' | 'member' | 'right';
 
+/** One strict UUID check for every id, in the path or the body. */
+export const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 function readName(input: unknown, label: string): string {
@@ -59,12 +62,13 @@ export class ContractAdminService {
     work: (client: PoolClient, at: Date, reason: string) => Promise<T>,
     { needsOn = true }: { needsOn?: boolean } = {},
   ): Promise<T> {
-    const reason = readReason(reasonInput, 'a reason', { refusal: REASON });
     const at = this.now();
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      // Off answers 404 before anything in the request is looked at.
       if (needsOn) await requireRegisterOn(client);
+      const reason = readReason(reasonInput, 'a reason', { refusal: REASON });
       const out = await work(client, at, reason);
       await client.query('COMMIT');
       return out;
@@ -264,7 +268,7 @@ export class ContractAdminService {
     return this.change(user, b.reason, async (client, at, reason) => {
       await this.lockGroup(client, groupId);
       const userId = typeof b.userId === 'string' ? b.userId : '';
-      const person = /^[0-9a-f-]{36}$/i.test(userId) ? (await client.query(`SELECT id, status, outside FROM users WHERE id = $1`, [userId])).rows[0] : undefined;
+      const person = isUuid(userId) ? (await client.query(`SELECT id, status, outside FROM users WHERE id = $1`, [userId])).rows[0] : undefined;
       if (!person) throw new BadRequestException('Choose a person from the organisation.');
       if (person.outside) throw new BadRequestException("External partners can't hold contract access.");
       if (person.status !== 'active') throw new BadRequestException('Only active users from the organisation can hold contract access.');
@@ -307,7 +311,7 @@ export class ContractAdminService {
       let categoryId: string | null = null;
       if (scope === 'category') {
         const cid = typeof b.categoryId === 'string' ? b.categoryId : '';
-        const cat = /^[0-9a-f-]{36}$/i.test(cid) ? (await client.query(`SELECT id, status FROM contract_categories WHERE id = $1`, [cid])).rows[0] : undefined;
+        const cat = isUuid(cid) ? (await client.query(`SELECT id, status FROM contract_categories WHERE id = $1 FOR SHARE`, [cid])).rows[0] : undefined;
         if (!cat) throw new BadRequestException('Choose a category.');
         if (cat.status !== 'active') throw new BadRequestException('That category is retired. Restore it first.');
         categoryId = cid;
