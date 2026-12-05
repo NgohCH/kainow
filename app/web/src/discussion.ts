@@ -38,6 +38,8 @@ export interface MessageView {
   replyTo: { id: string; no: number; quote: string | null; notice: string | null } | null;
   /** In a parent's announcements space, for its leadership only: the sub-project a reply was written for. */
   subProject?: { id: string; name: string } | null;
+  /** The people the shown text @mentions (D164), with their current names and marks, for drawing each with PersonName. */
+  mentions?: Person[];
 }
 
 export interface ThreadView {

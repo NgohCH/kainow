@@ -1487,3 +1487,10 @@ button.chart-toggle[aria-pressed="true"] { font-weight: 700; }
 /* The idle warning (D166 item 1): a modal over the page. */
 .idle-warning-backdrop { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--ink) 55%, transparent); }
 .idle-warning { max-width: 28rem; margin: 1rem; background: var(--surface); color: var(--ink); }
+/* @mentions (D164): the list under a message box, and a mention inside a message. Never colour alone: the @ and the name say it. */
+.mention-box { position: relative; display: grid; gap: 0.35rem; }
+.mention-box > label { font-weight: 500; }
+.mention-list { position: absolute; z-index: 5; left: 0; top: 100%; min-width: 16rem; max-width: 100%; margin: 0.25rem 0 0; padding: 0.25rem 0; list-style: none; background: var(--surface); color: var(--ink); border: 1px solid var(--control-border); border-radius: 4px; box-shadow: 0 4px 12px var(--shadow); }
+.mention-list li { padding: 0.4rem 0.75rem; cursor: pointer; }
+.mention-list li.active { background: var(--accent-wash); outline: 2px solid var(--accent); outline-offset: -2px; }
+.mention { font-weight: 600; }
