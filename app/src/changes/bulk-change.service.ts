@@ -10,7 +10,8 @@ import { loadEffective } from '../notifications/settings';
 import { type ProjectContext, ProjectAccess } from '../projects/access.service';
 import { PROJECT_MATRIX, decide } from '../projects/matrix';
 import { NO_TASKS_ON_PARENT } from '../records/parent-rule';
-import { ChangesService, type Deliver } from './changes.service';
+import { ChangesService, type Deliver, type Prepared } from './changes.service';
+import { PolicyService } from './policy.service';
 import {
   type BulkChange, type BulkPlan, type BulkTask, MAX_BULK, NOTHING_TO_SEND, TOO_MANY, bulkLabel, planBulk, readBulkChange,
 } from './bulk-change';
@@ -37,6 +38,7 @@ export class BulkChangeService {
     @Inject(CLOCK) private readonly now: Clock,
     private readonly access: ProjectAccess,
     private readonly changes: ChangesService,
+    private readonly policy: PolicyService,
   ) {}
 
   private async tx<T>(work: (c: PoolClient) => Promise<T>): Promise<T> {
@@ -90,21 +92,14 @@ export class BulkChangeService {
     const tasks = ids.map((id) => byId.get(id) as BulkTask & { parentId: string | null });
     const cal = (await loadEffective(c, ctx.project.id)).cal;
     const plans = planBulk(tasks, change, cal);
-    if (change.kind === 'cancel') {
-      // A subtask whose parent is cancelled in the same batch goes with it: it needs no request of its own.
-      const kept = new Set(plans.filter((p) => p.ok).map((p) => p.taskId));
-      const parents = new Map(
-        (await c.query(`SELECT id, parent_id AS "parentId" FROM tasks WHERE project_id = $1`, [ctx.project.id])).rows.map((r) => [r.id as string, r.parentId as string | null]),
-      );
-      const hasKeptAncestor = (id: string) => {
-        for (let p = parents.get(id) ?? null; p; p = parents.get(p) ?? null) if (kept.has(p)) return true;
-        return false;
-      };
-      plans.forEach((p, i) => {
-        if (p.ok && hasKeptAncestor(p.taskId)) plans[i] = { taskId: p.taskId, ok: false, reason: WITH_PARENT };
-      });
-    }
-    return { tasks, plans };
+    // Cancelling: the depth of each chosen task, so a parent is tried before its subtasks (see submitAll).
+    const parents =
+      change.kind === 'cancel'
+        ? new Map<string, string | null>(
+            (await c.query(`SELECT id, parent_id AS "parentId" FROM tasks WHERE project_id = $1`, [ctx.project.id])).rows.map((r) => [r.id as string, r.parentId as string | null]),
+          )
+        : null;
+    return { tasks, plans, parents };
   }
 
   /** Every unfinished subtask below a task, at any depth, all to be cancelled with it. */
@@ -127,13 +122,31 @@ export class BulkChangeService {
    */
   private async submitAll(
     c: PoolClient, user: AuthUser, ctx: ProjectContext, change: BulkChange, plans: BulkPlan[], titles: Map<string, string>, reason: string, batchId: string, later: (d: Deliver) => void,
+    parents: Map<string, string | null> | null,
   ) {
     const sent: string[] = [];
+    const sentSet = new Set<string>();
     const leftOut: Array<{ taskId: string; title: string; reason: string }> = [];
-    for (const p of plans) {
+    const prepared: Prepared = { ctx, required: await this.policy.effectiveFor(c, ctx.project.id) };
+    const hasSentAncestor = (id: string) => {
+      for (let p = parents?.get(id) ?? null; p; p = parents?.get(p) ?? null) if (sentSet.has(p)) return true;
+      return false;
+    };
+    const depthOf = (id: string) => {
+      let d = 0;
+      for (let p = parents?.get(id) ?? null; p; p = parents?.get(p) ?? null) d += 1;
+      return d;
+    };
+    // A parent is tried before its subtasks, so a subtask goes with its parent only when the parent's cancel was sent.
+    const ordered = parents ? [...plans].sort((a, b) => depthOf(a.taskId) - depthOf(b.taskId)) : plans;
+    for (const p of ordered) {
       const title = titles.get(p.taskId) as string;
       if (!p.ok) {
         leftOut.push({ taskId: p.taskId, title, reason: p.reason });
+        continue;
+      }
+      if (parents && hasSentAncestor(p.taskId)) {
+        leftOut.push({ taskId: p.taskId, title, reason: WITH_PARENT });
         continue;
       }
       await c.query('SAVEPOINT bulk_one');
@@ -142,10 +155,11 @@ export class BulkChangeService {
         await this.changes.submitBare(
           c, user, ctx.project.id,
           { kind: change.kind === 'cancel' ? 'cancel_task' : 'amend_task', targetKind: 'task', targetId: p.taskId, terms, batchId, reason },
-          {}, later,
+          {}, later, prepared,
         );
         await c.query('RELEASE SAVEPOINT bulk_one');
         sent.push(p.taskId);
+        sentSet.add(p.taskId);
       } catch (err) {
         await c.query('ROLLBACK TO SAVEPOINT bulk_one');
         await c.query('RELEASE SAVEPOINT bulk_one');
@@ -164,11 +178,11 @@ export class BulkChangeService {
       const ids = this.readIds(body.taskIds);
       const read = readBulkChange(body.change);
       if ('error' in read) throw new BadRequestException(read.error);
-      const { tasks, plans } = await this.prepare(c, ctx, ids, read.change);
+      const { tasks, plans, parents } = await this.prepare(c, ctx, ids, read.change);
       const typed = typeof body.reason === 'string' ? body.reason.trim() : '';
       const titles = new Map(tasks.map((t) => [t.id, t.title]));
       // The same submission as sending, rolled back: the handler's own checks give the words.
-      const { sent, leftOut } = await this.submitAll(c, user, ctx, read.change, plans, titles, typed === '' ? 'Check' : typed, uuidv7(this.now().getTime()), () => undefined);
+      const { sent, leftOut } = await this.submitAll(c, user, ctx, read.change, plans, titles, typed === '' ? 'Check' : typed, uuidv7(this.now().getTime()), () => undefined, parents);
       const out = new Map<string, BulkLine>();
       for (const id of sent) out.set(id, { taskId: id, title: titles.get(id) as string, ok: true });
       for (const l of leftOut) out.set(l.taskId, { taskId: l.taskId, title: l.title, ok: false, reason: l.reason });
@@ -190,9 +204,9 @@ export class BulkChangeService {
       if (reason === '') throw new BadRequestException(REASON_NEEDED);
       const at = this.now();
       const batchId = uuidv7(at.getTime());
-      const { tasks, plans } = await this.prepare(c, ctx, ids, read.change);
+      const { tasks, plans, parents } = await this.prepare(c, ctx, ids, read.change);
       const titles = new Map(tasks.map((t) => [t.id, t.title]));
-      const { sent, leftOut } = await this.submitAll(c, user, ctx, read.change, plans, titles, reason, batchId, () => undefined);
+      const { sent, leftOut } = await this.submitAll(c, user, ctx, read.change, plans, titles, reason, batchId, () => undefined, parents);
       if (sent.length === 0) throw new ConflictException(NOTHING_TO_SEND);
       let assigneeName: string | undefined;
       if (read.change.kind === 'assignee' && read.change.assigneeId) {

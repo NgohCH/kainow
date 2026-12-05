@@ -22,6 +22,9 @@ export function ChangeSelected({ projectId, tasks, people, onClose, onSent }: {
   const first = useRef<HTMLSelectElement>(null);
   const result = useRef<HTMLDivElement>(null);
   useEffect(() => first.current?.focus(), []);
+  // The check belongs to the tasks it was made for: ticking or unticking while the form is open asks for a new one.
+  const key = tasks.map((t) => t.id).join(',');
+  useEffect(() => setLines(null), [key]);
   useEffect(() => {
     if (lines) result.current?.focus();
   }, [lines]);

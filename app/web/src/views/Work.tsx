@@ -190,7 +190,7 @@ export function Work({
   // Many-task changes (D162): the ticked tasks of the list view, and the form that changes them.
   const [picked, setPicked] = useState<string[]>([]);
   const [changing, setChanging] = useState(false);
-  useReturnFocus(changing ? 'bulk-change' : null);
+  const { leaving } = useReturnFocus(changing ? 'bulk-change' : null);
   const mayBulk = status === 'active' && roles.some((r) => r === 'pm' || r === 'deputy_pm');
   // Goes up when a change made outside the panel needs the panel (and with it the board) read again.
   const [panelReload, setPanelReload] = useState(0);
@@ -492,7 +492,7 @@ export function Work({
         )}
       </section>
       <section aria-labelledby="tasks-heading" className="box">
-        <h2 id="tasks-heading" className="box-title">Tasks</h2>
+        <h2 id="tasks-heading" className="box-title" tabIndex={-1}>Tasks</h2>
         <ImportEntry projectId={projectId} roles={roles} />
         <ExportControls projectId={projectId} kind="tasks" policy={policy} onSaved={exported} />
         {records.tasks.length > 0 && (
@@ -530,9 +530,9 @@ export function Work({
                 <label className="check">
                   <input
                     type="checkbox"
-                    checked={allTicked}
+                    checked={allTicked || (atLimit && ticked.length > 0)}
                     disabled={openListed.length === 0}
-                    onChange={() => setPicked(allTicked ? [] : selectAllOpen(listed))}
+                    onChange={() => setPicked(allTicked || atLimit ? [] : selectAllOpen(listed))}
                   />{' '}
                   {SELECT_ALL_LABEL}
                 </label>
@@ -548,7 +548,7 @@ export function Work({
                 tasks={ticked.map((id) => ({ id, title: titles.get(id) ?? 'A task' }))}
                 people={people}
                 onClose={() => setChanging(false)}
-                onSent={(m) => { setChanging(false); setPicked([]); changed(m); }}
+                onSent={(m) => { leaving('tasks-heading'); setChanging(false); setPicked([]); changed(m); }}
               />
             )}
             <DataTable caption="Tasks, each subtask under its parent task" columns={taskColumns} rows={listed} rowKey={(t) => t.id} rowId={itemId} empty={taskFilter === 'all' ? 'No tasks yet.' : 'No task matches this filter.'} />

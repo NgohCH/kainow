@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
+import { NO_TASKS_ON_PARENT } from '../records/parent-rule';
 import { uuidv7 } from '../common/uuid7';
 import { SKIP_NO_DB } from '../testing/db';
 import { type Client, type TestApp, startTestApp } from '../testing/http';
 import { seedProject, seedUser } from '../testing/projects';
+import { markParent } from '../testing/sub-projects';
 
 describe('changing many tasks at once (D162)', { skip: SKIP_NO_DB }, () => {
   let t: TestApp;
@@ -16,11 +18,12 @@ describe('changing many tasks at once (D162)', { skip: SKIP_NO_DB }, () => {
   beforeEach(async () => {
     t = await startTestApp();
     await seedUser(t.pool, 'admin@example.org', 'enterprise_administrator');
-    for (const p of ['pm', 'owner', 'sponsor', 'ann', 'ben']) ids[p] = await seedUser(t.pool, `${p}@example.org`);
+    for (const p of ['pm', 'deputy', 'owner', 'sponsor', 'ann', 'ben']) ids[p] = await seedUser(t.pool, `${p}@example.org`);
     projectId = await seedProject(t.pool, {
       status: 'active',
       members: [
         { userId: ids.pm, role: 'pm' },
+        { userId: ids.deputy, role: 'deputy_pm' },
         { userId: ids.owner, role: 'owner' },
         { userId: ids.sponsor, role: 'sponsor' },
         { userId: ids.ann, role: 'member' },
@@ -144,7 +147,8 @@ describe('changing many tasks at once (D162)', { skip: SKIP_NO_DB }, () => {
   test('who may: a Member and an Owner are refused, a Planned project is a 409', async () => {
     const a = await task();
     const refusal = 'Only the Project Manager or a Deputy can change many tasks at once, and only while the project is Active.';
-    for (const c of [mem, owner]) {
+    const sponsor = await t.signIn('sponsor@example.org');
+    for (const c of [mem, owner, sponsor]) {
       const r = await send(c, [a], { kind: 'cancel' });
       assert.equal(r.status, 403, JSON.stringify(r.body));
       assert.equal(r.body.message, refusal);
@@ -187,5 +191,41 @@ describe('changing many tasks at once (D162)', { skip: SKIP_NO_DB }, () => {
     await approveBatch(owner, r.body.batchId);
     const after = (await owner.request('GET', '/dashboard/me')).body.needsYou.filter((n: { kind: string }) => n.kind === 'approval');
     assert.equal(after.length, 0);
+  });
+  test('a Deputy may change many tasks', async () => {
+    const a = await task();
+    const deputy = await t.signIn('deputy@example.org');
+    const r = await send(deputy, [a], { kind: 'due', shift: 1 });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+  });
+
+  test('a parent project takes no many-task change', async () => {
+    const a = await task();
+    await markParent(t.pool, projectId);
+    const r = await send(pm, [a], { kind: 'cancel' });
+    assert.equal(r.status, 409, JSON.stringify(r.body));
+    assert.equal(r.body.message, NO_TASKS_ON_PARENT);
+  });
+
+  test("a shift counts the project's own holidays", async () => {
+    const a = await task({ due: '2026-11-12' });
+    await t.pool.query(`INSERT INTO holidays (id, project_id, on_date, name, added_by, added_at) VALUES ($1, $2, '2026-11-16', 'Project day', $3, now())`, [uuidv7(), projectId, ids.pm]);
+    const r = await send(pm, [a], { kind: 'due', shift: 5 });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal((await approveBatch(owner, r.body.batchId)).status, 200);
+    assert.equal((await row(a)).due, '2026-11-20', 'Monday 16 is skipped, so the fifth working day is Friday 20');
+  });
+
+  test('a subtask is cancelled on its own when its parent is left out', async () => {
+    const top = await task({ title: 'Top' });
+    const sub = await task({ parent: top, depth: 1, title: 'Sub' });
+    const own = await pm.request('POST', `/projects/${projectId}/changes`, { kind: 'amend_task', targetKind: 'task', targetId: top, terms: { dueOn: '2026-11-30', reason: 'x' } });
+    assert.equal(own.status, 201, JSON.stringify(own.body));
+    const r = await send(pm, [top, sub], { kind: 'cancel' });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.sent, 1);
+    assert.deepEqual(r.body.leftOut, [{ taskId: top, title: 'Top', reason: 'Has a change waiting already' }]);
+    assert.equal((await approveBatch(owner, r.body.batchId)).status, 200);
+    assert.deepEqual([(await row(top)).status, (await row(sub)).status], ['not_started', 'cancelled']);
   });
 });
