@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { type CategoryRow, type ContractPeople, type RightRow, type Viewer, effectiveLevels, handles, visibilityOf } from './access';
+import { type CategoryRow, type ContractPeople, type RightRow, type Viewer, effectiveLevels, handles, visibilityFor, visibilityOf } from './access';
 import { CONTRACT_DEFAULTS, validateContractSettings } from './settings';
 
 // Visibility matrix (contract register design §7, §17, §22.1). Three categories: moa (not Financial), soft (Financial), corp.
@@ -93,6 +93,25 @@ describe('contract visibility matrix', () => {
   });
 });
 
+describe('visibilityFor', () => {
+  const viewer = (userId: string, active: boolean, outside: boolean, levels = new Map<string, 'read' | 'handle'>()): Viewer =>
+    ({ userId, active, outside, levels, anyRight: levels.size > 0 });
+
+  test('an outside owner sees nothing', () => {
+    assert.equal(visibilityFor(viewer(OWNER, true, true), contract(CORP)), null);
+  });
+
+  test('a disabled PIC sees nothing', () => {
+    assert.equal(visibilityFor(viewer(PIC, false, false), contract(CORP)), null);
+  });
+
+  test('an active owner, an active holder and an active obligation PIC see as visibilityOf says', () => {
+    assert.deepEqual(visibilityFor(viewer(OWNER, true, false), contract(CORP)), { kind: 'full', level: null });
+    assert.deepEqual(visibilityFor(viewer('u-r', true, false, new Map([[MOA, 'read']])), contract(MOA)), { kind: 'full', level: 'read' });
+    assert.deepEqual(visibilityFor(viewer(OBLIGATION_PIC, true, false), contract(CORP)), { kind: 'summary' });
+  });
+});
+
 describe('contract settings validation', () => {
   test('defaults are Off, 30/7/1, 90/30/7, 90 and 7', () => {
     assert.deepEqual(CONTRACT_DEFAULTS, { enabled: false, obligationDays: [30, 7, 1], noticeDays: [90, 30, 7], expiringDays: 90, overdueHandlerDays: 7 });
@@ -127,7 +146,7 @@ describe('contract settings validation', () => {
   });
 
   test('refuses a non-boolean On/Off and a non-object', () => {
-    assert.equal(validateContractSettings({ ...CONTRACT_DEFAULTS, enabled: 'yes' }).ok, false);
+    assert.deepEqual(validateContractSettings({ ...CONTRACT_DEFAULTS, enabled: 'yes' }), { ok: false, message: 'The contract register must be On or Off.' });
     assert.equal(validateContractSettings(null).ok, false);
   });
 });

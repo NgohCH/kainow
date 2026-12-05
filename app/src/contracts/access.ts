@@ -44,7 +44,10 @@ export interface ContractPeople {
 
 export type Visibility = { kind: 'full'; level: Level | null } | { kind: 'summary' } | null;
 
-/** Full for a right on the category, or for the owner or PIC; the summary for an obligation's PIC; otherwise nothing. */
+/**
+ * Full for a right on the category, or for the owner or PIC; the summary for an obligation's PIC; otherwise nothing.
+ * It does not check the account: callers must use `visibilityFor`, which refuses disabled and outside viewers.
+ */
 export function visibilityOf(userId: string, levels: Map<string, Level>, c: ContractPeople): Visibility {
   const level = levels.get(c.categoryId);
   if (level) return { kind: 'full', level };
@@ -58,7 +61,17 @@ export interface Viewer {
   active: boolean;
   outside: boolean;
   levels: Map<string, Level>;
+  /**
+   * The person holds at least one live right through a live membership (while Active and not an external partner),
+   * whether or not any category currently falls in its scope (design §11 "anyone who holds any contract right").
+   */
   anyRight: boolean;
+}
+
+/** What this viewer sees of the contract: nothing for a disabled, invited or outside account, else `visibilityOf`. */
+export function visibilityFor(v: Viewer, c: ContractPeople): Visibility {
+  if (!v.active || v.outside) return null;
+  return visibilityOf(v.userId, v.levels, c);
 }
 
 /**
@@ -83,7 +96,7 @@ export async function loadViewer(db: Pool | PoolClient, userId: string): Promise
   if (rights.rows.length === 0) return { userId, active, outside, levels: new Map(), anyRight: false };
   const categories = await db.query<CategoryRow>(`SELECT id, financial FROM contract_categories`);
   const levels = effectiveLevels(rights.rows, categories.rows);
-  return { userId, active, outside, levels, anyRight: levels.size > 0 };
+  return { userId, active, outside, levels, anyRight: true };
 }
 
 /** Whether the viewer holds Handle on that category. */

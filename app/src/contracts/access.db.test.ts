@@ -147,6 +147,15 @@ describe('contract access (database)', { skip: SKIP_NO_DB }, () => {
     assert.equal((await loadViewer(pool, member)).levels.get(moa), 'read');
   });
 
+  test('a Financial-scope holder with no Financial categories holds a right but no levels', async () => {
+    await pool.query(`UPDATE contract_categories SET financial = false`);
+    await addMember(groupId, member);
+    await addRight(groupId, 'financial', null, 'read');
+    const v = await loadViewer(pool, member);
+    assert.equal(v.anyRight, true);
+    assert.equal(v.levels.size, 0);
+  });
+
   test('retired categories stay in scope, so existing contracts are still shown', async () => {
     await addMember(groupId, member);
     await addRight(groupId, 'all', null, 'read');
