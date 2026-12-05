@@ -113,7 +113,7 @@ describe('personal dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     const r = await people.pm.request('POST', `/projects/${projectId}/reschedule`, { taskIds: [id] });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     const owner = kinds(await me('owner'), 'approval');
-    assert.deepEqual(owner.map((n) => [n.label, n.link]), [['Reschedule a task', `#/projects/${projectId}/timeline`]]);
+    assert.deepEqual(owner.map((n) => [n.label, n.link]), [['Reschedule a task: Lay the pipes', `#/projects/${projectId}/timeline`]], 'a batch of one names its task');
   });
 
   test('approval appears for an eligible Owner, not after they approve, not for a Member', async () => {
@@ -517,5 +517,117 @@ describe('personal dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(body.myTasks, { overdue: [], dueSoon: [], later: [], awaitingReview: [] });
     assert.deepEqual((await me('mem')).needsYou, []);
     assert.equal((await t.anonymous('GET', '/dashboard/me')).status, 401);
+  });
+
+  // ---- Reviews: proposals waiting, task names, batches and urgency (D166 items 25, 32, 34) ----
+
+  async function aiRun(title: string, items: string[]): Promise<{ runId: string; versionId: string; itemIds: string[] }> {
+    const text = items.join(' ');
+    const created = await people.pm.request('POST', `/projects/${projectId}/notes`, { title, text });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const versionId = created.body.version.id as string;
+    const runId = uuidv7();
+    await t.pool.query(
+      `INSERT INTO extraction_runs (id, source_version_id, requested_by, status, item_count, unlocated_count, created_at, finished_at) VALUES ($1, $2, $3, 'succeeded', $4, 0, now(), now())`,
+      [runId, versionId, ids.pm, items.length],
+    );
+    const itemIds: string[] = [];
+    let at = 0;
+    for (const [i, quote] of items.entries()) {
+      const itemId = uuidv7();
+      await t.pool.query(
+        `INSERT INTO extraction_items (id, run_id, source_version_id, position, kind, text, owner, due, quote, quote_start, quote_end, quote_matches, created_at)
+         VALUES ($1, $2, $3, $4, 'action', $5, 'Ann', 'by 20 November 2026', $5, $6, $7, 1, $8)`,
+        [itemId, runId, versionId, i, quote, at, at + quote.length, `2026-11-0${i + 1}T02:00:00Z`],
+      );
+      at += quote.length + 1;
+      itemIds.push(itemId);
+    }
+    return { runId, versionId, itemIds };
+  }
+
+  test("a person's waiting proposal needs the Owner and Sponsors, until an authorisation is waiting for approval", async () => {
+    const made = await people.mem.request('POST', `/projects/${projectId}/proposals`, { kind: 'action', text: 'Hire a second crane' });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const proposalId = made.body.proposal.id as string;
+    const proposedAt = (await t.pool.query(`SELECT proposed_at FROM human_proposals WHERE id = $1`, [proposalId])).rows[0].proposed_at as Date;
+    const expected = {
+      kind: 'proposal', projectId, projectName: 'Harbour works', label: 'Authorise a proposal: Hire a second crane',
+      since: proposedAt.toISOString(), link: `#/projects/${projectId}/notes/${proposalId}`,
+    };
+    assert.deepEqual(kinds(await me('owner'), 'proposal'), [expected]);
+    assert.deepEqual(kinds(await me('sponsor'), 'proposal'), [expected]);
+    assert.deepEqual(kinds(await me('mem'), 'proposal'), [], 'not the Member who proposed it');
+    await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'deputy_pm', '2026-11-01')`, [uuidv7(), projectId, ids.loner]);
+    assert.deepEqual(kinds(await me('loner'), 'proposal'), [], 'not a Deputy');
+    assert.deepEqual(kinds(await me('pm'), 'proposal'), [], 'not the PM');
+
+    await t.pool.query(`UPDATE approval_policy SET required = 3`);
+    const sent = await people.sponsor.request('POST', `/proposals/${proposalId}/authorise`, { assigneeId: ids.mem, dueOn: '2026-11-30' });
+    assert.equal(sent.status, 202, JSON.stringify(sent.body));
+    const owner = await me('owner');
+    assert.deepEqual(kinds(owner, 'proposal'), [], 'waiting for approval now');
+    assert.deepEqual(kinds(owner, 'approval').map((n) => [n.label, n.link]), [['Authorise a proposal', `#/projects/${projectId}/notes/${proposalId}`]]);
+  });
+
+  test("an AI run's waiting proposals are one row per run, for those who may review them", async () => {
+    const run = await aiRun('Site meeting', ['Ann will export the records.', 'Ben will book the crane.']);
+    const expected = {
+      kind: 'proposal', projectId, projectName: 'Harbour works', label: 'Review 2 proposals from Site meeting',
+      since: '2026-11-01T02:00:00.000Z', link: `#/runs/${run.runId}`,
+    };
+    assert.deepEqual(kinds(await me('owner'), 'proposal'), [expected]);
+    assert.deepEqual(kinds(await me('mem'), 'proposal'), []);
+    assert.deepEqual(kinds(await me('pm'), 'proposal'), []);
+
+    await t.pool.query(`UPDATE approval_policy SET required = 3`);
+    const sent = await people.sponsor.request('POST', `/extractions/${run.runId}/items/${run.itemIds[0]}/authorise`, { sourceVersionId: run.versionId, assigneeId: ids.mem, dueOn: '2026-11-20' });
+    assert.equal(sent.status, 202, JSON.stringify(sent.body));
+    assert.deepEqual(kinds(await me('owner'), 'proposal'), [{ ...expected, label: 'Review 1 proposal from Site meeting', since: '2026-11-02T02:00:00.000Z' }], 'the one waiting for approval is left out');
+    await t.pool.query(`UPDATE extraction_items SET review_status = 'rejected', reviewed_by = $2, reviewed_at = now() WHERE id = $1`, [run.itemIds[1], ids.owner]);
+    assert.deepEqual(kinds(await me('owner'), 'proposal'), [], 'nothing left to review');
+  });
+
+  test('a waiting change to a task names the task; a held task shows its held label', async () => {
+    const id = await task({ title: 'Order pipes' });
+    await t.pool.query(`UPDATE approval_policy SET required = 3`);
+    const r = await people.pm.request('POST', `/projects/${projectId}/changes`, { kind: 'amend_task', targetKind: 'task', targetId: id, terms: { title: 'Order the pipes', reason: 'Wording' }, reason: 'Wording' });
+    assert.ok([201, 202].includes(r.status), JSON.stringify(r.body));
+    assert.deepEqual(kinds(await me('owner'), 'approval').map((n) => n.label), ['Change a task: Order pipes']);
+    await t.pool.query(`UPDATE tasks SET title = 'Secret pipe text' WHERE id = $1`, [id]);
+    await holdRecord('tasks', 'task', id, 'cleaned');
+    const owner = await me('owner');
+    assert.deepEqual(kinds(owner, 'approval').map((n) => n.label), [`Change a task: ${UNDER_REVIEW_TEXT}`]);
+    assert.ok(!JSON.stringify(owner).includes('Secret'), 'never the held title');
+  });
+
+  test('requests sent together as one batch are one row', async () => {
+    const tasks = [await task({ title: 'Alpha', dueOn: '2026-11-02', status: 'in_progress' }), await task({ title: 'Beta', dueOn: '2026-11-03', status: 'in_progress' }), await task({ title: 'Gamma', dueOn: '2026-11-04', status: 'in_progress' })];
+    const r = await people.pm.request('POST', `/projects/${projectId}/reschedule`, { taskIds: tasks });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const owner = kinds(await me('owner'), 'approval');
+    assert.deepEqual(owner.map((n) => [n.label, n.link]), [['Reschedule a task: 3 tasks', `#/projects/${projectId}/timeline`]]);
+  });
+
+  test('Needs you is sorted by urgency first, then oldest first; Home shows the first five', async () => {
+    const overdue = await task({ title: 'Overdue ten days', assignee: ids.owner, dueOn: '2026-10-30', status: 'in_progress' });
+    await task({ title: 'Blocked later', assignee: ids.owner, dueOn: '2026-11-30', status: 'blocked' });
+    await task({ title: 'Due tomorrow', assignee: ids.owner, dueOn: '2026-11-10' });
+    const made = await people.mem.request('POST', `/projects/${projectId}/proposals`, { kind: 'action', text: 'Old proposal' });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    await t.pool.query(`UPDATE human_proposals SET proposed_at = '2026-10-20T02:00:00Z' WHERE id = $1`, [made.body.proposal.id]);
+    const body = await me('owner');
+    assert.deepEqual(body.needsYou.map((n) => [n.kind, n.label]), [
+      ['overdue', 'Overdue ten days'],
+      ['proposal', 'Authorise a proposal: Old proposal'],
+      ['blocked', 'Blocked later'],
+      ['due_soon', 'Due tomorrow'],
+    ]);
+    const home = await people.owner.request('GET', '/dashboard/home');
+    assert.equal(home.status, 200, JSON.stringify(home.body));
+    const rows = home.body.items['list.needsYou'].rows as NeedsYou[];
+    assert.ok(rows.length <= 5);
+    assert.equal(rows[0].link, `#/projects/${projectId}/tasks/${overdue}`);
+    assert.deepEqual(rows.map((n) => n.kind), ['overdue', 'proposal', 'blocked', 'due_soon']);
   });
 });

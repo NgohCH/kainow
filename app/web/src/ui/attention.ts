@@ -18,6 +18,7 @@ export const KIND_GROUP: Record<NeedsYouItem['kind'], AttentionGroup> = {
   minutes: 'review',
   question: 'review',
   deadline_review: 'review',
+  proposal: 'review',
   blocked: 'blocked',
   copies: 'dueSoon',
   resources: 'dueSoon',

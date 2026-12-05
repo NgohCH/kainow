@@ -6,7 +6,8 @@ import { isManager as preparesDeadlineReview } from '../changes/deadline-handler
 import type { RequestRow } from '../changes/handlers';
 import type { ChangeKind } from '../changes/rules';
 import { PG_POOL } from '../db/database.module';
-import { liveRecordSql, liveSourceSql, unheldRecordSql } from '../history/deleted-sql';
+import { waitingRuns } from '../extraction/extraction.service';
+import { liveRecordSql, liveSourceSql, notHeldSql, unheldRecordSql } from '../history/deleted-sql';
 import { type ProjectContext, ProjectAccess, canReadContent } from '../projects/access.service';
 import { archiveState } from '../projects/archive';
 import type { GrantRow } from '../projects/grants';
@@ -26,7 +27,25 @@ import { shown } from './project-dashboard.service';
 
 export type NeedsYouKind =
   | 'approval' | 'minutes' | 'question' | 'copies' | 'deadline_review' | 'resources'
-  | 'overdue' | 'blocked' | 'due_soon' | 'risk_review';
+  | 'overdue' | 'blocked' | 'due_soon' | 'risk_review' | 'proposal';
+
+/**
+ * How urgent each kind is, as the web groups them (web/src/ui/attention.ts KIND_GROUP): Overdue 0, Review and decisions 1,
+ * Blocked 2, Due soon 3. Needs you is sorted by this first, so Home's first five lead with the most urgent (D166 item 34).
+ */
+export const URGENCY: Record<NeedsYouKind, 0 | 1 | 2 | 3> = {
+  overdue: 0,
+  approval: 1,
+  minutes: 1,
+  question: 1,
+  deadline_review: 1,
+  proposal: 1,
+  blocked: 2,
+  copies: 3,
+  resources: 3,
+  due_soon: 3,
+  risk_review: 3,
+};
 
 export interface NeedsYouItem {
   kind: NeedsYouKind;
@@ -282,6 +301,7 @@ export class PersonalDashboardService {
 
     const needsYou = [
       ...(await this.approvals(user, readable.map((c) => c.ctx), today, nameOf)),
+      ...(await this.proposals(user, readable.map((c) => c.ctx), today, nameOf)),
       ...(await this.minutes(readable.map((c) => c.ctx), nameOf)),
       ...(await this.questions(user, readableIds, nameOf)),
       ...(await this.copies(readable.map((c) => c.ctx), nameOf)),
@@ -298,6 +318,7 @@ export class PersonalDashboardService {
       if (parentId && parent && reads(parent.ctx)) item.parent = { id: parentId, name: parent.name };
     }
     needsYou.sort((a, b) => {
+      if (URGENCY[a.kind] !== URGENCY[b.kind]) return URGENCY[a.kind] - URGENCY[b.kind];
       if (a.since !== b.since) return a.since === null ? 1 : b.since === null ? -1 : a.since.localeCompare(b.since);
       return a.projectName.localeCompare(b.projectName) || a.kind.localeCompare(b.kind) || a.link.localeCompare(b.link);
     });
@@ -320,14 +341,15 @@ export class PersonalDashboardService {
                 required_approvals AS "requiredApprovals", status, submitted_by AS "submittedBy", submitted_at AS "submittedAt",
                 decided_by AS "decidedBy", decided_at AS "decidedAt", reason,
                 (SELECT xi.run_id FROM extraction_items xi WHERE xi.id = change_requests.target_id) AS "runId",
-                (SELECT v.terms ? 'cause' FROM change_request_versions v WHERE v.request_id = change_requests.id AND v.version = change_requests.version) AS "hasCause"
+                (SELECT v.terms ? 'cause' FROM change_request_versions v WHERE v.request_id = change_requests.id AND v.version = change_requests.version) AS "hasCause",
+                (SELECT ${shown('t', 'task', 'title')} FROM tasks t WHERE change_requests.target_kind = 'task' AND t.id = change_requests.target_id) AS "taskTitle"
            FROM change_requests
           WHERE project_id = ANY($1::uuid[]) AND status = 'pending'
             AND ${listedRequestSql(true, '$2', '$3')}
           ORDER BY submitted_at, id`,
         [[...byId.keys()], user.id, today],
       )
-    ).rows as Array<RequestRow & { runId: string | null; hasCause: boolean | null }>;
+    ).rows as Array<RequestRow & { runId: string | null; hasCause: boolean | null; taskTitle: string | null }>;
     if (rows.length === 0) return [];
     const given = groupBy(
       (
@@ -346,18 +368,66 @@ export class PersonalDashboardService {
       const key = `${r.projectId}:${r.kind}`;
       if (!blocks.has(key)) blocks.set(key, await this.changes.handlerBlock(this.pool, byId.get(r.projectId) as ProjectContext, r.kind));
     }
-    return rows
-      .filter((r) =>
-        changeMayApprove(byId.get(r.projectId) as ProjectContext, r, (given.get(r.id) ?? []).map((a) => a.approverId), user.id, blocks.get(`${r.projectId}:${r.kind}`) ?? null),
+    const open = rows.filter((r) =>
+      changeMayApprove(byId.get(r.projectId) as ProjectContext, r, (given.get(r.id) ?? []).map((a) => a.approverId), user.id, blocks.get(`${r.projectId}:${r.kind}`) ?? null),
+    );
+    // Requests sent together (a reschedule, a deadline review) are approved together: one row for the batch, dated by its
+    // earliest request (rows come oldest first). A batch of one reads like any single request.
+    const batches = groupBy(open.filter((r) => r.batchId !== null), (r) => `${r.batchId}:${r.kind}`);
+    const out: NeedsYouItem[] = [];
+    for (const r of open) {
+      const batch = r.batchId === null ? [r] : (batches.get(`${r.batchId}:${r.kind}`) as typeof open);
+      if (batch[0] !== r) continue;
+      const kind = KIND_LABEL[r.kind] ?? r.kind;
+      const label =
+        batch.length > 1
+          ? `${kind}: ${batch.every((b) => b.targetKind === 'task') ? plural(batch.length, 'task', 'tasks') : plural(batch.length, 'item', 'items')}`
+          : r.taskTitle !== null
+            ? `${kind}: ${r.taskTitle}`
+            : kind;
+      out.push({ kind: 'approval', projectId: r.projectId, projectName: nameOf(r.projectId), label, since: iso(r.submittedAt), link: approvalLink({ ...r, hasCause: r.hasCause === true }) });
+    }
+    return out;
+  }
+
+  /**
+   * Proposals waiting for review where the viewer may review them (`proposal.review`: the Owner and Sponsors, while the
+   * project is Planned or Active): each person's proposal on its own, and each AI run's proposals as one row. One with an
+   * authorisation waiting for approval is left out; it shows as that approval instead (D166 item 25).
+   */
+  private async proposals(user: AuthUser, ctxs: ProjectContext[], today: string, nameOf: (id: string) => string): Promise<NeedsYouItem[]> {
+    const ids = ctxs.filter((c) => decide({ action: 'proposal.review', roles: c.roles, status: c.project.status }).allowed).map((c) => c.project.id);
+    if (ids.length === 0) return [];
+    const people = (
+      await this.pool.query(
+        `SELECT h.id, h.project_id AS "projectId", h.proposed_at AS since,
+                CASE WHEN ${possibleCopySql('human_proposal', 'h.id')} THEN '${POSSIBLE_COPY_TEXT}' ELSE h.text END AS text
+           FROM human_proposals h
+          WHERE h.project_id = ANY($1::uuid[]) AND h.review_status = 'pending' AND ${notHeldSql('h')}
+            AND NOT EXISTS (SELECT 1 FROM change_requests cr WHERE cr.target_kind = 'human_proposal' AND cr.target_id = h.id AND cr.status = 'pending')
+          ORDER BY h.proposed_at, h.id`,
+        [ids],
       )
-      .map((r) => ({
-        kind: 'approval' as const,
+    ).rows as Array<{ id: string; projectId: string; since: Date; text: string }>;
+    const runs = await waitingRuns(this.pool, ids, user.id, today);
+    return [
+      ...people.map((r) => ({
+        kind: 'proposal' as const,
         projectId: r.projectId,
         projectName: nameOf(r.projectId),
-        label: KIND_LABEL[r.kind] ?? r.kind,
-        since: iso(r.submittedAt),
-        link: approvalLink({ ...r, hasCause: r.hasCause === true }),
-      }));
+        label: `Authorise a proposal: ${r.text}`,
+        since: iso(r.since),
+        link: `#/projects/${r.projectId}/notes/${r.id}`,
+      })),
+      ...runs.map((r) => ({
+        kind: 'proposal' as const,
+        projectId: r.projectId,
+        projectName: nameOf(r.projectId),
+        label: `Review ${plural(r.waiting, 'proposal', 'proposals')} from ${r.sourceTitle}`,
+        since: iso(r.since),
+        link: `#/runs/${r.runId}`,
+      })),
+    ];
   }
 
   /** Submissions waiting for review where the viewer may publish (the `minutes.publish` check publishing uses). */

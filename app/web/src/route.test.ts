@@ -35,7 +35,7 @@ test('myTasksFilter reads show, status, due and project; anything else is ignore
 });
 
 test('needsYouFilter accepts each Needs you kind only', () => {
-  for (const kind of ['approval', 'minutes', 'question', 'copies', 'deadline_review', 'resources', 'overdue', 'blocked', 'due_soon', 'risk_review'])
+  for (const kind of ['approval', 'minutes', 'question', 'copies', 'deadline_review', 'resources', 'overdue', 'blocked', 'due_soon', 'risk_review', 'proposal'])
     assert.deepEqual(needsYouFilter(q(`kind=${kind}`)), { kind });
   assert.deepEqual(needsYouFilter(q('kind=nonsense')), {});
   assert.deepEqual(needsYouFilter(q('kind=toString')), {});

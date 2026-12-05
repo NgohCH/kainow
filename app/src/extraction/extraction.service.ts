@@ -179,9 +179,10 @@ const listedTranscriptSql = (s: string, a: string, user: string, today: string):
  * Succeeded runs with proposals, of the project's notes in the viewer's notes list and of analysed discussions, each
  * with its own source's audience filter.
  */
-const LISTED_RUN_ITEMS = `extraction_runs r JOIN source_versions v ON v.id = r.source_version_id JOIN sources s ON s.id = v.source_id
+const listedRunItems = (project: string): string => `extraction_runs r JOIN source_versions v ON v.id = r.source_version_id JOIN sources s ON s.id = v.source_id
   JOIN audiences a ON a.id = s.audience_id JOIN extraction_items i ON i.run_id = r.id AND ${notHeldSql('i')}
- WHERE r.status = 'succeeded' AND s.project_id = $1 AND (${listedSourceSql('s', 'a', '$2', '$3')} OR (${listedTranscriptSql('s', 'a', '$2', '$3')}))`;
+ WHERE r.status = 'succeeded' AND ${project} AND (${listedSourceSql('s', 'a', '$2', '$3')} OR (${listedTranscriptSql('s', 'a', '$2', '$3')}))`;
+const LISTED_RUN_ITEMS = listedRunItems('s.project_id = $1');
 
 /**
  * The Proposals tab's runs, newest first (`GET /projects/:projectId/proposal-runs`). The caller has checked `note.view`;
@@ -214,6 +215,36 @@ export async function waitingProposals(db: Queryable, projectId: string, userId:
     [projectId, userId, today],
   );
   return rows[0].n as number;
+}
+
+/** A run with proposals still waiting for review and no authorisation waiting for approval (Needs you, D166 item 25). */
+export interface WaitingRun {
+  runId: string;
+  projectId: string;
+  sourceTitle: string;
+  waiting: number;
+  /** When its oldest waiting proposal was made. */
+  since: Date;
+}
+
+/**
+ * Across several projects, the runs whose proposals wait for review, with the same listing and audience filter as the
+ * Proposals tab. A proposal with an authorisation waiting for approval is left out: it is the approver's now.
+ */
+export async function waitingRuns(db: Queryable, projectIds: string[], userId: string, today: string): Promise<WaitingRun[]> {
+  if (projectIds.length === 0) return [];
+  const { rows } = await db.query(
+    `SELECT r.id AS "runId", s.project_id AS "projectId",
+            CASE WHEN ${possibleCopySql('source', 's.id')} OR ${possibleCopySql('thread', 's.thread_id')} THEN '${POSSIBLE_COPY_TEXT}' ELSE s.title END AS "sourceTitle",
+            count(*)::int AS waiting, min(i.created_at) AS since
+       FROM ${listedRunItems('s.project_id = ANY($1::uuid[])')}
+        AND i.review_status = 'pending'
+        AND NOT EXISTS (SELECT 1 FROM change_requests cr WHERE cr.target_kind = 'extraction_item' AND cr.target_id = i.id AND cr.status = 'pending')
+      GROUP BY r.id, s.id
+      ORDER BY min(i.created_at), r.id`,
+    [projectIds, userId, today],
+  );
+  return rows as WaitingRun[];
 }
 
 export const SUMMARY_NOT_EVIDENCE = 'A shareable summary is never used as evidence, so it cannot be analysed for proposals.';
