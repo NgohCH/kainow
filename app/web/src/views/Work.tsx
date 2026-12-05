@@ -157,7 +157,7 @@ export interface Records {
   questions: QuestionView[];
   risks: RiskView[];
   /** Hours in a working day (C129). */
-  hoursPerDay?: number;
+  hoursPerDay: number;
 }
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);

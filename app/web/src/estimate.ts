@@ -22,3 +22,12 @@ export function formatEstimate(hours: number, hoursPerDay: number): string {
   return hours >= hoursPerDay ? `${trim(hours / hoursPerDay)} d (${trim(hours)} h)` : `${trim(hours)} h`;
 }
 
+/** What an Estimate box holds, as terms to send: `hours` is null for a blank box (no estimate), `error` for text that is not one. */
+export function readEstimateBox(text: string, hoursPerDay: number): { hours: number | null; error: string | null } {
+  if (text.trim() === '') return { hours: null, error: null };
+  const r = parseEstimate(text, hoursPerDay);
+  return 'error' in r ? { hours: null, error: r.error } : { hours: r.hours, error: null };
+}
+
+/** The text a stored estimate is first put in an Estimate box as: exact hours, which the box's own parser reads back. */
+export const estimateText = (hours: number | null | undefined): string => (hours === null || hours === undefined ? '' : `${trim(hours)} h`);

@@ -48,10 +48,13 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
   // The proposal whose Authorise form is open, and the project's people to choose from.
   const [authorising, setAuthorising] = useState<string | null>(null);
   const [people, setPeople] = useState<Person[]>([]);
+  // The organisation's hours in a working day, for estimates written in days; 8 until it is read (C129).
+  const [hoursPerDay, setHoursPerDay] = useState(8);
   // Authorisations already waiting for more approvers (a second Owner sees the request, not a fresh form).
   const { requests, reload: reloadRequests } = useRequests(view?.projectId);
   useEffect(() => {
     if (!view?.projectId) return;
+    api.get<{ hoursPerDay?: number }>(`/projects/${view.projectId}/records`).then((r) => setHoursPerDay(r.hoursPerDay ?? 8), () => undefined);
     api.get<{ project: Project }>(`/projects/${view.projectId}`).then(
       (r) => {
         const live = r.project.memberships.filter((m) => m.state === 'active' || m.state === 'scheduled');
@@ -633,6 +636,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                   people={people}
                   meId={meId}
                   projectId={view.projectId}
+                  hoursPerDay={hoursPerDay}
                   onSubmit={(body) => authorise(item, body)}
                   onCancel={() => setAuthorising(null)}
                 />

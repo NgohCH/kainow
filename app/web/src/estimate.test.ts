@@ -28,3 +28,12 @@ test('formatEstimate shows days with hours, and hours under a day', () => {
   assert.equal(formatEstimate(11.25, 7.5), '1.5 d (11.25 h)');
   assert.equal(formatEstimate(8, 8), '1 d (8 h)');
 });
+
+test('a stored estimate put in the box reads back as the same hours', async () => {
+  const { estimateText, readEstimateBox } = await import('./estimate.ts');
+  for (const [h, d] of [[12, 8], [12.5, 8], [11.25, 7.5], [0.25, 8], [9999, 24], [8, 8], [40, 7.5]] as const) {
+    assert.deepEqual(readEstimateBox(estimateText(h), d), { hours: h, error: null }, `${h} h at ${d} h a day`);
+  }
+  assert.equal(estimateText(null), '');
+  assert.equal(estimateText(12), '12 h');
+});

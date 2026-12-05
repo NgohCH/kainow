@@ -48,3 +48,13 @@ test('results in plain words', () => {
   assert.equal(resultLine({ proposalId: 'p', ok: true, waiting: true, request: { approvals: [{}], requiredApprovals: 2 } }).word, 'Waiting for 1 more approval');
   assert.deepEqual(resultLine({ proposalId: 'p', ok: false, error: 'Nope.' }), { word: 'Not authorised', detail: 'Nope.' });
 });
+
+test('a copied subtask keeps its estimate through the bulk body', async () => {
+  const { startSubtask, subtaskBody } = await import('./authoriseMany.ts');
+  const withHours = startSubtask({ title: 'Pack', description: null, due: null, effortHours: 3.5 });
+  assert.equal(withHours.effortHours, 3.5);
+  assert.equal(subtaskBody({ ...withHours, assignee: 'u1' }).effortHours, 3.5);
+  const without = startSubtask({ title: 'Label', description: null, due: null });
+  assert.equal(without.effortHours, null);
+  assert.equal('effortHours' in subtaskBody({ ...without, assignee: 'u1' }), false);
+});

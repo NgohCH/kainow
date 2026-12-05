@@ -90,6 +90,13 @@ describe('Effort estimates (D160)', { skip: SKIP_NO_DB }, () => {
     assert.equal(r.body.message, "A parent project's shared items cannot have an estimate.");
   });
 
+  test('authorising a decision with an estimate is refused', async () => {
+    const p = await propose({ kind: 'decision' });
+    const r = await authorise(p.body.proposal.id, { effortHours: 3 });
+    assert.equal(r.status, 400, JSON.stringify(r.body));
+    assert.equal(r.body.message, 'Only a task can have an estimate.');
+  });
+
   describe('amend_task and the estimate', () => {
     const make = async (effort: number | null = 12, over: { parent?: string | null; depth?: number } = {}) => {
       const id = uuidv7();

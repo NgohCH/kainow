@@ -3,7 +3,8 @@ import { isPastDay } from '../changes.ts';
 import { type PickerTask, AT_MOST, MAX_START_LINKS, chosenText, ownDatesStart, pickerChoices, startAfterDue, toggleChoice } from '../ui/startsAfterPicker.ts';
 import { DescriptionField, INVITE, type Person, who } from './AuthoriseForm.tsx';
 import { NonWorkingDayNote } from './ProjectCalendar.tsx';
-import { EstimateField, estimateText, readEstimateBox } from './EstimateField.tsx';
+import { EstimateField } from './EstimateField.tsx';
+import { estimateText, readEstimateBox } from '../estimate.ts';
 import { amendDescription } from '../taskPage.ts';
 import { useTaskDescription } from './useTaskDescription.ts';
 import { personLabel } from '../person.ts';
@@ -41,7 +42,7 @@ export interface WorkContext {
   questions: Array<{ id: string; text: string; status: string }>;
   risks: Array<{ id: string; description: string; status: string }>;
   /** Hours in a working day (C129), for estimates written in days. */
-  hoursPerDay?: number;
+  hoursPerDay: number;
 }
 
 export type Submit = (terms: Record<string, unknown>) => Promise<boolean>;
@@ -192,8 +193,8 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
 /** Propose a change to a task's wording, assignee or due date. */
-export function AmendForm({ task, people, tasks, initial, projectId, hoursPerDay = 8, onSubmit, onCancel }: {
-  hoursPerDay?: number;
+export function AmendForm({ task, people, tasks, initial, projectId, hoursPerDay, onSubmit, onCancel }: {
+  hoursPerDay: number;
   task: WorkTask; people: Person[]; initial?: Record<string, unknown>; onSubmit: Submit; onCancel: () => void;
   /** The task's project, for the outside-address notice of "Invite by email". */
   projectId?: string;
@@ -214,7 +215,7 @@ export function AmendForm({ task, people, tasks, initial, projectId, hoursPerDay
   const linksNow = (task.startsAfter ?? []).flatMap((l) => (l.id ? [l.id] : []));
   const [links, setLinks] = useState<string[]>(Array.isArray(initial?.startsAfter) ? (initial.startsAfter as string[]) : linksNow);
   const knowsEstimate = task.effortHours !== undefined;
-  const [estimate, setEstimate] = useState(initial && 'effortHours' in initial ? estimateText(initial.effortHours as number | null, hoursPerDay) : estimateText(task.effortHours, hoursPerDay));
+  const [estimate, setEstimate] = useState(initial && 'effortHours' in initial ? estimateText(initial.effortHours as number | null) : estimateText(task.effortHours));
   const [reason, setReason] = useState(str(initial?.reason));
   // A shared copy's dates are the parent's (or its own dates): its planned start is not changed here.
   const knowsStart = task.plannedStart !== undefined && !task.sharedItemId;
@@ -255,14 +256,14 @@ export function AmendForm({ task, people, tasks, initial, projectId, hoursPerDay
 }
 
 /** Propose a new subtask under a task. */
-export function AddSubtaskForm({ task, people, initial, projectId, hoursPerDay = 8, onSubmit, onCancel }: { hoursPerDay?: number; task: WorkTask; people: Person[]; initial?: Record<string, unknown>; projectId?: string; onSubmit: Submit; onCancel: () => void }) {
+export function AddSubtaskForm({ task, people, initial, projectId, hoursPerDay, onSubmit, onCancel }: { hoursPerDay: number; task: WorkTask; people: Person[]; initial?: Record<string, unknown>; projectId?: string; onSubmit: Submit; onCancel: () => void }) {
   const add = obj(initial?.addSubtask);
   const [title, setTitle] = useState(str(add.title));
   const [description, setDescription] = useState(str(add.description));
   const [assignee, setAssignee] = useState(str(add.inviteEmail) ? INVITE : str(add.assigneeId));
   const [email, setEmail] = useState(str(add.inviteEmail));
   const [dueOn, setDueOn] = useState(str(add.dueOn) || task.dueOn);
-  const [estimate, setEstimate] = useState(estimateText(typeof add.effortHours === 'number' ? add.effortHours : null, hoursPerDay));
+  const [estimate, setEstimate] = useState(estimateText(typeof add.effortHours === 'number' ? add.effortHours : null));
   const [reason, setReason] = useState(str(initial?.reason));
   return (
     <Form

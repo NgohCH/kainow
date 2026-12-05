@@ -3,7 +3,8 @@ import type { DueReading } from '../api.ts';
 import { INVITE, type ProposedSubtask } from '../authoriseMany.ts';
 import { NonWorkingDayNote } from './ProjectCalendar.tsx';
 import { PlannedStartField, StartsAfterField } from './ChangeForms.tsx';
-import { EstimateField, estimateText, readEstimateBox } from './EstimateField.tsx';
+import { EstimateField } from './EstimateField.tsx';
+import { estimateText, readEstimateBox } from '../estimate.ts';
 import { type PickerTask, shownChoices } from '../ui/startsAfterPicker.ts';
 import { SEVERITY_LABEL, type Severity, defaultDueOn, likelyAssignee, splitNames } from '../records.ts';
 import { personLabel } from '../person.ts';
@@ -96,7 +97,7 @@ export function AuthoriseForm({
   plannedStart: proposedStart = null,
   startsAfter: proposedLinks = [],
   effortHours: proposedHours = null,
-  hoursPerDay = 8,
+  hoursPerDay,
   tasks,
   projectId,
   onSubmit,
@@ -117,7 +118,8 @@ export function AuthoriseForm({
   startsAfter?: string[];
   /** The proposer's estimate in hours (D160), and the hours in a working day for showing it in days. */
   effortHours?: number | null;
-  hoursPerDay?: number;
+  /** The organisation's hours in a working day (C129), for writing estimates in days. */
+  hoursPerDay: number;
   /** The project's tasks, for "Starts after"; without them the proposed links are kept as they are. */
   tasks?: readonly PickerTask[];
   /** The proposal's project, for the outside-address notice of "Invite by email". */
@@ -132,7 +134,7 @@ export function AuthoriseForm({
   const [split, setSplit] = useState(names.length > 1);
   const [subs, setSubs] = useState([
     ...names.slice(1).map((n) => ({ name: n, copied: false, on: true, title: `${text} (${n})`, description: null as string | null, assignee: likelyAssignee(n, people) ?? '', email: '', dueOn: (due && defaultDueOn(due)) ?? '', estimate: '' })),
-    ...copiedSubtasks.map((s) => ({ name: '', copied: true, on: true, title: s.title, description: s.description, assignee: '', email: '', dueOn: s.due ?? '', estimate: estimateText(s.effortHours, hoursPerDay) })),
+    ...copiedSubtasks.map((s) => ({ name: '', copied: true, on: true, title: s.title, description: s.description, assignee: '', email: '', dueOn: s.due ?? '', estimate: estimateText(s.effortHours) })),
   ]);
   const [requester, setRequester] = useState(meId);
   const [severity, setSeverity] = useState<Severity | ''>('');
@@ -142,7 +144,7 @@ export function AuthoriseForm({
   const [plannedStart, setPlannedStart] = useState(proposedStart ?? '');
   // Only the proposed links the picker shows are chosen: the count and the boxes agree, and nothing unseen is sent.
   const [links, setLinks] = useState<string[]>(() => (tasks ? shownChoices(proposedLinks, tasks, null) : proposedLinks));
-  const [estimate, setEstimate] = useState(estimateText(proposedHours, hoursPerDay));
+  const [estimate, setEstimate] = useState(estimateText(proposedHours));
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {

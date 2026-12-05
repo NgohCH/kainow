@@ -46,6 +46,7 @@ export function TaskDetailParts({
     decisions: records.decisions,
     questions: records.questions,
     risks: records.risks,
+    hoursPerDay: records.hoursPerDay,
   };
   // Approvals first, as on the Work tab.
   const rank = (r: RequestView) => (r.mayApprove ? 0 : r.mayRevise ? 1 : 2);

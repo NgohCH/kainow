@@ -6,6 +6,7 @@ import { AUTHORISED_MESSAGE } from '../extraction/extraction.service';
 import { type ProjectContext } from '../projects/access.service';
 import { decide } from '../projects/matrix';
 import type { Created, RecordsService } from '../records/records.service';
+import { ESTIMATE_FOR_ACTIONS, readEffortHours } from '../records/estimate';
 import { DESCRIPTION_FOR_ACTIONS, readTaskDescription } from '../records/task-description';
 import type { ChangeKind } from './rules';
 
@@ -150,6 +151,7 @@ export function authoriseProposalHandler(deps: { records: RecordsService; extrac
         out.description = readTaskDescription(out.description);
         if (out.description !== null && target.kind !== 'action') throw new BadRequestException(DESCRIPTION_FOR_ACTIONS);
       }
+      if (readEffortHours(out.effortHours) !== null && target.kind !== 'action') throw new BadRequestException(ESTIMATE_FOR_ACTIONS);
       // The same checks as creating the record, with nothing kept: the refusal and its wording are exactly 2a's.
       await dryRun(c, () => make(c, ctx, target, out, user, at));
       return out;

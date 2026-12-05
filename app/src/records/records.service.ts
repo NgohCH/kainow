@@ -473,8 +473,12 @@ export class RecordsService {
     const at = this.now();
     return this.tx(async (c) => {
       await this.access.authorize(user, 'proposal.submit', projectId, c, true);
-      if (effortHours !== null && (await c.query(`SELECT 1 FROM projects WHERE id = $1 AND is_parent`, [projectId])).rows.length > 0) throw new BadRequestException(ESTIMATE_NOT_ON_PARENT);
-      if (isMilestone && (await c.query(`SELECT 1 FROM projects WHERE id = $1 AND is_parent`, [projectId])).rows.length > 0) throw new BadRequestException(MILESTONE_NOT_ON_PARENT);
+      if (isMilestone || effortHours !== null) {
+        // A parent's shared items carry neither a milestone mark nor an estimate.
+        const parent = (await c.query(`SELECT 1 FROM projects WHERE id = $1 AND is_parent`, [projectId])).rows.length > 0;
+        if (parent && isMilestone) throw new BadRequestException(MILESTONE_NOT_ON_PARENT);
+        if (parent) throw new BadRequestException(ESTIMATE_NOT_ON_PARENT);
+      }
       const id = await insertHumanProposal(c, { projectId, kind: kind as string, text, description, owner: opt(input.owner), due: opt(input.due), plannedStart, startsAfter, isMilestone, effortHours }, user.id, at);
       return { proposal: { id, kind, text } };
     });

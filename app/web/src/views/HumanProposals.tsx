@@ -14,8 +14,8 @@ import { waitingLine, type RequestView } from '../changes.ts';
 import { dayLabel } from '../dashboard.ts';
 import { type PickerTask, nameStartIds } from '../ui/startsAfterPicker.ts';
 import { PlannedStartField, StartsAfterField } from './ChangeForms.tsx';
-import { EstimateField, readEstimateBox } from './EstimateField.tsx';
-import { formatEstimate } from '../estimate.ts';
+import { EstimateField } from './EstimateField.tsx';
+import { formatEstimate, readEstimateBox } from '../estimate.ts';
 
 type Kind = 'action' | 'decision' | 'question' | 'risk';
 interface Proposal {
