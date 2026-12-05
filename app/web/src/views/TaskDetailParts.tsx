@@ -1,6 +1,7 @@
 import type { RefObject } from 'react';
 import type { RequestView } from '../changes.ts';
 import { dayLabel } from '../dashboard.ts';
+import { taskEstimateLine } from '../estimate.ts';
 import { formatWhen } from '../format.ts';
 import { mayDeleteRecord } from '../history.ts';
 import type { ProjectRole, ProjectStatus } from '../projects.ts';
@@ -43,12 +44,14 @@ export function TaskDetailParts({
   const planned = schedule?.rows.find((r) => r.id === t.id) ?? null;
   const open = t.status !== 'completed' && t.status !== 'cancelled';
   const days = (n: number) => `${n} working ${n === 1 ? 'day' : 'days'}`;
+  const estimateLine = taskEstimateLine({ effortHours: t.effortHours ?? null }, reply.subtasks.map((s) => ({ effortHours: s.effortHours ?? null, status: s.status })), records.hoursPerDay);
   const work: WorkContext = {
     people,
     tasks: records.tasks.map((x) => (x.id === t.id ? { ...x, description: t.description } : x)),
     decisions: records.decisions,
     questions: records.questions,
     risks: records.risks,
+    hoursPerDay: records.hoursPerDay,
   };
   // Approvals first, as on the Work tab.
   const rank = (r: RequestView) => (r.mayApprove ? 0 : r.mayRevise ? 1 : 2);
@@ -75,6 +78,12 @@ export function TaskDetailParts({
             {t.ownDates && <> <StatusLabel meaning="review" word="Own dates" /></>}
             <ModeLabel />
           </dd>
+          {estimateLine && (
+            <>
+              <dt>Estimate</dt>
+              <dd>{estimateLine}</dd>
+            </>
+          )}
           <dt>Planned start</dt>
           <dd>{t.plannedStart ? dayLabel(t.plannedStart) : <span className="meta">No start date</span>}</dd>
           <dt>Starts after</dt>
@@ -112,6 +121,14 @@ export function TaskDetailParts({
             <>
               <dt>Shared item</dt>
               <dd>Shared from the parent project: its wording and due date are set there{t.ownDates ? ", except this sub-project's own due date" : ''}.</dd>
+            </>
+          )}
+          {t.series && (
+            <>
+              <dt>Repeats</dt>
+              <dd>
+                Part of a repeating task: <a href={`#/projects/${projectId}/work/${t.series.id}`}>{t.series.description}<span className="visually-hidden"> (open the repeating task {t.series.title})</span></a>
+              </dd>
             </>
           )}
           <dt>Authorised by</dt>

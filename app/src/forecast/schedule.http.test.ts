@@ -315,6 +315,22 @@ describe('the schedule reply (11a.4)', { skip: SKIP_NO_DB }, () => {
     assert.equal(scheduleCalculations(), n + 1);
   });
 
+  test('a milestone row says so, sits on its due date, and marking a task raises the version', async () => {
+    const work = await task('Work', { start: '2026-11-09', due: '2026-11-11' });
+    const m = await task('Go live', { due: '2026-11-18' });
+    await t.pool.query(`UPDATE tasks SET is_milestone = true WHERE id = $1`, [m]);
+    const body = await schedule();
+    const row = rowOf(body, m) as Row & { isMilestone: boolean; effortHours: number | null };
+    assert.equal(row.isMilestone, true);
+    assert.equal(row.effortHours, null);
+    assert.deepEqual([row.forecastStart, row.forecastFinish], ['2026-11-18', '2026-11-18']);
+    assert.equal((rowOf(body, work) as Row & { isMilestone: boolean }).isMilestone, false);
+    // Un-marking it changes its length, so the cached calculation must not be reused.
+    await t.pool.query(`UPDATE tasks SET is_milestone = false WHERE id = $1`, [m]);
+    const again = await schedule();
+    assert.equal((rowOf(again, m) as Row & { isMilestone: boolean }).isMilestone, false);
+  });
+
   test('overdueDays counts working days past an open task due date, and is 0 otherwise', async () => {
     const fri = await task('Late Friday', { due: '2026-11-06' });
     const thu = await task('Late Thursday', { due: '2026-11-05' });

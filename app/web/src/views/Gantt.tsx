@@ -13,15 +13,25 @@ export function forecastLine(reply: Pick<ScheduleReply, 'forecastFinish' | 'plan
 }
 
 function Bars({ row, onOpen }: { row: GanttRow; onOpen: () => void }) {
-  const end = Math.max(row.approved.x + row.approved.width, row.forecast ? row.forecast.x + row.forecast.width : 0);
+  const end = Math.max(row.approved.x + row.approved.width + (row.milestone ? 0.5 : 0), row.forecast ? row.forecast.x + row.forecast.width : 0);
   return (
     <div className="gantt-track" aria-hidden="true">
-      <span
-        className={`gantt-bar m-${meaningVar(row.status.meaning)}${row.critical ? ' critical' : ''}`}
-        style={span(row.approved)}
-        title={`${row.title}: ${row.status.word}`}
-        onClick={onOpen}
-      />
+      {row.milestone ? (
+        <span
+          className={`gantt-diamond m-${meaningVar(row.status.meaning)}${row.critical ? ' critical' : ''}`}
+          style={{ '--x': row.approved.x + row.approved.width / 2 } as CSSProperties}
+          title={`${row.labelPrefix}: ${row.title}, ${row.status.word}`}
+          aria-hidden="true"
+          onClick={onOpen}
+        />
+      ) : (
+        <span
+          className={`gantt-bar m-${meaningVar(row.status.meaning)}${row.critical ? ' critical' : ''}`}
+          style={span(row.approved)}
+          title={`${row.title}: ${row.status.word}`}
+          onClick={onOpen}
+        />
+      )}
       {row.forecast && <span className="gantt-forecast-bar" style={span(row.forecast)} title={row.forecastText ?? undefined} onClick={onOpen} />}
       <span className="gantt-notes" style={{ '--x': end } as CSSProperties}>
         {row.status.symbol} {row.status.word}
@@ -37,10 +47,10 @@ function Bars({ row, onOpen }: { row: GanttRow; onOpen: () => void }) {
  * which read the summary; each task's name is a button that opens it in the side panel. Below its natural width the chart
  * scrolls sideways inside its own box, never the page. There is no dragging: dates change only through actions.
  */
-export function Gantt({ reply, openId, onOpen }: { reply: ScheduleReply; openId: string | null; onOpen: (id: string) => void }) {
+export function Gantt({ reply, openId, onOpen, hoursPerDay }: { reply: ScheduleReply; openId: string | null; onOpen: (id: string) => void; hoursPerDay?: number }) {
   // The zoom is remembered for this visit only (plan call 7).
   const [zoom, setZoom] = useState<Zoom>('month');
-  const layout = useMemo(() => ganttLayout(reply, zoom), [reply, zoom]);
+  const layout = useMemo(() => ganttLayout(reply, zoom, hoursPerDay), [reply, zoom, hoursPerDay]);
   const forecast = forecastLine(reply);
   const height = layout.lines * LINE_REM;
   return (

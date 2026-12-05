@@ -35,6 +35,8 @@ import { makeStorageNotify } from '../storage/notices';
 import { sendStorageOutbox } from '../storage/outbox';
 import { registerStorageWorker } from '../storage/storage-worker';
 import { registerFanOutWorker } from '../shared-items/fan-out.worker';
+import { insertTaskRow } from '../records/records.service';
+import { runSeriesDaily } from '../series/daily';
 // Every job handler, final-failure hook and daily task the worker runs registers itself on import (one list, tested).
 import './registrations';
 
@@ -135,7 +137,10 @@ async function main(): Promise<void> {
       await checkReleases({ pool, fetch, repo: config.release.repo, api: config.release.api, runningVersion: runningVersion(), now: clock() }, 'daily');
     },
   };
-  await registerSchedules(boss, { sweep, dispatcher, analysis, quarantine: quarantineJob, storage, operations, opsSweep: () => runOpsSweep(pool, clock()), releaseCheck });
+  // Repeating tasks (D163): copies are made through the one task writer, as the series' authoriser.
+  const seriesLog = new Logger('Series');
+  const series = { daily: () => runSeriesDaily({ pool, access, writer: { insertTask: insertTaskRow }, log: (m) => seriesLog.warn(m) }, clock()) };
+  await registerSchedules(boss, { sweep, dispatcher, analysis, quarantine: quarantineJob, storage, operations, opsSweep: () => runOpsSweep(pool, clock()), releaseCheck, series });
   // The heartbeat, the monitoring alerts and the worker's own database disk reading (review M6, M8): see heartbeat.ts.
   const stopLoop = startWorkerLoop({
     pool,

@@ -1,5 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { todayUtc8 } from '../changes.ts';
+import { MILESTONE_PREFIX, TASK_FILTERS, type TaskFilter, filterTasks, readTaskFilter } from '../milestones.ts';
+import { parseRoute } from '../route.ts';
 import { type Prefs, type Views, shownViews } from '../prefs.ts';
 import { boardTasks, byAssignee, byStatus } from '../ui/board.ts';
 import { taskLabelList } from '../ui/boardView.ts';
@@ -35,11 +37,15 @@ import { type ProposalRef, mayProposeFollowUp, mayProposeTaskChange, proposalHre
 import { flagSentence, mayDeleteRecord } from '../history.ts';
 import type { ProjectRole, ProjectStatus } from '../projects.ts';
 import { DeleteAction } from './DeleteRestore.tsx';
+import { ImportEntry } from './ImportTasks.tsx';
+import { RepeatingTasks } from './RepeatingTasks.tsx';
 import { QuarantineBar } from './ReportSecret.tsx';
 import { Assignee, type Person, who } from './AuthoriseForm.tsx';
 import { ModeLabel } from './ProjectCalendar.tsx';
 import { type RequestView } from '../changes.ts';
 import { ChangeRequestPanel, useRequests } from './ChangeRequest.tsx';
+import { ChangeSelected } from './ChangeSelected.tsx';
+import { LIMIT_TEXT, MAX_BULK, SELECT_ALL_LABEL, type BatchResult, approveSummary, changeSelectedLabel, groupWaiting, isOpenTask, selectAllOpen, stillPicked, toggle } from '../bulkChange.ts';
 import { ExportControls } from './ProjectOutputs.tsx';
 import { useOutputPolicy } from './ProjectOutputSettings.tsx';
 import { useFocusItem } from './useFocusItem.ts';
@@ -65,6 +71,10 @@ export interface TaskView {
   parentId: string | null;
   depth: number;
   title: string;
+  /** A milestone marks a moment, not a stretch of work (D159). */
+  isMilestone?: boolean;
+  /** Planned hours (D160); null when there is no estimate. */
+  effortHours?: number | null;
   /** A shared copy with no assignee yet has id null and the name "Not assigned" (D144). */
   assignee: { id: string | null; displayName: string } & PersonMark;
   ownerAsWritten: string | null;
@@ -101,6 +111,8 @@ export interface TaskView {
   mayAssign?: boolean;
   /** How many evidence lines the task has. */
   evidenceCount?: number;
+  /** The repeating task this is a copy of (D163): `description` is its rule and end in words. */
+  series?: { id: string; title: string; description: string } | null;
 }
 interface QuestionView {
   id: string;
@@ -150,6 +162,8 @@ export interface Records {
   decisions: DecisionView[];
   questions: QuestionView[];
   risks: RiskView[];
+  /** Hours in a working day (C129). */
+  hoursPerDay: number;
 }
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
@@ -176,6 +190,11 @@ export function Work({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Selected | null>(null);
   const [panelTyped, setPanelTyped] = useState(false);
+  // Many-task changes (D162): the ticked tasks of the list view, and the form that changes them.
+  const [picked, setPicked] = useState<string[]>([]);
+  const [changing, setChanging] = useState(false);
+  const { leaving } = useReturnFocus(changing ? 'bulk-change' : null);
+  const mayBulk = status === 'active' && roles.some((r) => r === 'pm' || r === 'deputy_pm');
   // Goes up when a change made outside the panel needs the panel (and with it the board) read again.
   const [panelReload, setPanelReload] = useState(0);
   const panelOpen = useRef(false);
@@ -208,9 +227,16 @@ export function Work({
   // that only the list shows opens the list until the person chooses.
   const [localViews, setLocalViews] = useState<Partial<Views>>({});
   const views = shownViews(prefs, prefsReady, localViews);
+  // The tasks shown: all, milestones only, or missed milestones; an address may name one (`?filter=missed-milestones`).
+  const [taskFilter, setTaskFilter] = useState<TaskFilter>(() => readTaskFilter(parseRoute(window.location.hash).query.get('filter')));
+  useEffect(() => {
+    const on = () => setTaskFilter(readTaskFilter(parseRoute(window.location.hash).query.get('filter')));
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
   const [leftAddress, setLeftAddress] = useState<string | undefined>(undefined);
   const today = todayUtc8();
-  const tasks = records ? withProject(records.tasks, projectId, projectName) : [];
+  const tasks = records ? filterTasks(withProject(records.tasks, projectId, projectName), taskFilter, today) : [];
   const split = boardTasks(tasks, today);
   const columns = views.workBy === 'assignee' ? byAssignee(tasks, today) : byStatus(split.boxes);
   const drawn = columns.flatMap((c) => c.boxes);
@@ -323,7 +349,7 @@ export function Work({
 
   if (!records) return error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>;
   const hasChildren = new Set(records.tasks.map((t) => t.parentId).filter(Boolean));
-  const work: WorkContext = { people, tasks: records.tasks, decisions: records.decisions, questions: records.questions, risks: records.risks };
+  const work: WorkContext = { people, tasks: records.tasks, decisions: records.decisions, questions: records.questions, risks: records.risks, hoursPerDay: records.hoursPerDay };
   // Waiting requests: those the viewer may approve first, then the ones they can revise, then the rest.
   const rank = (r: RequestView) => (r.mayApprove ? 0 : r.mayRevise ? 1 : 2);
   const waiting = requests.filter((r) => r.status === 'pending').sort((a, b) => rank(a) - rank(b));
@@ -334,7 +360,32 @@ export function Work({
   const titles = new Map(records.tasks.map((t) => [t.id, t.title]));
   const offBoard = offBoardText(split.offBoard.length);
 
+  const listed = filterTasks(records.tasks, taskFilter, today);
+  const ticked = stillPicked(picked, listed);
+  const atLimit = ticked.length >= MAX_BULK;
+  const openListed = listed.filter(isOpenTask);
+  const allTicked = openListed.length > 0 && openListed.every((t) => ticked.includes(t.id));
+  const pickColumn: Column<TaskView> = {
+    key: 'pick',
+    header: 'Select',
+    cell: (t) =>
+      isOpenTask(t) ? (
+        <input type="checkbox" aria-label={`Select ${t.title}`} checked={ticked.includes(t.id)} disabled={atLimit && !ticked.includes(t.id)} onChange={() => setPicked(toggle(ticked, t.id))} />
+      ) : null,
+  };
+  async function approveAll(batchId: string) {
+    setError(null);
+    try {
+      const r = await api.post<{ results: BatchResult[] }>(`/changes/batch/${batchId}/approve`);
+      const named = r.results.map((x) => ({ ...x, title: x.title ?? titles.get(x.taskId) }));
+      changed(approveSummary(named));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'That did not work. Try again.');
+    }
+  }
+
   const taskColumns: Column<TaskView>[] = [
+    ...(mayBulk && view === 'list' ? [pickColumn] : []),
     {
       key: 'task',
       header: 'Task',
@@ -425,11 +476,35 @@ export function Work({
         {waiting.length === 0 ? (
           <p className="meta">Nothing is waiting for authorisation.</p>
         ) : (
-          waiting.map((r) => <ChangeRequestPanel key={`${r.id}:${r.version}`} request={r} work={work} onChanged={changed} projectId={projectId} />)
+          groupWaiting(waiting).map((g) =>
+            g.batchId && g.heading ? (
+              <section key={g.batchId} className="box" aria-labelledby={`batch-${g.batchId}`}>
+                <div className="settings-box-head">
+                  <h3 id={`batch-${g.batchId}`} className="box-title">{g.isImport ? g.heading : `${g.heading} (${g.requests.length})`}</h3>
+                  {g.mayApprove && !g.isImport && <button type="button" className="approve" onClick={() => void approveAll(g.batchId as string)}>Approve all</button>}
+                </div>
+                {g.isImport ? (
+                  // An import is approved as one, in the order its tasks start after each other, with Review import.
+                  <p className="meta">
+                    {g.mayApprove ? 'Approve it with ' : 'It is approved with '}
+                    <a href={`#/projects/${projectId}/proposals`}>Review import on the Proposals tab</a>.
+                  </p>
+                ) : (
+                  <details>
+                    <summary>Show the {g.requests.length === 1 ? 'change' : `${g.requests.length} changes`}</summary>
+                    {g.requests.map((r) => <ChangeRequestPanel key={`${r.id}:${r.version}`} request={r} work={work} onChanged={changed} projectId={projectId} level={4} />)}
+                  </details>
+                )}
+              </section>
+            ) : (
+              g.requests.map((r) => <ChangeRequestPanel key={`${r.id}:${r.version}`} request={r} work={work} onChanged={changed} projectId={projectId} />)
+            ),
+          )
         )}
       </section>
       <section aria-labelledby="tasks-heading" className="box">
-        <h2 id="tasks-heading" className="box-title">Tasks</h2>
+        <h2 id="tasks-heading" className="box-title" tabIndex={-1}>Tasks</h2>
+        <ImportEntry projectId={projectId} roles={roles} />
         <ExportControls projectId={projectId} kind="tasks" policy={policy} onSaved={exported} />
         {records.tasks.length > 0 && (
           <div className="table-filters work-view">
@@ -438,6 +513,12 @@ export function Work({
               <select value={view} disabled={!prefsReady && !prefsFailed} onChange={(e) => choose({ work: e.target.value === 'list' ? 'list' : 'board' })}>
                 <option value="board">Board</option>
                 <option value="list">List</option>
+              </select>
+            </label>
+            <label>
+              Show
+              <select value={taskFilter} onChange={(e) => setTaskFilter(readTaskFilter(e.target.value))}>
+                {TASK_FILTERS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
               </select>
             </label>
             {view === 'board' && (
@@ -454,7 +535,35 @@ export function Work({
         {records.tasks.length === 0 ? (
           <p className="empty">No tasks yet. Authorise an action on the review screen to create one.</p>
         ) : view === 'list' ? (
-          <DataTable caption="Tasks, each subtask under its parent task" columns={taskColumns} rows={records.tasks} rowKey={(t) => t.id} rowId={itemId} empty="No tasks yet." />
+          <>
+            {mayBulk && (
+              <div className="table-filters work-bulk">
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={allTicked || (atLimit && ticked.length > 0)}
+                    disabled={openListed.length === 0}
+                    onChange={() => setPicked(allTicked || atLimit ? [] : selectAllOpen(listed))}
+                  />{' '}
+                  {SELECT_ALL_LABEL}
+                </label>
+                {ticked.length > 0 && (
+                  <button type="button" className="primary" data-opener="bulk-change" onClick={() => setChanging(true)}>{changeSelectedLabel(ticked.length)}</button>
+                )}
+                {atLimit && <span className="hint" role="status">{LIMIT_TEXT}</span>}
+              </div>
+            )}
+            {mayBulk && changing && ticked.length > 0 && (
+              <ChangeSelected
+                projectId={projectId}
+                tasks={ticked.map((id) => ({ id, title: titles.get(id) ?? 'A task' }))}
+                people={people}
+                onClose={() => setChanging(false)}
+                onSent={(m) => { leaving('tasks-heading'); setChanging(false); setPicked([]); changed(m); }}
+              />
+            )}
+            <DataTable caption="Tasks, each subtask under its parent task" columns={taskColumns} rows={listed} rowKey={(t) => t.id} rowId={itemId} empty={taskFilter === 'all' ? 'No tasks yet.' : 'No task matches this filter.'} />
+          </>
         ) : (
           <div className={`work-board${selected ? ' has-panel' : ''}`}>
             <div className="work-board-main">
@@ -495,6 +604,7 @@ export function Work({
           </div>
         )}
       </section>
+      <RepeatingTasks projectId={projectId} people={people} hoursPerDay={records.hoursPerDay} focusId={focusId} />
       <section aria-labelledby="questions-heading" className="box">
         <h2 id="questions-heading" className="box-title">Questions</h2>
         <ExportControls projectId={projectId} kind="questions" policy={policy} onSaved={exported} />
@@ -534,6 +644,7 @@ export function TaskLabels({ t }: { t: TaskLabelFields }) {
   return (
     <span className="label-stack">
       {taskLabelList(t).map((l) => <StatusLabel key={l.word} meaning={l.meaning} word={l.word} />)}
+      {t.isMilestone && <span className="meta">{MILESTONE_PREFIX}</span>}
     </span>
   );
 }
@@ -688,7 +799,9 @@ export function TaskActions({
   // a follow-up by anyone in the project while it is open. The server still checks and says why when it refuses.
   const proposer = mayProposeTaskChange(roles, status, meId, t);
   const mayProposeChange = proposer && !finished && !t.changeWaiting;
-  const mayAddSubtask = mayProposeChange && t.depth < 2 && work.people.length > 0;
+  // A milestone and a copy of a repeating task have no subtasks (D159, spec §8): the server refuses one, so it is not offered.
+  const mayAddSubtask = mayProposeChange && t.depth < 2 && work.people.length > 0 && !t.isMilestone && !t.series;
+  const hasOpenSubtasks = work.tasks.some((x) => x.parentId === t.id && x.status !== 'cancelled');
   const mayFollowUp = mayProposeFollowUp(roles, status) && t.status === 'cancelled';
   // A copy of a parent's shared item (D144): its first assignee is given here without approval; its own due date is a proposal.
   const mayAssign = Boolean(t.mayAssign);
@@ -759,8 +872,8 @@ export function TaskActions({
           />
         )}
         {open === 'own-dates' && <OwnDatesForm task={t} onSubmit={send('set_own_dates')} onCancel={cancel} />}
-        {open === 'amend' && <AmendForm task={t} people={work.people} tasks={work.tasks} projectId={projectId} onSubmit={send('amend_task')} onCancel={cancel} />}
-        {open === 'subtask' && <AddSubtaskForm task={t} people={work.people} projectId={projectId} onSubmit={send('amend_task')} onCancel={cancel} />}
+        {open === 'amend' && <AmendForm task={t} people={work.people} tasks={work.tasks} projectId={projectId} hoursPerDay={work.hoursPerDay} hasOpenSubtasks={hasOpenSubtasks} onSubmit={send('amend_task')} onCancel={cancel} />}
+        {open === 'subtask' && <AddSubtaskForm task={t} people={work.people} projectId={projectId} hoursPerDay={work.hoursPerDay} onSubmit={send('amend_task')} onCancel={cancel} />}
         {open === 'cancel' && <CancelForm task={t} tasks={work.tasks} onSubmit={send('cancel_task')} onCancel={cancel} />}
         {open === 'followup' && (
           <FollowUpForm

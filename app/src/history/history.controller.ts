@@ -32,6 +32,13 @@ export class HistoryController {
     return { lines: await this.history.deletions(who(req), id) };
   }
 
+  /** → { events }: the project's import lines (imports, corrections, withdrawals, the window closing), newest first. */
+  @Get('projects/:id/history/events')
+  @AnySignedInUser()
+  async events(@Param('id') id: string, @Req() req: HttpRequest) {
+    return { events: await this.history.projectEvents(who(req), id) };
+  }
+
   /** → { items }: Deleted items, for holders of Inspect Deleted Content only (404 otherwise) (spec 4.7). */
   @Get('projects/:id/deleted-items')
   @AnySignedInUser()

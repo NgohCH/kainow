@@ -25,6 +25,13 @@ test('does not repeat within one millisecond', () => {
   assert.equal(ids.size, 1000);
 });
 
+test('sorts in creation order within one millisecond', () => {
+  const ms = Date.UTC(2026, 10, 9, 2, 0, 0);
+  const ids = Array.from({ length: 1000 }, () => uuidv7(ms));
+  assert.deepEqual([...ids].sort(), ids);
+  assert.ok(ids.every((id) => uuidv7Timestamp(id) === ms));
+});
+
 test('rejects timestamps outside 48 bits', () => {
   assert.throws(() => uuidv7(-1), RangeError);
   assert.throws(() => uuidv7(2 ** 48), RangeError);

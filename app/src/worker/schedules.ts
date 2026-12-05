@@ -28,6 +28,11 @@ export interface ScheduleDeps {
    * Administrators can learn of a fix while Kainow is read-only (spec 6.2 as amended by the PO, 23 November 2026).
    */
   releaseCheck?: { minute: number; run(): Promise<void> };
+  /**
+   * The daily repeating-task run (D163) at 02:45 UTC+8. Skipped whole in protective mode: the dates it passes meanwhile
+   * are not made up for, and the next run records them as skipped.
+   */
+  series?: { daily(): Promise<unknown> };
   /** Fixed messages only; never an error object or message. */
   log?: (message: string) => void;
 }
@@ -43,7 +48,25 @@ const DAILY_0230 = '30 2 * * *';
 const UTC8 = 'Asia/Kuala_Lumpur';
 export const QUARANTINE_FAILED = 'Cleaning the quarantine cases waiting for the protected key failed; it will run again on the next tick.';
 export const RELEASE_CHECK_FAILED = 'The daily release check failed; it will run again tomorrow.';
+export const SERIES_DAILY_FAILED = 'The daily run of repeating tasks failed; it will run again tomorrow.';
+/** 02:45 in UTC+8, the time the repeating tasks' copies are made (spec §8). */
+const DAILY_0245 = '45 2 * * *';
 export const OPS_SWEEP_FAILED = 'The operations checks failed; they will run again on the next tick.';
+
+/**
+ * The handler of the daily repeating-task job: nothing at all in protective mode, else one run; a failure is logged with a
+ * fixed message and never retried the same day.
+ */
+export function seriesDailyHandler(series: { daily(): Promise<unknown> }, protective: () => Promise<boolean>, log: (m: string) => void): () => Promise<void> {
+  return async () => {
+    if (await protective()) return;
+    try {
+      await series.daily();
+    } catch {
+      log(SERIES_DAILY_FAILED);
+    }
+  };
+}
 
 /**
  * Schedules a tick every minute for the sweep, the email dispatch and the analysis decision, and processes jobs on both queues.
@@ -122,6 +145,11 @@ export async function registerSchedules(boss: PgBoss, deps: ScheduleDeps): Promi
         log(STORAGE_DAILY_FAILED);
       }
     });
+  }
+  const series = deps.series;
+  if (series) {
+    await boss.schedule(QUEUES.seriesDaily, DAILY_0245, null, { key: 'tick', singletonKey: 'tick', tz: UTC8, expireInSeconds: 4 * 60 * 60, retryLimit: 0 });
+    await boss.work(QUEUES.seriesDaily, { localConcurrency: 1 }, seriesDailyHandler(series, protective, log));
   }
   const releaseCheck = deps.releaseCheck;
   if (releaseCheck) {

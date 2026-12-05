@@ -12,6 +12,7 @@ import { holidayInput } from '../notifications/settings.service';
 import { NOT_DELEGATED, parseOutputSettingsBody } from '../outputs/output-settings.service';
 import { possibleCopySql } from '../quarantine/labels';
 import { quarantineMarkSql, shareSweeps } from '../quarantine/sweep-lock';
+import { readEffortHours } from '../records/estimate';
 import { type ProposedSubtask, insertHumanProposal } from '../records/human-proposal';
 import { readTaskDescription } from '../records/task-description';
 import { EMPTY, type Values, insertLine, mergeLineValues } from '../resources/lines.service';
@@ -100,6 +101,8 @@ interface OfferedTask {
   parentId: string | null;
   title: string;
   description: string | null;
+  /** Planned hours (D160), as a number; null when the task has no estimate. */
+  effortHours: number | null;
 }
 interface OfferedLine {
   id: string;
@@ -180,7 +183,7 @@ export class DuplicateService {
     const carried = await loadCarriedSettings(db, projectId);
     const flat = (
       await db.query<OfferedTask>(
-        `SELECT t.id, t.parent_id AS "parentId", t.title, t.description FROM tasks t
+        `SELECT t.id, t.parent_id AS "parentId", t.title, t.description, t.effort_hours::float8 AS "effortHours" FROM tasks t
           WHERE t.project_id = $1 AND t.status <> 'cancelled' AND ${unheldRecordSql('t')} AND NOT ${possibleCopySql('task', 't.id')}
           ORDER BY t.authorised_at, t.id ${share('t')}`,
         [projectId],
@@ -232,7 +235,7 @@ export class DuplicateService {
     const { asOf, open } = await this.asOf(projectId);
     const o = await this.load(this.pool, projectId);
     const { approvals: _ownersChoice, ...mayChange } = o.mayChange;
-    const task = (t: OfferedTask) => ({ id: t.id, title: t.title, titleKey: key.title(t.id), description: t.description, descriptionKey: key.description(t.id) });
+    const task = (t: OfferedTask) => ({ id: t.id, title: t.title, titleKey: key.title(t.id), description: t.description, descriptionKey: key.description(t.id), effortHours: t.effortHours });
     const { stageTemplateId: _template, ...original } = o.original;
     return {
       asOf,
@@ -381,8 +384,8 @@ export class DuplicateService {
     await writeCarriedSettings(c, id, { ...settings, holidays }, COPIED_REASON, user.id, at);
     const ids = orderedIds(tasks.length + risks.length, at);
     const proposals = [
-      ...tasks.map((t) => ({ kind: 'action', text: t.title, description: t.description, due: t.due, proposedSubtasks: t.subtasks })),
-      ...risks.map((text) => ({ kind: 'risk', text, description: null, due: null, proposedSubtasks: undefined })),
+      ...tasks.map((t) => ({ kind: 'action', text: t.title, description: t.description, due: t.due, effortHours: t.effortHours, proposedSubtasks: t.subtasks })),
+      ...risks.map((text) => ({ kind: 'risk', text, description: null, due: null, effortHours: null, proposedSubtasks: undefined })),
     ];
     for (const [i, p] of proposals.entries()) {
       await insertHumanProposal(c, { ...p, id: ids[i], projectId: id, owner: null, copiedFromProjectId: projectId }, user.id, at);
@@ -518,17 +521,26 @@ export class DuplicateService {
     subtasks: Obj[][],
     offer: Offer,
     texts: CarriedText[],
-  ): Array<{ title: string; description: string | null; due: string | null; subtasks: ProposedSubtask[] }> {
+  ): Array<{ title: string; description: string | null; due: string | null; effortHours: number | null; subtasks: ProposedSubtask[] }> {
     const offered = new Map(offer.tasks.flatMap((t) => [t, ...t.subtasks]).map((t) => [t.id, t]));
-    const read = (r: Obj, what: string): ProposedSubtask => {
+    const read = (r: Obj, what: string): Omit<ProposedSubtask, 'effortHours'> & { effortHours: number | null } => {
       const from = offered.get(r.id as string) as OfferedTask;
       const title = readWording(r.title === undefined ? from.title : r.title, what);
       const description = readTaskDescription(r.description === undefined ? from.description : r.description);
       texts.push({ key: key.title(from.id), text: title });
       if (description !== null) texts.push({ key: key.description(from.id), text: description });
-      return { title, description, due: readNewDue(r.due) };
+      // The estimate is carried as it is, unless the Project Manager changes it (null leaves it out).
+      const effortHours = r.effortHours === undefined ? from.effortHours : readEffortHours(r.effortHours);
+      return { title, description, due: readNewDue(r.due), effortHours };
     };
-    return tasks.map((t, i) => ({ ...read(t, 'task title'), subtasks: subtasks[i].map((s) => read(s, 'subtask title')) }));
+    return tasks.map((t, i) => ({
+      ...read(t, 'task title'),
+      // A subtask's estimate goes into its proposed subtask; none is written when there is none.
+      subtasks: subtasks[i].map((s) => {
+        const { effortHours, ...rest } = read(s, 'subtask title');
+        return effortHours === null ? rest : { ...rest, effortHours };
+      }),
+    }));
   }
 
   /** Item and quantity only: no dates, notes or status; a one-off line keeps its description. */

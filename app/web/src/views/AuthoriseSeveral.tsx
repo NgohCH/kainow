@@ -1,7 +1,11 @@
-import { type MutableRefObject, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, type MutableRefObject, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { type ItemTerms, type ManyProposal, type ManyResult, type SubtaskTerms, MAX_AT_ONCE, buildItems, isTyped, itemProblem, resultLine, startItem } from '../authoriseMany.ts';
 import type { CopiedFrom } from '../duplicate.ts';
+import { type RowResult, authoriseLabel } from '../imports.ts';
+import { dayLabel } from '../dashboard.ts';
+import { formatEstimate } from '../estimate.ts';
+import { useAddressCheck } from '../ui/OutsideInviteNotice.tsx';
 import { recordHref } from '../proposalLinks.ts';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { leaveGuard } from '../ui/leaveGuard.ts';
@@ -182,6 +186,138 @@ export function AuthoriseSeveral({ projectId, proposals, people, onDone, onClose
         <button type="button" className="primary" disabled={busy || chosen.length === 0 || chosen.length > MAX_AT_ONCE} onClick={() => void submit()}>
           {busy ? 'Working' : `Authorise ${chosen.length} ${chosen.length === 1 ? 'action' : 'actions'}`}
         </button>
+        <button type="button" onClick={onClose}>Close</button>
+      </div>
+    </section>
+  );
+}
+
+/** One waiting row of an imported batch, as the proposals list gives it. */
+export interface BatchRow {
+  id: string;
+  text: string;
+  importLine: number | null;
+  assigneeId: string | null;
+  inviteEmail: string | null;
+  dueOn: string | null;
+  plannedStart?: string | null;
+  isMilestone?: boolean;
+  effortHours?: number | null;
+  /** Proposal ids of the rows of the batch this one starts after. */
+  importStartsAfter?: string[] | null;
+  /** The row's subtasks (rows of the file that are "Subtask of" it), with every term they are authorised with. */
+  proposedSubtasks?: Array<{ title: string; assigneeId?: string | null; inviteEmail?: string | null; dueOn?: string | null; due?: string | null; effortHours?: number | null }> | null;
+}
+
+/** An invited assignee: the address, and a word when it is outside the organisation. */
+function InviteCell({ projectId, email }: { projectId: string; email: string }) {
+  const check = useAddressCheck(projectId, email);
+  return <>{email} (will be invited{check?.outside ? ' as an external partner' : ''})</>;
+}
+
+/**
+ * Authorises a whole imported batch with one action (D161). The rows are read-only here with every term the approver
+ * authorises; each has a Leave out box, and the one button authorises every row that is not left out. The results are
+ * handed to `onAuthorised` (with the titles as they were), so they stay on screen after the batch has nothing waiting.
+ */
+export function AuthoriseBatch({ projectId, batchId, rows: given, lineOf, people, hoursPerDay, onAuthorised, onClose }: {
+  projectId: string;
+  batchId: string;
+  rows: BatchRow[];
+  /** Hours in a working day (C129), for estimates written as elsewhere ("1.5 d (12 h)"). */
+  hoursPerDay: number;
+  /** The line of each row of the batch by proposal id, for "Starts after row N". */
+  lineOf: Map<string, number | null>;
+  people: Person[];
+  onAuthorised: (results: RowResult[], titles: Map<string, string>) => void;
+  onClose: () => void;
+}) {
+  const [left, setLeft] = useState<Set<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // In the order of the file's lines.
+  const rows = [...given].sort((a, b) => (a.importLine ?? 0) - (b.importLine ?? 0));
+  const names = new Map(people.map((p) => [p.userId, p.displayName]));
+  const count = rows.length - left.size;
+
+  const toggle = (id: string, on: boolean) => setLeft((s) => {
+    const next = new Set(s);
+    if (on) next.add(id);
+    else next.delete(id);
+    return next;
+  });
+
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    try {
+      const titles = new Map(rows.map((r) => [r.id, r.text]));
+      const r = await api.post<{ results: RowResult[] }>(`/projects/${projectId}/imports/${batchId}/authorise`, { leaveOut: [...left] });
+      onAuthorised(r.results, titles);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'That did not work. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const who = (r: { assigneeId?: string | null; inviteEmail?: string | null }) => (r.assigneeId ? names.get(r.assigneeId) ?? 'A project member' : r.inviteEmail ? <InviteCell projectId={projectId} email={r.inviteEmail} /> : 'No assignee');
+  const day = (d: string | null | undefined) => (d ? dayLabel(d) : '');
+  const estimate = (h: number | null | undefined) => (h ? formatEstimate(h, hoursPerDay) : '');
+  const starts = (r: BatchRow) => (r.importStartsAfter ?? []).map((id) => `Starts after row ${lineOf.get(id) ?? '?'}`).join('; ');
+  return (
+    <section className="box" aria-labelledby="review-import-heading">
+      <h3 id="review-import-heading" className="box-title">Review import</h3>
+      <p className="meta">Every task below is authorised together, with the terms shown. Tick Leave out for a task to keep it waiting. A task that starts after a task left out waits too. Where the project needs more than one approval, the tasks wait for the others first.</p>
+      {rows.length > 0 && (
+        <table className="data">
+          <caption>Tasks waiting in this import</caption>
+          <thead>
+            <tr><th scope="col">Line</th><th scope="col">Task</th><th scope="col">Assignee</th><th scope="col">Due date</th><th scope="col">Planned start</th><th scope="col">Estimate</th><th scope="col">Starts after</th><th scope="col">Leave out</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <Fragment key={r.id}>
+                <tr>
+                  <th scope="row">{r.importLine ?? ''}</th>
+                  <td>
+                    {r.isMilestone && <><span aria-hidden="true">◆ </span><strong>Milestone</strong>: </>}
+                    {r.text}{r.proposedSubtasks && r.proposedSubtasks.length > 0 ? ` (${r.proposedSubtasks.length} ${r.proposedSubtasks.length === 1 ? 'subtask' : 'subtasks'}, listed below)` : ''}
+                  </td>
+                  <td>{who(r)}</td>
+                  <td>{day(r.dueOn)}</td>
+                  <td>{day(r.plannedStart)}</td>
+                  <td>{estimate(r.effortHours)}</td>
+                  <td>{starts(r)}</td>
+                  <td>
+                    <label className="check">
+                      <input type="checkbox" checked={left.has(r.id)} onChange={(e) => toggle(r.id, e.target.checked)} />
+                      <span className="visually-hidden">Leave out line {r.importLine ?? ''}: {r.text}</span>
+                      <span aria-hidden="true">Leave out</span>
+                    </label>
+                  </td>
+                </tr>
+                {/* Each subtask under its task, with the terms it is authorised with; it is left out with its task. */}
+                {(r.proposedSubtasks ?? []).map((s, i) => (
+                  <tr key={`${r.id}-${i}`}>
+                    <th scope="row"><span className="visually-hidden">Subtask {i + 1} of line {r.importLine ?? ''}</span></th>
+                    <td className="import-subtask">Subtask: {s.title}</td>
+                    <td>{who(s)}</td>
+                    <td>{day(s.dueOn ?? s.due)}</td>
+                    <td></td>
+                    <td>{estimate(s.effortHours)}</td>
+                    <td></td>
+                    <td>{left.has(r.id) ? 'Left out with its task' : ''}</td>
+                  </tr>
+                ))}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {error && <p role="alert" className="error">{error}</p>}
+      <div className="decision">
+        <button type="button" className="primary" disabled={busy || count === 0} onClick={() => void submit()}>{busy ? 'Working' : authoriseLabel(count)}</button>
         <button type="button" onClick={onClose}>Close</button>
       </div>
     </section>

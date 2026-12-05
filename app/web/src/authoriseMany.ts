@@ -7,7 +7,7 @@ export const INVITE = '__invite__';
 /** The server's limit for one go. */
 export const MAX_AT_ONCE = 100;
 
-export interface ProposedSubtask { title: string; description: string | null; due: string | null }
+export interface ProposedSubtask { title: string; description: string | null; due: string | null; effortHours?: number | null }
 export interface ManyProposal {
   id: string;
   kind: string;
@@ -20,7 +20,7 @@ export interface ManyProposal {
 }
 interface PersonLike { userId: string; displayName: string; email: string }
 
-export interface SubtaskTerms { on: boolean; title: string; description: string | null; assignee: string; email: string; dueOn: string }
+export interface SubtaskTerms { on: boolean; title: string; description: string | null; assignee: string; email: string; dueOn: string; effortHours: number | null }
 export interface ItemTerms { assignee: string; email: string; dueOn: string; subtasks: SubtaskTerms[] }
 
 /** People's actions still waiting; one already sent for more approvals is finished on its own request. */
@@ -29,7 +29,7 @@ export function manyCandidates<T extends ManyProposal>(proposals: readonly T[], 
 }
 
 export function startSubtask(s: ProposedSubtask): SubtaskTerms {
-  return { on: true, title: s.title, description: s.description, assignee: '', email: '', dueOn: s.due ?? '' };
+  return { on: true, title: s.title, description: s.description, assignee: '', email: '', dueOn: s.due ?? '', effortHours: s.effortHours ?? null };
 }
 
 export function startItem(p: ManyProposal, people: PersonLike[]): ItemTerms {
@@ -56,7 +56,7 @@ export function itemProblem(t: ItemTerms): string | null {
 
 const person = (t: { assignee: string; email: string }) => (t.assignee === INVITE ? { inviteEmail: t.email.trim() } : { assigneeId: t.assignee });
 
-export const subtaskBody = (s: SubtaskTerms) => ({ title: s.title, description: s.description, ...person(s), dueOn: s.dueOn });
+export const subtaskBody = (s: SubtaskTerms) => ({ title: s.title, description: s.description, ...person(s), dueOn: s.dueOn, ...(s.effortHours === null ? {} : { effortHours: s.effortHours }) });
 
 /** The body's items, each with the terms of a single authorisation. The proposer's description is used as it is. */
 export function buildItems(items: Array<[string, ItemTerms]>) {

@@ -72,9 +72,11 @@ export async function setStartLinks(
   // Links through a Deleted task are ignored in the calculations (spec §4), so they cannot close a loop either.
   const edges = (
     await c.query<{ t: string; a: string }>(
+      // Driven by the project's links (not a join of tasks with tasks), so the plan stays small whatever the
+      // planner believes about the tasks table, e.g. many tasks made in one transaction (an import batch).
       `SELECT l.task_id AS t, l.after_task_id AS a FROM task_start_links l
-         JOIN tasks x ON x.id = l.task_id JOIN tasks y ON y.id = l.after_task_id
-        WHERE l.project_id = $1 AND l.task_id <> $2 AND x.deleted_at IS NULL AND y.deleted_at IS NULL`,
+        WHERE l.project_id = $1 AND l.task_id <> $2
+          AND NOT EXISTS (SELECT 1 FROM tasks d WHERE d.id IN (l.task_id, l.after_task_id) AND d.deleted_at IS NOT NULL)`,
       [projectId, taskId],
     )
   ).rows.map((r) => [r.t, r.a] as [string, string]);

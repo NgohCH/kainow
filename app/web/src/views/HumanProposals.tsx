@@ -13,7 +13,12 @@ import { ChangeRequestPanel, pendingAuthorisation, useRequests } from './ChangeR
 import { waitingLine, type RequestView } from '../changes.ts';
 import { dayLabel } from '../dashboard.ts';
 import { type PickerTask, nameStartIds } from '../ui/startsAfterPicker.ts';
-import { PlannedStartField, StartsAfterField } from './ChangeForms.tsx';
+import { MilestoneField, NoStartForMilestone, PlannedStartField, StartsAfterField } from './ChangeForms.tsx';
+import { EstimateField } from './EstimateField.tsx';
+import { formatEstimate, readEstimateBox } from '../estimate.ts';
+import { todayUtc8 } from '../changes.ts';
+import { REPEATING_LIMITS, type Recurrence, type RecurrenceForm, describeRule, emptyRecurrence, readRecurrenceForm } from '../series.ts';
+import { RepeatsFields } from './RepeatingTasks.tsx';
 
 type Kind = 'action' | 'decision' | 'question' | 'risk';
 interface Proposal {
@@ -40,6 +45,14 @@ interface Proposal {
   /** The proposer's planned start, and the tasks it is to start after as raw ids (named from the task list). */
   plannedStart?: string | null;
   startsAfter?: string[] | null;
+  /** The proposer's estimate in hours (D160). */
+  effortHours?: number | null;
+  /** Proposed as a milestone (D159). */
+  isMilestone?: boolean;
+  /** Set on a row imported from a task list: it is reviewed with its batch, not here (D161). */
+  importBatchId?: string | null;
+  /** A repeating action (D163): authorising it authorises the series. */
+  recurrence?: Recurrence | null;
 }
 
 const KIND_LABEL: Record<Kind, string> = { action: 'Action', decision: 'Decision', question: 'Question', risk: 'Risk' };
@@ -66,7 +79,13 @@ export function HumanProposals({
   const [open, setOpen] = useState(false);
   const [several, setSeveral] = useState(false);
   const severalButton = useRef<HTMLButtonElement>(null);
-  const [form, setForm] = useState({ kind: 'action' as Kind, text: '', description: '', owner: '', due: '', plannedStart: '', startsAfter: [] as string[] });
+  const [form, setForm] = useState({ kind: 'action' as Kind, text: '', description: '', owner: '', due: '', plannedStart: '', startsAfter: [] as string[], estimate: '' });
+  const [hoursPerDay, setHoursPerDay] = useState(8);
+  // Repeats (D163): off by default; on, the action becomes a repeating task.
+  const [repeats, setRepeats] = useState(false);
+  // "This is a milestone" (D159): off by default; a milestone has no planned start and does not repeat.
+  const [milestone, setMilestone] = useState(false);
+  const [recurrence, setRecurrence] = useState<RecurrenceForm>(emptyRecurrence());
   // The project's tasks, to choose what an action starts after and to name the links proposed (never a raw id).
   const [tasks, setTasks] = useState<PickerTask[]>([]);
   const [authorising, setAuthorising] = useState<string | null>(null);
@@ -75,8 +94,8 @@ export function HumanProposals({
   const { requests, reload: reloadRequests } = useRequests(projectId);
 
   const load = useCallback(() => {
-    api.get<{ proposals: Proposal[] }>(`/projects/${projectId}/proposals`).then((r) => setProposals(r.proposals), (e: Error) => setError(e.message));
-    api.get<{ tasks: PickerTask[] }>(`/projects/${projectId}/records`).then((r) => setTasks(r.tasks), () => setTasks([]));
+    api.get<{ proposals: Proposal[] }>(`/projects/${projectId}/proposals`).then((r) => setProposals(r.proposals.filter((p) => !p.importBatchId)), (e: Error) => setError(e.message));
+    api.get<{ tasks: PickerTask[]; hoursPerDay?: number }>(`/projects/${projectId}/records`).then((r) => { setTasks(r.tasks); setHoursPerDay(r.hoursPerDay ?? 8); }, () => setTasks([]));
     reloadRequests();
   }, [projectId, reloadRequests]);
   useEffect(load, [load]);
@@ -109,15 +128,25 @@ export function HumanProposals({
   async function propose(e: FormEvent) {
     e.preventDefault();
     const action = form.kind === 'action';
+    const estimate = action ? readEstimateBox(form.estimate, hoursPerDay) : { hours: null, error: null };
+    if (estimate.error) return setError(estimate.error);
+    const repeating = action && repeats ? readRecurrenceForm(recurrence) : null;
+    if (repeating?.error) return setError(repeating.error);
     const body = {
       kind: form.kind, text: form.text, owner: form.owner, due: form.due,
       description: action ? form.description : undefined,
-      ...(action && form.plannedStart ? { plannedStart: form.plannedStart } : {}),
-      ...(action && form.startsAfter.length > 0 ? { startsAfter: form.startsAfter } : {}),
+      ...(action && !repeating && !milestone && form.plannedStart ? { plannedStart: form.plannedStart } : {}),
+      ...(action && !repeating && milestone ? { isMilestone: true } : {}),
+      ...(action && !repeating && form.startsAfter.length > 0 ? { startsAfter: form.startsAfter } : {}),
+      ...(estimate.hours !== null ? { effortHours: estimate.hours } : {}),
+      ...(repeating?.recurrence ? { recurrence: repeating.recurrence } : {}),
     };
     if (await run(() => api.post(`/projects/${projectId}/proposals`, body), 'Proposed. The Owner or a Sponsor reviews it.')) {
       setOpen(false);
-      setForm({ kind: 'action', text: '', description: '', owner: '', due: '', plannedStart: '', startsAfter: [] });
+      setForm({ kind: 'action', text: '', description: '', owner: '', due: '', plannedStart: '', startsAfter: [], estimate: '' });
+      setRepeats(false);
+      setMilestone(false);
+      setRecurrence(emptyRecurrence());
     }
   }
 
@@ -179,8 +208,23 @@ export function HumanProposals({
           )}
           {form.kind === 'action' && (
             <>
-              <PlannedStartField value={form.plannedStart} onChange={(plannedStart) => setForm({ ...form, plannedStart })} dueOn="" warnPast={false} />
-              <StartsAfterField tasks={tasks} selfId={null} chosen={form.startsAfter} onChange={(startsAfter) => setForm({ ...form, startsAfter })} />
+              {/* A repeating task has no planned start and can't start after other tasks: shown disabled, with why. */}
+              <MilestoneField checked={milestone} onChange={setMilestone} blocked={repeats ? "A repeating task can't be a milestone." : null} />
+              <fieldset className="plain-fieldset" disabled={repeats} aria-describedby={repeats ? 'repeats-limits' : undefined}>
+                {milestone ? <NoStartForMilestone /> : <PlannedStartField value={repeats ? '' : form.plannedStart} onChange={(plannedStart) => setForm({ ...form, plannedStart })} dueOn="" warnPast={false} />}
+                <StartsAfterField tasks={tasks} selfId={null} chosen={repeats ? [] : form.startsAfter} onChange={(startsAfter) => setForm({ ...form, startsAfter })} />
+              </fieldset>
+              <EstimateField value={form.estimate} onChange={(estimate) => setForm({ ...form, estimate })} hoursPerDay={hoursPerDay} />
+              <label className="choice">
+                <input type="checkbox" role="switch" checked={repeats} disabled={milestone && !repeats} aria-describedby={milestone && !repeats ? 'repeats-milestone' : undefined} onChange={(e) => setRepeats(e.target.checked)} /> Repeats
+              </label>
+              {milestone && !repeats && <p id="repeats-milestone" className="hint">A milestone doesn&apos;t repeat.</p>}
+              {repeats && (
+                <>
+                  <p id="repeats-limits" className="meta">{REPEATING_LIMITS} The first due date is set when it is authorised.</p>
+                  <RepeatsFields value={recurrence} onChange={setRecurrence} start={/^\d{4}-\d{2}-\d{2}$/.test(form.due.trim()) ? form.due.trim() : todayUtc8()} />
+                </>
+              )}
             </>
           )}
           <button className="primary">Propose</button>
@@ -194,7 +238,7 @@ export function HumanProposals({
           {proposals.map((p) => (
             <li key={p.id} id={`item-${p.id}`} tabIndex={-1} className="work-item">
               <div>
-                <span className="badge">{KIND_LABEL[p.kind]}</span> <strong>{p.text}</strong>
+                <span className="badge">{KIND_LABEL[p.kind]}</span> {p.isMilestone && <span className="meta"><span aria-hidden="true">◆ </span>Milestone</span>} <strong>{p.text}</strong>
               </div>
               {p.description && <p className="task-description">{p.description}</p>}
               {p.proposedSubtasks && p.proposedSubtasks.length > 0 && (
@@ -202,7 +246,7 @@ export function HumanProposals({
                   <summary>{p.proposedSubtasks.length} {p.proposedSubtasks.length === 1 ? 'subtask' : 'subtasks'}</summary>
                   <ul>
                     {p.proposedSubtasks.map((s, i) => (
-                      <li key={i}>{s.title}{s.due ? ` (by ${s.due})` : ''}{s.description && <p className="task-description">{s.description}</p>}</li>
+                      <li key={i}>{s.title}{s.due ? ` (by ${s.due})` : ''}{s.effortHours ? ` · estimate: ${formatEstimate(s.effortHours, hoursPerDay)}` : ''}{s.description && <p className="task-description">{s.description}</p>}</li>
                     ))}
                   </ul>
                 </details>
@@ -214,6 +258,8 @@ export function HumanProposals({
                 {p.owner ? ` · who: ${p.owner}` : ''}
                 {p.due ? ` · by when: ${p.due}` : ''}
                 {p.plannedStart ? ` · planned start: ${dayLabel(p.plannedStart)}` : ''}
+                {p.effortHours ? ` · estimate: ${formatEstimate(p.effortHours, hoursPerDay)}` : ''}
+                {p.recurrence ? ` · repeats ${describeRule(p.recurrence.rule, p.recurrence.end)}` : ''}
                 {p.startsAfter && p.startsAfter.length > 0 ? ` · starts after: ${nameStartIds(p.startsAfter, tasks).join(', ')}` : ''}
                 {p.reviewStatus === 'rejected' ? ` · rejected: ${p.rejectReason}` : ''}
                 {p.record && !p.recordOpens ? ' · authorised (see the Work tab)' : ''}
@@ -245,11 +291,16 @@ export function HumanProposals({
                   copiedSubtasks={p.proposedSubtasks ?? undefined}
                   plannedStart={p.plannedStart ?? null}
                   startsAfter={p.startsAfter ?? []}
+                  effortHours={p.effortHours ?? null}
+                  isMilestone={p.isMilestone === true}
+                  offerMilestone
+                  hoursPerDay={hoursPerDay}
                   tasks={tasks}
                   due={p.dueReading}
                   people={people}
                   meId={meId}
                   projectId={projectId}
+                  repeats={p.recurrence ? describeRule(p.recurrence.rule, p.recurrence.end) : null}
                   onSubmit={async (body) => {
                     const ok = await run(
                       () => api.post<{ request?: RequestView }>(`/proposals/${p.id}/authorise`, body),

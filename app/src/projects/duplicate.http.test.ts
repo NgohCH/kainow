@@ -14,17 +14,17 @@ const ORIGINAL = 'Harbour survey 2026';
 const NEVER_COPIED: string[] = [
   'access_grants', 'ai_answers', 'ai_assist_events', 'ai_connection_events', 'ai_connection_keys', 'ai_connections', 'ai_feedback',
   'ai_request_material', 'ai_requests', 'ai_spend_entries', 'analysis_runs', 'analysis_settings_changes', 'approvals', 'audience_events',
-  'audience_members', 'audiences', 'budget_versions', 'change_request_versions', 'change_requests', 'closure_delegations', 'closure_dispositions', 'lesson_events', 'lessons',
+  'audience_members', 'audiences', 'budget_versions', 'change_batches', 'change_request_versions', 'change_requests', 'closure_delegations', 'closure_dispositions', 'lesson_events', 'lessons',
   'decisions', 'digest_runs', 'discussion_events', 'discussion_messages', 'discussion_threads', 'email_attempts', 'email_outbox',
   'email_preferences', 'expenditure_adjustments', 'expenditures', 'extraction_item_edits', 'extraction_items', 'extraction_runs', 'feedback_events',
-  'grant_events', 'invitations', 'leadership_grant_projects', 'meeting_attendees', 'membership_findings', 'message_mentions', 'message_versions', 'minutes_drafts',
+  'grant_events', 'import_batches', 'invitations', 'leadership_grant_projects', 'meeting_attendees', 'membership_findings', 'message_mentions', 'message_versions', 'minutes_drafts',
   'notification_triggers', 'notifications', 'output_categories', 'output_contributors', 'output_events', 'output_version_bytes', 'output_versions',
   'outputs', 'passages', 'project_ai_limit_events', 'project_ai_limits', 'project_analysis_settings', 'project_archive_events',
-  'project_department_changes', 'project_department_transfers', 'project_finance_changes', 'project_finance_settings', 'project_finance_state',
+  'project_department_changes', 'project_department_transfers', 'project_events', 'project_finance_changes', 'project_finance_settings', 'project_finance_state',
   'project_stage_changes', 'project_transitions', 'quarantine_cases', 'quarantine_events', 'quarantine_grant_cases', 'quarantine_items',
   'quarantine_originals', 'quarantine_possible_copies', 'question_answers', 'questions', 'record_deletion_delegations', 'report_draft_versions',
   'report_drafts', 'review_flags', 'risks', 'shared_item_fanouts', 'shared_items', 'source_events', 'source_version_meeting_dates', 'source_versions', 'sources', 'stored_file_moves',
-  'stored_file_withholds', 'stored_files', 'summaries', 'summary_marks', 'summary_versions', 'task_events', 'task_evidence', 'task_start_links', 'tasks', 'transcript_spans',
+  'series_events', 'stored_file_withholds', 'stored_files', 'summaries', 'summary_marks', 'summary_versions', 'task_events', 'task_evidence', 'task_series', 'task_start_links', 'tasks', 'transcript_spans',
 ];
 const OPEN = 'Something in the original is under review for a suspected credential. Create the copy when the review has ended.';
 const PASSWORD = 'password: hunter2hunter2';
@@ -238,6 +238,31 @@ describe('duplicating a project (D140)', { skip: SKIP_NO_DB }, () => {
     assert.equal((await t.pool.query(`SELECT required_approvals AS n FROM projects WHERE id = $1`, [p.id])).rows[0].n, 2);
     const audit = (await t.pool.query(`SELECT subject_id, detail FROM audit_events WHERE action = 'project.duplicated'`)).rows;
     assert.deepEqual(audit, [{ subject_id: project, detail: { newProjectId: p.id, stages: b.stages.length, holidays: 1, tasks: 3, risks: 1, resources: 2 } }]);
+  });
+
+  test('an estimate is copied into the proposal, and a subtask’s into its proposed subtask (D160)', async () => {
+    await t.pool.query(`UPDATE tasks SET effort_hours = 12 WHERE id = $1`, [task]);
+    await t.pool.query(`UPDATE tasks SET effort_hours = 3.5 WHERE id = $1`, [sub]);
+    const o = await getOffer();
+    assert.deepEqual([o.tasks[0].effortHours, o.tasks[0].subtasks[0].effortHours, o.tasks[0].subtasks[1].effortHours], [12, 3.5, null]);
+    const p = await made();
+    const proposal = (await c.pm.request('GET', `/projects/${p.id}/proposals`)).body.proposals[0];
+    assert.equal(proposal.effortHours, 12);
+    assert.deepEqual(proposal.proposedSubtasks, [
+      { title: 'Pack the samples', description: 'Two boxes', due: null, effortHours: 3.5 },
+      { title: 'Label the boxes', description: null, due: null },
+    ]);
+    // The Project Manager may change it or leave it out on the copy.
+    t.clock.advanceSeconds(61);
+    const b = await body();
+    b.tasks[0].effortHours = 16;
+    b.tasks[0].subtasks[0].effortHours = null;
+    const r2 = await c.pm.request('POST', `/projects/${project}/duplicate`, { ...b, name: 'Harbour survey 2028' });
+    assert.equal(r2.status, 201, JSON.stringify(r2.body));
+    const changed = (await c.pm.request('GET', `/projects/${r2.body.project.id}/proposals`)).body.proposals[0];
+    assert.equal(changed.effortHours, 16);
+    assert.equal(changed.proposedSubtasks[0].effortHours, undefined);
+    await refused({ tasks: [{ ...b.tasks[0], effortHours: 0 }] }, 'An estimate must be more than 0 and at most 9999 hours.');
   });
 
   /**

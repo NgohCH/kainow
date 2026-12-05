@@ -20,6 +20,8 @@ test('the matrix holds exactly the agreed rows', () => {
     'project.stage': ['pm', 'active'],
     'project.stages': ['pm,owner,sponsor', 'draft,planned,active'],
     'note.import': ['pm,deputy_pm,owner,sponsor', 'draft,planned,active'],
+    'task.import': ['pm,deputy_pm', 'draft,planned,active'],
+    'task.bulk_change': ['pm,deputy_pm', 'active'],
     'extraction.run': ['pm,deputy_pm,owner,sponsor', 'draft,planned,active'],
     'proposal.edit': ['pm,owner,sponsor', 'draft,planned,active'],
     'meeting_date.set': ['pm,owner,sponsor', 'draft,planned,active'],
@@ -70,6 +72,7 @@ test('the matrix holds exactly the agreed rows', () => {
     'finance.settings': ['pm,owner,sponsor', 'draft,planned,active'],
   });
   assert.equal(PROJECT_MATRIX['proposal.review'].refusal, 'Only the Owner or a Sponsor can approve or reject proposals, and only while the project is Planned or Active.');
+  assert.equal(PROJECT_MATRIX['task.import'].refusal, 'Only the Project Manager or a Deputy can import tasks, and not while the project is Deferred or Closed.');
 });
 
 test('decide allows exactly the listed roles in the listed states, for every action, role and state', () => {

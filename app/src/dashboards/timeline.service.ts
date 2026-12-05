@@ -110,7 +110,7 @@ export class TimelineService {
     // One line per due day: live tasks only; a Cancelled task is not due.
     const tasks = (
       await this.pool.query(
-        `SELECT t.id, ${shown('t', 'task', 'title')} AS title, t.status, to_char(t.due_on, 'YYYY-MM-DD') AS day
+        `SELECT t.id, ${shown('t', 'task', 'title')} AS title, t.status, t.is_milestone AS "isMilestone", to_char(t.due_on, 'YYYY-MM-DD') AS day
            FROM tasks t
           WHERE t.project_id = $1 AND t.status <> 'cancelled' AND t.due_on BETWEEN $2::date AND $3::date AND ${liveRecordSql('t')}
           ORDER BY t.due_on, t.title, t.id`,
@@ -124,7 +124,7 @@ export class TimelineService {
         day,
         kind: 'tasks_due',
         label: `${plural(list.length, 'task', 'tasks')} due`,
-        detail: { done: list.filter((t) => t.status === 'completed').length, tasks: list.map((t) => ({ id: t.id, title: t.title, status: t.status })) },
+        detail: { done: list.filter((t) => t.status === 'completed').length, tasks: list.map((t) => ({ id: t.id, title: t.title, status: t.status, isMilestone: t.isMilestone })) },
       });
     }
 

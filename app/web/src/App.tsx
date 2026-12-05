@@ -41,6 +41,7 @@ import { parseThreadHash } from './discussion.ts';
 import { Leadership } from './views/Leadership.tsx';
 import { LeadershipGrants } from './views/LeadershipGrants.tsx';
 import { AccessSettings } from './views/AccessSettings.tsx';
+import { TaskSettings } from './views/TaskSettings.tsx';
 import { SignInSettings } from './views/SignInSettings.tsx';
 import { Analytics } from './views/Analytics.tsx';
 import { StorageSettings } from './views/StorageSettings.tsx';
@@ -615,7 +616,7 @@ export function App() {
   const summary = /^#\/summaries\/([0-9a-f-]{36})$/i.exec(hash);
   const thread = parseThreadHash(hash);
   const searching = isSearchHash(hash);
-  const adminPage = /^#\/(people|ai|departments|domains|organisation|approvals|notifications-settings|deliveries|go-live|escalated-feedback|leadership-grants|access-settings|storage|report-types|stage-templates|resources-admin|ai\/usage|admin\/analytics|admin\/analytics\/definitions|admin\/operations)$/.exec(path)?.[1];
+  const adminPage = /^#\/(people|ai|departments|domains|organisation|approvals|notifications-settings|deliveries|go-live|escalated-feedback|leadership-grants|access-settings|task-settings|storage|report-types|stage-templates|resources-admin|ai\/usage|admin\/analytics|admin\/analytics\/definitions|admin\/operations)$/.exec(path)?.[1];
 
   let page;
   if (invitation) page = <Invitation token={invitation[1]} user={user} onSignedIn={setUser} />;
@@ -632,6 +633,7 @@ export function App() {
   else if (isAdmin && adminPage === 'escalated-feedback') page = <EscalatedFeedback />;
   else if (isAdmin && adminPage === 'leadership-grants') page = <LeadershipGrants meId={user.id} />;
   else if (isAdmin && adminPage === 'access-settings') page = <AccessSettings />;
+  else if (isAdmin && adminPage === 'task-settings') page = <TaskSettings />;
   else if (isAdmin && adminPage === 'storage') page = <StorageSettings />;
   else if (isAdmin && adminPage === 'report-types') page = <ReportTypes />;
   else if (isAdmin && adminPage === 'stage-templates') page = <StageTemplates />;

@@ -54,6 +54,7 @@ From top to bottom:
 - **Person**: the name and email. An external partner's name carries "External Partner" and their address's domain, for example "Jane Tan · External Partner · partnerco.example". The Project Manager, Deputies, the Owner, Sponsors and Administrators also see each person's phone check (see [External partners](#external-partners)).
 - **Role**. In a sub-project, it may also say **Sub-project lead** or **Shared from the parent project**.
 - **Dates**: "from … to …".
+- **Estimated open effort**: the total of the estimates on the person's open tasks in this project, with the note "The total of estimates on their open tasks here. It doesn't show how busy someone is." "None" shows when they have no estimated open task. It covers this project only. Kainow never adds a person's estimates across projects.
 - **State**:
 
 | State | Means |

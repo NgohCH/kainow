@@ -158,6 +158,10 @@ export interface ScheduleRow {
   completedOn: string | null;
   ownDates: boolean;
   sharedItemId: string | null;
+  /** A milestone marks a moment, not a stretch of work (D159). */
+  isMilestone: boolean;
+  /** Hours estimated for the task; null when none is stored (D160). */
+  effortHours: number | null;
   startsAfter: { id: string; state: StartLinkState }[];
   noStartDate: boolean;
   forecastStart: string;

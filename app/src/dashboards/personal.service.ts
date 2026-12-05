@@ -24,6 +24,7 @@ import { isDueSoon, latestBlockNotes } from '../records/board-fields';
 import { type ProjectMeasures, loadProjectMeasures } from './measures';
 import { archivedAmong, groupBy, loadProjectContexts } from './project-contexts';
 import { shown } from './project-dashboard.service';
+import { importWaitingLabel } from '../imports/labels';
 
 export type NeedsYouKind =
   | 'approval' | 'minutes' | 'question' | 'copies' | 'deadline_review' | 'resources'
@@ -132,6 +133,8 @@ const KIND_LABEL: Record<ChangeKind, string> = {
   remove_shared_item: 'Remove a shared item',
   set_own_dates: "Set a sub-project's own due date",
   reschedule_task: 'Reschedule a task',
+  amend_series: 'Change a repeating task',
+  stop_series: 'Stop a repeating task',
 };
 
 const COMPLETED_DAYS = 30;
@@ -374,10 +377,35 @@ export class PersonalDashboardService {
     // Requests sent together (a reschedule, a deadline review) are approved together: one row for the batch, dated by its
     // earliest request (rows come oldest first). A batch of one reads like any single request.
     const batches = groupBy(open.filter((r) => r.batchId !== null), (r) => `${r.batchId}:${r.kind}`);
+    // A many-task change (D162) has a labelled batch: its row reads '<label> · <reason>' and links to the project's work
+    // list, where Approve all is. An import (D161) reads 'Imported from <file> · N tasks waiting' and links to the
+    // Proposals tab, where Review import is.
+    const batchIds = [...new Set(open.map((r) => r.batchId).filter((id): id is string => id !== null))];
+    const labelled = new Map<string, { label: string; reason: string | null; fileName: string | null }>(
+      batchIds.length === 0
+        ? []
+        : (
+            await this.pool.query(
+              `SELECT cb.id, cb.label, cb.reason, b.file_name AS "fileName"
+                 FROM change_batches cb LEFT JOIN import_batches b ON b.id = cb.id AND cb.kind = 'import'
+                WHERE cb.id = ANY($1::uuid[]) AND (cb.kind = 'bulk' OR b.id IS NOT NULL)`,
+              [batchIds],
+            )
+          ).rows.map((x) => [x.id as string, { label: x.label as string, reason: x.reason as string | null, fileName: x.fileName as string | null }]),
+    );
     const out: NeedsYouItem[] = [];
     for (const r of open) {
       const batch = r.batchId === null ? [r] : (batches.get(`${r.batchId}:${r.kind}`) as typeof open);
       if (batch[0] !== r) continue;
+      const named = r.batchId === null ? undefined : labelled.get(r.batchId);
+      if (named?.fileName) {
+        out.push({ kind: 'approval', projectId: r.projectId, projectName: nameOf(r.projectId), label: importWaitingLabel(named.fileName, batch.length), since: iso(r.submittedAt), link: `#/projects/${r.projectId}/proposals` });
+        continue;
+      }
+      if (named) {
+        out.push({ kind: 'approval', projectId: r.projectId, projectName: nameOf(r.projectId), label: named.reason ? `${named.label} · ${named.reason}` : named.label, since: iso(r.submittedAt), link: `#/projects/${r.projectId}/work`, count: batch.length });
+        continue;
+      }
       const kind = KIND_LABEL[r.kind] ?? r.kind;
       const label =
         batch.length > 1
@@ -403,12 +431,25 @@ export class PersonalDashboardService {
         `SELECT h.id, h.project_id AS "projectId", h.proposed_at AS since,
                 CASE WHEN ${possibleCopySql('human_proposal', 'h.id')} THEN '${POSSIBLE_COPY_TEXT}' ELSE h.text END AS text
            FROM human_proposals h
-          WHERE h.project_id = ANY($1::uuid[]) AND h.review_status = 'pending' AND ${notHeldSql('h')}
+          WHERE h.project_id = ANY($1::uuid[]) AND h.review_status = 'pending' AND ${notHeldSql('h')} AND h.import_batch_id IS NULL
             AND NOT EXISTS (SELECT 1 FROM change_requests cr WHERE cr.target_kind = 'human_proposal' AND cr.target_id = h.id AND cr.status = 'pending')
           ORDER BY h.proposed_at, h.id`,
         [ids],
       )
     ).rows as Array<{ id: string; projectId: string; since: Date; text: string }>;
+    // An import (D161) waits as one batch: one row per import with pending rows, approved together on the Proposals tab.
+    const imports = (
+      await this.pool.query(
+        `SELECT b.id, b.project_id AS "projectId", b.file_name AS "fileName", MIN(h.proposed_at) AS since, COUNT(*)::int AS waiting
+           FROM import_batches b JOIN human_proposals h ON h.import_batch_id = b.id AND h.review_status = 'pending' AND ${notHeldSql('h')}
+          WHERE b.project_id = ANY($1::uuid[])
+            -- A row already under approval shows as that approval, to those who may still approve it (approvals() above).
+            AND NOT EXISTS (SELECT 1 FROM change_requests cr WHERE cr.target_kind = 'human_proposal' AND cr.target_id = h.id AND cr.status = 'pending')
+          GROUP BY b.id
+          ORDER BY MIN(h.proposed_at), b.id`,
+        [ids],
+      )
+    ).rows as Array<{ id: string; projectId: string; fileName: string; since: Date; waiting: number }>;
     const runs = await waitingRuns(this.pool, ids, user.id, today);
     return [
       ...people.map((r) => ({
@@ -418,6 +459,14 @@ export class PersonalDashboardService {
         label: `Authorise a proposal: ${r.text}`,
         since: iso(r.since),
         link: `#/projects/${r.projectId}/notes/${r.id}`,
+      })),
+      ...imports.map((r) => ({
+        kind: 'proposal' as const,
+        projectId: r.projectId,
+        projectName: nameOf(r.projectId),
+        label: importWaitingLabel(r.fileName, r.waiting),
+        since: iso(r.since),
+        link: `#/projects/${r.projectId}/proposals`,
       })),
       ...runs.map((r) => ({
         kind: 'proposal' as const,

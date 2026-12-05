@@ -32,6 +32,12 @@ import { QUOTE_CHANGED_TEXT, quoteChangedItems } from '../quarantine/clean';
 import { POSSIBLE_COPY_TEXT, UNDER_REVIEW_TEXT, possibleCopyLabelSql, possibleCopySql } from '../quarantine/labels';
 import { type QuestionAction, type RiskAction, SEVERITIES, type Severity, questionTransition, riskTransition } from './lifecycles';
 import { insertHumanProposal } from './human-proposal';
+import { ESTIMATE_FOR_ACTIONS, ESTIMATE_NOT_ON_PARENT, readEffortHours } from './estimate';
+import { MILESTONE_FOR_ACTIONS, MILESTONE_NOT_ON_PARENT, checkMilestone, readMilestone } from './milestone';
+import { loadTaskSettings } from '../organisation/task-settings';
+import { REPEATING_FOR_ACTIONS, REPEATING_NOT_MILESTONE, REPEATING_NO_START_LINKS, REPEATING_NO_PLANNED_START, REPEATING_NO_SUBTASKS, type Rule, describeRule, readRecurrence } from '../series/rules';
+import { createSeries } from '../series/series-handlers';
+import { seriesChangeHandlers } from '../series/change-handlers';
 import { type ProposalLink, proposalLinks } from './proposal-links';
 import { DESCRIPTION_FOR_ACTIONS, readTaskDescription } from './task-description';
 import { NOT_ASSIGNED_NAME, TASK_ACTIONS, type TaskAction, type TaskStatus, ancestorsToReopen, parentMayComplete, taskIndicators, taskTransition } from './tasks';
@@ -45,8 +51,9 @@ import { personJsonSql, personSql, rowMark } from '../people/person-sql';
 export const MISSING_ACCOUNTABILITY = 'The project is missing a required role, so proposals cannot be approved until it is repaired.';
 export const NEEDS_ASSIGNEE = 'A task needs one assignee and a due date before it can be authorised.';
 export const HUMAN_LABEL = 'Human proposal — no discussion source';
-/** A parent project has no tasks of its own (D144, spec §4): its actions become shared items. */
-export const NO_TASKS_ON_PARENT = 'A parent project has no tasks of its own. Propose the work as a shared item: each sub-project receives a copy.';
+// A parent project has no tasks of its own (D144): kept in a leaf module so the change handlers can use it too.
+import { NO_TASKS_ON_PARENT } from './parent-rule';
+export { NO_TASKS_ON_PARENT };
 export const SHARED_ITEM_NEEDS_DUE = 'A shared item needs a due date before it can be authorised.';
 export const SHARED_ITEM_NO_ASSIGNEE = 'A shared item has no assignee on the parent: each sub-project gives its own copy one.';
 export const SHARED_ITEM_NO_SUBTASKS = 'A shared item has no subtasks on the parent: each sub-project adds its own to its copy.';
@@ -58,9 +65,9 @@ const UNDER_REVIEW_SQL = (alias: string, kind: 'task' | 'decision' | 'question' 
   `CASE WHEN ${alias}.held_case_id IS NOT NULL THEN '${UNDER_REVIEW_TEXT}' WHEN ${possibleCopySql(kind, `${alias}.id`)} THEN '${POSSIBLE_COPY_TEXT}' END AS "quarantineLabel"`;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export type RecordKind = 'task' | 'decision' | 'question' | 'risk' | 'shared_item';
+export type RecordKind = 'task' | 'decision' | 'question' | 'risk' | 'shared_item' | 'series';
 export interface Created {
-  record: { kind: RecordKind; id: string; subtaskIds?: string[] };
+  record: { kind: RecordKind; id: string; subtaskIds?: string[]; firstTaskId?: string };
   delivered?: boolean;
 }
 
@@ -93,8 +100,37 @@ export type StartLinkState = 'open' | 'completed' | 'cancelled' | 'deleted';
 /** The task actions refused on a task marked for deadline review. */
 const MARKED_REFUSES: readonly TaskAction[] = ['start', 'unblock', 'complete'];
 
-type Origin = { itemId: string } | { proposalId: string };
+export type Origin = { itemId: string } | { proposalId: string };
 const originColumns = (o: Origin) => ('itemId' in o ? { item: o.itemId, proposal: null } : { item: null, proposal: o.proposalId });
+
+/** A task to make, as `insertTask` takes it. */
+export interface NewTask {
+  parentId: string | null; depth: number; title: string; description?: string | null; assigneeId: string; ownerAsWritten: string | null; dueOn: string; invitationId: string | null;
+  origin: Origin | null; followsTaskId?: string | null; plannedStart?: string | null; isMilestone?: boolean; effortHours?: number | null; seriesId?: string | null; seriesOn?: string | null;
+  /** When it was authorised, if not `at`: a repeating task's copy takes the series' time (spec §8). */
+  authorisedAt?: Date;
+}
+
+/**
+ * The one task writer, `RecordsService.insertTask`, as a free function: the worker's daily series job (D163), which runs
+ * without the application's services, makes its copies through it too.
+ */
+export async function insertTaskRow(c: PoolClient, ctx: ProjectContext, t: NewTask, user: AuthUser, at: Date, note: string | null): Promise<string> {
+  // Every way a task is made comes here: none on a parent (authorising its action makes a shared item instead).
+  if (ctx.project.isParent) throw new ConflictException(NO_TASKS_ON_PARENT);
+  checkStartBeforeDue(t.plannedStart ?? null, t.dueOn);
+  const id = uuidv7(at.getTime());
+  const o = t.origin ? originColumns(t.origin) : { item: null, proposal: null };
+  await c.query(
+    `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, owner_as_written, due_on, invitation_id, origin_item_id, origin_proposal_id, authorised_by, authorised_at, follows_task_id, description, planned_start, is_milestone, effort_hours, series_id, series_on)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
+    [id, ctx.project.id, t.parentId, t.depth, t.title, t.assigneeId, t.ownerAsWritten, t.dueOn, t.invitationId, o.item, o.proposal, user.id, t.authorisedAt ?? at, t.followsTaskId ?? null, t.description ?? null, t.plannedStart ?? null, t.isMilestone === true, t.effortHours ?? null, t.seriesId ?? null, t.seriesOn ?? null],
+  );
+  await c.query(`INSERT INTO task_events (id, task_id, kind, to_status, note, actor_id, at) VALUES ($1, $2, 'authorised', 'not_started', $3, $4, $5)`, [
+    uuidv7(at.getTime()), id, note, user.id, at,
+  ]);
+  return id;
+}
 
 /** People who currently belong to the project (Scheduled or Active), the ones a record can name. */
 const isProjectPerson = (ctx: ProjectContext, userId: unknown): userId is string =>
@@ -169,6 +205,8 @@ export class RecordsService {
     for (const h of decisionHandlers()) changes.register(h);
     changes.register(handoverHandler());
     for (const h of deadlineHandlers()) changes.register(h);
+    // Changing and stopping a repeating task (D163).
+    for (const h of seriesChangeHandlers({ records: this })) changes.register(h);
   }
 
   async tx<T>(work: (c: PoolClient) => Promise<T>): Promise<T> {
@@ -195,7 +233,8 @@ export class RecordsService {
        UNION ALL SELECT 'decision', id FROM decisions WHERE ${col} = $1
        UNION ALL SELECT 'question', id FROM questions WHERE ${col} = $1
        UNION ALL SELECT 'risk', id FROM risks WHERE ${col} = $1
-       UNION ALL SELECT 'shared_item', id FROM shared_items WHERE ${col} = $1`,
+       UNION ALL SELECT 'shared_item', id FROM shared_items WHERE ${col} = $1
+       ${'itemId' in origin ? '' : `UNION ALL SELECT 'series', id FROM task_series WHERE origin_proposal_id = $1`}`,
       [id],
     );
     return rows[0] ? { kind: rows[0].kind, id: rows[0].id } : null;
@@ -208,7 +247,8 @@ export class RecordsService {
        UNION ALL SELECT 'decision', id, origin_proposal_id FROM decisions WHERE origin_proposal_id = ANY($1::uuid[])
        UNION ALL SELECT 'question', id, origin_proposal_id FROM questions WHERE origin_proposal_id = ANY($1::uuid[])
        UNION ALL SELECT 'risk', id, origin_proposal_id FROM risks WHERE origin_proposal_id = ANY($1::uuid[])
-       UNION ALL SELECT 'shared_item', id, origin_proposal_id FROM shared_items WHERE origin_proposal_id = ANY($1::uuid[])`,
+       UNION ALL SELECT 'shared_item', id, origin_proposal_id FROM shared_items WHERE origin_proposal_id = ANY($1::uuid[])
+       UNION ALL SELECT 'series', id, origin_proposal_id FROM task_series WHERE origin_proposal_id = ANY($1::uuid[])`,
       [proposalIds],
     );
     return new Map(rows.map((r) => [r.proposal as string, { kind: r.kind, id: r.id }]));
@@ -284,28 +324,9 @@ export class RecordsService {
     return v;
   }
 
-  async insertTask(
-    c: PoolClient,
-    ctx: ProjectContext,
-    t: { parentId: string | null; depth: number; title: string; description?: string | null; assigneeId: string; ownerAsWritten: string | null; dueOn: string; invitationId: string | null; origin: Origin | null; followsTaskId?: string | null; plannedStart?: string | null },
-    user: AuthUser,
-    at: Date,
-    note: string | null,
-  ): Promise<string> {
-    // Every way a task is made comes here: none on a parent (authorising its action makes a shared item instead).
-    if (ctx.project.isParent) throw new ConflictException(NO_TASKS_ON_PARENT);
-    checkStartBeforeDue(t.plannedStart ?? null, t.dueOn);
-    const id = uuidv7(at.getTime());
-    const o = t.origin ? originColumns(t.origin) : { item: null, proposal: null };
-    await c.query(
-      `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, owner_as_written, due_on, invitation_id, origin_item_id, origin_proposal_id, authorised_by, authorised_at, follows_task_id, description, planned_start)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
-      [id, ctx.project.id, t.parentId, t.depth, t.title, t.assigneeId, t.ownerAsWritten, t.dueOn, t.invitationId, o.item, o.proposal, user.id, at, t.followsTaskId ?? null, t.description ?? null, t.plannedStart ?? null],
-    );
-    await c.query(`INSERT INTO task_events (id, task_id, kind, to_status, note, actor_id, at) VALUES ($1, $2, 'authorised', 'not_started', $3, $4, $5)`, [
-      uuidv7(at.getTime()), id, note, user.id, at,
-    ]);
-    return id;
+  /** Every task is made here (or by `insertTaskRow`, which this calls and the worker's daily series job uses). */
+  async insertTask(c: PoolClient, ctx: ProjectContext, t: NewTask, user: AuthUser, at: Date, note: string | null): Promise<string> {
+    return insertTaskRow(c, ctx, t, user, at, note);
   }
 
   /** Create the record for an approved proposal, in the caller's transaction. */
@@ -317,6 +338,8 @@ export class RecordsService {
     body: Record<string, unknown>,
     user: AuthUser,
     at: Date,
+    /** The authorising change request, when there is one: a series keeps it so its copies name every approver. */
+    requestId: string | null = null,
   ): Promise<{ record: Created['record']; deliver: (() => Promise<boolean>) | null }> {
     const o = originColumns(origin);
     const id = uuidv7(at.getTime());
@@ -325,6 +348,8 @@ export class RecordsService {
     switch (content.kind) {
       case 'action': {
         if (ctx.project.isParent) {
+          // A project that became a parent after the proposal was made takes no tasks: the recurrence is refused, not dropped.
+          if ('proposalId' in origin && (await c.query(`SELECT 1 FROM human_proposals WHERE id = $1 AND recurrence IS NOT NULL`, [origin.proposalId])).rowCount) throw new ConflictException(NO_TASKS_ON_PARENT);
           record = await this.sharedItemFrom(c, ctx, origin, content, body, user, at);
           break;
         }
@@ -332,7 +357,7 @@ export class RecordsService {
         const dueOn = this.dueOf(body.dueOn);
         deliver = who.deliver;
         const proposed = 'proposalId' in origin
-          ? (await c.query(`SELECT follows_task_id AS follows, description, to_char(planned_start, 'YYYY-MM-DD') AS "plannedStart", starts_after AS "startsAfter" FROM human_proposals WHERE id = $1`, [origin.proposalId])).rows[0]
+          ? (await c.query(`SELECT follows_task_id AS follows, description, to_char(planned_start, 'YYYY-MM-DD') AS "plannedStart", starts_after AS "startsAfter", is_milestone AS "isMilestone", effort_hours::float8 AS "effortHours", recurrence FROM human_proposals WHERE id = $1`, [origin.proposalId])).rows[0]
           : undefined;
         const follows = (proposed?.follows as string | null | undefined) ?? null;
         // The authoriser's description stands, blank included; when they give none, the proposer's is used.
@@ -344,14 +369,34 @@ export class RecordsService {
         const startsAfter = readStartLinks(
           body.startsAfter === undefined ? (await liveStartLinks(c, ctx.project.id, [proposed?.startsAfter as string[] | undefined]))[0] : body.startsAfter,
         );
+        // The authoriser's choice stands when given; otherwise the proposer's (D159).
+        const isMilestone = readMilestone(body.isMilestone) ?? proposed?.isMilestone === true;
+        // The authoriser's estimate stands when given (null removes it); otherwise the proposer's (D160).
+        const effortHours = body.effortHours === undefined ? ((proposed?.effortHours as number | null | undefined) ?? null) : readEffortHours(body.effortHours);
+        const subs = Array.isArray(body.subtasks) ? (body.subtasks as Array<Record<string, unknown>>) : [];
+        checkMilestone({ isMilestone, depth: 0, plannedStart, hasSubtasks: subs.length > 0 });
+        if (proposed?.recurrence) {
+          // A repeating task (D163): authorising makes the series once, and the copies that are due now.
+          if (isMilestone) throw new BadRequestException(REPEATING_NOT_MILESTONE);
+          if (subs.length > 0) throw new BadRequestException(REPEATING_NO_SUBTASKS);
+          if (startsAfter.length > 0) throw new BadRequestException(REPEATING_NO_START_LINKS);
+          // A copy's dates come from the series alone: a planned start would be dropped, so it is refused.
+          if (plannedStart !== null) throw new BadRequestException(REPEATING_NO_PLANNED_START);
+          const made = await createSeries(
+            this, c, ctx,
+            { proposalId: (origin as { proposalId: string }).proposalId, title: content.text, description, assigneeId: who.userId, invitationId: who.invitationId, effortHours, recurrence: readRecurrence(proposed.recurrence), firstDue: dueOn, requestId },
+            user, at,
+          );
+          record = { kind: 'series', id: made.id, ...(made.firstTaskId ? { firstTaskId: made.firstTaskId } : {}) };
+          break;
+        }
         const taskId = await this.insertTask(
           c, ctx,
-          { parentId: null, depth: 0, title: content.text, description, assigneeId: who.userId, ownerAsWritten: content.owner, dueOn, invitationId: who.invitationId, origin, followsTaskId: follows, plannedStart },
+          { parentId: null, depth: 0, title: content.text, description, assigneeId: who.userId, ownerAsWritten: content.owner, dueOn, invitationId: who.invitationId, origin, followsTaskId: follows, plannedStart, isMilestone, effortHours },
           user, at, null,
         );
         if (startsAfter.length > 0) await setStartLinks(c, ctx, taskId, startsAfter, user.id, at);
         const subtaskIds: string[] = [];
-        const subs = Array.isArray(body.subtasks) ? (body.subtasks as Array<Record<string, unknown>>) : [];
         for (const s of subs) {
           const title = typeof s.title === 'string' ? s.title.trim() : '';
           if (title === '') throw new BadRequestException('Each subtask needs a title.');
@@ -364,7 +409,7 @@ export class RecordsService {
           subtaskIds.push(
             await this.insertTask(
               c, ctx,
-              { parentId: taskId, depth: 1, title, description: readTaskDescription(s.description), assigneeId: sub.userId, ownerAsWritten: null, dueOn: this.dueOf(s.dueOn), invitationId: sub.invitationId, origin: null },
+              { parentId: taskId, depth: 1, title, description: readTaskDescription(s.description), assigneeId: sub.userId, ownerAsWritten: null, dueOn: this.dueOf(s.dueOn), invitationId: sub.invitationId, origin: null, effortHours: readEffortHours(s.effortHours) },
               user, at, 'Split at authorisation',
             ),
           );
@@ -416,6 +461,8 @@ export class RecordsService {
    */
   private async sharedItemFrom(c: PoolClient, ctx: ProjectContext, origin: Origin, content: Content, body: Record<string, unknown>, user: AuthUser, at: Date) {
     const given = (v: unknown) => v !== undefined && v !== null && v !== '';
+    if (readMilestone(body.isMilestone) === true) throw new BadRequestException(MILESTONE_NOT_ON_PARENT);
+    if (readEffortHours(body.effortHours) !== null) throw new BadRequestException(ESTIMATE_NOT_ON_PARENT);
     if (given(body.assigneeId) || given(body.inviteEmail)) throw new BadRequestException(SHARED_ITEM_NO_ASSIGNEE);
     if (Array.isArray(body.subtasks) && body.subtasks.length > 0) throw new BadRequestException(SHARED_ITEM_NO_SUBTASKS);
     if (typeof body.dueOn !== 'string' || !isCalendarDate(body.dueOn)) throw new BadRequestException(SHARED_ITEM_NEEDS_DUE);
@@ -451,11 +498,34 @@ export class RecordsService {
     const startsAfter = input.startsAfter === undefined ? [] : readStartLinks(input.startsAfter);
     if ((plannedStart !== null || startsAfter.length > 0) && kind !== 'action') throw new BadRequestException(SCHEDULE_FOR_ACTIONS);
     if (startsAfter.length > MAX_START_LINKS) throw new BadRequestException(TOO_MANY_START_LINKS);
+    // A milestone (D159): an action only, with no planned start.
+    const isMilestone = readMilestone(input.isMilestone) ?? false;
+    if (isMilestone && kind !== 'action') throw new BadRequestException(MILESTONE_FOR_ACTIONS);
+    checkMilestone({ isMilestone, depth: 0, plannedStart, hasSubtasks: false });
+    // An estimate (D160): hours, on an action only.
+    const effortHours = readEffortHours(input.effortHours);
+    if (effortHours !== null && kind !== 'action') throw new BadRequestException(ESTIMATE_FOR_ACTIONS);
+    // A repeating task (D163): an action that is not a milestone, with no subtasks and nothing it starts after.
+    const recurrence = input.recurrence === undefined || input.recurrence === null ? null : readRecurrence(input.recurrence);
+    if (recurrence) {
+      if (kind !== 'action') throw new BadRequestException(REPEATING_FOR_ACTIONS);
+      if (isMilestone) throw new BadRequestException(REPEATING_NOT_MILESTONE);
+      if (Array.isArray(input.subtasks) && input.subtasks.length > 0) throw new BadRequestException(REPEATING_NO_SUBTASKS);
+      if (startsAfter.length > 0) throw new BadRequestException(REPEATING_NO_START_LINKS);
+      if (plannedStart !== null) throw new BadRequestException(REPEATING_NO_PLANNED_START);
+    }
     const opt = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim().slice(0, 200) : null);
     const at = this.now();
     return this.tx(async (c) => {
       await this.access.authorize(user, 'proposal.submit', projectId, c, true);
-      const id = await insertHumanProposal(c, { projectId, kind: kind as string, text, description, owner: opt(input.owner), due: opt(input.due), plannedStart, startsAfter }, user.id, at);
+      if (recurrence && (await c.query(`SELECT 1 FROM projects WHERE id = $1 AND is_parent`, [projectId])).rows.length > 0) throw new ConflictException(NO_TASKS_ON_PARENT);
+      if (isMilestone || effortHours !== null) {
+        // A parent's shared items carry neither a milestone mark nor an estimate.
+        const parent = (await c.query(`SELECT 1 FROM projects WHERE id = $1 AND is_parent`, [projectId])).rows.length > 0;
+        if (parent && isMilestone) throw new BadRequestException(MILESTONE_NOT_ON_PARENT);
+        if (parent) throw new BadRequestException(ESTIMATE_NOT_ON_PARENT);
+      }
+      const id = await insertHumanProposal(c, { projectId, kind: kind as string, text, description, owner: opt(input.owner), due: opt(input.due), plannedStart, startsAfter, isMilestone, effortHours, recurrence }, user.id, at);
       return { proposal: { id, kind, text } };
     });
   }
@@ -484,14 +554,22 @@ export class RecordsService {
       `SELECT h.id, h.kind, h.text, h.description, h.owner, h.due, u.display_name AS "proposedBy", ${personSql('u', 'proposedBy')}, h.proposed_at AS "proposedAt",
               h.review_status AS "reviewStatus", h.reject_reason AS "rejectReason", h.follows_task_id AS "followsTaskId",
               h.proposed_subtasks AS "proposedSubtasks", h.copied_from_project_id AS "copiedFromId",
-              to_char(h.planned_start, 'YYYY-MM-DD') AS "plannedStart", h.starts_after AS "startsAfter",
+              to_char(h.planned_start, 'YYYY-MM-DD') AS "plannedStart", h.starts_after AS "startsAfter", h.is_milestone AS "isMilestone", h.effort_hours::float8 AS "effortHours", h.recurrence,
+              h.import_batch_id AS "importBatchId", h.import_line AS "importLine", h.import_ref AS "importRef", h.assignee_id AS "assigneeId",
+              h.invite_email AS "inviteEmail", to_char(h.due_on, 'YYYY-MM-DD') AS "dueOn",
               ${possibleCopyLabelSql('human_proposal', 'h.id')}
-         FROM human_proposals h JOIN users u ON u.id = h.proposed_by WHERE h.project_id = $1 AND ${notHeldSql('h')} ORDER BY h.proposed_at, h.id`,
+         FROM human_proposals h JOIN users u ON u.id = h.proposed_by
+        -- A withdrawn proposal (an import taken back, D161) is no longer a proposal: never listed or counted as waiting.
+        WHERE h.project_id = $1 AND ${notHeldSql('h')} AND h.review_status <> 'withdrawn'
+        -- An import's rows share one moment and random ids within it: they come in the order of the file's lines.
+        ORDER BY h.proposed_at, h.import_batch_id NULLS FIRST, h.import_line, h.id`,
       [projectId],
     );
     // Only the proposed links to tasks live in this project now: a held or foreign one is never counted or pre-chosen.
-    const links = await liveStartLinks(this.pool, projectId, rows.map((r) => r.startsAfter as string[] | null));
+    // An imported row's links are rows of its batch (proposal ids, call 8): kept apart as importStartsAfter.
+    const links = await liveStartLinks(this.pool, projectId, rows.map((r) => (r.importBatchId ? null : (r.startsAfter as string[] | null))));
     rows.forEach((r, i) => {
+      r.importStartsAfter = r.importBatchId ? ((r.startsAfter as string[] | null) ?? []) : [];
       r.startsAfter = links[i];
     });
     const copiedFrom = await copiedFromViews(this.pool, this.access, user, rows.map((r) => r.copiedFromId as string | null));
@@ -773,6 +851,18 @@ export class RecordsService {
         [task.id],
       )
     ).rows[0];
+    // Everyone whose approval made the task (each approver of its authorise_proposal request, in order), so a task
+    // authorised by two or three people names them all (D161).
+    const approvers = (
+      await this.pool.query(
+        `SELECT u.display_name AS name, ${personSql('u')}, a.at
+           FROM tasks t JOIN change_requests r ON r.kind = 'authorise_proposal' AND r.status = 'authorised'
+                AND r.target_kind IN ('human_proposal', 'extraction_item') AND r.target_id = COALESCE(t.origin_proposal_id, t.origin_item_id)
+           JOIN approvals a ON a.request_id = r.id AND a.version = r.version JOIN users u ON u.id = a.approver_id
+          WHERE t.id = $1 AND t.depth = 0 ORDER BY a.at, a.id`,
+        [task.id],
+      )
+    ).rows.map((a) => ({ name: a.name as string, at: a.at as Date, ...rowMark(a) }));
     const history = (
       await this.pool.query(
         `SELECT e.kind, e.from_status AS "from", e.to_status AS "to", e.note, e.override_reason AS "overrideReason", e.detail, u.display_name AS actor, ${personSql('u', 'actor')}, e.at
@@ -788,11 +878,13 @@ export class RecordsService {
     // Due soon comes with the view: the same code as the list (D139). The page keeps showing the block's reason even under a label.
     const block = view.status === 'blocked' ? history.filter((h) => h.kind === 'blocked').at(-1) : undefined;
     return {
+      // The hours in a working day, so the page shows an estimate in days (C129).
+      hoursPerDay: (await loadTaskSettings(this.pool)).hoursPerDay,
       task: { ...view, ...ownOnly, description: more.description as string | null },
       history,
       parent: parent ? { id: parent.id, title: parent.title } : null,
-      subtasks: tasks.filter((t) => t.parentId === view.id).map((t) => ({ id: t.id, title: t.title, status: t.status, dueOn: t.dueOn })),
-      authorised: { by: more.authorisedBy as string, at: more.authorisedAt as Date },
+      subtasks: tasks.filter((t) => t.parentId === view.id).map((t) => ({ id: t.id, title: t.title, status: t.status, dueOn: t.dueOn, effortHours: t.effortHours })),
+      authorised: { by: more.authorisedBy as string, at: more.authorisedAt as Date, approvers },
       blocked: block ? { reason: block.note as string | null, by: block.actor as string, at: block.at as Date } : null,
       proposal: view.proposal,
       // Each line named only for a reader who may open it; otherwise "Evidence you cannot open" (D144, spec §7).
@@ -828,7 +920,8 @@ export class RecordsService {
         `SELECT t.id, t.parent_id AS "parentId", t.depth, t.title, t.assignee_id AS "assigneeId", COALESCE(u.display_name, '${NOT_ASSIGNED_NAME}') AS "assigneeName", ${personSql('u', 'assignee')},
                 t.shared_item_id AS "sharedItemId", t.own_dates AS "ownDates",
                 t.owner_as_written AS "ownerAsWritten", to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", t.status,
-                to_char(t.planned_start, 'YYYY-MM-DD') AS "plannedStart",
+                to_char(t.planned_start, 'YYYY-MM-DD') AS "plannedStart", t.is_milestone AS "isMilestone", t.effort_hours::float8 AS "effortHours",
+                CASE WHEN se.id IS NULL THEN NULL ELSE json_build_object('id', se.id, 'title', se.title, 'rule', se.rule, 'untilOn', to_char(se.until_on, 'YYYY-MM-DD'), 'maxCount', se.max_count, 'status', se.status, 'leadDays', se.lead_days) END AS series,
                 to_char(p.due_on, 'YYYY-MM-DD') AS "parentDueOn",
                 CASE WHEN i.id IS NULL THEN NULL WHEN i.status = 'invited' AND i.expires_at <= $4 THEN 'expired' ELSE i.status END AS "invitationStatus",
                 x.quote, x.id AS "itemId",
@@ -843,6 +936,7 @@ export class RecordsService {
                 ${UNDER_REVIEW_SQL('t', 'task')}
            FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id
            LEFT JOIN tasks p ON p.id = t.parent_id
+           LEFT JOIN task_series se ON se.id = t.series_id
            LEFT JOIN tasks fo ON fo.id = t.follows_task_id
            LEFT JOIN invitations i ON i.id = t.invitation_id
            LEFT JOIN extraction_items x ON x.id = t.origin_item_id AND x.held_case_id IS NULL
@@ -883,6 +977,14 @@ export class RecordsService {
       ownerAsWritten: t.ownerAsWritten,
       dueOn: t.dueOn,
       plannedStart: (t.plannedStart ?? null) as string | null,
+      isMilestone: t.isMilestone as boolean,
+      // The repeating task a copy belongs to (D163), else null.
+      // `description` is its rule and end in words ("every Monday, until 30 Jun 2027"), as the task page shows it.
+      series: t.series ? { ...t.series, description: describeRule(t.series.rule as Rule, t.series.untilOn ? { until: t.series.untilOn } : { count: t.series.maxCount }) } as {
+        id: string; title: string; description: string; rule: unknown; untilOn: string | null; maxCount: number | null; status: string; leadDays: number;
+      } : null,
+      // Planned hours (D160), as a number; null when there is no estimate.
+      effortHours: t.effortHours === null || t.effortHours === undefined ? null : Number(t.effortHours),
       // What it starts after (11a.4): a task held for review and not yet cleaned is never listed.
       startsAfter: (startLinks.get(t.id) ?? []).map((l) => ({
         id: l.id,
@@ -996,6 +1098,7 @@ export class RecordsService {
       return { ...k, mayAct };
     });
     return {
+      hoursPerDay: (await loadTaskSettings(this.pool)).hoursPerDay,
       tasks: ordered,
       decisions: decisions.map((x) => ({ ...x, proposal: links.get(x.id) ?? null })),
       questions: questions.map((x) => ({ ...x, proposal: links.get(x.id) ?? null, reviewFlags: flagsOf('question', x.id) })),

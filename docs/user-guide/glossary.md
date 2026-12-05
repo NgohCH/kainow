@@ -44,6 +44,8 @@
 
 **Escalation.** A notice sent when a task is overdue: 3 days after the due date by default. It goes to the Project Manager for a Member's or a Deputy's task, and to the Owner and Sponsors for the Project Manager's task.
 
+**Estimate.** How much work someone thinks a task or subtask holds, in hours or working days, such as "6 h" or "1.5 d". Kainow adds estimates up and shows the totals. It does nothing else with them. See [Estimates](07-tasks-and-subtasks.md#estimates).
+
 **Everyday emailed codes.** Signing in with a 6-digit code emailed to your work address, on any day. It is On until an Enterprise Administrator, once Microsoft sign-in works, turns it Off on the Sign-in settings page. While Off, codes are sent only for the first Administrator's setup link and an Administrator's recovery link. External partners never sign in with an emailed code.
 
 **Evidence.** Files, notes or approved outputs attached to a task to show the work was done.
@@ -56,6 +58,8 @@
 
 **Held.** Hidden while a suspected password, key or other secret in it is checked. It is shown as "Credential removed — under review" once cleaned.
 
+**Import batch.** The tasks loaded from one spreadsheet, kept together as proposals for the Owner or a Sponsor to authorise with one action. A project's Project Manager and Deputies can import for 24 hours after it is created. See [Importing tasks](05-projects.md#importing-tasks).
+
 **Leadership access.** A time-limited grant that shows a person summary figures for a set of projects, without their content. Only an Enterprise Administrator gives it.
 
 **Lesson learned.** Something a project found the next project like it should **repeat** or **avoid**, recorded in its **Lessons learned** box. Anyone with a role in the project may add one. See **Pass on**.
@@ -65,6 +69,8 @@
 **Member.** Does the project's work: starts, blocks and completes their own tasks, proposes things and takes part in discussion.
 
 **Mention.** Typing **@** in a discussion or meeting message and choosing someone from the list. They get a notice in their bell and their notice emails. You can mention only people who can already read the thread: a mention never lets anyone read more.
+
+**Milestone.** A top-level task that marks a point in the project, such as a hand-over or a go-live. It has a due date, no planned start and no subtasks, and is always shown as **◆ Milestone**. An open milestone past its date shows **Missed**. See [Milestones](07-tasks-and-subtasks.md#milestones).
 
 **Needs you.** A list on Home, and a page of its own, of what is waiting on you: what is overdue, waiting for your review or decision, blocked, or due soon. Home shows the five most urgent. It can be moved on Home but never removed.
 
@@ -89,6 +95,8 @@
 **Proposal.** Something suggested for the project, by the AI from notes or discussion, or by a person (**Propose something**). It becomes a record only when authorised.
 
 **Protective read-only mode.** Kainow stops all changes to protect your data, usually because its disk is nearly full. Everyone can still read. An Administrator resumes normal use.
+
+**Repeating task.** A task that comes back on a rule, such as every Monday. The Owner or a Sponsor authorises it once, and a daily job makes each copy as an ordinary task a set number of working days before it is due. See [Repeating tasks](07-tasks-and-subtasks.md#repeating-tasks).
 
 **Reschedule.** When forecasts differ from approved dates, the Project Manager, a Deputy, the Owner or a Sponsor can send the new dates as one batch for the Owner or a Sponsor to approve.
 

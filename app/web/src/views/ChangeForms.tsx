@@ -3,10 +3,13 @@ import { isPastDay } from '../changes.ts';
 import { type PickerTask, AT_MOST, MAX_START_LINKS, chosenText, ownDatesStart, pickerChoices, startAfterDue, toggleChoice } from '../ui/startsAfterPicker.ts';
 import { DescriptionField, INVITE, type Person, who } from './AuthoriseForm.tsx';
 import { NonWorkingDayNote } from './ProjectCalendar.tsx';
+import { EstimateField } from './EstimateField.tsx';
+import { estimateText, readEstimateBox } from '../estimate.ts';
 import { amendDescription } from '../taskPage.ts';
 import { useTaskDescription } from './useTaskDescription.ts';
 import { personLabel } from '../person.ts';
 import { OutsideAddressNotice } from '../ui/OutsideInviteNotice.tsx';
+import { MILESTONE_BOX_HELP, MILESTONE_BOX_LABEL, MILESTONE_NO_START_HINT, milestoneBoxBlocked } from '../milestones.ts';
 
 export interface WorkTask {
   id: string;
@@ -24,6 +27,12 @@ export interface WorkTask {
   startsAfter?: Array<{ id: string | null; title: string; state: string }>;
   /** A copy of a parent's shared item: its dates are set on the parent. */
   sharedItemId?: string | null;
+  /** Its estimate in hours (D160); null: none. Left out where it is not known. */
+  effortHours?: number | null;
+  /** A milestone (D159). Left out where it is not known: the tick box is then not offered. */
+  isMilestone?: boolean;
+  /** The repeating task it is a copy of (D163), if any. */
+  series?: { id: string } | null;
 }
 export interface WorkDecision {
   id: string;
@@ -37,6 +46,8 @@ export interface WorkContext {
   decisions: WorkDecision[];
   questions: Array<{ id: string; text: string; status: string }>;
   risks: Array<{ id: string; description: string; status: string }>;
+  /** Hours in a working day (C129), for estimates written in days. */
+  hoursPerDay: number;
 }
 
 export type Submit = (terms: Record<string, unknown>) => Promise<boolean>;
@@ -151,6 +162,31 @@ export function StartsAfterField({ tasks, selfId, chosen, onChange }: { tasks: r
   );
 }
 
+/**
+ * "This is a milestone" (spec §5), with the spec's help beside it. `blocked` says why it can't be ticked (it is then
+ * disabled, and the reason is read with it).
+ */
+export function MilestoneField({ checked, onChange, blocked = null }: { checked: boolean; onChange: (on: boolean) => void; blocked?: string | null }) {
+  const id = useId();
+  return (
+    <div>
+      <label className="check">
+        <input type="checkbox" checked={checked} disabled={blocked !== null && !checked} onChange={(e) => onChange(e.target.checked)} aria-describedby={`${id}-help`} />{' '}
+        {MILESTONE_BOX_LABEL}
+      </label>
+      <p id={`${id}-help`} className="hint">
+        {MILESTONE_BOX_HELP}
+        {blocked !== null && !checked ? ` ${blocked}` : ''}
+      </p>
+    </div>
+  );
+}
+
+/** Shown in place of the planned start while the milestone box is ticked. */
+export function NoStartForMilestone() {
+  return <p className="meta">Planned start: none. {MILESTONE_NO_START_HINT}</p>;
+}
+
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 /**
@@ -187,7 +223,10 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
 /** Propose a change to a task's wording, assignee or due date. */
-export function AmendForm({ task, people, tasks, initial, projectId, onSubmit, onCancel }: {
+export function AmendForm({ task, people, tasks, initial, projectId, hoursPerDay, hasOpenSubtasks = false, onSubmit, onCancel }: {
+  hoursPerDay: number;
+  /** The task has subtasks not cancelled: it can't be made a milestone. */
+  hasOpenSubtasks?: boolean;
   task: WorkTask; people: Person[]; initial?: Record<string, unknown>; onSubmit: Submit; onCancel: () => void;
   /** The task's project, for the outside-address notice of "Invite by email". */
   projectId?: string;
@@ -207,56 +246,78 @@ export function AmendForm({ task, people, tasks, initial, projectId, onSubmit, o
   const [plannedStart, setPlannedStart] = useState(initial && 'plannedStart' in initial ? str(initial.plannedStart) : startNow);
   const linksNow = (task.startsAfter ?? []).flatMap((l) => (l.id ? [l.id] : []));
   const [links, setLinks] = useState<string[]>(Array.isArray(initial?.startsAfter) ? (initial.startsAfter as string[]) : linksNow);
+  const knowsEstimate = task.effortHours !== undefined;
+  const [estimate, setEstimate] = useState(initial && 'effortHours' in initial ? estimateText(initial.effortHours as number | null) : estimateText(task.effortHours));
   const [reason, setReason] = useState(str(initial?.reason));
   // A shared copy's dates are the parent's (or its own dates): its planned start is not changed here.
   const knowsStart = task.plannedStart !== undefined && !task.sharedItemId;
-  const picks = tasks !== undefined && task.startsAfter !== undefined;
+  // The milestone mark (D159): offered on a top-level task whose mark is known; a revision starts from what it proposed.
+  const knowsMilestone = task.isMilestone !== undefined && task.depth === 0;
+  const milestoneNow = task.isMilestone === true;
+  const [milestone, setMilestone] = useState(initial && typeof initial.milestone === 'boolean' ? initial.milestone : milestoneNow);
+  const blocked = milestoneBoxBlocked({ ...task, hasOpenSubtasks });
+  // A copy of a repeating task can't start after other tasks (spec §8): its links are not offered.
+  const picks = tasks !== undefined && task.startsAfter !== undefined && !task.series;
   return (
     <Form
       label={`Propose a change to ${task.title}`}
       action="Propose change"
       onCancel={onCancel}
-      onSubmit={() =>
-        onSubmit({
+      onSubmit={async () => {
+        const mine = readEstimateBox(estimate, hoursPerDay);
+        if (mine.error) return false;
+        return onSubmit({
           ...(title.trim() !== task.title ? { title } : {}),
           ...(description.send !== undefined ? { description: description.send } : {}),
           ...(assignee ? who(assignee, email) : {}),
           ...(dueOn !== task.dueOn ? { dueOn } : {}),
-          ...(knowsStart && plannedStart !== startNow ? { plannedStart: plannedStart || null } : {}),
+          // A milestone has no planned start: ticking the box removes the one there is.
+          ...(knowsStart && milestone && startNow !== '' ? { plannedStart: null } : {}),
+          ...(knowsStart && !milestone && plannedStart !== startNow ? { plannedStart: plannedStart || null } : {}),
+          ...(knowsMilestone && milestone !== milestoneNow ? { milestone } : {}),
           ...(picks && !sameList(links, linksNow) ? { startsAfter: links } : {}),
+          ...(knowsEstimate && mine.hours !== (task.effortHours ?? null) ? { effortHours: mine.hours } : {}),
           reason,
-        })
-      }
+        });
+      }}
     >
       <label>Wording <input required value={title} onChange={(e) => setTitle(e.target.value)} /></label>
       {description.known && <DescriptionField value={description.value} onChange={setTyped} hint="Clear it to remove the task's description." />}
       {!description.known && <p className="meta" role="status">{failed ? 'The description could not be read, so it stays as it is.' : 'Reading the description'}</p>}
       <PersonField label="Assignee" people={people} value={assignee} email={email} onChange={setAssignee} onEmail={setEmail} keepLabel={`Keep ${task.assignee.displayName}`} projectId={projectId} />
-      {knowsStart && <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={dueOn} changed={plannedStart !== startNow} />}
+      {knowsMilestone && <MilestoneField checked={milestone} onChange={setMilestone} blocked={blocked} />}
+      {knowsStart && !milestone && <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={dueOn} changed={plannedStart !== startNow} />}
+      {knowsStart && milestone && <NoStartForMilestone />}
       <label>Due date <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} /></label>
       {dueOn !== task.dueOn && <PastWarning day={dueOn} />}
       {dueOn !== task.dueOn && <NonWorkingDayNote date={dueOn} />}
       {picks && <StartsAfterField tasks={tasks} selfId={task.id} chosen={links} onChange={setLinks} />}
+      {knowsEstimate && <EstimateField value={estimate} onChange={setEstimate} hoursPerDay={hoursPerDay} hint="In hours or days, such as 6 h or 1.5 d. Clear it to remove the estimate." />}
       <label>Reason <input required value={reason} onChange={(e) => setReason(e.target.value)} /></label>
     </Form>
   );
 }
 
 /** Propose a new subtask under a task. */
-export function AddSubtaskForm({ task, people, initial, projectId, onSubmit, onCancel }: { task: WorkTask; people: Person[]; initial?: Record<string, unknown>; projectId?: string; onSubmit: Submit; onCancel: () => void }) {
+export function AddSubtaskForm({ task, people, initial, projectId, hoursPerDay, onSubmit, onCancel }: { hoursPerDay: number; task: WorkTask; people: Person[]; initial?: Record<string, unknown>; projectId?: string; onSubmit: Submit; onCancel: () => void }) {
   const add = obj(initial?.addSubtask);
   const [title, setTitle] = useState(str(add.title));
   const [description, setDescription] = useState(str(add.description));
   const [assignee, setAssignee] = useState(str(add.inviteEmail) ? INVITE : str(add.assigneeId));
   const [email, setEmail] = useState(str(add.inviteEmail));
   const [dueOn, setDueOn] = useState(str(add.dueOn) || task.dueOn);
+  const [estimate, setEstimate] = useState(estimateText(typeof add.effortHours === 'number' ? add.effortHours : null));
   const [reason, setReason] = useState(str(initial?.reason));
   return (
     <Form
       label="Propose a subtask"
       action="Propose subtask"
       onCancel={onCancel}
-      onSubmit={() => onSubmit({ addSubtask: { title, ...(description.trim() ? { description } : {}), ...who(assignee, email), dueOn }, reason })}
+      onSubmit={async () => {
+        const mine = readEstimateBox(estimate, hoursPerDay);
+        if (mine.error) return false;
+        return onSubmit({ addSubtask: { title, ...(description.trim() ? { description } : {}), ...who(assignee, email), dueOn, ...(mine.hours !== null ? { effortHours: mine.hours } : {}) }, reason });
+      }}
     >
       <label>Wording <input required value={title} onChange={(e) => setTitle(e.target.value)} /></label>
       <DescriptionField value={description} onChange={setDescription} />
@@ -264,6 +325,7 @@ export function AddSubtaskForm({ task, people, initial, projectId, onSubmit, onC
       <label>Due date <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} /></label>
       <PastWarning day={dueOn} />
       <NonWorkingDayNote date={dueOn} />
+      <EstimateField value={estimate} onChange={setEstimate} hoursPerDay={hoursPerDay} />
       <label>Reason <input required value={reason} onChange={(e) => setReason(e.target.value)} /></label>
     </Form>
   );

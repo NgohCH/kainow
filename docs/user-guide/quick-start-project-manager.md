@@ -19,6 +19,8 @@ If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) f
 
 You become its Project Manager. The project starts as a **Draft**.
 
+**Have a task list in a spreadsheet?** You and your Deputies have 24 hours after the project is created to import it. On the **Work** tab, choose **Import tasks**, download the template, fill it in, then **Check the file** and **Import the N ready rows** (the button names how many, such as **Import the 48 ready rows**). The Owner or a Sponsor approves the whole batch in one step. After 24 hours, tasks are proposed one at a time. See [Importing tasks](05-projects.md#importing-tasks).
+
 > **Kainow says:** "An Enterprise Administrator creates the first project."\
 > **Why:** the organisation's very first project is set up by an Administrator. After that, anyone eligible may create projects.\
 > **Who can help:** your Enterprise Administrator.
@@ -85,7 +87,10 @@ If someone named in the notes is not yet in the project, the person authorising 
 The **Work** tab shows the tasks as a board: **Not started**, **In progress**, **Blocked**, **Completed**. Choose a task to open it beside the board.
 
 - You and your Deputies can **Start**, **Block**, **Unblock** and **Complete** any task, not only your own, and **Reopen** a completed one.
-- To change an authorised task's wording, assignee or dates, use **Propose a change**. The Owner or a Sponsor approves it.
+- To change an authorised task's wording, assignee, estimate or dates, use **Propose a change**. The Owner or a Sponsor approves it.
+- To change many tasks at once (up to 100), tick them in the **List** view on the **Work** tab and choose **Change selected (N)**. Pick what to change, give one reason, **Check**, then send the batch. The Owner or a Sponsor approves it with **Approve all**. See [Changing many tasks at once](09-changing-approved-work.md#changing-many-tasks-at-once).
+- A task that comes back every week or month is a **repeating task**. Propose it once with **Repeats** turned on. Kainow makes each copy for you. Change or stop it under **Repeating tasks** on the **Work** tab. See [Repeating tasks](07-tasks-and-subtasks.md#repeating-tasks).
+- A **milestone** is a point in the project, shown as **◆ Milestone**. An estimate on a task is a total of hours or days, nothing more. See [Milestones](07-tasks-and-subtasks.md#milestones) and [Estimates](07-tasks-and-subtasks.md#estimates).
 - The **Needs you** page (**All … ›** under Needs you on Home) shows every blocked task in your projects; the reason is on the task's page and on its box on the board.
 - Kainow reminds assignees 7 days and 1 day before a due date, and tells you when a Member's task is 3 days overdue (these are the defaults).
 

@@ -36,7 +36,7 @@ export function Reviews() {
     <main className="page">
       <PageHeader title="Reviews" intro="Proposals, minutes, questions and deadline reviews waiting for you." />
       {error && <p role="alert" className="error">{error}</p>}
-      <DataTable caption="Waiting for your review or decision" columns={columns} rows={items ?? []} rowKey={(i) => `${i.kind}-${i.link}`} loading={!items && !error} empty="Nothing is waiting for your review." />
+      <DataTable caption="Waiting for your review or decision" columns={columns} rows={items ?? []} rowKey={(i) => `${i.kind}-${i.link}-${i.label}-${i.since ?? ''}`} loading={!items && !error} empty="Nothing is waiting for your review." />
     </main>
   );
 }

@@ -66,7 +66,7 @@ import { ProjectFigures, type DashboardState, useProjectDashboard } from './Proj
 import { Timeline } from './Timeline.tsx';
 import type { Prefs } from '../prefs.ts';
 import { DeletionDelegationPanel } from './DeleteRestore.tsx';
-import { DeletionsList } from './HistoryList.tsx';
+import { DeletionsList, ProjectEventsList } from './HistoryList.tsx';
 import { LessonsSection } from './Lessons.tsx';
 import { CopiesAwaitingList, HeldForReviewList } from './HeldReview.tsx';
 import { type Act, ArchivePanel, DepartmentMove, GrantsSection, HandoverForm, HoldActions } from './ProjectAccessPanels.tsx';
@@ -76,6 +76,8 @@ import { ParentOverview } from './ParentOverview.tsx';
 import { SharedItems, SharedItemsCommon } from './SharedItems.tsx';
 import { SubProjects } from './SubProjects.tsx';
 import { forecastLine } from './Gantt.tsx';
+import { type MilestoneSummary, overviewMilestoneLines } from '../milestones.ts';
+import { PEOPLE_EFFORT_NOTE, formatDays, overviewEffortLine } from '../estimate.ts';
 import { PersonName } from '../ui/PersonName.tsx';
 import { rolesFor, secondCheckText, type PersonMark } from '../person.ts';
 import { OutsideInviteNotice, useAddressCheck } from '../ui/OutsideInviteNotice.tsx';
@@ -678,6 +680,7 @@ function Overview({ project, act, contentAllowed }: { project: Project; act: Act
             </li>
           ))}
         </ul>
+        <ProjectEventsList projectId={project.id} />
         <DeletionsList projectId={project.id} />
         <h3>Status changes</h3>
         {project.transitions.length === 0 ? (
@@ -711,6 +714,8 @@ function OverviewGlance({ project, contentAllowed, dashboard }: { project: Proje
   const [attentionError, setAttentionError] = useState<string | null>(null);
   const [tasks, setTasks] = useState<OverviewTask[] | null>(null);
   const [tasksError, setTasksError] = useState<string | null>(null);
+  // The next milestone and how many are missed; left out when the summary cannot be read.
+  const [milestones, setMilestones] = useState<MilestoneSummary | null>(null);
   useEffect(() => {
     let stale = false;
     setAttention(null);
@@ -731,6 +736,18 @@ function OverviewGlance({ project, contentAllowed, dashboard }: { project: Proje
     api.get<{ tasks: OverviewTask[] }>(`/projects/${project.id}/records`).then(
       (r) => !stale && setTasks(r.tasks),
       (e: Error) => !stale && setTasksError(e.message),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [project.id, contentAllowed]);
+  useEffect(() => {
+    if (!contentAllowed) return;
+    let stale = false;
+    setMilestones(null);
+    api.get<MilestoneSummary>(`/projects/${project.id}/task-summary`).then(
+      (r) => !stale && setMilestones(r),
+      () => !stale && setMilestones(null),
     );
     return () => {
       stale = true;
@@ -797,6 +814,19 @@ function OverviewGlance({ project, contentAllowed, dashboard }: { project: Proje
               <>
                 <StackedBar parts={taskStatusParts(tasks)} />
                 {cancelled > 0 && <p className="meta">{cancelled} cancelled, not counted.</p>}
+                {milestones && (() => {
+                  const lines = overviewMilestoneLines(milestones);
+                  return (
+                    <p className="meta">
+                      {lines.next}
+                      {lines.next && lines.missed && <br />}
+                      {lines.missed && <a href={`#/projects/${project.id}/work?filter=missed-milestones`}>{lines.missed}</a>}
+                    </p>
+                  );
+                })()}
+                {milestones?.effort && (milestones.effort.openHours > 0 || milestones.effort.doneHours > 0 || milestones.effort.withoutEstimate > 0) && (
+                  <p className="meta">{overviewEffortLine(milestones.effort, milestones.hoursPerDay ?? 8)}</p>
+                )}
                 <p className="meta"><a href={`#/projects/${project.id}/work`}>Open Work</a></p>
               </>
             )}
@@ -970,6 +1000,19 @@ function People({ project, act }: { project: Project; act: Act }) {
   const past = project.memberships.filter((m) => m.state === 'revoked');
   const onHold = current.filter((m) => m.state === 'on_hold').length;
   const waitingInvitations = project.invitations.filter((i) => i.status === 'invited').length;
+  // Totals of estimates on each person's open tasks in this project; left out when the summary cannot be read.
+  const [effort, setEffort] = useState<MilestoneSummary | null>(null);
+  useEffect(() => {
+    let stale = false;
+    api.get<MilestoneSummary>(`/projects/${project.id}/task-summary`).then(
+      (r) => !stale && setEffort(r),
+      () => !stale && setEffort(null),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [project.id]);
+  const openHoursOf = (userId: string): number => effort?.effort?.byPerson.find((p) => p.userId === userId)?.openHours ?? 0;
   const memberColumns: Column<Membership>[] = [
     {
       key: 'person',
@@ -994,6 +1037,15 @@ function People({ project, act }: { project: Project; act: Act }) {
       ),
     },
     { key: 'dates', header: 'Dates', sortValue: (m) => m.startsOn, cell: (m) => `from ${m.startsOn}${m.expiresOn ? ` to ${m.expiresOn}` : ''}` },
+    ...(effort?.effort
+      ? [{
+          key: 'effort',
+          header: 'Estimated open effort',
+          note: PEOPLE_EFFORT_NOTE,
+          sortValue: (m: Membership) => openHoursOf(m.userId),
+          cell: (m: Membership) => (openHoursOf(m.userId) > 0 ? formatDays(openHoursOf(m.userId), effort.hoursPerDay ?? 8) : <span className="meta">None</span>),
+        } satisfies Column<Membership>]
+      : []),
     {
       key: 'state',
       header: 'State',

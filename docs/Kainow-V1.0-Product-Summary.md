@@ -293,6 +293,7 @@ AI output remains proposed; project-specific credentials and all applicable caps
 
 - Advanced portfolio views beyond a parent project's combined views of its own sub-projects (sub-projects are in V1.0 by D144, 26 November 2026).
 - Resource levelling, saved baselines, lags and dragging Gantt bars. The Gantt chart itself, with planned starts, "starts after" links, forecasts, Reschedule and the critical path, is in V1.0 (D145, 26 November 2026).
+- Using estimates to plan or judge anyone's workload or free time, and changing the status of many tasks at once. Milestones, effort estimates (as totals only), importing tasks from a spreadsheet in a project's first 24 hours, changing the assignee, dates or cancellation of up to 100 tasks at once, and repeating tasks are in V1.0 (D159 to D163, 5 December 2026).
 - Multiple organisations within one installation.
 - External partners as a second organisation, or with their own administrators. External partners from other organisations are in V1.0 as project Members only (D147, 30 November 2026).
 - Sign-in providers other than Microsoft and Google, and Kainow's own passwords, authenticator codes or passkeys.

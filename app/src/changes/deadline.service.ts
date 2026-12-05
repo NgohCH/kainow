@@ -1,5 +1,5 @@
 import { liveRecordSql } from '../history/deleted-sql';
-import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import { isCalendarDate } from '../extraction/due';
 import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
@@ -24,6 +24,9 @@ export interface BatchResult {
   /** For a reschedule: why it differs, worded as this person may see it now (11a.4). */
   rescheduleReason?: string;
 }
+
+/** Approve all is not for an import batch (D161): it is approved as one, in link order, with Review import. */
+export const APPROVE_IMPORT_ON_PROPOSALS = 'Approve this import on the Proposals tab with Review import.';
 
 const isManager = (ctx: ProjectContext) => ctx.roles.includes('pm') || ctx.roles.includes('deputy_pm');
 const isLeadership = (ctx: ProjectContext) => ctx.roles.some((r) => r === 'owner' || r === 'sponsor');
@@ -144,6 +147,10 @@ export class DeadlineService {
     }
     // Someone who is not an Owner or Sponsor of the project has nothing to approve.
     await this.access.context(user, rows[0].projectId);
+    // An import (D161) is approved as one, in link order, on the Proposals tab: never request by request here.
+    if ((await this.pool.query(`SELECT 1 FROM change_batches WHERE id = $1 AND kind = 'import'`, [batchId])).rows.length > 0) {
+      throw new ConflictException(APPROVE_IMPORT_ON_PROPOSALS);
+    }
     const results: BatchResult[] = [];
     const causes = await shownCauses(this.pool, rows.map((r) => ({ cause: causeOrNull(r.cause), projectId: r.projectId as string })));
     for (const [i, r] of (rows as Array<{ id: string; taskId: string; version: number; title: string | null }>).entries()) {

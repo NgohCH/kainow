@@ -12,7 +12,7 @@ export interface TaskReply {
   task: TaskView & { description: string | null; dueSoon?: boolean };
   history: TaskHistoryEntry[];
   parent: { id: string; title: string } | null;
-  subtasks: Array<{ id: string; title: string; status: TaskStatus; dueOn: string }>;
+  subtasks: Array<{ id: string; title: string; status: TaskStatus; dueOn: string; effortHours?: number | null }>;
   authorised: { by: string; at: string };
   blocked: { reason: string | null; by: string; at: string } | null;
   proposal: ProposalRef | null;

@@ -6,7 +6,7 @@ import { PG_POOL } from '../db/database.module';
 import { loadFiguresMany } from '../finance/finance.service';
 import { toDecimalString } from '../finance/money';
 import { neededByPassedSql } from '../resources/line-sql';
-import { liveRecordSql } from '../history/deleted-sql';
+import { liveRecordSql, unheldRecordSql } from '../history/deleted-sql';
 import { type ProjectMeasures, type Severity, loadProjectMeasures } from '../dashboards/measures';
 import { archivedAmong, groupBy, loadProjectContexts } from '../dashboards/project-contexts';
 import { shown } from '../dashboards/project-dashboard.service';
@@ -21,6 +21,12 @@ import { LEADERSHIP_FIELDS, byCardName } from './leadership-fields';
 const STATUSES: readonly ProjectStatus[] = ['draft', 'planned', 'active', 'deferred', 'closed'];
 const DEFAULT_STATUSES: readonly ProjectStatus[] = ['planned', 'active', 'deferred'];
 const RISK_CUT = 120;
+
+export interface MilestoneDate {
+  title: string;
+  dueOn: string;
+  state: 'upcoming' | 'missed';
+}
 
 export interface SignificantRisk {
   description: string;
@@ -130,6 +136,7 @@ export class LeadershipSummaryService {
     const risks = groupBy(await this.significantRisks(ids), (r) => r.projectId);
 
     const wants = (k: string) => shownKeys.includes(k);
+    const milestones = wants('nextDates') ? await this.milestonesOf(ids, today) : new Map<string, MilestoneDate[]>();
     const lineCounts = wants('resources') ? await this.lineCounts(ids, today) : new Map<string, ResourcesValue>();
     const figs = wants('budget') ? await loadFiguresMany(this.pool, ids) : new Map();
     const pmOf = (id: string) => contexts.get(id)?.ctx?.rows.find((r) => r.role === 'pm' && membershipState(r, today) === 'active');
@@ -158,7 +165,7 @@ export class LeadershipSummaryService {
         },
         resources: lineCounts.get(p.id) ?? { needed: 0, arranged: 0, inUse: 0, neededByPassed: 0 },
         budget: budgetValue(figs.get(p.id)),
-        nextDates: { nextTaskDue: m.nextTaskDue, nextRiskReview: m.nextRiskReview },
+        nextDates: { nextTaskDue: m.nextTaskDue, nextRiskReview: m.nextRiskReview, milestones: milestones.get(p.id) ?? [] },
         attentionFlags: { missingRole: m.flags.missingRole, noIndependentEscalation: m.flags.noIndependentEscalation, deadlineReview: m.flags.deadlineReview },
         refresh: now.toISOString(),
       };
@@ -202,6 +209,26 @@ export class LeadershipSummaryService {
         onTime: m.onTime.state === 'measured' ? { done: m.onTime.done, due: m.onTime.due } : null,
       };
     });
+  }
+
+  /** Per project: every missed open milestone (oldest first), then the next three still to come. Tasks in view only. */
+  private async milestonesOf(ids: string[], today: string): Promise<Map<string, MilestoneDate[]>> {
+    const rows = (
+      await this.pool.query<{ projectId: string; title: string; dueOn: string }>(
+        `SELECT t.project_id AS "projectId", ${shown('t', 'task', 'title')} AS title, to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn"
+           FROM tasks t
+          WHERE t.project_id = ANY($1::uuid[]) AND t.is_milestone AND t.status NOT IN ('completed', 'cancelled') AND ${unheldRecordSql('t')}
+          ORDER BY t.due_on, t.authorised_at, t.id`,
+        [ids],
+      )
+    ).rows;
+    const out = new Map<string, MilestoneDate[]>();
+    for (const [projectId, list] of groupBy(rows, (r) => r.projectId)) {
+      const missed = list.filter((r) => r.dueOn < today).map((r) => ({ title: r.title, dueOn: r.dueOn, state: 'missed' as const }));
+      const upcoming = list.filter((r) => r.dueOn >= today).slice(0, 3).map((r) => ({ title: r.title, dueOn: r.dueOn, state: 'upcoming' as const }));
+      out.set(projectId, [...missed, ...upcoming]);
+    }
+    return out;
   }
 
   private async projectsIn(scope: string[]): Promise<ScopedProject[]> {

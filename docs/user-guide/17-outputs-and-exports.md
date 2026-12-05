@@ -162,6 +162,8 @@ Exports are **off until the Administrator turns on project exports**. Then a per
 
 Otherwise the buttons are not shown. Exports work in any project state, and each one is recorded.
 
+A tasks export has the columns **milestone** (yes or no) and **estimate (hours)** among its others.
+
 The file starts with a few lines saying what it is, the filters, when it was made and what it covers: "All authorised records in the project except deleted ones and any under credential review". A downloaded register export holds every output you may read, which for the Project Manager or a Deputy can include Restricted and submitted ones. A register export saved as an output holds only the outputs everyone in the project may read. Withdrawn outputs are not exported.
 
 **Save as output** (for people who may also submit outputs) saves the export as an output instead. "The CSV is saved as it is now, with the filters on this screen. It is readable by everyone in the project." Choose **A new output**, or (Project Manager and Deputies only) a new version of an existing one. Its **Report type** is **Exports** by default.

@@ -570,6 +570,61 @@ describe('personal dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(kinds(owner, 'approval').map((n) => [n.label, n.link]), [['Authorise a proposal', `#/projects/${projectId}/notes/${proposalId}`]]);
   });
 
+  test('an import with pending rows is one row in Needs you, linking to the Proposals tab; its rows are not listed one by one', async () => {
+    const batch = uuidv7();
+    await t.pool.query(
+      `INSERT INTO import_batches (id, project_id, file_name, row_count, imported_by, imported_at) VALUES ($1, $2, 'Site tasks.xlsx', 3, $3, '2026-11-08T02:00:00Z')`,
+      [batch, projectId, ids.pm],
+    );
+    for (const [i, status] of (['pending', 'pending', 'approved'] as const).entries()) {
+      await t.pool.query(
+        `INSERT INTO human_proposals (id, project_id, kind, text, proposed_by, proposed_at, review_status, import_batch_id, reviewed_by, reviewed_at)
+         VALUES ($1, $2, 'action', $3, $4, $5, $6, $7, $8, $9)`,
+        [uuidv7(), projectId, `Imported row ${i + 1}`, ids.pm, new Date(Date.UTC(2026, 10, 8, 2, i)), status, batch, status === 'approved' ? ids.owner : null, status === 'approved' ? new Date(Date.UTC(2026, 10, 8, 3)) : null],
+      );
+    }
+    const rows = kinds(await me('owner'), 'proposal');
+    assert.deepEqual(rows, [
+      {
+        kind: 'proposal', projectId, projectName: 'Harbour works', label: 'Imported from Site tasks.xlsx · 2 tasks waiting',
+        since: '2026-11-08T02:00:00.000Z', link: `#/projects/${projectId}/proposals`,
+      },
+    ]);
+    assert.ok(!rows.some((r) => r.label.startsWith('Authorise a proposal: Imported row')), 'no single proposal rows for the batch');
+    assert.deepEqual(kinds(await me('mem'), 'proposal'), [], 'not for a Member');
+  });
+
+  test('under a two-approval policy an import shows once to the approver still to approve, and not to the one who approved', async () => {
+    const batch = uuidv7();
+    await t.pool.query(
+      `INSERT INTO import_batches (id, project_id, file_name, row_count, imported_by, imported_at) VALUES ($1, $2, 'Site tasks.xlsx', 3, $3, '2026-11-08T02:00:00Z')`,
+      [batch, projectId, ids.pm],
+    );
+    for (let i = 0; i < 3; i++) {
+      await t.pool.query(
+        `INSERT INTO human_proposals (id, project_id, kind, text, proposed_by, proposed_at, review_status, import_batch_id, import_line, assignee_id, due_on, due)
+         VALUES ($1, $2, 'action', $3, $4, '2026-11-08T02:00:00Z', 'pending', $5, $6, $7, '2026-11-30', '2026-11-30')`,
+        [uuidv7(), projectId, `Imported row ${i + 1}`, ids.pm, batch, i + 2, ids.mem],
+      );
+    }
+    await t.pool.query(`UPDATE approval_policy SET required = 2`);
+    const done = await people.owner.request('POST', `/projects/${projectId}/imports/${batch}/authorise`, { leaveOut: [] });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    assert.deepEqual((done.body.results as Array<{ outcome: string }>).map((r) => r.outcome), ['waiting', 'waiting', 'waiting']);
+
+    const importRows = (body: { needsYou: NeedsYou[] }) => body.needsYou.filter((n) => n.label.startsWith('Imported from') || n.label.includes('Imported row'));
+    const owner = await me('owner');
+    assert.deepEqual(importRows(owner), [], 'the Owner has approved it: nothing left for them');
+    for (const who of ['sponsor', 'sponsor2'] as const) {
+      const rows = importRows(await me(who));
+      assert.deepEqual(
+        rows.map((n) => [n.kind, n.label, n.link]),
+        [['approval', 'Imported from Site tasks.xlsx · 3 tasks waiting', `#/projects/${projectId}/proposals`]],
+        `${who}: one row, linking to Review import`,
+      );
+    }
+  });
+
   test("an AI run's waiting proposals are one row per run, for those who may review them", async () => {
     const run = await aiRun('Site meeting', ['Ann will export the records.', 'Ben will book the crane.']);
     const expected = {

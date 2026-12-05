@@ -1,4 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { IMPORT_NOTICE_DUPLICATE } from '../imports.ts';
 import { ApiError, api, setCsrfToken, type Department, type Project, type User } from '../api.ts';
 import { go } from '../App.tsx';
 import { dayLabel } from '../dashboard.ts';
@@ -335,6 +336,7 @@ function Review({ first, meId }: { first: Loaded; meId: string }) {
             )}
           </div>
         )}
+        <p><strong>Importing tasks.</strong> {IMPORT_NOTICE_DUPLICATE}</p>
         <div className="decision">
           <button type="button" className="primary" disabled={busy || problems.length > 0 || blocked !== null} onClick={() => void create()}>{busy ? 'Working' : 'Create project'}</button>
           <a href={`#/projects/${id}`}>Cancel</a>

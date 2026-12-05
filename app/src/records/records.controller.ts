@@ -4,6 +4,7 @@ import type { HttpRequest } from '../auth/auth.guard';
 import type { AuthUser } from '../auth/tokens';
 import { type Authorised, RecordsService } from './records.service';
 import { EvidenceService } from './evidence.service';
+import { TaskSummaryService } from './task-summary';
 import { noteUpload } from '../notes/notes.controller';
 import { SharedItemsService } from '../shared-items/shared-items.service';
 import type { QuestionAction, RiskAction } from './lifecycles';
@@ -34,7 +35,15 @@ export class RecordsController {
     private readonly records: RecordsService,
     private readonly sharedItems: SharedItemsService,
     private readonly evidence: EvidenceService,
+    private readonly taskSummary: TaskSummaryService,
   ) {}
+
+  /** The next milestone and how many are missed (and, later, the effort totals) for the Overview. */
+  @Get('projects/:id/task-summary')
+  @AnySignedInUser()
+  summary(@Param('id') id: string, @Req() req: HttpRequest) {
+    return this.taskSummary.summary(who(req), id);
+  }
 
   /**
    * Authorise one proposal into its record. 201 when created; 200 with the existing record when the proposal

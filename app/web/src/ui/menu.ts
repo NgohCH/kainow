@@ -123,7 +123,7 @@ export const SETTINGS_GROUPS: { heading: string; items: { href: string; text: st
 /** Settings pages whose own menu item is Settings (Operations and Security review have their own items). */
 const SETTINGS_PAGES = new Set([
   'settings', 'organisation', 'people', 'departments', 'domains', 'leadership-grants', 'approvals', 'notifications-settings',
-  'access-settings', 'resources-admin', 'report-types', 'stage-templates', 'ai', 'ai/usage', 'deliveries', 'storage', 'go-live',
+  'access-settings', 'task-settings', 'resources-admin', 'report-types', 'stage-templates', 'ai', 'ai/usage', 'deliveries', 'storage', 'go-live',
   'escalated-feedback', 'settings/sign-in',
 ]);
 

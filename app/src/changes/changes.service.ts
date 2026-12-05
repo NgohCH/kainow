@@ -20,6 +20,7 @@ import { type ChangeHandler, HANDLERS, type RequestRow, type Row, type TargetKin
 import { PolicyService } from './policy.service';
 import { type ChangeKind, approvalOutcome, kindAllowedIn } from './rules';
 import { forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
+import { importWaitingLabel } from '../imports/labels';
 import { RESCHEDULE_NO_REVISE, causeOrNull, shownCauses, shownParentCauses } from '../forecast/reschedule-cause';
 
 export const MISSING_ACCOUNTABILITY = 'The project is missing a required role, so proposals cannot be approved until it is repaired.';
@@ -33,13 +34,13 @@ export const notEnough = (need: number, have: number) => `Not enough approvers: 
 const KINDS: readonly ChangeKind[] = [
   'authorise_proposal', 'amend_task', 'cancel_task', 'supersede_decision', 'withdraw_decision', 'deadline_review', 'reconcile_completion', 'risk_handover', 'approve_output',
   'set_budget', 'finance_adjustment', 'amend_shared_item', 'remove_shared_item', 'set_own_dates',
-  'reschedule_task',
+  'reschedule_task', 'amend_series', 'stop_series',
 ];
 const STATUSES: readonly RequestRow['status'][] = ['pending', 'authorised', 'rejected', 'withdrawn', 'superseded'];
-const TARGET_KINDS: readonly TargetKind[] = ['extraction_item', 'human_proposal', 'task', 'decision', 'risk', 'output_version', 'project_budget', 'expenditure', 'shared_item'];
+const TARGET_KINDS: readonly TargetKind[] = ['extraction_item', 'human_proposal', 'task', 'decision', 'risk', 'output_version', 'project_budget', 'expenditure', 'shared_item', 'task_series'];
 const NOUN: Record<TargetKind, string> = {
   extraction_item: 'proposal', human_proposal: 'proposal', task: 'task', decision: 'decision', risk: 'risk', output_version: 'output', project_budget: 'budget', expenditure: 'spending entry',
-  shared_item: 'shared item',
+  shared_item: 'shared item', task_series: 'repeating task',
 };
 const STATUS_LABEL: Record<ProjectStatus, string> = { draft: 'Draft', planned: 'Planned', active: 'Active', deferred: 'Deferred', closed: 'Closed' };
 
@@ -51,10 +52,10 @@ export const TARGET_SQL: Record<TargetKind, string> = {
                       JOIN source_versions v ON v.id = r.source_version_id JOIN sources s ON s.id = v.source_id
                       ${LATEST_EDIT}
                      WHERE i.id = $1 AND ${notHeldSql('i')} FOR UPDATE OF i`,
-  human_proposal: `SELECT id, project_id AS "projectId", kind, text, owner, review_status AS "reviewStatus" FROM human_proposals h WHERE id = $1 AND ${notHeldSql('h')} FOR UPDATE`,
+  human_proposal: `SELECT id, project_id AS "projectId", kind, text, owner, review_status AS "reviewStatus", import_batch_id AS "importBatchId" FROM human_proposals h WHERE id = $1 AND ${notHeldSql('h')} FOR UPDATE`,
   // A Deleted or held record (or a held proposal, history spec 7.2) is not a target: changes to it answer as for a
   // missing record (history spec 4.3), as they always have for records.
-  task: `SELECT x.*, x.project_id AS "projectId", to_char(x.due_on, 'YYYY-MM-DD') AS "dueOn", to_char(x.planned_start, 'YYYY-MM-DD') AS "plannedStart" FROM tasks x WHERE x.id = $1 AND ${liveRecordSql('x')} FOR UPDATE`,
+  task: `SELECT x.*, x.project_id AS "projectId", to_char(x.due_on, 'YYYY-MM-DD') AS "dueOn", to_char(x.planned_start, 'YYYY-MM-DD') AS "plannedStart", x.effort_hours::float8 AS "effortHours" FROM tasks x WHERE x.id = $1 AND ${liveRecordSql('x')} FOR UPDATE`,
   decision: `SELECT x.*, x.project_id AS "projectId" FROM decisions x WHERE x.id = $1 AND ${liveRecordSql('x')} FOR UPDATE`,
   risk: `SELECT x.*, x.project_id AS "projectId", to_char(x.review_on, 'YYYY-MM-DD') AS "reviewOn" FROM risks x WHERE x.id = $1 AND ${liveRecordSql('x')} FOR UPDATE`,
   // An output version: its project is the output's. A held version (history spec 7.2) is not a target. The output is
@@ -67,6 +68,8 @@ export const TARGET_SQL: Record<TargetKind, string> = {
   expenditure: `SELECT x.id, x.project_id AS "projectId", x.amount::text AS amount, x.currency FROM expenditures x WHERE x.id = $1 FOR UPDATE`,
   // A parent's shared item (D144): its project is the parent.
   shared_item: `SELECT x.*, x.parent_id AS "projectId", to_char(x.due_on, 'YYYY-MM-DD') AS "dueOn", to_char(x.planned_start, 'YYYY-MM-DD') AS "plannedStart" FROM shared_items x WHERE x.id = $1 FOR UPDATE`,
+  // A repeating task (D163): the series' rule and end are read back as the terms of a change.
+  task_series: `SELECT x.*, x.project_id AS "projectId", to_char(x.first_due, 'YYYY-MM-DD') AS "firstDue", to_char(x.until_on, 'YYYY-MM-DD') AS "untilOn", to_char(x.last_due, 'YYYY-MM-DD') AS "lastDue", x.effort_hours::float8 AS "effortHours" FROM task_series x WHERE x.id = $1 FOR UPDATE`,
 };
 
 const REQUEST_COLUMNS = `id, project_id AS "projectId", kind, target_kind AS "targetKind", target_id AS "targetId", batch_id AS "batchId", version,
@@ -109,11 +112,24 @@ export interface RequestView {
   mayWithdraw: boolean;
   why: string | null;
   batchId: string | null;
+  /** The one line naming the request's batch (an import, a many-task change), or null (call 10). */
+  batchLabel: string | null;
+  /** What kind of batch it is: an import (approved with Review import on the Proposals tab) or a many-task change. */
+  batchKind: 'import' | 'bulk' | null;
   /** For a reschedule: why it differs, worded for this reader (the task it starts after named only while visible). */
   rescheduleReason?: string;
 }
 
 export type Deliver = () => Promise<boolean>;
+
+/**
+ * What a caller that submits or approves many requests of one project in one transaction loads once (an import
+ * batch, D161): the project's context, already loaded and locked by it in that transaction, and the approval count.
+ */
+export interface Prepared {
+  ctx: ProjectContext;
+  required: number;
+}
 
 /** A project's closure batch is identified by the project's own id (one batch per project). */
 export const isClosureBatch = (batchId: string | null | undefined, projectId: string) => !!batchId && batchId.toLowerCase() === projectId.toLowerCase();
@@ -302,10 +318,17 @@ export class ChangesService {
 
   /**
    * Sets the request authorised by `by` and applies it: the terms are checked again against the target as it is
-   * now, so a change that no longer fits is refused (and the caller's approval rolled back with it).
+   * now, so a change that no longer fits is refused (and the caller's approval rolled back with it). The check is
+   * the handler's `validateBeforeApply` when it has one (apply, which follows at once, gives the rest of the refusals),
+   * and is skipped for a submission that is its own completing approval: it was checked a moment ago in this transaction.
    */
-  private async complete(c: PoolClient, ctx: ProjectContext, request: RequestRow, target: Row, handler: ChangeHandler, user: AuthUser, at: Date, later: (d: Deliver) => void) {
-    const terms = await handler.validate(c, ctx, target, await this.termsOf(c, request.id, request.version), user, at);
+  private async complete(
+    c: PoolClient, ctx: ProjectContext, request: RequestRow, target: Row, handler: ChangeHandler, user: AuthUser, at: Date, later: (d: Deliver) => void,
+    checked?: Record<string, unknown>,
+  ) {
+    // `checked`: the terms validate() returned a moment ago in this transaction (a submission that is its own approval).
+    const check = handler.validateBeforeApply ?? handler.validate;
+    const terms = checked ?? (await check.call(handler, c, ctx, target, await this.termsOf(c, request.id, request.version), user, at));
     await c.query(`UPDATE change_requests SET status = 'authorised', decided_by = $2, decided_at = $3 WHERE id = $1`, [request.id, user.id, at]);
     const done: RequestRow = { ...request, status: 'authorised', decidedBy: user.id, decidedAt: at };
     const out = await handler.apply(c, ctx, target, terms, done, at);
@@ -339,6 +362,23 @@ export class ChangesService {
     opts: { approveNow?: boolean },
     later: (d: Deliver) => void,
   ): Promise<{ request: RequestView; applied?: AppliedResult }> {
+    const out = await this.submitBare(c, user, projectId, input, opts, later);
+    return { request: await this.view(c, out.ctx, user, await this.lockRequest(c, out.requestId)), ...(out.applied ? { applied: out.applied } : {}) };
+  }
+
+  /**
+   * submitWithin() without the request's view: for a caller that submits many in one transaction and shows none of
+   * them (an import batch, D161), so each row costs no more queries than it must.
+   */
+  async submitBare(
+    c: PoolClient,
+    user: AuthUser,
+    projectId: string,
+    input: { kind: ChangeKind; targetKind: TargetKind; targetId: string; terms: Record<string, unknown>; batchId?: string | null; reason?: string | null },
+    opts: { approveNow?: boolean },
+    later: (d: Deliver) => void,
+    prepared?: Prepared,
+  ): Promise<{ ctx: ProjectContext; requestId: string; applied?: AppliedResult }> {
     if (!KINDS.includes(input.kind)) throw new BadRequestException('Choose a kind of change.');
     if (!TARGET_KINDS.includes(input.targetKind)) throw new BadRequestException('Choose what the change is for.');
     const handler = this.handler(input.kind);
@@ -347,7 +387,7 @@ export class ChangesService {
     refuseSecretsIn(terms);
     const reason = readOptionalReason(input.reason);
     const at = this.now();
-    const ctx = await this.actor(c, user, projectId);
+    const ctx = prepared?.ctx ?? (await this.actor(c, user, projectId));
     const target = await this.lockTarget(c, input.targetKind, input.targetId, projectId);
     const refusal = handler.mayPropose(ctx, target, user);
     if (refusal) ChangesService.refuse(refusal);
@@ -358,8 +398,12 @@ export class ChangesService {
     if (approving && ctx.missingAccountability) throw new ConflictException(MISSING_ACCOUNTABILITY);
     const open = await c.query(`SELECT 1 FROM change_requests WHERE target_kind = $1 AND target_id = $2 AND status = 'pending'`, [input.targetKind, target.id]);
     if (open.rowCount) throw new ConflictException(`This ${NOUN[input.targetKind]} already has a change waiting for authorisation.`);
-    const normalised = await handler.validate(c, ctx, target, terms, user, at);
-    const required = await this.policy.effectiveFor(c, projectId);
+    const required = prepared?.required ?? (await this.policy.effectiveFor(c, projectId));
+    // When this submission is also the approval that completes the count, apply follows at once in this transaction:
+    // the handler's lighter check is enough (apply gives the rest of the refusals, with the same words).
+    const completesNow = approving && required <= 1 && !handler.afterSubmit;
+    const check = completesNow && handler.validateBeforeApply ? handler.validateBeforeApply : handler.validate;
+    const normalised = await check.call(handler, c, ctx, target, terms, user, at);
     const id = uuidv7(at.getTime());
     await c.query(
       `INSERT INTO change_requests (id, project_id, kind, target_kind, target_id, batch_id, version, required_approvals, status, submitted_by, submitted_at)
@@ -373,12 +417,16 @@ export class ChangesService {
     await this.audit(c, at, 'submitted', user.id, request, { kind: input.kind, targetKind: input.targetKind, targetId: target.id, required });
     if (handler.afterSubmit) await handler.afterSubmit(c, ctx, target, request, at);
     let applied: AppliedResult | undefined;
-    if (approving) applied = await this.recordApproval(c, ctx, request, target, handler, user, at, later);
-    return { request: await this.view(c, ctx, user, await this.lockRequest(c, id)), ...(applied ? { applied } : {}) };
+    // Checked just above in this transaction: not checked a second time when this approval completes the count.
+    if (approving) applied = await this.recordApproval(c, ctx, request, target, handler, user, at, later, handler.afterSubmit ? undefined : JSON.parse(JSON.stringify(normalised)));
+    return { ctx, requestId: id, ...(applied ? { applied } : {}) };
   }
 
   /** Records one approval on the current version and applies the change when it completes the count. */
-  private async recordApproval(c: PoolClient, ctx: ProjectContext, request: RequestRow, target: Row, handler: ChangeHandler, user: AuthUser, at: Date, later: (d: Deliver) => void) {
+  private async recordApproval(
+    c: PoolClient, ctx: ProjectContext, request: RequestRow, target: Row, handler: ChangeHandler, user: AuthUser, at: Date, later: (d: Deliver) => void,
+    checked?: Record<string, unknown>,
+  ) {
     const ins = await c.query(
       `INSERT INTO approvals (id, request_id, version, approver_id, at) VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT ON CONSTRAINT approvals_once_per_version DO NOTHING`,
@@ -388,7 +436,7 @@ export class ChangesService {
     await this.audit(c, at, 'approved', user.id, request, { version: request.version });
     const outcome = approvalOutcome({ required: request.requiredApprovals, approverIds: await this.approverIds(c, request), eligibleIds: eligibleApprovers(ctx) });
     if (outcome.state !== 'authorised') return undefined;
-    return this.complete(c, ctx, request, target, handler, user, at, later);
+    return this.complete(c, ctx, request, target, handler, user, at, later, checked);
   }
 
   /**
@@ -408,6 +456,14 @@ export class ChangesService {
     return { ctx, request };
   }
 
+  /** The request, locked, in a project the caller already loaded and locked in this transaction (an import batch). */
+  private async loadPrepared(c: PoolClient, prepared: Prepared, requestId: string) {
+    if (!UUID.test(requestId)) throw new NotFoundException();
+    const request = await this.lockRequest(c, requestId);
+    if (request.projectId !== prepared.ctx.project.id) throw new NotFoundException();
+    return { ctx: prepared.ctx, request };
+  }
+
   /**
    * What the kind's handler says about approving in this project now (`approvalBlockedBy`), or null. For callers that
    * decide "may approve" outside this service (the personal dashboard), so they use the same check as the list.
@@ -418,28 +474,56 @@ export class ChangesService {
 
   /** { version, terms? } by an Owner or Sponsor. Approving an already authorised request changes nothing. */
   async approve(user: AuthUser, requestId: string, input: { version?: unknown; terms?: unknown }): Promise<{ request: RequestView; applied?: AppliedResult }> {
+    return this.withDelivery((c, later) => this.approveWithin(c, user, requestId, input.version, later, input.terms));
+  }
+
+  /**
+   * approve() inside the caller's transaction (an import batch approves each of its rows in one transaction, D161).
+   * Any email the applied change prepares is handed to `later`, to be delivered after the caller commits.
+   */
+  async approveWithin(
+    c: PoolClient,
+    user: AuthUser,
+    requestId: string,
+    version: unknown,
+    later: (d: Deliver) => void,
+    terms?: unknown,
+  ): Promise<{ request: RequestView; applied?: AppliedResult }> {
+    const out = await this.approveBare(c, user, requestId, version, later, terms);
+    return { request: await this.view(c, out.ctx, user, await this.lockRequest(c, requestId)), ...(out.applied ? { applied: out.applied } : {}) };
+  }
+
+  /** approveWithin() without the request's view (see submitBare). */
+  async approveBare(
+    c: PoolClient,
+    user: AuthUser,
+    requestId: string,
+    version: unknown,
+    later: (d: Deliver) => void,
+    terms?: unknown,
+    prepared?: Prepared,
+  ): Promise<{ ctx: ProjectContext; applied?: AppliedResult }> {
+    const input = { version, terms };
     const at = this.now();
-    return this.withDelivery(async (c, later) => {
-      const { ctx, request } = await this.load(c, user, requestId, false);
-      if (!eligibleApprovers(ctx).includes(user.id)) throw new ForbiddenException(NOT_ELIGIBLE);
-      if (request.status === 'authorised') return { request: await this.view(c, ctx, user, request) };
-      if (request.status !== 'pending') throw new ConflictException(NOT_PENDING);
-      if (input.version !== request.version) throw new ConflictException(STALE_VERSION);
-      const handler = this.handler(request.kind);
-      if (!handler) throw new ConflictException('This kind of change cannot be approved yet.');
-      if (input.terms !== undefined && !handler.editableOnApproval) throw new BadRequestException(NOT_EDITABLE);
-      const why = ChangesService.blocked(ctx, request, (await handler.approvalBlockedBy?.(c, ctx)) ?? null);
-      if (why) throw new ConflictException(why);
-      const target = await this.lockTarget(c, request.targetKind, request.targetId, request.projectId, handler.targetInOtherProject);
-      let current = request;
-      if (input.terms !== undefined) current = await this.reviseOnApproval(c, ctx, request, target, handler, user, input.terms, at);
-      if (handler.readyToApprove) {
-        const refusal = handler.readyToApprove(await this.termsOf(c, current.id, current.version));
-        if (refusal) throw new BadRequestException(refusal);
-      }
-      const applied = await this.recordApproval(c, ctx, current, target, handler, user, at, later);
-      return { request: await this.view(c, ctx, user, await this.lockRequest(c, requestId)), ...(applied ? { applied } : {}) };
-    });
+    const { ctx, request } = prepared ? await this.loadPrepared(c, prepared, requestId) : await this.load(c, user, requestId, false);
+    if (!eligibleApprovers(ctx).includes(user.id)) throw new ForbiddenException(NOT_ELIGIBLE);
+    if (request.status === 'authorised') return { ctx };
+    if (request.status !== 'pending') throw new ConflictException(NOT_PENDING);
+    if (input.version !== request.version) throw new ConflictException(STALE_VERSION);
+    const handler = this.handler(request.kind);
+    if (!handler) throw new ConflictException('This kind of change cannot be approved yet.');
+    if (input.terms !== undefined && !handler.editableOnApproval) throw new BadRequestException(NOT_EDITABLE);
+    const why = ChangesService.blocked(ctx, request, (await handler.approvalBlockedBy?.(c, ctx)) ?? null);
+    if (why) throw new ConflictException(why);
+    const target = await this.lockTarget(c, request.targetKind, request.targetId, request.projectId, handler.targetInOtherProject);
+    let current = request;
+    if (input.terms !== undefined) current = await this.reviseOnApproval(c, ctx, request, target, handler, user, input.terms, at);
+    if (handler.readyToApprove) {
+      const refusal = handler.readyToApprove(await this.termsOf(c, current.id, current.version));
+      if (refusal) throw new BadRequestException(refusal);
+    }
+    const applied = await this.recordApproval(c, ctx, current, target, handler, user, at, later);
+    return { ctx, ...(applied ? { applied } : {}) };
   }
 
   /**
@@ -658,6 +742,23 @@ export class ChangesService {
     const parentCauses = new Map(
       (await shownParentCauses(db, ctx.project.id, parentRows.map((r) => versions.get(r.id)?.terms.cause))).map((c, i) => [parentRows[i].id, c]),
     );
+    // The one line naming each batch (call 10).
+    const batchIds = [...new Set(rows.map((r) => r.batchId).filter((b): b is string => !!b))];
+    // An import's line counts the tasks still waiting for approval in it, so it stays right as rows are authorised; once
+    // none waits, it is the line it was given ("Imported from <file> · N tasks").
+    const batchLabels = new Map<string, { label: string; kind: 'import' | 'bulk' }>(
+      batchIds.length === 0
+        ? []
+        : (
+            await db.query(
+              `SELECT cb.id, cb.kind, cb.label, b.file_name AS "fileName",
+                      (SELECT count(*)::int FROM change_requests r WHERE r.batch_id = cb.id AND r.status = 'pending') AS waiting
+                 FROM change_batches cb LEFT JOIN import_batches b ON b.id = cb.id AND cb.kind = 'import'
+                WHERE cb.id = ANY($1::uuid[])`,
+              [batchIds],
+            )
+          ).rows.map((b) => [b.id, { label: b.kind === 'import' && b.fileName !== null && b.waiting > 0 ? importWaitingLabel(b.fileName, b.waiting) : b.label, kind: b.kind }]),
+    );
     // What each pending kind's handler says about the project, asked once per kind.
     const handlerBlocks = new Map<ChangeKind, string | null>();
     for (const kind of new Set(rows.filter((r) => r.status === 'pending').map((r) => r.kind))) {
@@ -697,6 +798,8 @@ export class ChangesService {
         mayWithdraw: pending && (r.submittedBy === user.id || (r.kind !== 'risk_handover' && ctx.roles.includes('pm'))),
         why,
         batchId: r.batchId,
+        batchLabel: (r.batchId && batchLabels.get(r.batchId)?.label) || null,
+        batchKind: (r.batchId && batchLabels.get(r.batchId)?.kind) || null,
         ...(cause ? { rescheduleReason: cause.reason } : {}),
       };
     });

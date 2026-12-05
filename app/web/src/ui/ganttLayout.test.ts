@@ -30,6 +30,8 @@ function row(id: string, over: Partial<ScheduleRow> = {}): ScheduleRow {
     overdueDays: 0,
     ownDates: false,
     sharedItemId: null,
+    isMilestone: false,
+    effortHours: null,
     ...over,
   };
 }
@@ -231,6 +233,51 @@ test('500 rows and 1,000 links lay out in under 200 ms', () => {
   const ms = performance.now() - t0;
   assert.equal(l.arrows.length, 996);
   assert.ok(ms < 200, `${ms} ms`);
+});
+
+const milestone = (id: string, over: Partial<ScheduleRow> = {}) =>
+  row(id, { title: 'Go live', isMilestone: true, plannedStart: null, dueOn: '2026-12-10', forecastStart: '2026-12-10', forecastFinish: '2026-12-10', ...over });
+
+test('a milestone row is labelled with the word Milestone, its title and its date', () => {
+  const g = flat(ganttLayout(reply([milestone('m'), row('t')]), 'month'));
+  const m = g.find((x) => x.id === 'm')!;
+  assert.equal(m.milestone, true);
+  assert.equal(m.labelPrefix, '◆ Milestone');
+  assert.ok(m.labels[0].startsWith('◆ Milestone'));
+  assert.equal(m.labels[0], '◆ Milestone · Go live · 10 Dec 2026');
+  const t = g.find((x) => x.id === 't')!;
+  assert.equal(t.milestone, false);
+  assert.equal(t.labelPrefix, null);
+  assert.ok(!t.labels.some((l) => l.includes('Milestone')));
+});
+
+test('an open milestone past its date shows Missed and no Can slip or late text', () => {
+  const late = milestone('m', { dueOn: '2026-11-20', forecastStart: TODAY, forecastFinish: TODAY, lateDays: 3, slack: 2, status: 'in_progress' });
+  const m = flat(ganttLayout(reply([late]), 'month'))[0];
+  assert.ok(!m.labels.includes('Missed'), 'said once, as the status word');
+  assert.ok(!m.labels.some((l) => l.includes('Can slip') || l.startsWith('Forecast')));
+  assert.equal(m.slackText, 'Missed');
+  assert.equal(m.status.word, 'Missed');
+});
+
+test('a completed milestone past its date is not Missed', () => {
+  const done = milestone('m', { dueOn: '2026-11-20', forecastStart: '2026-11-20', forecastFinish: '2026-11-20', status: 'completed', completedOn: '2026-11-20' });
+  const m = flat(ganttLayout(reply([done]), 'month'))[0];
+  assert.ok(!m.labels.includes('Missed'));
+  assert.ok(m.labels[0].startsWith('◆ Milestone'));
+});
+
+test('an open milestone not yet due keeps its slack text', () => {
+  const m = flat(ganttLayout(reply([milestone('m', { slack: 4 })]), 'month'))[0];
+  assert.ok(m.labels.includes('Can slip 4 working days'));
+});
+
+test('a row label carries the estimate when one is set', () => {
+  const l = ganttLayout(reply([row('a', { effortHours: 12 }), row('b', { effortHours: 6 }), row('c')]), 'month', 8);
+  const labels = (id: string) => l.groups.flatMap((g) => g.rows).find((x) => x.id === id)!.labels;
+  assert.ok(labels('a').includes('Estimate: 1.5 d (12 h)'));
+  assert.ok(labels('b').includes('Estimate: 6 h'));
+  assert.ok(!labels('c').some((x) => x.startsWith('Estimate')));
 });
 
 test('an overdue open task says Overdue by N working days, not slack or Critical; a completed late task says nothing', () => {
