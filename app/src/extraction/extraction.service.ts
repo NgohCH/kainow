@@ -581,7 +581,7 @@ export class ExtractionService {
     if (typeof input.sourceVersionId !== 'string' || input.sourceVersionId === '') {
       throw new BadRequestException('sourceVersionId is required: the version the reviewer was looking at');
     }
-    // The optional reason for a rejection goes into the audit event (items have no column for it).
+    // The optional reason for a rejection is kept on the item (its own typed text, so quarantine covers it), never in the audit detail.
     if (input.reason !== undefined && input.reason !== null && typeof input.reason !== 'string') throw new BadRequestException('The reason must be text');
     const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
     if (reason.length > 500) throw new BadRequestException('The reason can be at most 500 characters');
@@ -596,8 +596,8 @@ export class ExtractionService {
         const item = await this.lockForReview(client, runId, itemId, input.sourceVersionId);
         await this.refuseIfAuthorised(client, itemId);
         await client.query(
-          `UPDATE extraction_items SET review_status = 'rejected', chosen_occurrence = NULL, reviewed_by = $2, reviewed_at = $3 WHERE id = $1`,
-          [itemId, actorUserId, at],
+          `UPDATE extraction_items SET review_status = 'rejected', chosen_occurrence = NULL, reviewed_by = $2, reviewed_at = $3, reject_reason = $4 WHERE id = $1`,
+          [itemId, actorUserId, at, reason || null],
         );
         await writeAudit(client, {
           at,
@@ -605,7 +605,7 @@ export class ExtractionService {
           actorUserId,
           subjectType: 'extraction_item',
           subjectId: itemId,
-          detail: { runId, sourceVersionId: item.source_version_id, previousStatus: item.review_status, ...(reason ? { reason } : {}) },
+          detail: { runId, sourceVersionId: item.source_version_id, previousStatus: item.review_status, ...(reason ? { withReason: true } : {}) },
         });
         await rejectPendingAuthorisation(client, 'extraction_item', itemId, actorUserId, at, PROPOSAL_REJECTED_REASON);
       }
@@ -686,7 +686,7 @@ export class ExtractionService {
     const approved = await this.approvedItem(client, runId, itemId);
     if (approved.kind === 'action' && approved.due.state === 'needs_date') throw new ConflictException(NEEDS_DATE_MESSAGE);
     await client.query(
-      `UPDATE extraction_items SET review_status = 'approved', chosen_occurrence = $2, reviewed_by = $3, reviewed_at = $4 WHERE id = $1`,
+      `UPDATE extraction_items SET review_status = 'approved', reject_reason = NULL, chosen_occurrence = $2, reviewed_by = $3, reviewed_at = $4 WHERE id = $1`,
       [itemId, chosen, actorUserId, at],
     );
     await writeAudit(client, {
@@ -804,7 +804,7 @@ export class ExtractionService {
       );
       if (item.review_status !== 'pending') {
         await client.query(
-          `UPDATE extraction_items SET review_status = 'pending', chosen_occurrence = NULL, reviewed_by = NULL, reviewed_at = NULL WHERE id = $1`,
+          `UPDATE extraction_items SET review_status = 'pending', reject_reason = NULL, chosen_occurrence = NULL, reviewed_by = NULL, reviewed_at = NULL WHERE id = $1`,
           [itemId],
         );
       }

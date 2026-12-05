@@ -276,7 +276,7 @@ const TABLES: TableDef[] = [
     from: 'extraction_items t JOIN source_versions v ON v.id = t.source_version_id JOIN sources s ON s.id = v.source_id',
     project: `s.project_id ${P}`,
     owner: { kind: `'proposal'`, id: 't.id' },
-    text: ['text', 'owner', 'due', 'due_event', 'quote'],
+    text: ['text', 'owner', 'due', 'due_event', 'quote', 'reject_reason'],
     array: ['alternatives'],
     items: { proposal: `t.id ${P}`, ...each(VERSION_KINDS, (k) => `t.source_version_id IN (${VERSIONS[k]})`) },
     itemColumns: Object.fromEntries(VERSION_KINDS.map((k) => [k, ['quote']])),

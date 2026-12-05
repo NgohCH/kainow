@@ -10,7 +10,7 @@ import { plural } from '../format.ts';
 import { KINDS, correctionLine, kindWord, needsReason, originalLine, setAsideWarning } from '../ui/corrections.ts';
 import { REVIEW_STATUS_LABEL } from '../records.ts';
 import { canMarkByOffset, evidenceView, occurrenceChoiceText } from '../discussion.ts';
-import { KEYS_HINT, cardForKey, mayAct, mayTakeFocus, openingSelection, reviewOwnsKey, stepCard } from '../reviewKeys.ts';
+import { cardForKey, keysHint, mayAct, mayTakeFocus, openingSelection, reviewOwnsKey, stepCard } from '../reviewKeys.ts';
 import { buildSegments, contextAround, markedSpan } from '../segments.ts';
 import { placeLink, recordHref } from '../proposalLinks.ts';
 import { useFocusItem } from './useFocusItem.ts';
@@ -245,7 +245,8 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
   /** r and the Reject button: open the reject form for one proposal, with the focus in its Reason box. */
   const openReject = useCallback((id: string) => {
     setAuthorising(null);
-    setRejecting({ id, reason: '' });
+    setRejecting((r) => (r?.id === id ? r : { id, reason: '' }));
+    reasonBox.current?.focus();
   }, []);
   useEffect(() => {
     if (rejecting) reasonBox.current?.focus();
@@ -255,7 +256,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
     cards.current.get(id)?.focus({ preventScroll: true });
   }, []);
 
-  // j and k move between proposals, a approves and r rejects the selected one, which follows the focus.
+  // j and k move between proposals, a opens Authorise and r opens the reject form for the selected one, which follows the focus.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       // Inside the project shell the Ask panel can sit over the review: its keys, and any outside the review, are not shortcuts.
@@ -300,7 +301,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
       </div>
       <p className="meta">
         From {view.source.title}, version {view.source.versionNo}. Approving a proposal confirms the quoted passage in this version says it.{' '}
-        {view.permissions.reject ? KEYS_HINT : 'Keys: j and k move.'}
+        {keysHint(view.permissions)}
       </p>
       {view.permissions.note && <p className="warn">{view.permissions.note}</p>}
       {missing && <p role="status" className="warn">That proposal is not in this run.</p>}
