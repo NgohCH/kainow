@@ -8,6 +8,7 @@ import { TASK_STATUS_LABEL, TASK_STATUS_MEANING, historyLine } from '../records.
 import { NO_DESCRIPTION, blockedLine, historyChanges, mayChangeEvidence, statusMeaning, taskHref } from '../taskPage.ts';
 import { startLinkWords } from '../ui/startsAfterPicker.ts';
 import { Box } from '../ui/Box.tsx';
+import { slackLabel } from '../ui/ganttLayout.ts';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Person } from './AuthoriseForm.tsx';
 import type { WorkContext } from './ChangeForms.tsx';
@@ -97,10 +98,14 @@ export function TaskDetailParts({
               </dd>
             </>
           )}
-          {planned && open && schedule?.criticalShown && planned.slack !== null && (
+          {planned && open && schedule && slackLabel(planned, schedule.criticalShown, schedule.today) !== null && (
             <>
               <dt>Slack</dt>
-              <dd>{planned.critical ? '◆ Critical: it cannot slip without moving the project finish' : `Can slip ${days(planned.slack)}`}</dd>
+              <dd>
+                {planned.dueOn < schedule.today
+                  ? slackLabel(planned, schedule.criticalShown, schedule.today)
+                  : planned.critical ? '◆ Critical: it cannot slip without moving the project finish' : slackLabel(planned, schedule.criticalShown, schedule.today)}
+              </dd>
             </>
           )}
           {t.sharedItemId && (

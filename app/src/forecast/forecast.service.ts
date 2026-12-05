@@ -69,6 +69,8 @@ export interface ScheduleRow extends ScheduleRowFacts {
   critical: boolean;
   warnings: { kind: 'starts_before'; afterId: string }[];
   pushedBy: string | null;
+  /** Working days past the due date (by the project's calendar) for an open task due before today; 0 otherwise. */
+  overdueDays: number;
 }
 
 export interface ScheduleReply {
@@ -495,10 +497,10 @@ export class ForecastService {
     if (!canReadContent(ctx)) throw new ForbiddenException(SCHEDULE_NEEDS_CONTENT);
     this.access.allow(ctx, 'project.view');
     const today = ctx.today;
-    const { project, calc, rows, stagePeriods } = await this.snapshot(async (c) => {
+    const { project, calc, rows, stagePeriods, cal } = await this.snapshot(async (c) => {
       const p = (await c.query<{ version: string; plannedEnd: string | null; status: ProjectStatus }>(VERSION_SQL, [projectId])).rows[0];
       const { calc: k, tasks } = await this.load(c, projectId, today, p.version);
-      return { project: p, calc: k, rows: this.facts(tasks, k.links), stagePeriods: await loadStagePeriods(c, projectId, p.status) };
+      return { project: p, calc: k, rows: this.facts(tasks, k.links), stagePeriods: await loadStagePeriods(c, projectId, p.status), cal: (await loadEffective(c, projectId)).cal };
     });
     const criticalShown = !calc.hidden;
     const out: ScheduleRow[] = [];
@@ -526,6 +528,7 @@ export class ForecastService {
         critical,
         warnings,
         pushedBy: f.pushedBy,
+        overdueDays: r.status !== 'completed' && r.status !== 'cancelled' && r.dueOn < today ? Math.max(1, workingDaysBetween(cal, r.dueOn, today)) : 0,
       });
     }
     return {

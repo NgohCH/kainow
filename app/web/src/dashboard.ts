@@ -168,6 +168,8 @@ export interface ScheduleRow {
   critical: boolean;
   warnings: { kind: 'starts_before'; afterId: string }[];
   pushedBy: string | null;
+  /** Working days past the due date for an open task due before today; 0 otherwise. */
+  overdueDays: number;
 }
 
 export interface ScheduleReply {

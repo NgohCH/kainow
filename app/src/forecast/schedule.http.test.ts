@@ -25,6 +25,7 @@ interface Row {
   startsAfter: { id: string; state: string }[];
   warnings: { kind: string; afterId: string }[];
   pushedBy: string | null;
+  overdueDays: number;
   ownDates: boolean;
   sharedItemId: string | null;
 }
@@ -312,5 +313,21 @@ describe('the schedule reply (11a.4)', { skip: SKIP_NO_DB }, () => {
     await task('Beta', { due: '2026-11-14' });
     await schedule();
     assert.equal(scheduleCalculations(), n + 1);
+  });
+
+  test('overdueDays counts working days past an open task due date, and is 0 otherwise', async () => {
+    const fri = await task('Late Friday', { due: '2026-11-06' });
+    const thu = await task('Late Thursday', { due: '2026-11-05' });
+    const done = await task('Done late', { due: '2026-11-05', status: 'completed', completedAt: '2026-11-06T02:00:00Z' });
+    const fut = await task('Not yet', { due: '2026-11-12' });
+    // Saturday 7 November in UTC+8: Friday's task is 1 working day overdue at least.
+    t.clock.ms = Date.UTC(2026, 10, 7, 4, 0, 0);
+    let body = await schedule();
+    assert.equal(body.today, '2026-11-07');
+    assert.deepEqual([fri, thu, done, fut].map((id) => rowOf(body, id).overdueDays), [1, 1, 0, 0]);
+    // Monday 9 November: Friday's task is 1 working day overdue, Thursday's 2.
+    t.clock.ms = Date.UTC(2026, 10, 9, 4, 0, 0);
+    body = await schedule();
+    assert.deepEqual([fri, thu, done, fut].map((id) => rowOf(body, id).overdueDays), [1, 2, 0, 0]);
   });
 });
