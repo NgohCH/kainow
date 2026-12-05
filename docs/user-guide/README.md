@@ -54,6 +54,7 @@ When Kainow says no, look in [Rules you will meet](rules-you-will-meet.md). For 
 - [Parent projects and sub-projects](20-sub-projects.md)
 - [Reminders, notifications and emails](21-reminders-and-emails.md)
 - [Reported secrets, held items and deleted items](22-held-and-deleted-items.md)
+- [Contracts: the register, obligations, reminders and a project's contract](26-contracts.md)
 
 **Organisation**
 
@@ -90,4 +91,4 @@ The tools that check the pages, retake the screenshots and build the PDF are in 
 | Quick start: Administrator | Setup and onboarding, the go-live checklist, the Settings hub, AI settings, work rules, Administrators, Operations |
 | Rules you will meet | The refusal messages and the "who may do what" tables |
 | Glossary | The words on Kainow's screens |
-| Chapters 02 to 25 | One screen or area each, as named in the contents |
+| Chapters 02 to 26 | One screen or area each, as named in the contents |
