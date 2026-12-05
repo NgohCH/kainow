@@ -84,6 +84,18 @@ function noteMaintenance(path: string, data: unknown): void {
   lastWasUpdateMaintenance = d?.protective === true && d?.reason === 'update';
 }
 
+// --- When the session ends (D166 item 1) ---
+// A 401 from any path but /auth/* means the person's session ended (idle, expired, signed out elsewhere). The /auth/* paths
+// answer 401 for ordinary reasons (a wrong code, nobody signed in yet), so they never count.
+const sessionEndedListeners = new Set<() => void>();
+/** Called when a request outside /auth/* is refused as signed out. Returns the unsubscribe. */
+export function onSessionEnded(cb: () => void): () => void {
+  sessionEndedListeners.add(cb);
+  return () => {
+    sessionEndedListeners.delete(cb);
+  };
+}
+
 const isJson = (res: Response): boolean => (res.headers.get('Content-Type') ?? '').includes('application/json');
 
 function startRestartWatch(): void {
@@ -144,6 +156,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (!res.ok) {
     const m = (data as { message?: string | string[] } | undefined)?.message;
     const message = Array.isArray(m) ? m.join(' ') : m;
+    if (res.status === 401 && !path.startsWith('/auth/')) for (const cb of [...sessionEndedListeners]) cb();
     throw new ApiError(message || `The server answered ${res.status}.`, res.status, data);
   }
   return data as T;

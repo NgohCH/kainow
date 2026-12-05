@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { ApiError, NOTICE_HEADER, RESTART_MESSAGE, RESTART_RETRY_MS, api, isRestarting, onRestarting, resetRestartForTests, setCsrfToken, setRestartEnv } from './api.ts';
+import { ApiError, NOTICE_HEADER, RESTART_MESSAGE, RESTART_RETRY_MS, api, isRestarting, onRestarting, onSessionEnded, resetRestartForTests, setCsrfToken, setRestartEnv } from './api.ts';
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -201,4 +201,18 @@ test('reads of any other address are never shared (D144)', async () => {
   assert.equal(f.asked.length, 4);
   f.releaseAll();
   await Promise.all(reads);
+});
+
+test('a 401 from a page of the app tells the session-ended listeners; a 401 from /auth/* does not', async () => {
+  let ended = 0;
+  const off = onSessionEnded(() => ended++);
+  globalThis.fetch = (async () => json({ message: 'Sign in first.' }, 401)) as typeof fetch;
+  await assert.rejects(api.get('/projects'), (e: unknown) => e instanceof ApiError && e.status === 401);
+  assert.equal(ended, 1);
+  await assert.rejects(api.post('/auth/verify', { email: 'a@example.org', code: '000000' }), (e: unknown) => e instanceof ApiError && e.status === 401);
+  await assert.rejects(api.get('/auth/session'), (e: unknown) => e instanceof ApiError && e.status === 401);
+  assert.equal(ended, 1);
+  off();
+  await assert.rejects(api.get('/projects'));
+  assert.equal(ended, 1);
 });

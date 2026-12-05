@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ApiError, api, setCsrfToken, type User } from './api.ts';
+import { ApiError, api, onSessionEnded, setCsrfToken, type User } from './api.ts';
+import { SESSION_ENDED, createActivitySender, nextIdleStep } from './idle.ts';
+import { IdleWarning } from './views/IdleWarning.tsx';
 import { type Branding, memberOf } from './branding.ts';
 import { NOTICE_NOT_SAVED, NO_METHOD_MESSAGE, SECOND_CHECK_NOTICE, failureMessage, hashFailure, mustShowSecondCheckNotice, providerUrl, safeReturnTo, signInChoices, signedInTarget, type Provider, type SignInContext, type SignInOptions } from './signIn.ts';
 import { Invitation } from './views/Invitation.tsx';
@@ -103,6 +105,7 @@ export function SignIn({
   intro,
   context = embedded ? 'invitation' : 'normal',
   outsideInvitation = false,
+  notice,
 }: {
   onSignedIn: (u: User) => void;
   embedded?: boolean;
@@ -112,6 +115,8 @@ export function SignIn({
   context?: SignInContext;
   /** An invitation to an outside address: no emailed code is offered. */
   outsideInvitation?: boolean;
+  /** Said above the form as a status (the session ended). */
+  notice?: string;
 }) {
   // Inside another page (the invitation page) the form is a section with a level-two heading, not a second main landmark.
   const Wrapper = embedded ? 'section' : 'main';
@@ -231,6 +236,7 @@ export function SignIn({
       ) : (
         <Heading className={embedded ? 'box-title' : 'wordmark'}>{embedded ? 'Sign in to answer' : 'Kainow'}</Heading>
       )}
+      {notice && !embedded && <p role="status" className="notice">{notice}</p>}
       <p className="lede">{intro ?? 'Turn meeting notes into decisions and actions you have checked against the page.'}</p>
       {!embedded && <ProtectiveLine />}
       {refused && <p role="alert" className="warn">{refused}</p>}
@@ -430,6 +436,103 @@ export function App() {
     };
   }, [member]);
 
+  // --- The idle timeout (D166 item 1) ---
+  // The server decides when the session ends; the page sends the person's own input as activity (never background polling),
+  // warns two minutes before, and shows the sign-in page, on the same address, when the session ended (by timer or by a 401).
+  const [sessionEnded, setSessionEnded] = useState(false);
+  const [idleOn, setIdleOn] = useState(false);
+  const [warningEndsAt, setWarningEndsAt] = useState<number | null>(null);
+  const [stayBusy, setStayBusy] = useState(false);
+  const [stayFailed, setStayFailed] = useState(false);
+  const warningOpen = useRef(false);
+  warningOpen.current = warningEndsAt !== null;
+  const loop = useRef<() => void>(() => undefined);
+  const endSession = useCallback(() => {
+    setWarningEndsAt(null);
+    setUser((u) => {
+      if (u) setSessionEnded(true);
+      return null;
+    });
+  }, []);
+  useEffect(() => {
+    if (!user) {
+      setIdleOn(false);
+      setWarningEndsAt(null);
+      return;
+    }
+    setSessionEnded(false);
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const later = (ms: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(run, Math.max(0, ms));
+    };
+    // Reads when the session ends (it never counts as activity) and decides: wait, warn or end. Read again just before the
+    // warning is due, so a tab used meanwhile elsewhere moves the time.
+    async function run() {
+      if (stopped) return;
+      let idleEndsAt: string | null;
+      try {
+        idleEndsAt = (await api.get<{ idleEndsAt: string | null }>('/auth/session')).idleEndsAt;
+      } catch (e) {
+        if (stopped) return;
+        if (e instanceof ApiError && e.status === 401) return endSession();
+        return later(30_000);
+      }
+      if (stopped) return;
+      setIdleOn(idleEndsAt !== null);
+      if (idleEndsAt === null) return setWarningEndsAt(null);
+      const end = Date.parse(idleEndsAt);
+      const step = nextIdleStep(Date.now(), end);
+      if (step.kind === 'ended') return endSession();
+      if (step.kind === 'wait') {
+        setWarningEndsAt(null);
+        return later(step.at - Date.now());
+      }
+      setWarningEndsAt(step.endsAt);
+      later(Math.min(15_000, end - Date.now()));
+    }
+    loop.current = run;
+    const wake = () => {
+      if (document.visibilityState === 'visible') run();
+    };
+    document.addEventListener('visibilitychange', wake);
+    run();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', wake);
+    };
+  }, [user?.id, endSession]);
+  useEffect(() => onSessionEnded(() => user && endSession()), [user, endSession]);
+  // Only the person's own input counts, and only while the idle limit is on.
+  useEffect(() => {
+    if (!user || !idleOn) return;
+    const sender = createActivitySender(() => api.post<void>('/auth/activity'), Date.now);
+    const onInput = () => {
+      if (!warningOpen.current) sender.input();
+    };
+    const events = ['keydown', 'pointerdown', 'wheel', 'touchstart'] as const;
+    for (const ev of events) window.addEventListener(ev, onInput, { capture: true, passive: true });
+    return () => {
+      for (const ev of events) window.removeEventListener(ev, onInput, { capture: true });
+    };
+  }, [user?.id, idleOn]);
+  const stay = useCallback(async () => {
+    setStayBusy(true);
+    setStayFailed(false);
+    try {
+      await api.post('/auth/activity');
+      setWarningEndsAt(null);
+      loop.current();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) endSession();
+      else setStayFailed(true);
+    } finally {
+      setStayBusy(false);
+    }
+  }, [endSession]);
+
   const signOut = useCallback(async () => {
     if (!leaveGuard.mayLeave()) return;
     await api.post('/auth/logout').catch(() => undefined);
@@ -453,14 +556,15 @@ export function App() {
     if (path === ABOUT_HREF) return <AboutSignedOut />;
     if (setupLink) return <Setup token={setupLink[1]} branding={branding} onSignedIn={setUser} />;
     if (invitation) return <Invitation token={invitation[1]} user={null} onSignedIn={setUser} />;
-    return <SignIn onSignedIn={setUser} branding={branding} />;
+    return <SignIn onSignedIn={setUser} branding={branding} notice={sessionEnded ? SESSION_ENDED : undefined} />;
   }
 
   const isAdmin = user.role === 'enterprise_administrator';
+  const idleWarning = warningEndsAt !== null ? <IdleWarning endsAt={warningEndsAt} onStay={stay} busy={stayBusy} failed={stayFailed} /> : null;
   // Until the organisation is set up, an Administrator sees only onboarding and anyone else a short notice.
   if (branding && !branding.registered) {
     if (path === ABOUT_HREF) return <AboutSignedOut />;
-    if (!isAdmin) return <BeingSetUp onSignOut={signOut} />;
+    if (!isAdmin) return <><BeingSetUp onSignOut={signOut} />{idleWarning}</>;
     return (
       <>
         <header className="topbar onboarding-bar">
@@ -479,6 +583,7 @@ export function App() {
             }}
           />
         </div>
+        {idleWarning}
       </>
     );
   }
@@ -565,6 +670,7 @@ export function App() {
       {secondCheck && <SecondCheckNotice onDismiss={dismissNotice} />}
       {noticeSeen === 'unsaved' && <p role="status" className="meta">{NOTICE_NOT_SAVED} <button type="button" className="quiet" onClick={() => setNoticeSeen('seen')}>Dismiss</button></p>}
       {page}
+      {idleWarning}
     </AppShell>
   );
 }
