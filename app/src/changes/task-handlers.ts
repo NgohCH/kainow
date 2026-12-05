@@ -6,6 +6,7 @@ import { uuidv7 } from '../common/uuid7';
 import { isCalendarDate } from '../extraction/due';
 import type { ProjectContext } from '../projects/access.service';
 import { RecordsService } from '../records/records.service';
+import { readEffortHours } from '../records/estimate';
 import { MILESTONE_NO_SUBTASKS, checkMilestone, readMilestone } from '../records/milestone';
 import { readTaskDescription } from '../records/task-description';
 import { checkStartBeforeDue, readPlannedStart, readStartLinks, setStartLinks } from '../forecast/links';
@@ -76,7 +77,7 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
       const add = objectOf(terms.addSubtask);
       if (terms.addSubtask !== undefined && !add) throw new BadRequestException('Describe the subtask to add.');
       if (add) {
-        if (['title', 'description', 'assigneeId', 'inviteEmail', 'dueOn', 'plannedStart'].some((k) => !isBlank(terms[k])) || terms.startsAfter !== undefined || terms.milestone !== undefined) {
+        if (['title', 'description', 'assigneeId', 'inviteEmail', 'dueOn', 'plannedStart'].some((k) => !isBlank(terms[k])) || terms.startsAfter !== undefined || terms.milestone !== undefined || terms.effortHours !== undefined) {
           throw new BadRequestException('Propose either a change to this task or a new subtask, not both.');
         }
         if (target.depth >= 2) throw new ConflictException(TOO_DEEP);
@@ -84,7 +85,8 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
         const who = assigneePart(add);
         if (Object.keys(who).length === 0) throw new BadRequestException('Name the assignee of the subtask.');
         const description = readTaskDescription(add.description);
-        const sub = { title: titleOf(add.title), ...(description === null ? {} : { description }), ...who, dueOn: dueOf(add.dueOn) };
+        const effortHours = readEffortHours(add.effortHours);
+        const sub = { title: titleOf(add.title), ...(description === null ? {} : { description }), ...who, dueOn: dueOf(add.dueOn), ...(effortHours === null ? {} : { effortHours }) };
         await resolve(c, ctx, sub, user, at);
         return { addSubtask: sub, reason };
       }
@@ -139,6 +141,11 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
         plannedStart: 'plannedStart' in out ? (out.plannedStart as string | null) : ((target.plannedStart ?? null) as string | null),
         hasSubtasks: await hasLiveSubtasks(c, target.id as string),
       });
+      // The estimate (D160): null removes it. An estimate is the sub-project's own, so a shared copy may take one.
+      if (terms.effortHours !== undefined) {
+        const effortHours = readEffortHours(terms.effortHours);
+        if (effortHours !== ((target.effortHours ?? null) as number | null)) out.effortHours = effortHours;
+      }
       // The whole list of tasks it starts after; checked now as it would be written (limit, project, loop).
       if (terms.startsAfter !== undefined) {
         const startsAfter = readStartLinks(terms.startsAfter);
@@ -155,7 +162,7 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
         const who = await records.assignee(c, ctx, by, add, at);
         const id = await records.insertTask(
           c, ctx,
-          { parentId: target.id, depth: target.depth + 1, title: add.title as string, description: (add.description ?? null) as string | null, assigneeId: who.userId, ownerAsWritten: null, dueOn: add.dueOn as string, invitationId: who.invitationId, origin: null },
+          { parentId: target.id, depth: target.depth + 1, title: add.title as string, description: (add.description ?? null) as string | null, assigneeId: who.userId, ownerAsWritten: null, dueOn: add.dueOn as string, invitationId: who.invitationId, origin: null, effortHours: (add.effortHours ?? null) as number | null },
           by, at, 'Added by amendment',
         );
         await writeAudit(c, { at, action: 'task.subtask_added', actorUserId: by.id, subjectType: 'project', subjectId: ctx.project.id, detail: { taskId: id, parentId: target.id, requestId: request.id } });
@@ -182,6 +189,9 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
       const milestone = typeof terms.milestone === 'boolean' ? terms.milestone : milestoneBefore;
       if (milestone !== milestoneBefore) detail.milestone = { from: milestoneBefore, to: milestone };
       if (milestone && !milestoneBefore && target.shared_item_id) throw new ConflictException(SHARED_NOT_MILESTONE);
+      const effortBefore = (target.effortHours ?? null) as number | null;
+      const effortHours = terms.effortHours === undefined ? effortBefore : (terms.effortHours as number | null);
+      if (effortHours !== effortBefore) detail.effortHours = { from: effortBefore, to: effortHours };
       const dueOn = typeof terms.dueOn === 'string' ? terms.dueOn : (target.dueOn as string);
       if (dueOn !== target.dueOn) detail.dueOn = { from: target.dueOn, to: dueOn };
       const startBefore = (target.plannedStart ?? null) as string | null;
@@ -193,8 +203,8 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
       const reviewed = !!target.deadline_review_required && dueOn !== target.dueOn;
       await c.query(
         `UPDATE tasks SET title = $2, assignee_id = $3, invitation_id = $4, due_on = $5, deadline_review_required = deadline_review_required AND NOT $6, description = $7,
-                planned_start = $8, is_milestone = $9 WHERE id = $1`,
-        [target.id, title, assigneeId, invitationId, dueOn, reviewed, description, plannedStart, milestone],
+                planned_start = $8, is_milestone = $9, effort_hours = $10 WHERE id = $1`,
+        [target.id, title, assigneeId, invitationId, dueOn, reviewed, description, plannedStart, milestone, effortHours],
       );
       // The links are checked again as they are written: another task's links may have changed since (a loop).
       if (Array.isArray(terms.startsAfter)) {

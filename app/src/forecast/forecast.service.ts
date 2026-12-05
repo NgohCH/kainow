@@ -58,7 +58,7 @@ export interface ScheduleRowFacts {
   sharedItemId: string | null;
   /** A milestone marks a moment, not a stretch of work (D159). */
   isMilestone: boolean;
-  /** Hours estimated for the task; null until estimates are stored (D160). */
+  /** Hours estimated for the task, as a number; null when it has no estimate (D160). */
   effortHours: number | null;
   /** What it starts after, as every reader may see it: a task held and not yet cleaned is never listed. */
   startsAfter: { id: string; state: StartLinkState }[];
@@ -160,6 +160,7 @@ export interface TaskRow {
   ownDates: boolean;
   sharedItemId: string | null;
   isMilestone: boolean;
+  effortHours: number | null;
   live: boolean;
 }
 
@@ -190,7 +191,7 @@ const tasksSql = (where: string): string => `SELECT t.project_id AS "projectId",
         t.assignee_id AS "assigneeId", u.display_name AS "assigneeName", ${personSql('u', 'assignee')}, t.status,
         to_char(t.planned_start, 'YYYY-MM-DD') AS "plannedStart", to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn",
         to_char((t.completed_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date, 'YYYY-MM-DD') AS "completedOn",
-        t.own_dates AS "ownDates", t.shared_item_id AS "sharedItemId", t.is_milestone AS "isMilestone", ${liveRecordSql('t')} AS live
+        t.own_dates AS "ownDates", t.shared_item_id AS "sharedItemId", t.is_milestone AS "isMilestone", t.effort_hours::float8 AS "effortHours", ${liveRecordSql('t')} AS live
    FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id
   WHERE ${where} AND t.deleted_at IS NULL
   ORDER BY t.due_on, t.authorised_at, t.id`;
@@ -385,7 +386,7 @@ export class ForecastService {
         ownDates: t.ownDates,
         sharedItemId: t.sharedItemId,
         isMilestone: t.isMilestone,
-        effortHours: null, // read from tasks.effort_hours once estimates are stored
+        effortHours: t.effortHours === null || t.effortHours === undefined ? null : Number(t.effortHours),
         startsAfter: after.get(t.id) ?? [],
       })),
     );

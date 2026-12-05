@@ -2,7 +2,7 @@
 import type { Meaning } from './meanings.ts';
 
 export type SettingKey =
-  | 'organisation' | 'administrators' | 'departments' | 'domains' | 'leadership' | 'approvals' | 'reminders' | 'access' | 'signIn'
+  | 'organisation' | 'administrators' | 'departments' | 'domains' | 'leadership' | 'approvals' | 'reminders' | 'access' | 'taskSettings' | 'signIn'
   | 'resources' | 'reportTypes' | 'stageTemplates' | 'ai' | 'emailDelivery' | 'storage' | 'operations' | 'goLive'
   | 'escalatedFeedback' | 'securityReview';
 
@@ -24,7 +24,7 @@ export function settingMeaning(state: SettingState): Meaning {
 export type SettingGroup = 'Organisation and people' | 'Work rules' | 'Connections' | 'Running Kainow';
 export interface SettingEntry { key: SettingKey; group: SettingGroup; title: string; purpose: string; href: string; reviewerOnly?: true }
 
-/** The 19 organisation-wide settings, in the order of spec 7.8, with the address each one keeps. */
+/** The organisation-wide settings, in the order of spec 7.8, with the address each one keeps. */
 export const SETTINGS_CATALOGUE: SettingEntry[] = [
   { key: 'organisation', group: 'Organisation and people', title: 'Organisation', purpose: 'Name, logos, colour and recovery custodian.', href: '#/organisation' },
   { key: 'administrators', group: 'Organisation and people', title: 'Administrators', purpose: 'Who can administer Kainow, and their accounts.', href: '#/people' },
@@ -34,6 +34,7 @@ export const SETTINGS_CATALOGUE: SettingEntry[] = [
   { key: 'approvals', group: 'Work rules', title: 'Approvals', purpose: 'Who approves changes and how long approvals wait.', href: '#/approvals' },
   { key: 'reminders', group: 'Work rules', title: 'Reminders and email', purpose: 'When Kainow reminds people and which emails it sends.', href: '#/notifications-settings' },
   { key: 'access', group: 'Work rules', title: 'Access and records', purpose: 'Sign-in, sessions and how long records are kept.', href: '#/access-settings' },
+  { key: 'taskSettings', group: 'Work rules', title: 'Task settings', purpose: 'Hours in a working day for estimates, and the size of an import.', href: '#/task-settings' },
   { key: 'signIn', group: 'Work rules', title: 'Sign-in', purpose: 'Microsoft and Google sign-in, emailed codes, and external partners.', href: '#/settings/sign-in' },
   { key: 'resources', group: 'Work rules', title: 'Resources and finance', purpose: 'Resource types, rates and finance rules.', href: '#/resources-admin' },
   { key: 'reportTypes', group: 'Work rules', title: 'Report types', purpose: 'The kinds of report projects can produce.', href: '#/report-types' },

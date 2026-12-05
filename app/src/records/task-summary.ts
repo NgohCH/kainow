@@ -7,6 +7,7 @@ import { PG_POOL } from '../db/database.module';
 import { unheldRecordSql } from '../history/deleted-sql';
 import { workingDaysBetween } from '../notifications/calendar';
 import { loadEffective } from '../notifications/settings';
+import { loadTaskSettings } from '../organisation/task-settings';
 import { ProjectAccess } from '../projects/access.service';
 
 export interface TaskSummary {
@@ -14,9 +15,6 @@ export interface TaskSummary {
   milestones: { next: { id: string; title: string; dueOn: string; workingDaysAway: number } | null; missed: number };
   effort: { openHours: number; doneHours: number; withoutEstimate: number; byPerson: Array<{ userId: string; openHours: number }> };
 }
-
-/** The working day length until the organisation's setting is stored (D160). */
-const DEFAULT_HOURS_PER_DAY = 8;
 
 @Injectable()
 export class TaskSummaryService {
@@ -43,7 +41,7 @@ export class TaskSummaryService {
     const next = open.find((m) => m.dueOn >= today);
     const cal = next ? (await loadEffective(this.pool, projectId)).cal : null;
     return {
-      hoursPerDay: DEFAULT_HOURS_PER_DAY,
+      hoursPerDay: (await loadTaskSettings(this.pool)).hoursPerDay,
       milestones: {
         next: next && cal ? { id: next.id, title: next.title, dueOn: next.dueOn, workingDaysAway: Math.max(0, workingDaysBetween(cal, today, next.dueOn)) } : null,
         missed,

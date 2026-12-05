@@ -96,6 +96,8 @@ const AUTHORISE_TERMS = [
   'plannedStart', 'startsAfter',
   // A milestone (D159): the authoriser may mark or unmark it.
   'isMilestone',
+  // An estimate in hours (D160): the authoriser may set, change or remove it.
+  'effortHours',
 ] as const;
 
 /** The person who decided a request, as an AuthUser read in full (the outside mark too), for the work done on approval. */

@@ -3,6 +3,7 @@ import type { DueReading } from '../api.ts';
 import { INVITE, type ProposedSubtask } from '../authoriseMany.ts';
 import { NonWorkingDayNote } from './ProjectCalendar.tsx';
 import { PlannedStartField, StartsAfterField } from './ChangeForms.tsx';
+import { EstimateField, estimateText, readEstimateBox } from './EstimateField.tsx';
 import { type PickerTask, shownChoices } from '../ui/startsAfterPicker.ts';
 import { SEVERITY_LABEL, type Severity, defaultDueOn, likelyAssignee, splitNames } from '../records.ts';
 import { personLabel } from '../person.ts';
@@ -94,6 +95,8 @@ export function AuthoriseForm({
   copiedSubtasks = [],
   plannedStart: proposedStart = null,
   startsAfter: proposedLinks = [],
+  effortHours: proposedHours = null,
+  hoursPerDay = 8,
   tasks,
   projectId,
   onSubmit,
@@ -112,6 +115,9 @@ export function AuthoriseForm({
   /** The proposer's planned start and the tasks it starts after (ids), as proposed (11a.4). */
   plannedStart?: string | null;
   startsAfter?: string[];
+  /** The proposer's estimate in hours (D160), and the hours in a working day for showing it in days. */
+  effortHours?: number | null;
+  hoursPerDay?: number;
   /** The project's tasks, for "Starts after"; without them the proposed links are kept as they are. */
   tasks?: readonly PickerTask[];
   /** The proposal's project, for the outside-address notice of "Invite by email". */
@@ -125,8 +131,8 @@ export function AuthoriseForm({
   const [dueOn, setDueOn] = useState((due && defaultDueOn(due)) ?? '');
   const [split, setSplit] = useState(names.length > 1);
   const [subs, setSubs] = useState([
-    ...names.slice(1).map((n) => ({ name: n, copied: false, on: true, title: `${text} (${n})`, description: null as string | null, assignee: likelyAssignee(n, people) ?? '', email: '', dueOn: (due && defaultDueOn(due)) ?? '' })),
-    ...copiedSubtasks.map((s) => ({ name: '', copied: true, on: true, title: s.title, description: s.description, assignee: '', email: '', dueOn: s.due ?? '' })),
+    ...names.slice(1).map((n) => ({ name: n, copied: false, on: true, title: `${text} (${n})`, description: null as string | null, assignee: likelyAssignee(n, people) ?? '', email: '', dueOn: (due && defaultDueOn(due)) ?? '', estimate: '' })),
+    ...copiedSubtasks.map((s) => ({ name: '', copied: true, on: true, title: s.title, description: s.description, assignee: '', email: '', dueOn: s.due ?? '', estimate: estimateText(s.effortHours, hoursPerDay) })),
   ]);
   const [requester, setRequester] = useState(meId);
   const [severity, setSeverity] = useState<Severity | ''>('');
@@ -136,12 +142,17 @@ export function AuthoriseForm({
   const [plannedStart, setPlannedStart] = useState(proposedStart ?? '');
   // Only the proposed links the picker shows are chosen: the count and the boxes agree, and nothing unseen is sent.
   const [links, setLinks] = useState<string[]>(() => (tasks ? shownChoices(proposedLinks, tasks, null) : proposedLinks));
+  const [estimate, setEstimate] = useState(estimateText(proposedHours, hoursPerDay));
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     let body: Record<string, unknown> = {};
     if (kind === 'action') {
+      const mine = readEstimateBox(estimate, hoursPerDay);
+      const theirs = subs.filter((s) => (s.copied ? s.on : split)).map((s) => readEstimateBox(s.estimate, hoursPerDay));
+      // The problem is already written next to the box.
+      if (mine.error || theirs.some((r) => r.error)) return;
       body = {
         ...who(lead, leadEmail),
         dueOn,
@@ -149,7 +160,9 @@ export function AuthoriseForm({
         ...(tasks ? { startsAfter: links } : {}),
         // Left out when it is as proposed; sent blank, it removes the proposer's.
         ...(description.trim() !== (proposed ?? '') ? { description } : {}),
-        subtasks: subs.filter((s) => (s.copied ? s.on : split)).map((s) => ({ title: s.title, ...(s.description === null ? {} : { description: s.description }), ...who(s.assignee, s.email), dueOn: s.dueOn })),
+        // Sent when it differs from the proposal's; null removes the proposer's.
+        ...(mine.hours !== proposedHours ? { effortHours: mine.hours } : {}),
+        subtasks: subs.filter((s) => (s.copied ? s.on : split)).map((s, i) => ({ title: s.title, ...(theirs[i].hours === null ? {} : { effortHours: theirs[i].hours }), ...(s.description === null ? {} : { description: s.description }), ...who(s.assignee, s.email), dueOn: s.dueOn })),
       };
     } else if (kind === 'question') body = { requesterId: requester };
     else if (kind === 'risk') body = { severity, responsibleId: responsible || null };
@@ -177,6 +190,7 @@ export function AuthoriseForm({
           </label>
           <NonWorkingDayNote date={dueOn} />
           {tasks && <StartsAfterField tasks={tasks} selfId={null} chosen={links} onChange={setLinks} />}
+          <EstimateField value={estimate} onChange={setEstimate} hoursPerDay={hoursPerDay} />
           <DescriptionField value={description} onChange={setDescription} hint={proposed ? "It is optional. Clear it to remove the proposer's description." : 'It is optional.'} />
           {names.length > 1 && (
             <label className="check">
@@ -215,6 +229,7 @@ export function AuthoriseForm({
                   <input type="date" required value={s.dueOn} onChange={(e) => setSubs(subs.map((x, j) => (j === i ? { ...x, dueOn: e.target.value } : x)))} />
                 </label>
                 <NonWorkingDayNote date={s.dueOn} />
+                <EstimateField value={s.estimate} onChange={(v) => setSubs(subs.map((x, j) => (j === i ? { ...x, estimate: v } : x)))} hoursPerDay={hoursPerDay} />
               </fieldset>
             ),
           )}

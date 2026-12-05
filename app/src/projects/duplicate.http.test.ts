@@ -240,6 +240,31 @@ describe('duplicating a project (D140)', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(audit, [{ subject_id: project, detail: { newProjectId: p.id, stages: b.stages.length, holidays: 1, tasks: 3, risks: 1, resources: 2 } }]);
   });
 
+  test('an estimate is copied into the proposal, and a subtask’s into its proposed subtask (D160)', async () => {
+    await t.pool.query(`UPDATE tasks SET effort_hours = 12 WHERE id = $1`, [task]);
+    await t.pool.query(`UPDATE tasks SET effort_hours = 3.5 WHERE id = $1`, [sub]);
+    const o = await getOffer();
+    assert.deepEqual([o.tasks[0].effortHours, o.tasks[0].subtasks[0].effortHours, o.tasks[0].subtasks[1].effortHours], [12, 3.5, null]);
+    const p = await made();
+    const proposal = (await c.pm.request('GET', `/projects/${p.id}/proposals`)).body.proposals[0];
+    assert.equal(proposal.effortHours, 12);
+    assert.deepEqual(proposal.proposedSubtasks, [
+      { title: 'Pack the samples', description: 'Two boxes', due: null, effortHours: 3.5 },
+      { title: 'Label the boxes', description: null, due: null },
+    ]);
+    // The Project Manager may change it or leave it out on the copy.
+    t.clock.advanceSeconds(61);
+    const b = await body();
+    b.tasks[0].effortHours = 16;
+    b.tasks[0].subtasks[0].effortHours = null;
+    const r2 = await c.pm.request('POST', `/projects/${project}/duplicate`, { ...b, name: 'Harbour survey 2028' });
+    assert.equal(r2.status, 201, JSON.stringify(r2.body));
+    const changed = (await c.pm.request('GET', `/projects/${r2.body.project.id}/proposals`)).body.proposals[0];
+    assert.equal(changed.effortHours, 16);
+    assert.equal(changed.proposedSubtasks[0].effortHours, undefined);
+    await refused({ tasks: [{ ...b.tasks[0], effortHours: 0 }] }, 'An estimate must be more than 0 and at most 9999 hours.');
+  });
+
   /**
    * What a duplication writes, table by table; every other table stays as it was. A table that belongs to a project
    * must be named in one of the two lists, so a new one cannot be missed.

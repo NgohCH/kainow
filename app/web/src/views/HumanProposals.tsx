@@ -14,6 +14,8 @@ import { waitingLine, type RequestView } from '../changes.ts';
 import { dayLabel } from '../dashboard.ts';
 import { type PickerTask, nameStartIds } from '../ui/startsAfterPicker.ts';
 import { PlannedStartField, StartsAfterField } from './ChangeForms.tsx';
+import { EstimateField, readEstimateBox } from './EstimateField.tsx';
+import { formatEstimate } from '../estimate.ts';
 
 type Kind = 'action' | 'decision' | 'question' | 'risk';
 interface Proposal {
@@ -40,6 +42,8 @@ interface Proposal {
   /** The proposer's planned start, and the tasks it is to start after as raw ids (named from the task list). */
   plannedStart?: string | null;
   startsAfter?: string[] | null;
+  /** The proposer's estimate in hours (D160). */
+  effortHours?: number | null;
 }
 
 const KIND_LABEL: Record<Kind, string> = { action: 'Action', decision: 'Decision', question: 'Question', risk: 'Risk' };
@@ -66,7 +70,8 @@ export function HumanProposals({
   const [open, setOpen] = useState(false);
   const [several, setSeveral] = useState(false);
   const severalButton = useRef<HTMLButtonElement>(null);
-  const [form, setForm] = useState({ kind: 'action' as Kind, text: '', description: '', owner: '', due: '', plannedStart: '', startsAfter: [] as string[] });
+  const [form, setForm] = useState({ kind: 'action' as Kind, text: '', description: '', owner: '', due: '', plannedStart: '', startsAfter: [] as string[], estimate: '' });
+  const [hoursPerDay, setHoursPerDay] = useState(8);
   // The project's tasks, to choose what an action starts after and to name the links proposed (never a raw id).
   const [tasks, setTasks] = useState<PickerTask[]>([]);
   const [authorising, setAuthorising] = useState<string | null>(null);
@@ -76,7 +81,7 @@ export function HumanProposals({
 
   const load = useCallback(() => {
     api.get<{ proposals: Proposal[] }>(`/projects/${projectId}/proposals`).then((r) => setProposals(r.proposals), (e: Error) => setError(e.message));
-    api.get<{ tasks: PickerTask[] }>(`/projects/${projectId}/records`).then((r) => setTasks(r.tasks), () => setTasks([]));
+    api.get<{ tasks: PickerTask[]; hoursPerDay?: number }>(`/projects/${projectId}/records`).then((r) => { setTasks(r.tasks); setHoursPerDay(r.hoursPerDay ?? 8); }, () => setTasks([]));
     reloadRequests();
   }, [projectId, reloadRequests]);
   useEffect(load, [load]);
@@ -109,15 +114,18 @@ export function HumanProposals({
   async function propose(e: FormEvent) {
     e.preventDefault();
     const action = form.kind === 'action';
+    const estimate = action ? readEstimateBox(form.estimate, hoursPerDay) : { hours: null, error: null };
+    if (estimate.error) return setError(estimate.error);
     const body = {
       kind: form.kind, text: form.text, owner: form.owner, due: form.due,
       description: action ? form.description : undefined,
       ...(action && form.plannedStart ? { plannedStart: form.plannedStart } : {}),
       ...(action && form.startsAfter.length > 0 ? { startsAfter: form.startsAfter } : {}),
+      ...(estimate.hours !== null ? { effortHours: estimate.hours } : {}),
     };
     if (await run(() => api.post(`/projects/${projectId}/proposals`, body), 'Proposed. The Owner or a Sponsor reviews it.')) {
       setOpen(false);
-      setForm({ kind: 'action', text: '', description: '', owner: '', due: '', plannedStart: '', startsAfter: [] });
+      setForm({ kind: 'action', text: '', description: '', owner: '', due: '', plannedStart: '', startsAfter: [], estimate: '' });
     }
   }
 
@@ -181,6 +189,7 @@ export function HumanProposals({
             <>
               <PlannedStartField value={form.plannedStart} onChange={(plannedStart) => setForm({ ...form, plannedStart })} dueOn="" warnPast={false} />
               <StartsAfterField tasks={tasks} selfId={null} chosen={form.startsAfter} onChange={(startsAfter) => setForm({ ...form, startsAfter })} />
+              <EstimateField value={form.estimate} onChange={(estimate) => setForm({ ...form, estimate })} hoursPerDay={hoursPerDay} />
             </>
           )}
           <button className="primary">Propose</button>
@@ -202,7 +211,7 @@ export function HumanProposals({
                   <summary>{p.proposedSubtasks.length} {p.proposedSubtasks.length === 1 ? 'subtask' : 'subtasks'}</summary>
                   <ul>
                     {p.proposedSubtasks.map((s, i) => (
-                      <li key={i}>{s.title}{s.due ? ` (by ${s.due})` : ''}{s.description && <p className="task-description">{s.description}</p>}</li>
+                      <li key={i}>{s.title}{s.due ? ` (by ${s.due})` : ''}{s.effortHours ? ` · estimate: ${formatEstimate(s.effortHours, hoursPerDay)}` : ''}{s.description && <p className="task-description">{s.description}</p>}</li>
                     ))}
                   </ul>
                 </details>
@@ -214,6 +223,7 @@ export function HumanProposals({
                 {p.owner ? ` · who: ${p.owner}` : ''}
                 {p.due ? ` · by when: ${p.due}` : ''}
                 {p.plannedStart ? ` · planned start: ${dayLabel(p.plannedStart)}` : ''}
+                {p.effortHours ? ` · estimate: ${formatEstimate(p.effortHours, hoursPerDay)}` : ''}
                 {p.startsAfter && p.startsAfter.length > 0 ? ` · starts after: ${nameStartIds(p.startsAfter, tasks).join(', ')}` : ''}
                 {p.reviewStatus === 'rejected' ? ` · rejected: ${p.rejectReason}` : ''}
                 {p.record && !p.recordOpens ? ' · authorised (see the Work tab)' : ''}
@@ -245,6 +255,8 @@ export function HumanProposals({
                   copiedSubtasks={p.proposedSubtasks ?? undefined}
                   plannedStart={p.plannedStart ?? null}
                   startsAfter={p.startsAfter ?? []}
+                  effortHours={p.effortHours ?? null}
+                  hoursPerDay={hoursPerDay}
                   tasks={tasks}
                   due={p.dueReading}
                   people={people}

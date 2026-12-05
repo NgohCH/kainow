@@ -54,7 +54,7 @@ export const TARGET_SQL: Record<TargetKind, string> = {
   human_proposal: `SELECT id, project_id AS "projectId", kind, text, owner, review_status AS "reviewStatus" FROM human_proposals h WHERE id = $1 AND ${notHeldSql('h')} FOR UPDATE`,
   // A Deleted or held record (or a held proposal, history spec 7.2) is not a target: changes to it answer as for a
   // missing record (history spec 4.3), as they always have for records.
-  task: `SELECT x.*, x.project_id AS "projectId", to_char(x.due_on, 'YYYY-MM-DD') AS "dueOn", to_char(x.planned_start, 'YYYY-MM-DD') AS "plannedStart" FROM tasks x WHERE x.id = $1 AND ${liveRecordSql('x')} FOR UPDATE`,
+  task: `SELECT x.*, x.project_id AS "projectId", to_char(x.due_on, 'YYYY-MM-DD') AS "dueOn", to_char(x.planned_start, 'YYYY-MM-DD') AS "plannedStart", x.effort_hours::float8 AS "effortHours" FROM tasks x WHERE x.id = $1 AND ${liveRecordSql('x')} FOR UPDATE`,
   decision: `SELECT x.*, x.project_id AS "projectId" FROM decisions x WHERE x.id = $1 AND ${liveRecordSql('x')} FOR UPDATE`,
   risk: `SELECT x.*, x.project_id AS "projectId", to_char(x.review_on, 'YYYY-MM-DD') AS "reviewOn" FROM risks x WHERE x.id = $1 AND ${liveRecordSql('x')} FOR UPDATE`,
   // An output version: its project is the output's. A held version (history spec 7.2) is not a target. The output is

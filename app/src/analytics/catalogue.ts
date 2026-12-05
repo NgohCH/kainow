@@ -73,6 +73,7 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
     ['department.restored', 'A retired department was brought back.'],
     ['sign_in_settings.changed', 'Sign-in settings (Microsoft and Google sign-in) were changed, with a reason.'],
     ['access_settings.changed', 'Access and records settings were changed, with a reason (D90).'],
+    ['task_settings.changed', 'Task settings (hours in a working day, most rows in an import) were changed, with a reason.'],
   ]),
   ...audit('Operations', ADMIN, 'operations', [
     ['ops.settings_changed', 'Operations settings (backup retention, storage levels, safe floor, diagnostic retention) were changed, with a reason.'],

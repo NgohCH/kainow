@@ -7,7 +7,7 @@ export const INVITE = '__invite__';
 /** The server's limit for one go. */
 export const MAX_AT_ONCE = 100;
 
-export interface ProposedSubtask { title: string; description: string | null; due: string | null }
+export interface ProposedSubtask { title: string; description: string | null; due: string | null; effortHours?: number | null }
 export interface ManyProposal {
   id: string;
   kind: string;

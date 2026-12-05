@@ -69,6 +69,8 @@ export interface TaskView {
   title: string;
   /** A milestone marks a moment, not a stretch of work (D159). */
   isMilestone?: boolean;
+  /** Planned hours (D160); null when there is no estimate. */
+  effortHours?: number | null;
   /** A shared copy with no assignee yet has id null and the name "Not assigned" (D144). */
   assignee: { id: string | null; displayName: string } & PersonMark;
   ownerAsWritten: string | null;
@@ -154,6 +156,8 @@ export interface Records {
   decisions: DecisionView[];
   questions: QuestionView[];
   risks: RiskView[];
+  /** Hours in a working day (C129). */
+  hoursPerDay?: number;
 }
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
@@ -334,7 +338,7 @@ export function Work({
 
   if (!records) return error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>;
   const hasChildren = new Set(records.tasks.map((t) => t.parentId).filter(Boolean));
-  const work: WorkContext = { people, tasks: records.tasks, decisions: records.decisions, questions: records.questions, risks: records.risks };
+  const work: WorkContext = { people, tasks: records.tasks, decisions: records.decisions, questions: records.questions, risks: records.risks, hoursPerDay: records.hoursPerDay };
   // Waiting requests: those the viewer may approve first, then the ones they can revise, then the rest.
   const rank = (r: RequestView) => (r.mayApprove ? 0 : r.mayRevise ? 1 : 2);
   const waiting = requests.filter((r) => r.status === 'pending').sort((a, b) => rank(a) - rank(b));
@@ -773,8 +777,8 @@ export function TaskActions({
           />
         )}
         {open === 'own-dates' && <OwnDatesForm task={t} onSubmit={send('set_own_dates')} onCancel={cancel} />}
-        {open === 'amend' && <AmendForm task={t} people={work.people} tasks={work.tasks} projectId={projectId} onSubmit={send('amend_task')} onCancel={cancel} />}
-        {open === 'subtask' && <AddSubtaskForm task={t} people={work.people} projectId={projectId} onSubmit={send('amend_task')} onCancel={cancel} />}
+        {open === 'amend' && <AmendForm task={t} people={work.people} tasks={work.tasks} projectId={projectId} hoursPerDay={work.hoursPerDay} onSubmit={send('amend_task')} onCancel={cancel} />}
+        {open === 'subtask' && <AddSubtaskForm task={t} people={work.people} projectId={projectId} hoursPerDay={work.hoursPerDay} onSubmit={send('amend_task')} onCancel={cancel} />}
         {open === 'cancel' && <CancelForm task={t} tasks={work.tasks} onSubmit={send('cancel_task')} onCancel={cancel} />}
         {open === 'followup' && (
           <FollowUpForm
