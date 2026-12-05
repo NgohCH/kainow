@@ -39,8 +39,10 @@ interface Candidate {
 }
 
 /** What must still hold for a line to be worth sending (rechecked by the dispatcher before every attempt). */
-export function checkFor(c: Pick<Candidate, 'recordKind' | 'recordId' | 'projectId' | 'detail'>): Relevance {
+export function checkFor(c: Pick<Candidate, 'recordKind' | 'recordId' | 'projectId' | 'detail'> & { userId?: string }): Relevance {
   const d = c.detail ?? {};
+  // A mention (D164): still worth sending only while the message is visible and the person still reads it.
+  if (c.recordKind === 'message') return { kind: 'message', messageId: c.recordId, userId: String(c.userId ?? d.userId) };
   if (c.recordKind === 'task') return { kind: 'task', taskId: c.recordId, dueOn: String(d.dueOn), reopenCount: Number(d.reopenCount ?? 0) };
   if (c.recordKind === 'risk') return { kind: 'risk', riskId: c.recordId, reviewOn: String(d.reviewOn) };
   return { kind: 'project_active', projectId: c.projectId };

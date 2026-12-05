@@ -69,18 +69,20 @@ export class NotificationsController {
    */
   @Get('notifications')
   @AnySignedInUser()
-  async list(@Query('before') before: string | undefined, @Req() req: HttpRequest) {
+  async list(@Query('before') before: string | undefined, @Query('kind') kind: string | undefined, @Req() req: HttpRequest) {
     const user = who(req);
     const cursor = parseCursor(before);
+    // The Notifications page's "Mentions" filter (D164); no other kind is filtered on.
+    if (kind !== undefined && kind !== 'mentioned') throw new BadRequestException('Filter by kind=mentioned, or leave the kind out.');
     const { rows } = await this.pool.query(
       `SELECT n.id, n.project_id AS "projectId", p.name AS "projectName", n.kind, n.urgent, n.summary, n.link,
               n.created_at AS "createdAt", n.read_at AS "readAt", ${cursorTime('n.created_at')} AS cur,
               COALESCE((tr.detail->>'minimal')::boolean, false) AS minimal
          FROM notifications n LEFT JOIN projects p ON p.id = n.project_id
          LEFT JOIN notification_triggers tr ON tr.id = n.trigger_id
-        WHERE n.user_id = $1 AND ${notDeletedRecordRefSql('tr.record_kind', 'tr.record_id')} AND ($2::timestamptz IS NULL OR (n.created_at, n.id) < ($2::timestamptz, $3::uuid))
+        WHERE n.user_id = $1 AND ($5::text IS NULL OR n.kind = $5) AND ${notDeletedRecordRefSql('tr.record_kind', 'tr.record_id')} AND ($2::timestamptz IS NULL OR (n.created_at, n.id) < ($2::timestamptz, $3::uuid))
         ORDER BY n.created_at DESC, n.id DESC LIMIT $4`,
-      [user.id, cursor?.at ?? null, cursor?.id ?? null, PAGE + 1],
+      [user.id, cursor?.at ?? null, cursor?.id ?? null, PAGE + 1, kind ?? null],
     );
     const readable = new Map<string, boolean>();
     for (const r of rows.slice(0, PAGE)) {
