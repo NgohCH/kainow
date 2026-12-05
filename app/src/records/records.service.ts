@@ -32,7 +32,7 @@ import { QUOTE_CHANGED_TEXT, quoteChangedItems } from '../quarantine/clean';
 import { POSSIBLE_COPY_TEXT, UNDER_REVIEW_TEXT, possibleCopyLabelSql, possibleCopySql } from '../quarantine/labels';
 import { type QuestionAction, type RiskAction, SEVERITIES, type Severity, questionTransition, riskTransition } from './lifecycles';
 import { insertHumanProposal } from './human-proposal';
-import { MILESTONE_FOR_ACTIONS, MILESTONE_NOT_ON_PARENT, checkMilestone } from './milestone';
+import { MILESTONE_FOR_ACTIONS, MILESTONE_NOT_ON_PARENT, checkMilestone, readMilestone } from './milestone';
 import { type ProposalLink, proposalLinks } from './proposal-links';
 import { DESCRIPTION_FOR_ACTIONS, readTaskDescription } from './task-description';
 import { NOT_ASSIGNED_NAME, TASK_ACTIONS, type TaskAction, type TaskStatus, ancestorsToReopen, parentMayComplete, taskIndicators, taskTransition } from './tasks';
@@ -347,7 +347,7 @@ export class RecordsService {
           body.startsAfter === undefined ? (await liveStartLinks(c, ctx.project.id, [proposed?.startsAfter as string[] | undefined]))[0] : body.startsAfter,
         );
         // The authoriser's choice stands when given; otherwise the proposer's (D159).
-        const isMilestone = body.isMilestone === undefined ? proposed?.isMilestone === true : body.isMilestone === true;
+        const isMilestone = readMilestone(body.isMilestone) ?? proposed?.isMilestone === true;
         const subs = Array.isArray(body.subtasks) ? (body.subtasks as Array<Record<string, unknown>>) : [];
         checkMilestone({ isMilestone, depth: 0, plannedStart, hasSubtasks: subs.length > 0 });
         const taskId = await this.insertTask(
@@ -421,7 +421,7 @@ export class RecordsService {
    */
   private async sharedItemFrom(c: PoolClient, ctx: ProjectContext, origin: Origin, content: Content, body: Record<string, unknown>, user: AuthUser, at: Date) {
     const given = (v: unknown) => v !== undefined && v !== null && v !== '';
-    if (body.isMilestone === true) throw new BadRequestException(MILESTONE_NOT_ON_PARENT);
+    if (readMilestone(body.isMilestone) === true) throw new BadRequestException(MILESTONE_NOT_ON_PARENT);
     if (given(body.assigneeId) || given(body.inviteEmail)) throw new BadRequestException(SHARED_ITEM_NO_ASSIGNEE);
     if (Array.isArray(body.subtasks) && body.subtasks.length > 0) throw new BadRequestException(SHARED_ITEM_NO_SUBTASKS);
     if (typeof body.dueOn !== 'string' || !isCalendarDate(body.dueOn)) throw new BadRequestException(SHARED_ITEM_NEEDS_DUE);
@@ -458,7 +458,7 @@ export class RecordsService {
     if ((plannedStart !== null || startsAfter.length > 0) && kind !== 'action') throw new BadRequestException(SCHEDULE_FOR_ACTIONS);
     if (startsAfter.length > MAX_START_LINKS) throw new BadRequestException(TOO_MANY_START_LINKS);
     // A milestone (D159): an action only, with no planned start.
-    const isMilestone = input.isMilestone === true;
+    const isMilestone = readMilestone(input.isMilestone) ?? false;
     if (isMilestone && kind !== 'action') throw new BadRequestException(MILESTONE_FOR_ACTIONS);
     checkMilestone({ isMilestone, depth: 0, plannedStart, hasSubtasks: false });
     const opt = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim().slice(0, 200) : null);
