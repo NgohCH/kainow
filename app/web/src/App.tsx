@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ApiError, api, onSessionEnded, setCsrfToken, type User } from './api.ts';
+import { ApiError, api, onSessionEnded, serverNow, setCsrfToken, type User } from './api.ts';
 import { SESSION_ENDED, createActivitySender, nextIdleStep } from './idle.ts';
 import { IdleWarning } from './views/IdleWarning.tsx';
 import { type Branding, memberOf } from './branding.ts';
@@ -447,12 +447,17 @@ export function App() {
   const warningOpen = useRef(false);
   warningOpen.current = warningEndsAt !== null;
   const loop = useRef<() => void>(() => undefined);
+  // A deliberate sign-out never shows "Your session ended", and nothing here runs inside a state updater.
+  const userRef = useRef<User | null | undefined>(undefined);
+  userRef.current = user;
+  const signingOut = useRef(false);
   const endSession = useCallback(() => {
+    if (!userRef.current || signingOut.current) return;
+    userRef.current = null;
     setWarningEndsAt(null);
-    setUser((u) => {
-      if (u) setSessionEnded(true);
-      return null;
-    });
+    setCsrfToken(null);
+    setSessionEnded(true);
+    setUser(null);
   }, []);
   useEffect(() => {
     if (!user) {
@@ -461,7 +466,9 @@ export function App() {
       return;
     }
     setSessionEnded(false);
+    signingOut.current = false;
     let stopped = false;
+    let runId = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const later = (ms: number) => {
       clearTimeout(timer);
@@ -471,26 +478,30 @@ export function App() {
     // warning is due, so a tab used meanwhile elsewhere moves the time.
     async function run() {
       if (stopped) return;
+      // One loop at a time: a new run cancels the timer and makes any read still in flight ignore its answer.
+      clearTimeout(timer);
+      const mine = ++runId;
       let idleEndsAt: string | null;
       try {
         idleEndsAt = (await api.get<{ idleEndsAt: string | null }>('/auth/session')).idleEndsAt;
       } catch (e) {
-        if (stopped) return;
+        if (stopped || mine !== runId) return;
         if (e instanceof ApiError && e.status === 401) return endSession();
         return later(30_000);
       }
-      if (stopped) return;
+      if (stopped || mine !== runId) return;
       setIdleOn(idleEndsAt !== null);
       if (idleEndsAt === null) return setWarningEndsAt(null);
       const end = Date.parse(idleEndsAt);
-      const step = nextIdleStep(Date.now(), end);
+      // Everything is measured by the server's clock (the Date header of this very answer), then waited out on this one.
+      const step = nextIdleStep(serverNow(), end);
       if (step.kind === 'ended') return endSession();
       if (step.kind === 'wait') {
         setWarningEndsAt(null);
-        return later(step.at - Date.now());
+        return later(step.at - serverNow());
       }
       setWarningEndsAt(step.endsAt);
-      later(Math.min(15_000, end - Date.now()));
+      later(Math.min(15_000, end - serverNow()));
     }
     loop.current = run;
     const wake = () => {
@@ -535,6 +546,7 @@ export function App() {
 
   const signOut = useCallback(async () => {
     if (!leaveGuard.mayLeave()) return;
+    signingOut.current = true;
     await api.post('/auth/logout').catch(() => undefined);
     setUser(null);
     go('#/');
@@ -543,6 +555,7 @@ export function App() {
   // Ends every session of this person, on every device (V1.0 sign-in rules §7).
   const signOutEverywhere = useCallback(async () => {
     if (!leaveGuard.mayLeave()) return;
+    signingOut.current = true;
     await api.post('/auth/logout-all').catch(() => undefined);
     setUser(null);
     go('#/');

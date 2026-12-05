@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { serverNow } from '../api.ts';
 import { STAY, WARNING_TEXT, timeLeftText } from '../idle.ts';
 
 /**
@@ -7,7 +8,7 @@ import { STAY, WARNING_TEXT, timeLeftText } from '../idle.ts';
  */
 export function IdleWarning({ endsAt, onStay, busy = false, failed = false }: { endsAt: number; onStay: () => void; busy?: boolean; failed?: boolean }) {
   const button = useRef<HTMLButtonElement>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => serverNow());
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     button.current?.focus();
@@ -16,7 +17,7 @@ export function IdleWarning({ endsAt, onStay, busy = false, failed = false }: { 
     };
   }, []);
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 15_000);
+    const t = setInterval(() => setNow(serverNow()), 15_000);
     return () => clearInterval(t);
   }, []);
   const onKeyDown = (e: KeyboardEvent) => {

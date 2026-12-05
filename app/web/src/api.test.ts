@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { ApiError, NOTICE_HEADER, RESTART_MESSAGE, RESTART_RETRY_MS, api, isRestarting, onRestarting, onSessionEnded, resetRestartForTests, setCsrfToken, setRestartEnv } from './api.ts';
+import { ApiError, NOTICE_HEADER, RESTART_MESSAGE, RESTART_RETRY_MS, api, isRestarting, onRestarting, onSessionEnded, resetServerClockForTests, serverNow, resetRestartForTests, setCsrfToken, setRestartEnv } from './api.ts';
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -215,4 +215,15 @@ test('a 401 from a page of the app tells the session-ended listeners; a 401 from
   off();
   await assert.rejects(api.get('/projects'));
   assert.equal(ended, 1);
+});
+
+test('the server clock is read from the Date header, so a wrong browser clock does not matter', async () => {
+  resetServerClockForTests();
+  const ahead = new Date(Date.now() + 3_600_000).toUTCString();
+  globalThis.fetch = (async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json', Date: ahead } })) as typeof fetch;
+  await api.get('/projects');
+  const diff = serverNow() - Date.now();
+  assert.ok(diff > 3_590_000 && diff < 3_610_000, `offset ${diff}`);
+  resetServerClockForTests();
+  assert.ok(Math.abs(serverNow() - Date.now()) < 50);
 });
