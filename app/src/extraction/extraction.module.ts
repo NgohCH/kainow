@@ -7,6 +7,7 @@ import { ProjectsModule } from '../projects/projects.module';
 import { RecordsController } from '../records/records.controller';
 import { RecordsService } from '../records/records.service';
 import { EvidenceService } from '../records/evidence.service';
+import { TaskSummaryService } from '../records/task-summary';
 import { NotesModule } from '../notes/notes.module';
 import { SharedItemsController } from '../shared-items/shared-items.controller';
 import { SharedItemsService } from '../shared-items/shared-items.service';
@@ -27,7 +28,7 @@ export class ExtractionModule {
       controllers: [ExtractionController, RecordsController, SharedItemsController],
       // Shared items (D144) live with the records: authorising a parent's action makes one.
       // Evidence on tasks (D144) uploads through the notes import path.
-      providers: [ExtractionService, RecordsService, SharedItemsService, EvidenceService, ...providers],
+      providers: [ExtractionService, RecordsService, SharedItemsService, EvidenceService, TaskSummaryService, ...providers],
       exports: [ExtractionService],
     };
   }

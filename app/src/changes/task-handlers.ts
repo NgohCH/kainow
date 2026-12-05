@@ -20,6 +20,7 @@ export const CHOOSE_FOR_SUBTASKS = 'Choose cancel or keep for each unfinished su
 /** A copy of a shared item (D144): its wording, description and due date are the parent's (spec §6). */
 export const COMMON_PART_ON_PARENT =
   "This task is shared from the parent project: its wording, description and due date are changed on the parent. Propose this sub-project's own due date instead.";
+const SHARED_NOT_MILESTONE = "A shared task from the parent project can't be a milestone.";
 const REASON_NEEDED = 'A reason is required.';
 const TOO_DEEP = 'Subtasks go at most two levels deep.';
 
@@ -131,6 +132,7 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
       // The milestone mark (D159): checked against the task as it will be, with the start as changed above.
       const milestone = readMilestone(terms.milestone);
       if (milestone !== undefined && milestone !== !!target.is_milestone) out.milestone = milestone;
+      if (out.milestone === true && target.shared_item_id) throw new ConflictException(SHARED_NOT_MILESTONE);
       checkMilestone({
         isMilestone: 'milestone' in out ? (out.milestone as boolean) : !!target.is_milestone,
         depth: target.depth as number,
@@ -179,6 +181,7 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
       const milestoneBefore = !!target.is_milestone;
       const milestone = typeof terms.milestone === 'boolean' ? terms.milestone : milestoneBefore;
       if (milestone !== milestoneBefore) detail.milestone = { from: milestoneBefore, to: milestone };
+      if (milestone && !milestoneBefore && target.shared_item_id) throw new ConflictException(SHARED_NOT_MILESTONE);
       const dueOn = typeof terms.dueOn === 'string' ? terms.dueOn : (target.dueOn as string);
       if (dueOn !== target.dueOn) detail.dueOn = { from: target.dueOn, to: dueOn };
       const startBefore = (target.plannedStart ?? null) as string | null;

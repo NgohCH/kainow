@@ -194,3 +194,53 @@ test('500 tasks with 1,000 links compute in under 500 ms', () => {
   assert.ok(r.forecastFinish);
   assert.ok(ms < 500, `took ${ms} ms`);
 });
+
+const milestone = (id: string, dueOn: string, status: ScheduleTask['status'] = 'not_started'): ScheduleTask =>
+  ({ id, status, plannedStart: null, dueOn, completedOn: null, isMilestone: true });
+
+test('a milestone is zero-length on its due date', () => {
+  const r = run([milestone('M', '2026-11-18')], [], '2026-11-10');
+  const m = r.tasks.get('M')!;
+  assert.equal(m.forecastStart, '2026-11-18');
+  assert.equal(m.forecastFinish, '2026-11-18');
+  assert.equal(m.durationDays, 0);
+});
+
+test('a task starting after a milestone starts the next working day', () => {
+  const r = run([milestone('M', '2026-11-13'), open('B', '2026-11-16', '2026-11-17')], [after('B', 'M')], '2026-11-10');
+  assert.equal(r.tasks.get('B')!.forecastStart, '2026-11-16');
+  const r2 = run([milestone('M', '2026-11-12'), open('B', '2026-11-10', '2026-11-13')], [after('B', 'M')], '2026-11-10');
+  assert.equal(r2.tasks.get('B')!.forecastStart, '2026-11-13');
+  assert.equal(r2.tasks.get('B')!.pushedBy, 'M');
+});
+
+test('critical path through a milestone: on the chain it has no slack, off the chain it has slack', () => {
+  // A (Mon 9 to Wed 11, 3 days) -> M (Wed 11) -> B (Thu 12 to Fri 13).
+  const on = run(
+    [open('A', '2026-11-09', '2026-11-11'), milestone('M', '2026-11-11'), open('B', '2026-11-12', '2026-11-13')],
+    [after('M', 'A'), after('B', 'M')],
+    '2026-11-09',
+  );
+  const m = on.tasks.get('M')!;
+  assert.equal(m.critical, true);
+  assert.equal(m.slack, 0);
+  assert.equal(on.tasks.get('A')!.critical, true);
+  assert.equal(on.tasks.get('A')!.slack, 0);
+  // Milestone on a short side branch: the project runs to Fri 20 Nov, so it can slip.
+  const off = run(
+    [open('A', '2026-11-09', '2026-11-11'), milestone('M', '2026-11-11'), open('L', '2026-11-09', '2026-11-20')],
+    [after('M', 'A')],
+    '2026-11-09',
+  );
+  assert.ok((off.tasks.get('M')!.slack as number) > 0);
+  assert.equal(off.tasks.get('M')!.critical, false);
+});
+
+test('a milestone after a late task moves to the predecessor finish day', () => {
+  // A due Mon 9 Nov, today Wed 11 Nov: A is forecast Wed 11. M due Tue 10 follows A on the same day.
+  const r = run([open('A', '2026-11-09', '2026-11-09'), milestone('M', '2026-11-10')], [after('M', 'A')], '2026-11-11');
+  const m = r.tasks.get('M')!;
+  assert.equal(m.forecastFinish, '2026-11-11');
+  assert.equal(m.forecastStart, '2026-11-11');
+  assert.equal(m.durationDays, 0);
+});

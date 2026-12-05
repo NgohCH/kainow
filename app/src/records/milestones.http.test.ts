@@ -175,5 +175,25 @@ describe('Milestones (D159)', { skip: SKIP_NO_DB }, () => {
       assert.equal(r.status, 409, JSON.stringify(r.body));
       assert.equal(r.body.message, NO_START);
     });
+
+    test('a shared copy from the parent project cannot become a milestone', async () => {
+      const parent = await seedWorkingProject(t.pool, pmId);
+      await t.pool.query(`UPDATE projects SET is_parent = true WHERE id = $1`, [parent]);
+      const item = uuidv7();
+      await t.pool.query(
+        `INSERT INTO shared_items (id, parent_id, title, due_on, planned_start, authorised_by, authorised_at) VALUES ($1, $2, 'Shared', '2026-11-20', NULL, $3, now())`,
+        [item, parent, pmId],
+      );
+      const copy = uuidv7();
+      await t.pool.query(
+        `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, due_on, status, authorised_by, authorised_at, shared_item_id)
+         VALUES ($1, $2, NULL, 0, 'Shared', $3, '2026-11-20', 'not_started', $3, now(), $4)`,
+        [copy, projectId, pmId, item],
+      );
+      const r = await amend(copy, { milestone: true, reason: 'x' }, true);
+      assert.equal(r.status, 409, JSON.stringify(r.body));
+      assert.equal(r.body.message, "A shared task from the parent project can't be a milestone.");
+      assert.equal((await mark(copy)).m, false);
+    });
   });
 });

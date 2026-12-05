@@ -11,6 +11,8 @@ export interface ScheduleTask {
   plannedStart: string | null;
   dueOn: string;
   completedOn: string | null;
+  /** A milestone is zero-length on its due date (D159). */
+  isMilestone?: boolean;
 }
 /** taskId starts after afterId. */
 export interface ScheduleLink { taskId: string; afterId: string }
@@ -151,7 +153,7 @@ export function forecastProject(input: {
   const result = new Map<string, TaskForecast>();
   for (const id of order) {
     const t = byId.get(id) as ScheduleTask;
-    const duration = t.plannedStart === null ? 1 : spanWorkingDays(cal, t.plannedStart, t.dueOn);
+    const duration = t.isMilestone ? 0 : t.plannedStart === null ? 1 : spanWorkingDays(cal, t.plannedStart, t.dueOn);
     const base = {
       id,
       noStartDate: t.plannedStart === null,
@@ -187,7 +189,12 @@ export function forecastProject(input: {
     let start: string;
     let finish: string;
     let pusher: string | null = null;
-    if (pushedStart !== null && pushedStart > own) {
+    if (t.isMilestone) {
+      // Zero length: it falls on its due date, or on the day its latest predecessor finishes (the same day, not the next).
+      finish = latest !== null && latest > baseFinish ? latest : baseFinish;
+      start = finish;
+      if (finish === latest) pusher = pushedBy;
+    } else if (pushedStart !== null && pushedStart > own) {
       pusher = pushedBy;
       const end = duration > 1 ? addWorkingDays(cal, pushedStart, duration - 1) : pushedStart;
       finish = later(baseFinish, end);
@@ -231,11 +238,12 @@ export function forecastProject(input: {
       for (const s of succs.get(id) ?? []) {
         const ls = latestStart.get(s);
         if (ls === undefined) continue; // a Completed successor does not constrain it
-        const candidate = stepBackWorking(cal, ls, 1);
+        // A milestone successor sits on the same day its predecessor finishes.
+        const candidate = (byId.get(s) as ScheduleTask).isMilestone ? ls : stepBackWorking(cal, ls, 1);
         if (candidate < lf) lf = candidate;
       }
       latestFinish.set(id, lf);
-      const length = spanWorkingDays(cal, f.forecastStart, f.forecastFinish);
+      const length = (byId.get(id) as ScheduleTask).isMilestone ? 0 : spanWorkingDays(cal, f.forecastStart, f.forecastFinish);
       latestStart.set(id, length > 1 ? stepBackWorking(cal, lf, length - 1) : lf);
       f.slack = Math.max(0, workingDaysBetween(cal, f.forecastFinish, lf));
       f.critical = f.slack === 0;

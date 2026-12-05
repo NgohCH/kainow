@@ -202,7 +202,33 @@ describe('leadership summary', { skip: SKIP_NO_DB }, () => {
     assert.equal(a.attentionFlags.deadlineReview, false);
     assert.equal(a.overdue, 0);
     assert.equal(a.blocked, 0);
-    assert.deepEqual(a.nextDates, { nextTaskDue: null, nextRiskReview: null });
+    assert.deepEqual(a.nextDates, { nextTaskDue: null, nextRiskReview: null, milestones: [] });
+  });
+
+  test('nextDates lists the next three open milestones and every missed one, with date and state', async () => {
+    await grant({ kind: 'organisation' });
+    const milestone = (project: string, title: string, dueOn: string, status = 'not_started', milestoneMark = true) =>
+      t.pool.query(
+        `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, due_on, status, authorised_by, authorised_at, is_milestone)
+         VALUES ($1, $2, NULL, 0, $3, $4, $5, $6, $4, now(), $7)`,
+        [uuidv7(), project, title, pmId, dueOn, status, milestoneMark],
+      );
+    await milestone(pa, 'Kick-off', '2026-11-02');
+    await milestone(pa, 'Gate one', '2026-11-12');
+    await milestone(pa, 'Gate two', '2026-11-20');
+    await milestone(pa, 'Gate three', '2026-12-01');
+    await milestone(pa, 'Gate four', '2026-12-15');
+    await milestone(pa, 'Finished earlier', '2026-11-03', 'completed');
+    await milestone(pa, 'Not a milestone', '2026-11-04', 'not_started', false);
+    const a = (await cards()).find((c) => c.id === pa) as Card;
+    assert.deepEqual(a.nextDates.milestones, [
+      { title: 'Kick-off', dueOn: '2026-11-02', state: 'missed' },
+      { title: 'Gate one', dueOn: '2026-11-12', state: 'upcoming' },
+      { title: 'Gate two', dueOn: '2026-11-20', state: 'upcoming' },
+      { title: 'Gate three', dueOn: '2026-12-01', state: 'upcoming' },
+    ]);
+    const b = (await cards()).find((c) => c.id === pb) as Card;
+    assert.deepEqual(b.nextDates.milestones, []);
   });
 
   describe('resources and budget fields', () => {
