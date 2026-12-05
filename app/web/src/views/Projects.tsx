@@ -6,6 +6,7 @@ import { behindCell, behindLine, behindQuery, type ProjectsFilter, parseRoute, p
 import { FilterChip } from '../ui/FilterChip.tsx';
 import { bannerText } from '../golive.ts';
 import { useGoLiveSummary } from './goLiveSummary.ts';
+import { NewProjectLessons } from './NewProjectLessons.tsx';
 import { OUTCOME_LABEL, STATUS_LABEL, type ProjectStatus, accessLabel, roleLabel } from '../projects.ts';
 import { Box } from '../ui/Box.tsx';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
@@ -430,6 +431,7 @@ function NewProject({ onCreated }: { onCreated: (p: Project) => void }) {
                 <StageList stages={chosen.stages} />
               </div>
             )}
+            <NewProjectLessons typeId={templateId} typeName={chosen?.name} />
           </div>
         )}
         <label>

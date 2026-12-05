@@ -86,6 +86,25 @@ Resuming does not wait for new due dates. The project becomes Active straight aw
 
 The Project Manager or a Deputy prepares the new dates on the **Deadline review** tab. This can be done while the project is still Deferred, after it has resumed, or both. The Owner or a Sponsor approves them. Work finished during the pause is recorded with **This work was finished during the pause**. See [Changing approved work](09-changing-approved-work.md) for the steps.
 
+## Lessons learned
+
+A project records what the next project like it should **repeat** and what it should **avoid**. The **Lessons learned** box is on the project's Overview.
+
+**Adding a lesson.** Anyone with a role in the project, external partners included, may choose **Add a lesson**. Pick **Repeat: something that worked** or **Avoid: something to do differently**, write the lesson (up to 2,000 characters), and if it helps, choose what it is **About**: one of the project's tasks, risks or decisions. Choose **Add the lesson**.
+
+**When.** Lessons can be added while the project is Planned, Active or Deferred, and while it is being closed. After it closes, they can still be added and changed for 30 days; the box says until when. After that they are read-only, and archiving keeps them. A Draft project has no lessons yet.
+
+**Changing and deleting.** You can **Change** or **Delete** your own lessons. The Project Manager and Deputies can delete anyone's, with a reason.
+
+**Passing lessons on.** The Project Manager, the Owner or a Sponsor can tick lessons and choose **Pass on to future projects**. Kainow asks first: "These lessons will be shown, with this project's name, to anyone who creates a project of the type '<type>'. Don't pass on anything confidential." Choose **Pass on**. A passed-on lesson then shows on the New project form whenever someone chooses that type (see [Projects](05-projects.md#how-to-create-a-project)), with this project's name and the month it closed. Nothing else goes with it: not its link, and not who wrote or passed it on.
+
+- **Stop passing on** undoes it. The same people can do this at any time, even after the 30 days.
+- Changing a passed-on lesson stops passing it on, because the person who passed it on agreed to the old words. Pass it on again if it should be.
+- Deleting a passed-on lesson takes it off the New project form.
+- External partners can't pass lessons on.
+
+The box's **Lessons history** lists every lesson added, changed, deleted, passed on or no longer passed on, and "Closed without lessons" when the project closed with none.
+
 ## Closing a project
 
 Closing happens on the **Closing** tab. To get there, choose **Close** (or **Close as Abandoned**) in **Change the project**, or **Prepare closure** in the Overview's **Closing and reviews** box.
@@ -121,6 +140,12 @@ Every open task, question and risk needs a **disposition**: what happens to it a
 - **Final acceptance** is for the Owner or a Sponsor only.
 
 Completed and cancelled tasks, resolved or withdrawn questions, and resolved risks need nothing. **What is still missing** lists, for each item, why it still blocks closing.
+
+### Lessons learned at closure
+
+Before the outcome, the Closing tab shows the **Lessons learned** box with the question: "What should the next project repeat, and what should it avoid? You can skip this, but lessons help whoever runs the next project like this one." It lists the lessons so far, with **Add a lesson**.
+
+Lessons are asked for, not required. With none recorded, choose **Continue without lessons** to see the Close form. The project's history then records "Closed without lessons".
 
 ### Choosing the outcome and closing
 
@@ -198,6 +223,20 @@ For parent projects and sub-projects, see [Parent projects and sub-projects](20-
 > **Why:** the Project Manager can be allowed to close only while there is an Active one.
 
 > **Kainow says:** "Only the Project Manager, the Owner or a Sponsor can archive a project, and only once it is Closed."
+
+> **Kainow says:** "Lessons can be recorded once the project is Planned."
+
+> **Kainow says:** "Lessons can be added or changed for 30 days after the project closes."
+
+> **Kainow says:** "Only the person who wrote a lesson can change it."
+
+> **Kainow says:** "Give a reason for deleting someone else's lesson."
+
+> **Kainow says:** "Only the Project Manager, the Owner or a Sponsor can pass lessons on, or stop passing them on."
+
+> **Kainow says:** "External partners can't pass lessons on."
+
+> **Kainow says:** "This project has no type, so its lessons can't be passed on."
 
 ## Related
 

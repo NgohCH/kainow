@@ -4,6 +4,8 @@ import { ProfileService } from '../users/profile.service';
 import { ProjectAccess } from './access.service';
 import { InvitationsController } from './invitations.controller';
 import { InvitationsService } from './invitations.service';
+import { LessonsController } from './lessons.controller';
+import { LessonsService } from './lessons.service';
 import { DuplicateController } from './duplicate.controller';
 import { DuplicateService } from './duplicate.service';
 import { HoldsService } from './holds.service';
@@ -24,8 +26,8 @@ import { StageTemplatesController } from './stage-templates.controller';
 import { StageTemplatesService } from './stage-templates.service';
 
 @Module({
-  controllers: [OrganisationController, ProjectsController, DuplicateController, SubProjectsController, ParentViewsController, MembersController, InvitationsController, GrantsController, StageTemplatesController, ProfileController],
-  providers: [ProjectAccess, OrganisationService, ProjectsService, DuplicateService, SubProjectsService, ParentViewsService, MembershipsService, InvitationsService, HoldsService, GrantsService, DepartmentTransferService, StageTemplatesService, ProfileService],
+  controllers: [OrganisationController, ProjectsController, DuplicateController, SubProjectsController, ParentViewsController, MembersController, InvitationsController, GrantsController, StageTemplatesController, ProfileController, LessonsController],
+  providers: [ProjectAccess, OrganisationService, ProjectsService, DuplicateService, SubProjectsService, ParentViewsService, MembershipsService, InvitationsService, HoldsService, GrantsService, DepartmentTransferService, StageTemplatesService, ProfileService, LessonsService],
   exports: [ProjectAccess, OrganisationService, InvitationsService, StageTemplatesService],
 })
 export class ProjectsModule {}
