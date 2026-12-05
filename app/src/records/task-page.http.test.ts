@@ -241,10 +241,10 @@ describe('the task page', { skip: SKIP_NO_DB }, () => {
     const r = (await get(ben, top)).body;
     assert.equal(r.parent, null);
     assert.deepEqual(r.subtasks, [
-      { id: a, title: 'First', status: 'in_progress', dueOn: '2026-11-10' },
-      { id: b, title: 'Second', status: 'not_started', dueOn: '2026-11-19' },
+      { id: a, title: 'First', status: 'in_progress', dueOn: '2026-11-10', effortHours: null },
+      { id: b, title: 'Second', status: 'not_started', dueOn: '2026-11-19', effortHours: null },
     ]);
-    assert.deepEqual(r.authorised, { by: 'owner', at: '2026-11-02T02:00:00.000Z' });
+    assert.deepEqual(r.authorised, { by: 'owner', at: '2026-11-02T02:00:00.000Z', approvers: [] });
     assert.deepEqual([r.blocked, r.proposal, r.task.proposal, r.task.description], [null, null, null, null]);
     const mid = (await get(ben, a)).body;
     assert.deepEqual(mid.parent, { id: top, title: 'Top' });
