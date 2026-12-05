@@ -236,7 +236,7 @@ describe('change requests', { skip: SKIP_NO_DB }, () => {
     let w = await read();
     assert.deepEqual([w.submittedByOutside, w.submittedByOutsideDomain], [false, null]);
     assert.deepEqual(w.approvals.map((a: { name: string; outside: boolean; outsideDomain: string | null }) => [a.name, a.outside, a.outsideDomain]), [['owner', false, null], ['sponsor', false, null]]);
-    // Not reachable through the screens (an outside member holds no approving role); set here to show the mark is sent.
+    // Not reachable through the screens (an external partner holds no approving role); set here to show the mark is sent.
     await t.pool.query(`UPDATE users SET outside = true WHERE id = ANY($1::uuid[])`, [[ids.owner, ids.sponsor]]);
     w = await read();
     assert.deepEqual([w.submittedBy, w.submittedByOutside, w.submittedByOutsideDomain], ['owner', true, 'example.org']);
@@ -296,7 +296,7 @@ describe('change requests', { skip: SKIP_NO_DB }, () => {
     assert.equal(r.status, 202, JSON.stringify(r.body));
     await admin.request('POST', `/domains/${domain.id}/remove`, {});
     const a = await approve(sponsor, r.body.request.id);
-    assert.deepEqual([a.status, a.body.message], [400, 'That address is not in an eligible organisation domain. Outside members are not allowed in this organisation.']);
+    assert.deepEqual([a.status, a.body.message], [400, 'That address is not in an eligible organisation domain. External partners are not allowed in this organisation.']);
     const after = (await owner.request('GET', `/projects/${projectId}/changes`)).body.requests[0];
     assert.deepEqual([after.status, after.approvals.length], ['pending', 1], 'the refused approval is not kept');
     assert.equal(await tasks(), 0);

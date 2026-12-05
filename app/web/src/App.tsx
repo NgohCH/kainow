@@ -292,7 +292,7 @@ export function SignIn({
 }
 
 /**
- * The first-sign-in notice of an outside member (spec 6.5): shown until they dismiss it, then remembered in their
+ * The first-sign-in notice of an external partner (spec 6.5): shown until they dismiss it, then remembered in their
  * preferences so it never comes back.
  */
 function SecondCheckNotice({ onDismiss }: { onDismiss: () => void }) {

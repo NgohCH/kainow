@@ -74,14 +74,14 @@ describe('settings summary rules', () => {
     assert.equal(stageTemplatesRule({ activeNames: ['A', 'B', 'C'], retired: 0 }).values[1].value, 'A, B, C');
   });
 
-  test('sign-in reads Set up, Not set up or Failing, and Outside members Allowed or Not allowed', () => {
+  test('sign-in reads Set up, Not set up or Failing, and External partners Allowed or Not allowed', () => {
     const none = signInRule({ microsoft: 'not_set_up', google: 'not_set_up', outsideMembersAllowed: false });
     assert.equal(none.state, 'off');
     assert.equal(none.stateWord, 'Not set up');
     assert.deepEqual(none.values, [
       { label: 'Microsoft', value: 'Not set up' },
       { label: 'Google', value: 'Not set up' },
-      { label: 'Outside members', value: 'Not allowed' },
+      { label: 'External partners', value: 'Not allowed' },
     ]);
     const ok = signInRule({ microsoft: 'set_up', google: 'not_set_up', outsideMembersAllowed: true });
     assert.equal(ok.state, 'ok');

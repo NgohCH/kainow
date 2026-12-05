@@ -43,7 +43,7 @@ export interface AnswerSource {
   cited: boolean;
   dropped: boolean;
   /**
-   * A message passage's author with the outside mark (spec 4.5), so the screen can label an outside member's name that
+   * A message passage's author with the outside mark (spec 4.5), so the screen can label an external partner's name that
    * the stored location ("Message #3 by <name>, <time>") carries as plain text. Absent for documents, records and dropped material.
    */
   author?: { id: string; displayName: string } & PersonMark;

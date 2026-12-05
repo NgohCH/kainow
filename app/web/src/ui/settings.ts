@@ -34,7 +34,7 @@ export const SETTINGS_CATALOGUE: SettingEntry[] = [
   { key: 'approvals', group: 'Work rules', title: 'Approvals', purpose: 'Who approves changes and how long approvals wait.', href: '#/approvals' },
   { key: 'reminders', group: 'Work rules', title: 'Reminders and email', purpose: 'When Kainow reminds people and which emails it sends.', href: '#/notifications-settings' },
   { key: 'access', group: 'Work rules', title: 'Access and records', purpose: 'Sign-in, sessions and how long records are kept.', href: '#/access-settings' },
-  { key: 'signIn', group: 'Work rules', title: 'Sign-in', purpose: 'Microsoft and Google sign-in, emailed codes, and outside members.', href: '#/settings/sign-in' },
+  { key: 'signIn', group: 'Work rules', title: 'Sign-in', purpose: 'Microsoft and Google sign-in, emailed codes, and external partners.', href: '#/settings/sign-in' },
   { key: 'resources', group: 'Work rules', title: 'Resources and finance', purpose: 'Resource types, rates and finance rules.', href: '#/resources-admin' },
   { key: 'reportTypes', group: 'Work rules', title: 'Report types', purpose: 'The kinds of report projects can produce.', href: '#/report-types' },
   { key: 'stageTemplates', group: 'Work rules', title: 'Stage templates', purpose: 'Ready-made stage lists for new projects.', href: '#/stage-templates' },

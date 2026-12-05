@@ -72,7 +72,7 @@ export type Prefs = {
   leadership: { fields: { order: string[]; hidden: string[] } };
   expanded: Record<string, boolean>;
   timeline: { hiddenKinds: TimelineKind[] };
-  /** Notices already seen (spec 6.5): the second-check notice an outside member sees once. */
+  /** Notices already seen (spec 6.5): the second-check notice an external partner sees once. */
   notices: { secondCheck: boolean };
 };
 

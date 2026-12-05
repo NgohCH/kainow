@@ -4,7 +4,7 @@ The guide's pages are the Markdown files one folder up. This folder holds the to
 
 | Command | What it does |
 | --- | --- |
-| `npm run check` | Checks every page: links and images resolve, no address outside `example.org` / `example.com` / the reserved `.example` domain (outside members' dummy domains, such as `partnerco.example`), no decision numbers (such as D145), no TODO, TBD or XXX. Exit code 1 when something is wrong. |
+| `npm run check` | Checks every page: links and images resolve, no address outside `example.org` / `example.com` / the reserved `.example` domain (external partners' dummy domains, such as `partnerco.example`), no decision numbers (such as D145), no TODO, TBD or XXX. Exit code 1 when something is wrong. |
 | `npm test` | Tests the check itself. |
 | `npm run pdf` | Builds `../Kainow-User-Guide.pdf` from the pages, in contents order. Run it after editing any page, and commit the PDF with the page. |
 | `npm run seed`, `npm run shots` | Rebuild the demo and retake the screenshots (below). |

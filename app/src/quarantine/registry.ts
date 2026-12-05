@@ -1209,7 +1209,7 @@ export const NO_USER_TEXT: Readonly<Record<string, string>> = {
   'resource_settings_changes.next': SETTING,
   'resource_settings_changes.previous': SETTING,
   'resource_settings_changes.reason': 'an Administrator reason for a resource or finance settings change: organisation-level, no project scope (spec 7.4); credential-checked when typed',
-  // Outside members and Microsoft/Google sign-in (0051). Provider identities come from the signed ID token, never typed.
+  // External partners and Microsoft/Google sign-in (0051). Provider identities come from the signed ID token, never typed.
   'link_codes.code_hash': HASH,
   'link_codes.issuer': 'the issuer address from the provider ID token, not typed text',
   'link_codes.provider': ENUM,

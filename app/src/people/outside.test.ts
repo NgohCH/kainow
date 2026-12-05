@@ -65,7 +65,7 @@ describe('the outside mark', { skip: SKIP_NO_DB }, () => {
     const outside = await makeAccountFor('jane@partnerco.example');
     await assert.rejects(
       () => assertNotOutside(pool, outside),
-      (e: unknown) => e instanceof ForbiddenException && e.message === 'Outside members can only be Members.',
+      (e: unknown) => e instanceof ForbiddenException && e.message === 'External partners can only be Members.',
     );
     await assertNotOutside(pool, adminId);
   });

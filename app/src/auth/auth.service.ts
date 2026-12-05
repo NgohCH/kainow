@@ -67,7 +67,7 @@ export class AuthService {
     const now = this.clock();
     const email = normaliseEmail(rawEmail);
     const user = email ? ((await this.findUser(this.pool, email)) ?? (await this.accountForInvitee(email, now))) : null;
-    // An outside member never uses an emailed code (spec 6.4): to this endpoint such an account is unknown.
+    // An external partner never uses an emailed code (spec 6.4): to this endpoint such an account is unknown.
     if (!user || !SIGN_IN_STATUSES.includes(user.status) || user.outside) {
       await this.ignored(now, 'unknown_or_disabled');
       return;

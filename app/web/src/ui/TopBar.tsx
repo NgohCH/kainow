@@ -39,7 +39,7 @@ export function SpendMeter({ spend, hash, isAdmin, className, outside }: { spend
   if (!spend) return null;
   const title = 'Counted from the start of the calendar month, UTC+8';
   if (projectIdFromHash(hash) && usableMeter(spend.meter)) {
-    // The My AI use page is closed to outside members, so the meter is words only for them.
+    // The My AI use page is closed to external partners, so the meter is words only for them.
     if (outside) return <span className={`spend ${className}`} title={title}>{meterText(spend.meter)}</span>;
     return <a className={`spend ${className}`} href="#/my-ai-usage" title={title}>{meterText(spend.meter)}</a>;
   }

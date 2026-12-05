@@ -2,8 +2,8 @@ import { Fragment } from 'react';
 import { outsideTag, personLabel, personSpokenName, type NamedPerson, type PersonMark } from '../person.ts';
 
 /**
- * A person's name wherever a project names one. An outside member reads "Name · Outside · domain" in text (never colour
- * alone) and is heard as "Name, outside member, domain"; a person from the organisation is the name alone.
+ * A person's name wherever a project names one. An external partner reads "Name · External Partner · domain" in text (never colour
+ * alone) and is heard as "Name, external partner, domain"; a person from the organisation is the name alone.
  */
 export function PersonName({ person }: { person: NamedPerson }) {
   if (person.outside !== true) return <>{person.displayName}</>;

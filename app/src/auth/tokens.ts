@@ -24,7 +24,7 @@ export interface AuthUser {
   email: string;
   displayName: string;
   role: string;
-  /** True for an outside member: an account made for an address that was not on an approved domain (spec 4.1). */
+  /** True for an external partner: an account made for an address that was not on an approved domain (spec 4.1). */
   outside: boolean;
 }
 

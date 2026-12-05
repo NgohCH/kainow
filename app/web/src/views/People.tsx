@@ -35,7 +35,7 @@ function ActPanel({ act, onDone, onCancel }: { act: Act; onDone: () => Promise<v
   const [busy, setBusy] = useState(false);
   const { person } = act;
   const outside = person.outside === true;
-  const what = act.kind === 'mark' ? (outside ? `Change ${person.displayName} to organisation member` : `Change ${person.displayName} to outside`) : `Unlink the ${identityWord(act.provider)} account of ${person.displayName}`;
+  const what = act.kind === 'mark' ? (outside ? `Change ${person.displayName} to organisation member` : `Change ${person.displayName} to external partner`) : `Unlink the ${identityWord(act.provider)} account of ${person.displayName}`;
   async function run(e: FormEvent) {
     e.preventDefault();
     setError(null);
@@ -155,8 +155,8 @@ export function People({ meId }: { meId: string }) {
       cell: (p) =>
         p.outside ? (
           <>
-            <span aria-hidden="true">Outside · {p.email.split('@')[1]}</span>
-            <span className="visually-hidden">Outside member, {p.email.split('@')[1]}</span>
+            <span aria-hidden="true">External Partner · {p.email.split('@')[1]}</span>
+            <span className="visually-hidden">External partner, {p.email.split('@')[1]}</span>
           </>
         ) : (
           'Organisation'

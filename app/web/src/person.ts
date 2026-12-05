@@ -7,25 +7,25 @@ export interface PersonMark {
 }
 export type NamedPerson = { displayName: string } & PersonMark;
 
-/** Visible text: "Jane Tan · Outside · partnerco.example"; a person from the organisation is the name alone. */
+/** Visible text: "Jane Tan · External Partner · partnerco.example"; a person from the organisation is the name alone. */
 export function personLabel(p: NamedPerson): string {
   if (p.outside !== true) return p.displayName;
-  return p.outsideDomain ? `${p.displayName} · Outside · ${p.outsideDomain}` : `${p.displayName} · Outside`;
+  return p.outsideDomain ? `${p.displayName} · External Partner · ${p.outsideDomain}` : `${p.displayName} · External Partner`;
 }
 
-/** What a screen reader hears: "Jane Tan, outside member, partnerco.example". */
+/** What a screen reader hears: "Jane Tan, external partner, partnerco.example". */
 export function personSpokenName(p: NamedPerson): string {
   if (p.outside !== true) return p.displayName;
-  return p.outsideDomain ? `${p.displayName}, outside member, ${p.outsideDomain}` : `${p.displayName}, outside member`;
+  return p.outsideDomain ? `${p.displayName}, external partner, ${p.outsideDomain}` : `${p.displayName}, external partner`;
 }
 
 /**
- * The mark alone, for a name the page cannot wrap (a quoted phrase, a stored location): "Outside · partnerco.example",
- * heard as "outside member, partnerco.example"; null for a person from the organisation.
+ * The mark alone, for a name the page cannot wrap (a quoted phrase, a stored location): "External Partner · partnerco.example",
+ * heard as "external partner, partnerco.example"; null for a person from the organisation.
  */
 export function outsideTag(m: PersonMark): { text: string; spoken: string } | null {
   if (m.outside !== true) return null;
-  return m.outsideDomain ? { text: `Outside · ${m.outsideDomain}`, spoken: `outside member, ${m.outsideDomain}` } : { text: 'Outside', spoken: 'outside member' };
+  return m.outsideDomain ? { text: `External Partner · ${m.outsideDomain}`, spoken: `external partner, ${m.outsideDomain}` } : { text: 'External Partner', spoken: 'external partner' };
 }
 
 /** A name sent as a plain string with sibling `<field>Outside` / `<field>OutsideDomain` keys, read as one person. */
@@ -39,11 +39,11 @@ export function markOfField(source: object, field: string): { displayName: strin
 }
 
 export const SHARING_NOTICE = {
-  lead: 'This project includes outside members.',
+  lead: 'This project includes external partners.',
   body: 'People from other organisations will be able to read this. Choose Restricted if they should not.',
 } as const;
 
-/** The notice shows only while the project's response says it includes outside members (spec 4.6). */
+/** The notice shows only while the project's response says it includes external partners (spec 4.6). */
 export const showSharingNotice = (project: { includesOutsideMembers?: boolean } | null | undefined): boolean => project?.includesOutsideMembers === true;
 
 /** The People tab's phone-check line (spec 6.5). "Not reported" means the provider did not say, not that there is no phone check. */
@@ -53,9 +53,9 @@ export const secondCheckText = (c: 'confirmed' | 'not_reported'): string =>
 /** What the invite form says before sending, for an address that is not on an approved domain (spec 5.2). */
 export const OUTSIDE_INVITE_NOTICE = {
   lead: 'This person is outside your organisation.',
-  body: 'They will join as an outside Member: they see this project like any Member and nothing else in Kainow.',
+  body: 'They will join as an external partner: they see this project like any Member and nothing else in Kainow.',
 } as const;
-export const OUTSIDE_NOT_ALLOWED = 'That address is not in an eligible organisation domain. Outside members are not allowed in this organisation.';
+export const OUTSIDE_NOT_ALLOWED = 'That address is not in an eligible organisation domain. External partners are not allowed in this organisation.';
 
 export interface AddressCheck { outside: boolean; allowed: boolean }
 

@@ -4,14 +4,14 @@
 
 ## What this is for
 
-Kainow has no passwords of its own. You sign in with an account you already have: your organisation's Microsoft account if you work for the organisation, or a Microsoft or Google account if you are an **outside member** (someone from another organisation invited to a project). Emailed sign-in codes are kept for first-time setup and for Administrator recovery, and for everyone until an Administrator turns everyday emailed codes Off. You first reach Kainow through an invitation to a project (or, for the first Administrator, a setup link). This chapter covers signing in, invitations, how long you stay signed in, and how to sign out.
+Kainow has no passwords of its own. You sign in with an account you already have: your organisation's Microsoft account if you work for the organisation, or a Microsoft or Google account if you are an **external partner** (someone from another organisation invited to a project). Emailed sign-in codes are kept for first-time setup and for Administrator recovery, and for everyone until an Administrator turns everyday emailed codes Off. You first reach Kainow through an invitation to a project (or, for the first Administrator, a setup link). This chapter covers signing in, invitations, how long you stay signed in, and how to sign out.
 
 ## Which way to sign in
 
 | You are | Sign in with |
 | --- | --- |
 | From the organisation (staff) | **Sign in with Microsoft**, using your organisation's own Microsoft account |
-| An outside member | **Sign in with Microsoft** or **Sign in with Google**, using the account for the address you were invited on |
+| An external partner | **Sign in with Microsoft** or **Sign in with Google**, using the account for the address you were invited on |
 | The first Administrator, during setup | The emailed code from the setup link |
 | An Administrator restoring access | The emailed code from the recovery link |
 
@@ -30,9 +30,9 @@ The first time, Kainow links your Kainow account to that Microsoft account. From
 
 Staff always sign in with the organisation's Microsoft account. Choosing **Sign in with Google**, or a Microsoft account from another organisation, is refused with "Use your organisation's Microsoft account."
 
-## Signing in as an outside member
+## Signing in as an external partner
 
-An outside member signs in with **Microsoft** (a work, school or personal account) or **Google**: the account that uses the **email address you were invited on**. Outside members never sign in with an emailed code, so the invitation page does not offer one.
+An external partner signs in with **Microsoft** (a work, school or personal account) or **Google**: the account that uses the **email address you were invited on**. External partners never sign in with an emailed code, so the invitation page does not offer one.
 
 1. Choose **Sign in with Microsoft** or **Sign in with Google**.
 2. Sign in at Microsoft or Google with the account for your invited address, including any phone check your account asks for.
@@ -117,10 +117,10 @@ Kainow sends you back to the sign-in page with one of these messages. None of th
 
 ## Accepting an invitation to a project
 
-Everyone except Administrators joins Kainow through a project invitation. People at your organisation's email domains can be invited to any role. While the Administrator allows outside members, people from other organisations can be invited too, as Members only (see [People and roles](15-people-and-roles.md)).
+Everyone except Administrators joins Kainow through a project invitation. People at your organisation's email domains can be invited to any role. While the Administrator allows external partners, people from other organisations can be invited too, as Members only (see [People and roles](15-people-and-roles.md)).
 
 1. Open the invitation email and follow its link. The **Invitation** page says which project, which role, from when and (if set) until when, and when the invitation expires. The invitation email to an outside address also explains, step by step, how to sign in with a Google or Microsoft account that uses that address, including how to make one for an address whose email is not run by Google or Microsoft (see [If your email is not run by Google or Microsoft](#if-your-email-is-not-run-by-google-or-microsoft)).
-2. If you are not signed in, Kainow asks you to sign in with the address the invitation was sent to: with Microsoft (staff), or with Microsoft or Google (outside members). A new person's account is made the first time they sign in.
+2. If you are not signed in, Kainow asks you to sign in with the address the invitation was sent to: with Microsoft (staff), or with Microsoft or Google (external partners). A new person's account is made the first time they sign in.
 3. Choose **Accept** or **Decline**.
    - Accepted, and the role starts today: the project opens.
    - Accepted, and the role starts later: "Accepted. Your role starts on …; the project will appear then."

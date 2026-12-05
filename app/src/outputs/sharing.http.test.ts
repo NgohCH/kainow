@@ -550,7 +550,7 @@ describe('folder sharing kept in step with readers', { skip: SKIP_NO_DB }, () =>
       ]);
     }
     assert.equal((await c.ada.request('GET', url(`/${out}`))).body.notShared, undefined, 'a Member does not see it');
-    // Each person named carries the outside mark (D147 known issue (i), fixed): an outside member's line reads "Outside".
+    // Each person named carries the outside mark (D147 known issue (i), fixed): an external partner's line reads "External Partner".
     await t.pool.query(`UPDATE users SET outside = true WHERE id = $1`, [people.nobody]);
     const marks = (await c.pm.request('GET', url(`/${out}`))).body.notShared.map((x: { person: { id: string; outside: boolean; outsideDomain: string | null } }) => [
       x.person.id,

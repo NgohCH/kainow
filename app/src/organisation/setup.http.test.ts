@@ -33,10 +33,10 @@ describe('setup invitation', { skip: SKIP_NO_DB }, () => {
     }
   };
 
-  test('a setup link is refused for an outside member, who can never be an Administrator', async () => {
+  test('a setup link is refused for an external partner, who can never be an Administrator', async () => {
     const id = await seedUser(t.pool, 'vendor@example.org');
     await t.pool.query(`UPDATE users SET outside = true WHERE id = $1`, [id]);
-    assert.equal(await refusal(issue('vendor@example.org')), 'Outside members can only be Members.');
+    assert.equal(await refusal(issue('vendor@example.org')), 'External partners can only be Members.');
     assert.equal((await t.pool.query(`SELECT 1 FROM setup_invitations`)).rowCount, 0);
   });
 

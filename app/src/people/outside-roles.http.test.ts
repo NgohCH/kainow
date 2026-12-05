@@ -6,9 +6,9 @@ import { type Client, type TestApp, startTestApp } from '../testing/http';
 import { seedDepartment, seedProject, seedUser } from '../testing/projects';
 import { allowExampleDomain, markParent } from '../testing/sub-projects';
 
-const ONLY_MEMBERS = 'Outside members can only be Members.';
+const ONLY_MEMBERS = 'External partners can only be Members.';
 
-describe('outside members hold only the Member role', { skip: SKIP_NO_DB }, () => {
+describe('external partners hold only the Member role', { skip: SKIP_NO_DB }, () => {
   let t: TestApp;
   let admin: Client;
   let adminId: string;
@@ -36,7 +36,7 @@ describe('outside members hold only the Member role', { skip: SKIP_NO_DB }, () =
   const refused = (r: { status: number; body: any }) => assert.deepEqual([r.status, r.body.message], [403, ONLY_MEMBERS], JSON.stringify(r.body));
 
   for (const role of ['pm', 'deputy_pm', 'owner', 'sponsor']) {
-    test(`appointing an outside member as ${role} is refused`, async () => {
+    test(`appointing an external partner as ${role} is refused`, async () => {
       // Who may appoint differs by role: an Administrator appoints a Project Manager or Owner, the Owner the others.
       const by = role === 'pm' || role === 'owner' ? admin : await t.signIn('owner@example.org');
       refused(await by.request('POST', `/projects/${projectId}/members`, { userId: ids.out, role, startsOn: '2026-11-09' }));
@@ -44,7 +44,7 @@ describe('outside members hold only the Member role', { skip: SKIP_NO_DB }, () =
     });
   }
 
-  test('appointing an outside member as a Member is still allowed', async () => {
+  test('appointing an external partner as a Member is still allowed', async () => {
     const owner = await t.signIn('owner@example.org');
     const r = await owner.request('POST', `/projects/${projectId}/members`, { userId: ids.out, role: 'member', startsOn: '2026-11-09' });
     assert.equal(r.status, 201, JSON.stringify(r.body));
@@ -53,13 +53,13 @@ describe('outside members hold only the Member role', { skip: SKIP_NO_DB }, () =
   test('a handover to an outside address is refused', async () => {
     const pm = await t.signIn('pm@example.org');
     const r = await pm.request('POST', `/projects/${projectId}/handover`, { email: 'out@partnerco.example', outgoingRole: 'member' });
-    assert.equal(r.status, 400, 'refused while outside members are not allowed');
+    assert.equal(r.status, 400, 'refused while external partners are not allowed');
     await t.pool.query(`UPDATE sign_in_settings SET outside_members_allowed = true`);
     const again = await pm.request('POST', `/projects/${projectId}/handover`, { email: 'out@partnerco.example', outgoingRole: 'member' });
     assert.deepEqual([again.status, again.body.message], [400, ONLY_MEMBERS], JSON.stringify(again.body));
   });
 
-  test('Audit and Oversight grant requests for an outside member are refused', async () => {
+  test('Audit and Oversight grant requests for an external partner are refused', async () => {
     const owner = await t.signIn('owner@example.org');
     for (const kind of ['audit', 'oversight']) {
       refused(await owner.request('POST', `/projects/${projectId}/grants`, { userId: ids.out, kind, purpose: 'Review', scope: 'Everything', startsOn: '2026-11-09' }));
@@ -67,27 +67,27 @@ describe('outside members hold only the Member role', { skip: SKIP_NO_DB }, () =
     assert.equal((await t.pool.query(`SELECT 1 FROM access_grants`)).rowCount, 0);
   });
 
-  test('a leadership grant for an outside member is refused', async () => {
+  test('a leadership grant for an external partner is refused', async () => {
     refused(await admin.request('POST', '/admin/leadership-grants', { userId: ids.out, scope: { kind: 'organisation' }, startsOn: '2026-11-09', reason: 'Oversight' }));
     assert.equal((await t.pool.query(`SELECT 1 FROM leadership_grants`)).rowCount, 0);
   });
 
-  test('designating an outside member as a security reviewer is refused', async () => {
+  test('designating an external partner as a security reviewer is refused', async () => {
     refused(await admin.request('POST', `/security/reviewers/${ids.out}/designate`, { reason: 'Review' }));
     assert.equal((await t.pool.query(`SELECT security_reviewer FROM users WHERE id = $1`, [ids.out])).rows[0].security_reviewer, false);
   });
 
-  test('making an outside member a storage Administrator is refused', async () => {
+  test('making an external partner a storage Administrator is refused', async () => {
     refused(await admin.request('POST', '/admin/storage/admins', { userId: ids.out, reason: 'Storage' }));
     assert.equal((await t.pool.query(`SELECT 1 FROM storage_admins`)).rowCount, 0);
   });
 
-  test('making an outside member a resource catalogue maintainer is refused', async () => {
+  test('making an external partner a resource catalogue maintainer is refused', async () => {
     refused(await admin.request('POST', '/admin/resources/maintainers', { userId: ids.out, reason: 'Catalogue' }));
     assert.equal((await t.pool.query(`SELECT 1 FROM resource_catalogue_maintainers`)).rowCount, 0);
   });
 
-  test('marking an outside member as a sub-project lead is refused', async () => {
+  test('marking an external partner as a sub-project lead is refused', async () => {
     const dept = await seedDepartment(t.pool, 'Registry');
     const parent = await seedProject(t.pool, { status: 'active', name: 'Parent', departmentId: dept, members: [{ userId: ids.pm, role: 'pm' }, { userId: ids.owner, role: 'owner' }] });
     await markParent(t.pool, parent);
@@ -138,7 +138,7 @@ describe('outside members hold only the Member role', { skip: SKIP_NO_DB }, () =
     // Marked outside after signing in, so the session is still live; the guard must hold whatever got them this far.
     await t.pool.query(`UPDATE users SET outside = true WHERE id = $1`, [o]);
     const r = await c.request('POST', '/projects', { name: 'New', purpose: 'p', owningDepartmentId: dept });
-    assert.deepEqual([r.status, r.body.message], [403, 'Outside members cannot use this.'], JSON.stringify(r.body));
+    assert.deepEqual([r.status, r.body.message], [403, 'External partners cannot use this.'], JSON.stringify(r.body));
     assert.equal((await t.pool.query(`SELECT 1 FROM memberships WHERE user_id = $1`, [o])).rowCount, 0);
   });
 });
@@ -171,7 +171,7 @@ describe('changing the mark and unlinking', { skip: SKIP_NO_DB }, () => {
   test('changing a person to outside is refused while they hold a Deputy role, naming the role', async () => {
     const r = await mark(personId, true);
     assert.equal(r.status, 409);
-    assert.match(r.body.message, /outside members cannot hold: Deputy Project Manager in Apollo\./);
+    assert.match(r.body.message, /external partners cannot hold: Deputy Project Manager in Apollo\./);
     assert.equal((await t.pool.query(`SELECT outside FROM users WHERE id = $1`, [personId])).rows[0].outside, false);
   });
 
@@ -187,7 +187,7 @@ describe('changing the mark and unlinking', { skip: SKIP_NO_DB }, () => {
     assert.equal(r.status, 409);
     assert.equal(
       r.body.message,
-      'This person holds roles that outside members cannot hold: security reviewer, storage Administrator, resource catalogue maintainer, Sponsor in Apollo, leadership grant.',
+      'This person holds roles that external partners cannot hold: security reviewer, storage Administrator, resource catalogue maintainer, Sponsor in Apollo, leadership grant.',
     );
     assert.match((await mark(adminId, true)).body.message, /Enterprise Administrator/);
   });

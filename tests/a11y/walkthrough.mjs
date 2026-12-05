@@ -900,13 +900,13 @@ export async function ganttWalk({ base, db, api, must, check, wide, narrow, user
 }
 
 /**
- * Outside members and sign-in with Microsoft or Google (D147 to D151), with the fake OpenID provider standing in for both
+ * External partners and sign-in with Microsoft or Google (D147 to D151), with the fake OpenID provider standing in for both
  * (KAINOW_DEV_OIDC_ISSUER; `tests/fake-oidc-serve.mjs`). Signed out, in Light (pages before sign-in have no Dark): the
  * sign-in page with its three choices, the emailed-code form, two refused sign-ins, an outside invitation and the
  * link-code form. Then, in Light and Dark, the Administrator's Sign-in settings (with a Google test result), Access
- * settings with the Outside members box and its Off preview, Administrators and people with the Outside mark and its
+ * settings with the External partners box and its Off preview, Administrators and people with the External Partner mark and its
  * Change and Unlink panels, a project's People tab and invite form with the outside notice, the sharing notice and an
- * outside member's tasks; and the outside member's own Home with the first-sign-in notice, project, Work tab, Projects,
+ * external partner's tasks; and the external partner's own Home with the first-sign-in notice, project, Work tab, Projects,
  * My profile and side menu. `newWindow(width, cookie?)` gives a watched page in a context of its own (signed out when no
  * cookie is given); `readLog()` the API and worker logs together.
  */
@@ -914,7 +914,7 @@ export async function outsideWalk({ base, db, api, must, check, wide, narrow, ne
   const { say, settle, text, sees, press, fill, both } = helpers({ base, db, check, wide, narrow });
   const ORG = '11111111-2222-3333-4444-555555555555';
   const OTHER_TENANT = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
-  const reason = 'Access check of sign-in and outside members';
+  const reason = 'Access check of sign-in and external partners';
   /** `<sub>|<email>|<tid>|<amr csv>|<email_verified>`: who the fake provider signs in. */
   const hint = (sub, email, tid = '', amr = '', verified = '') => [sub, email, tid, amr, verified].join('|');
   const ADMIN = 'a11y' + '@example.org';
@@ -927,7 +927,7 @@ export async function outsideWalk({ base, db, api, must, check, wide, narrow, ne
   must('microsoft secret', await api('PUT', '/admin/sign-in/microsoft/secret', { clientSecret: 'dummy-microsoft-secret-for-the-access-check', reason }));
   must('google', await api('PUT', '/admin/sign-in/google', { clientId: '1234567890-access.apps.googleusercontent.com', reason }));
   must('google secret', await api('PUT', '/admin/sign-in/google/secret', { clientSecret: 'dummy-google-secret-for-the-access-check', reason }));
-  must('outside members on', await api('PUT', '/admin/outside-members', { allowed: true, reason }));
+  must('external partners on', await api('PUT', '/admin/outside-members', { allowed: true, reason }));
 
   /** At the fake provider's form: approve as `login` and wait to be back in Kainow. */
   const approveAs = async (page, login) => {
@@ -1029,7 +1029,7 @@ export async function outsideWalk({ base, db, api, must, check, wide, narrow, ne
   await accepting.page.waitForFunction((id) => location.hash === `#/projects/${id}`, { timeout: 8000 }, project.id);
   await settle(accepting.page);
   const janeCookie = (await accepting.page.cookies()).find((c) => c.name === 'kainow_session');
-  say(janeCookie, 'no session after the outside member signed in');
+  say(janeCookie, 'no session after the external partner signed in');
   await accepting.close();
   const cookieJane = `kainow_session=${janeCookie.value}`;
   const meJane = await fetch(`${base}/auth/me`, { headers: { cookie: cookieJane } }).then((r) => r.json());
@@ -1039,8 +1039,8 @@ export async function outsideWalk({ base, db, api, must, check, wide, narrow, ne
   // The walls (spec 4.4): only her project, and an organisation-wide list is refused.
   const listed = await (await janeApi('GET', '/projects')).json();
   const names = (listed.projects ?? listed).map((p) => p.name);
-  say(names.length === 1 && names[0] === 'Partner delivery', `the outside member sees projects ${JSON.stringify(names)}`);
-  say((await janeApi('GET', '/departments')).status === 403, 'GET /departments is not refused to an outside member');
+  say(names.length === 1 && names[0] === 'Partner delivery', `the external partner sees projects ${JSON.stringify(names)}`);
+  say((await janeApi('GET', '/departments')).status === 403, 'GET /departments is not refused to an external partner');
   // Her work, so the Work tab and Home have something, and the Administrator sees her mark on a task.
   for (const [title, due, status] of [['Translate the catalogue', 6, 'in_progress'], ['Check the partner glossary', 12, 'not_started']]) {
     await db.query(`insert into tasks (id, project_id, depth, title, assignee_id, due_on, status, authorised_by, authorised_at) values ($1, $2, 0, $3, $4, ${TODAY} + $5::int, $6, $7, now())`, [randomUUID(), project.id, title, janeId, due, status, user]);
@@ -1075,15 +1075,15 @@ export async function outsideWalk({ base, db, api, must, check, wide, narrow, ne
     });
     await both(`${scheme}, Sign-in settings, Microsoft box open`, '#/settings/sign-in', opener('microsoft'));
     await both(`${scheme}, Sign-in settings, everyday emailed codes box open`, '#/settings/sign-in', opener('codes'));
-    await both(`${scheme}, Access settings, Outside members box open`, '#/access-settings', opener('outside'));
-    await both(`${scheme}, Access settings, Outside members turned Off (the preview)`, '#/access-settings', async (page) => {
+    await both(`${scheme}, Access settings, External partners box open`, '#/access-settings', opener('outside'));
+    await both(`${scheme}, Access settings, External partners turned Off (the preview)`, '#/access-settings', async (page) => {
       await opener('outside')(page);
-      await fill(page, 'Allow outside members', false, 'main form[aria-label="Outside members"]');
+      await fill(page, 'Allow external partners', false, 'main form[aria-label="External partners"]');
       await sees(page, 'What turning it Off does');
       await page.waitForFunction(() => !document.querySelector('main #outside-preview')?.parentElement.querySelector('.loading'), { timeout: 8000 });
     });
-    await both(`${scheme}, Administrators and people with the Outside mark`, '#/people', (page) => sees(page, 'Outside · partnerco.example'));
-    await both(`${scheme}, Administrators and people, Change panel (an outside member)`, '#/people', async (page) => {
+    await both(`${scheme}, Administrators and people with the External Partner mark`, '#/people', (page) => sees(page, 'External Partner · partnerco.example'));
+    await both(`${scheme}, Administrators and people, Change panel (an external partner)`, '#/people', async (page) => {
       await pressNamed(page, 'whether Jane Tan is outside');
       await sees(page, 'Change Jane Tan to organisation member');
     });
@@ -1091,16 +1091,16 @@ export async function outsideWalk({ base, db, api, must, check, wide, narrow, ne
       await pressNamed(page, 'the Google account of Jane Tan');
       await sees(page, 'Unlink the Google account of Jane Tan');
     });
-    await both(`${scheme}, project People tab with the Outside mark`, `#/projects/${project.id}/people`, (page) => sees(page, 'Outside'));
+    await both(`${scheme}, project People tab with the External Partner mark`, `#/projects/${project.id}/people`, (page) => sees(page, 'External Partner'));
     await both(`${scheme}, invite form showing the outside notice`, `#/projects/${project.id}/people`, async (page) => {
       await fill(page, 'Work email', 'lee.wong' + '@partnerco.example', 'main form[aria-label="Invite someone"]');
       await sees(page, 'This person is outside your organisation.');
     });
     await both(`${scheme}, new discussion thread with the sharing notice`, `#/projects/${project.id}/discussion`, async (page) => {
       await press(page, 'New thread');
-      await sees(page, 'This project includes outside members.');
+      await sees(page, 'This project includes external partners.');
     });
-    await both(`${scheme}, Work tab with an outside member's tasks`, `#/projects/${project.id}/work`, (page) => sees(page, 'Jane Tan'));
+    await both(`${scheme}, Work tab with an external partner's tasks`, `#/projects/${project.id}/work`, (page) => sees(page, 'Jane Tan'));
   }
   must('light', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false }));
 
@@ -1109,38 +1109,38 @@ export async function outsideWalk({ base, db, api, must, check, wide, narrow, ne
   const j = helpers({ base, db, check, wide: janeWide.page, narrow: janeNarrow.page });
   const janePrefs = async (theme, seen) => {
     const r = await janeApi('PUT', '/me/preferences', { theme, accent: 'red', accentChosen: theme !== 'light', notices: { secondCheck: seen } });
-    say(r.ok, `the outside member's preferences were not saved (${r.status})`);
+    say(r.ok, `the external partner's preferences were not saved (${r.status})`);
   };
   const walls = async (page) => {
     const menu = await page.$eval('nav.side-menu', (e) => e.textContent);
-    say(!/Organisation|Administration|Analytics|Settings|Leadership/.test(menu), `the outside member's side menu offers more than their work: ${menu}`);
-    say(menu.includes('Partner delivery'), `the outside member's side menu does not list their project: ${menu}`);
+    say(!/Organisation|Administration|Analytics|Settings|Leadership/.test(menu), `the external partner's side menu offers more than their work: ${menu}`);
+    say(menu.includes('Partner delivery'), `the external partner's side menu does not list their project: ${menu}`);
   };
   for (const scheme of ['Light', 'Dark']) {
     const theme = scheme === 'Dark' ? 'dark' : 'light';
     await janePrefs(theme, false);
-    await j.both(`${scheme}, outside member: Home with the first-sign-in notice`, '#/', (page) => j.sees(page, '2-step verification', 'body'));
+    await j.both(`${scheme}, external partner: Home with the first-sign-in notice`, '#/', (page) => j.sees(page, '2-step verification', 'body'));
     await janePrefs(theme, false);
-    await j.both(`${scheme}, outside member: the notice dismissed (focus on the page heading)`, '#/', async (page) => {
+    await j.both(`${scheme}, external partner: the notice dismissed (focus on the page heading)`, '#/', async (page) => {
       await j.press(page, 'Got it', 'body');
       await wait(300);
       say(!(await page.$('.second-check-notice')), 'the first-sign-in notice did not close');
       await janePrefs(theme, false);
     });
     await janePrefs(theme, true);
-    await j.both(`${scheme}, outside member: Home`, '#/', walls);
-    await j.both(`${scheme}, outside member: project page`, `#/projects/${project.id}`, (page) => j.sees(page, 'Partner delivery'));
-    await j.both(`${scheme}, outside member: Work tab`, `#/projects/${project.id}/work`, (page) => j.sees(page, 'Check the partner glossary'));
-    await j.both(`${scheme}, outside member: Projects (theirs only, no New project)`, '#/projects', async (page) => {
+    await j.both(`${scheme}, external partner: Home`, '#/', walls);
+    await j.both(`${scheme}, external partner: project page`, `#/projects/${project.id}`, (page) => j.sees(page, 'Partner delivery'));
+    await j.both(`${scheme}, external partner: Work tab`, `#/projects/${project.id}/work`, (page) => j.sees(page, 'Check the partner glossary'));
+    await j.both(`${scheme}, external partner: Projects (theirs only, no New project)`, '#/projects', async (page) => {
       await j.sees(page, 'Partner delivery');
-      say(!(await text(page)).includes('New project'), 'an outside member is offered New project');
+      say(!(await text(page)).includes('New project'), 'an external partner is offered New project');
     });
-    await j.both(`${scheme}, outside member: My profile (no department)`, '#/me');
+    await j.both(`${scheme}, external partner: My profile (no department)`, '#/me');
     await j.open(janeNarrow.page, '#/');
     await janeNarrow.page.click('#menu-toggle');
     await wait(300);
     await walls(janeNarrow.page);
-    await check(`narrow: ${scheme}, outside member: side menu opened`, janeNarrow.page);
+    await check(`narrow: ${scheme}, external partner: side menu opened`, janeNarrow.page);
   }
   await janePrefs('light', true);
   await janeWide.close();

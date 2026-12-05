@@ -123,7 +123,7 @@ function flagsFor(p: Row): string[] {
 }
 
 /** The project list (spec 7.4, D138): a count by state as filters, the current projects, then History (Deferred and Closed), a new-project form, and for administrators every project's role holders. */
-export function Projects({ isAdmin, outside = false, history, hash = '#/projects' }: { isAdmin: boolean; /** An outside member creates no project (spec 4.2). */ outside?: boolean; history: { archived: boolean } | null; hash?: string }) {
+export function Projects({ isAdmin, outside = false, history, hash = '#/projects' }: { isAdmin: boolean; /** An external partner creates no project (spec 4.2). */ outside?: boolean; history: { archived: boolean } | null; hash?: string }) {
   const query = parseRoute(hash).query.toString();
   const filter = useMemo(() => projectsFilter(new URLSearchParams(query)), [query]);
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);

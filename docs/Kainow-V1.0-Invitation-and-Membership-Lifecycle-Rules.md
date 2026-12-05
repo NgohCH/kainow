@@ -21,12 +21,12 @@ Invitation and membership statuses are separate. An invitation can be Accepted w
 
 - Invitations to the organisation's own people need an address on an approved organisational email domain.
 - The Enterprise Administrator decides eligibility questions and exceptions for the organisation's own people.
-- **Outside members (D147, D148; supersedes the earlier same-organisation limit for them).** An Enterprise Administrator may turn on "Allow outside members" (C123, Off by default, changed with a reason). While it is On, people outside the approved domains, on any valid address including public mail services, may be invited as outside Members.
-  - An outside member may hold only the Member role, in an ordinary project or a sub-project. Every other appointment or grant is refused: "Outside members can only be Members." This covers Project Manager (including handover), Deputy, Owner, Sponsor, leadership and sub-project lead, Audit, Oversight and leadership-summary grants, Enterprise Administrator, security reviewer, storage Administrator and resource catalogue maintainer.
-  - An outside member cannot create or duplicate projects and has no department.
+- **External partners (D147, D148; supersedes the earlier same-organisation limit for them).** An Enterprise Administrator may turn on "Allow external partners" (C123, Off by default, changed with a reason). While it is On, people outside the approved domains, on any valid address including public mail services, may be invited as external partners (Member role only).
+  - An external partner may hold only the Member role, in an ordinary project or a sub-project. Every other appointment or grant is refused: "External partners can only be Members." This covers Project Manager (including handover), Deputy, Owner, Sponsor, leadership and sub-project lead, Audit, Oversight and leadership-summary grants, Enterprise Administrator, security reviewer, storage Administrator and resource catalogue maintainer.
+  - An external partner cannot create or duplicate projects and has no department.
   - An existing account's outside mark decides, not the domain: adding or removing an approved domain changes no one. The mark is set when the account is made and only an Enterprise Administrator changes it.
-  - While Off, an invitation to an address outside the approved domains is refused: "That address is not in an eligible organisation domain. Outside members are not allowed in this organisation."
-  - Turning it Off stops new outside invitations, and open outside invitations can no longer be accepted. Existing outside members keep their memberships; their project's leaders remove them through the ordinary revoke action if they wish.
+  - While Off, an invitation to an address outside the approved domains is refused: "That address is not in an eligible organisation domain. External partners are not allowed in this organisation."
+  - Turning it Off stops new outside invitations, and open outside invitations can no longer be accepted. Existing external partners keep their memberships; their project's leaders remove them through the ordinary revoke action if they wish.
 - Acceptance rechecks organisational eligibility and applicable role restrictions. For an outside invitation it rechecks the switch, that the account is not disabled and that the role is still Member; it does not check the approved domains.
 - Sign-in is passwordless. No product password is created or stored.
 
@@ -65,13 +65,13 @@ A pending invitation is not an Active membership. A Deferred or Closed project d
 - Future-dated membership remains Scheduled until its start date.
 - Acceptance rechecks eligibility and role restrictions, including applicable small-team role combinations and separation requirements.
 
-### Inviting an outside member
+### Inviting an external partner
 
-- While "Allow outside members" is On, a Project Manager, Owner or Sponsor (the people who invite Members) may invite any valid address as an outside Member. The same holds when assigning a task triggers an invitation (D05).
-- When the typed address is not on an approved domain, the form says before sending: "This person is outside your organisation. They will join as an outside Member: they see this project like any Member and nothing else in Kainow." Only the Member role is offered.
+- While "Allow external partners" is On, a Project Manager, Owner or Sponsor (the people who invite Members) may invite any valid address as an external partner (Member role only). The same holds when assigning a task triggers an invitation (D05).
+- When the typed address is not on an approved domain, the form says before sending: "This person is outside your organisation. They will join as an external partner: they see this project like any Member and nothing else in Kainow." Only the Member role is offered.
 - The invitation email says which organisation invited them, names the project and explains: "Sign in with a Microsoft or Google account that uses this email address." It links to the sign-in page.
-- Outside members sign in only with Microsoft or Google, never with an emailed code (D149). The first sign-in links their account to that provider account (D150).
-- Taking an outside member's membership off hold (D29) or extending it (D28) does not depend on the switch. Readmission after revocation needs a fresh invitation, which needs the switch On.
+- External partners sign in only with Microsoft or Google, never with an emailed code (D149). The first sign-in links their account to that provider account (D150).
+- Taking an external partner's membership off hold (D29) or extending it (D28) does not depend on the switch. Readmission after revocation needs a fresh invitation, which needs the switch On.
 - The invitation link passes through the sign-in page's return address, so it can appear in the web server's access logs (see INSTALL.md).
 
 ### Invitation expiry and resending

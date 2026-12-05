@@ -29,7 +29,7 @@ export const failureMessage = (reason: string): string => (Object.hasOwn(MESSAGE
 /**
  * The buttons, in order: Microsoft, Google (when set up), then the emailed code, which shows only while everyday codes
  * are On or on the setup and recovery pages. Until the options are known only the emailed code shows. An invitation to
- * an outside address never offers the emailed code: outside members do not sign in with one.
+ * an outside address never offers the emailed code: external partners do not sign in with one.
  */
 export function signInChoices(options: SignInOptions | null, context: SignInContext, invitation: { outside?: boolean } = {}): SignInChoice[] {
   const out: SignInChoice[] = [];
@@ -68,7 +68,7 @@ export function hashFailure(hash: string): string | null {
 
 export const SECOND_CHECK_NOTICE = "Please make sure your Microsoft or Google account has 2-step verification turned on. It protects this project's information.";
 
-/** The first-sign-in notice of an outside member, until they have seen it. */
+/** The first-sign-in notice of an external partner, until they have seen it. */
 export const mustShowSecondCheckNotice = (user: { outside?: boolean }, prefs: { notices?: { secondCheck?: boolean } }): boolean =>
   user.outside === true && prefs.notices?.secondCheck !== true;
 

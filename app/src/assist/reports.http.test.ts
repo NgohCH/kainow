@@ -231,13 +231,13 @@ describe('draft reports and specifications', { skip: SKIP_NO_DB }, () => {
     const id = await drafted(ada, { sourceIds: [pump] });
     const v = (await view(ada, id)).body;
     assert.deepEqual([v.requestedBy.displayName, v.requestedBy.outside, v.requestedBy.outsideDomain], ['Ada Lim', true, 'example.org']);
-    assert.match(v.current.body, /Drafted by AI for Ada Lim · Outside · example\.org on 2026-11-09/);
+    assert.match(v.current.body, /Drafted by AI for Ada Lim · External Partner · example\.org on 2026-11-09/);
     assert.deepEqual([v.current.createdBy.outside, v.current.createdBy.outsideDomain], [true, 'example.org']);
     const row = (await ada.request('GET', `/projects/${project}/reports`)).body.items.find((d: { id: string }) => d.id === id);
     assert.deepEqual([row.requestedBy.outside, row.requestedBy.outsideDomain], [true, 'example.org']);
     const edited = await ada.request('PUT', `/reports/${id}`, { body: '# Pump specification\n\nEdited by hand.', basedOnVersion: 1 });
     assert.equal(edited.status, 200, JSON.stringify(edited.body));
-    assert.equal(edited.body.current.editedByLabel, 'Edited by Ada Lim · Outside · example.org');
+    assert.equal(edited.body.current.editedByLabel, 'Edited by Ada Lim · External Partner · example.org');
   });
 
   test('edit creates a human version; stale edit 409', async () => {

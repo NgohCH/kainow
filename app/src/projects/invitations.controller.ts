@@ -23,7 +23,7 @@ export class InvitationsController {
     return this.invitations.invite(who(req), id, body(b));
   }
 
-  /** { email }: whether the address would join as an outside member, and whether the organisation allows that now (the invite form says so before sending). */
+  /** { email }: whether the address would join as an external partner, and whether the organisation allows that now (the invite form says so before sending). */
   @Post('projects/:id/invitations/check')
   @AnySignedInUser()
   @HttpCode(200)

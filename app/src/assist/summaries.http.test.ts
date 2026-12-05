@@ -279,7 +279,7 @@ describe('shareable summaries', { skip: SKIP_NO_DB }, () => {
     assert.equal(again.body.message, 'A shareable summary cannot itself be summarised.');
   });
 
-  test('an outside member is labelled in the name marks and the people the audience covers (D147 known issue (i), fixed)', async () => {
+  test('an external partner is labelled in the name marks and the people the audience covers (D147 known issue (i), fixed)', async () => {
     const original = await boardNote();
     const id = await drafted(dep, original);
     let v = (await view(pm, id)).body;
@@ -294,7 +294,7 @@ describe('shareable summaries', { skip: SKIP_NO_DB }, () => {
     v = (await view(pm, id)).body;
     assert.deepEqual([name().phrase, name().outside, name().outsideDomain], ['Ada Lim', true, 'example.org']);
     assert.deepEqual([ben().outside, ben().outsideDomain], [true, 'example.org']);
-    assert.ok(v.current.body.includes('Ada Lim follows up.') && !v.current.body.includes('Outside'));
+    assert.ok(v.current.body.includes('Ada Lim follows up.') && !v.current.body.includes('External Partner'));
   });
 
   test('approve blocked while a mark is open', async () => {

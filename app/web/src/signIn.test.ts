@@ -86,7 +86,7 @@ test('the signed-in landing and the failure page are read from the hash', () => 
   assert.equal(hashFailure('#/projects?failed=x'), null);
 });
 
-test('an outside member is told about 2-step verification once', () => {
+test('an external partner is told about 2-step verification once', () => {
   assert.equal(mustShowSecondCheckNotice({ outside: true }, { notices: { secondCheck: false } }), true);
   assert.equal(mustShowSecondCheckNotice({ outside: true }, { notices: { secondCheck: true } }), false);
   assert.equal(mustShowSecondCheckNotice({ outside: false }, { notices: { secondCheck: false } }), false);

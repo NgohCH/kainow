@@ -679,7 +679,7 @@ describe('sign in with Microsoft or Google', { skip: SKIP_NO_DB }, () => {
     assert.equal((await me(samCookie)).status, 401);
   });
 
-  test('a waiting link of an invited outsider is refused once outside members are turned Off (review M3)', async () => {
+  test('a waiting link of an invited outsider is refused once external partners are turned Off (review M3)', async () => {
     await microsoft(true);
     await t.pool.query(`UPDATE sign_in_settings SET outside_members_allowed = true`);
     const id = await seedUser(t.pool, 'pat@partnerco.example');

@@ -18,7 +18,7 @@ Everything a person may do in a project comes from the **role** they hold in it.
 | **Sponsor** | Backs the project. Approves proposals and changes, like the Owner. There may be several. |
 | **Member** | Does the work: tasks, notes, proposals. |
 
-An **outside member** (someone from another organisation) can hold only the **Member** role. See [Outside members](#outside-members) below.
+An **external partner** (someone from another organisation) can hold only the **Member** role. See [External partners](#external-partners) below.
 
 Audit and Oversight access is not a role. It lets a named person read the project for a limited time. See [Leadership, Audit and Oversight access](23-leadership-audit-oversight.md).
 
@@ -34,7 +34,7 @@ An Enterprise Administrator holds no role in a project just by being an Administ
 | **Deputy Project Manager** | The Project Manager, the Owner or a Sponsor |
 | **Member** | The Project Manager, the Owner or a Sponsor |
 
-A Deputy cannot invite or appoint anyone. The people who invite Members (the Project Manager, the Owner or a Sponsor) also invite outside members, while the Administrator allows outside members.
+A Deputy cannot invite or appoint anyone. The people who invite Members (the Project Manager, the Owner or a Sponsor) also invite external partners, while the Administrator allows external partners.
 
 ## The People tab
 
@@ -51,7 +51,7 @@ From top to bottom:
 
 "Everyone who holds a role in this project", with these columns:
 
-- **Person**: the name and email. An outside member's name carries "Outside" and their address's domain, for example "Jane Tan · Outside · partnerco.example". The Project Manager, Deputies, the Owner, Sponsors and Administrators also see each person's phone check (see [Outside members](#outside-members)).
+- **Person**: the name and email. An external partner's name carries "External Partner" and their address's domain, for example "Jane Tan · External Partner · partnerco.example". The Project Manager, Deputies, the Owner, Sponsors and Administrators also see each person's phone check (see [External partners](#external-partners)).
 - **Role**. In a sub-project, it may also say **Sub-project lead** or **Shared from the parent project**.
 - **Dates**: "from … to …".
 - **State**:
@@ -81,9 +81,9 @@ People join a project only by invitation. The **Invite someone** box shows when 
    - **Expires on (optional)**.
 2. Choose **Send invitation**.
 
-"The person signs in, then accepts. An outside Member signs in with a Microsoft or Google account that uses this email address. Unless outside members are allowed, only addresses in an eligible organisation domain can be invited."
+"The person signs in, then accepts. An external partner signs in with a Microsoft or Google account that uses this email address. Unless external partners are allowed, only addresses in an eligible organisation domain can be invited."
 
-When the address you type is not on one of the organisation's email domains and outside members are allowed, the form says before sending: "**This person is outside your organisation.** They will join as an outside Member: they see this project like any Member and nothing else in Kainow." Only **Member** is then offered as the role.
+When the address you type is not on one of the organisation's email domains and external partners are allowed, the form says before sending: "**This person is outside your organisation.** They will join as an external partner: they see this project like any Member and nothing else in Kainow." Only **Member** is then offered as the role.
 
 Kainow answers "Invitation sent to …. It expires in seven days." An invitation lasts 7 days by default; an Administrator can set 1 to 30 days. (The message always says seven days.) If the email could not be sent: "The email was not sent. Send again."
 
@@ -114,23 +114,23 @@ A task can be given to someone who is not yet in the project: choose **Invite by
 
 Until they accept and their role is Active, the task shows **Awaiting Membership**, with the invitation's state when there is one, for example **Awaiting Membership (invitation declined)**. The same label shows when the assignee's role has expired, been removed or put On Hold. Meanwhile the assignee cannot start the task; the Project Manager or a Deputy can still complete it.
 
-## Outside members
+## External partners
 
-An **outside member** is someone from another organisation, such as a partner or supplier, invited to a project. Kainow marks every account as either **from the organisation** or **outside**: an account made for an invitation is outside when its address is not on one of the organisation's email domains. Adding or removing a domain later does not change anyone's mark; only an Enterprise Administrator changes it.
+An **external partner** is someone from another organisation, such as a partner or supplier, invited to a project. Kainow marks every account as either **from the organisation** or **external partner**: an account made for an invitation is marked external partner when its address is not on one of the organisation's email domains. Adding or removing a domain later does not change anyone's mark; only an Enterprise Administrator changes it.
 
-Outside members can be invited only while an Enterprise Administrator has turned **Allow outside members** On. While it is Off, an invitation to an outside address is refused.
+External partners can be invited only while an Enterprise Administrator has turned **Allow external partners** On. While it is Off, an invitation to an outside address is refused.
 
-**What they see.** Inside a project where they are an Active Member, an outside member is a Member like any other: they read the discussion, project-wide notes and minutes, tasks, decisions, questions, risks, outputs, resources, the Timeline and the Gantt chart, and do whatever a Member may do. Restricted material includes them only when they are named in its audience. They see **only the projects they belong to**, and nothing organisation-wide: no Leadership, Analytics, resource catalogue or Settings. They cannot create or duplicate projects, and they have no department.
+**What they see.** Inside a project where they are an Active Member, an external partner is a Member like any other: they read the discussion, project-wide notes and minutes, tasks, decisions, questions, risks, outputs, resources, the Timeline and the Gantt chart, and do whatever a Member may do. Restricted material includes them only when they are named in its audience. They see **only the projects they belong to**, and nothing organisation-wide: no Leadership, Analytics, resource catalogue or Settings. They cannot create or duplicate projects, and they have no department.
 
-**Only the Member role.** An outside member can be invited only as a Member, in an ordinary project or a sub-project. Any other appointment (Project Manager, Deputy, Owner, Sponsor, sub-project lead, Audit or Oversight access, Leadership access, Administrator) is refused with "Outside members can only be Members."
+**Only the Member role.** An external partner can be invited only as a Member, in an ordinary project or a sub-project. Any other appointment (Project Manager, Deputy, Owner, Sponsor, sub-project lead, Audit or Oversight access, Leadership access, Administrator) is refused with "External partners can only be Members."
 
-**How they are shown.** Wherever a project names them (the People tab, task assignees, discussion authors, history, audience pickers, invitation lists, proposers and approvers of changes, AI answers and their sources, summaries and report drafts, the "not shared in SharePoint" list on an output, and leadership pages) their name carries "Outside" and their address's domain, for example "Jane Tan · Outside · partnerco.example". Screen readers hear "Jane Tan, outside member, partnerco.example".
+**How they are shown.** Wherever a project names them (the People tab, task assignees, discussion authors, history, audience pickers, invitation lists, proposers and approvers of changes, AI answers and their sources, summaries and report drafts, the "not shared in SharePoint" list on an output, and leadership pages) their name carries "External Partner" and their address's domain, for example "Jane Tan · External Partner · partnerco.example". Screen readers hear "Jane Tan, external partner, partnerco.example".
 
-**The reminder when sharing.** While a project has an outside member (or an open invitation to one), the screens that share something with the whole project show, above the confirm button: "**This project includes outside members.** People from other organisations will be able to read this. Choose Restricted if they should not." It is a reminder only; no extra click is needed. It shows when publishing notes or minutes, starting a meeting or a discussion thread, sharing an AI answer into a thread, approving a summary for the whole project, setting an output Project-wide and approving submitted minutes.
+**The reminder when sharing.** While a project has an external partner (or an open invitation to one), the screens that share something with the whole project show, above the confirm button: "**This project includes external partners.** People from other organisations will be able to read this. Choose Restricted if they should not." It is a reminder only; no extra click is needed. It shows when publishing notes or minutes, starting a meeting or a discussion thread, sharing an AI answer into a thread, approving a summary for the whole project, setting an output Project-wide and approving submitted minutes.
 
-**The phone check.** Outside members sign in with Microsoft or Google (see [Signing in, invitations and your account](02-signing-in.md)). The Project Manager, Deputies, the Owner, Sponsors and Administrators see, under each person who signs in that way, "Phone check: confirmed at last sign-in" or "Phone check: not reported". "Not reported" means Microsoft or Google did not say; it does not mean the person has no phone check. Kainow never refuses a sign-in because of it.
+**The phone check.** External partners sign in with Microsoft or Google (see [Signing in, invitations and your account](02-signing-in.md)). The Project Manager, Deputies, the Owner, Sponsors and Administrators see, under each person who signs in that way, "Phone check: confirmed at last sign-in" or "Phone check: not reported". "Not reported" means Microsoft or Google did not say; it does not mean the person has no phone check. Kainow never refuses a sign-in because of it.
 
-**Removing an outside member** works as for anyone: **Remove** on the People tab. If the Administrator turns outside members Off, existing outside members keep their place until their project's leaders remove them, and open invitations to outside addresses stop working.
+**Removing an external partner** works as for anyone: **Remove** on the People tab. If the Administrator turns external partners Off, existing external partners keep their place until their project's leaders remove them, and open invitations to outside addresses stop working.
 
 ## Changing a role
 
@@ -211,11 +211,11 @@ The defaults (30 days, at most 90) can be changed by an Administrator; the box a
 > **Kainow says:** "That address is not in an eligible organisation domain."\
 > **Who can help:** an Enterprise Administrator, who keeps the organisation's list of email domains.
 
-> **Kainow says:** "That address is not in an eligible organisation domain. Outside members are not allowed in this organisation."\
-> **Why:** the address is outside the organisation, and the Administrator has not allowed outside members.
+> **Kainow says:** "That address is not in an eligible organisation domain. External partners are not allowed in this organisation."\
+> **Why:** the address is outside the organisation, and the Administrator has not allowed external partners.
 
-> **Kainow says:** "Outside members can only be Members."\
-> **Why:** an outside member cannot hold any other role or access.
+> **Kainow says:** "External partners can only be Members."\
+> **Why:** an external partner cannot hold any other role or access.
 
 > **Kainow says:** "An invitation is already waiting; send it again instead."
 

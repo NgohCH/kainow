@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 
-export const OUTSIDE_MEMBERS_ONLY_MEMBERS = 'Outside members can only be Members.';
+export const OUTSIDE_MEMBERS_ONLY_MEMBERS = 'External partners can only be Members.';
 /** Why an admission was refused, so callers can tell the two refusals apart without reading messages. */
 export class AdmissionRefused extends BadRequestException {
   constructor(readonly reason: 'outside_not_allowed' | 'outside_not_member', message: string) {
@@ -9,7 +9,7 @@ export class AdmissionRefused extends BadRequestException {
   }
 }
 
-export const OUTSIDE_NOT_ALLOWED = 'That address is not in an eligible organisation domain. Outside members are not allowed in this organisation.';
+export const OUTSIDE_NOT_ALLOWED = 'That address is not in an eligible organisation domain. External partners are not allowed in this organisation.';
 
 /** True when the address's domain is a live (not removed) approved domain of the organisation. */
 export async function isOrganisationAddress(db: Pool | PoolClient, email: string): Promise<boolean> {
@@ -24,7 +24,7 @@ export async function outsideForNewAccount(db: Pool | PoolClient, email: string)
 }
 
 /**
- * Refuses any appointment other than Member for an outside member. The row is read with a share lock, so a mark change
+ * Refuses any appointment other than Member for an external partner. The row is read with a share lock, so a mark change
  * to outside (which locks it and then looks for roles) cannot slip past an appointment in progress, or the reverse.
  */
 export async function assertNotOutside(db: Pool | PoolClient, userId: string): Promise<void> {
@@ -32,7 +32,7 @@ export async function assertNotOutside(db: Pool | PoolClient, userId: string): P
   if (rows[0]?.outside) throw new ForbiddenException(OUTSIDE_MEMBERS_ONLY_MEMBERS);
 }
 
-/** True while the organisation allows new outside members (spec 5.1). Read on the caller's connection, so it joins its transaction. */
+/** True while the organisation allows new external partners (spec 5.1). Read on the caller's connection, so it joins its transaction. */
 export async function outsideMembersAllowed(db: Pool | PoolClient): Promise<boolean> {
   const { rows } = await db.query<{ outside_members_allowed: boolean }>(`SELECT outside_members_allowed FROM sign_in_settings`);
   return rows[0]?.outside_members_allowed === true;
@@ -59,7 +59,7 @@ export async function admissionCheck(db: Pool | PoolClient, email: string, role:
 const ROLE_NAMES: Record<string, string> = { pm: 'Project Manager', deputy_pm: 'Deputy Project Manager', owner: 'Owner', sponsor: 'Sponsor' };
 
 /**
- * What a person holds now that an outside member cannot (spec 4.1, 4.2), named for the refusal of a change to outside:
+ * What a person holds now that an external partner cannot (spec 4.1, 4.2), named for the refusal of a change to outside:
  * "Enterprise Administrator", "security reviewer", "storage Administrator", "resource catalogue maintainer",
  * "Deputy Project Manager in Apollo", "Audit grant in Apollo", "leadership grant". Anything not revoked counts, an
  * expired role or grant too, because a later date would revive it. Projects are named because only an Enterprise Administrator changes the mark.
@@ -78,7 +78,7 @@ export async function outsideBlockers(db: Pool | PoolClient, userId: string): Pr
     [userId],
   );
   for (const r of roles.rows) out.push(`${ROLE_NAMES[r.role] ?? r.role} in ${r.name}`);
-  // A request not yet answered counts too: approving it would give an outside member the access.
+  // A request not yet answered counts too: approving it would give an external partner the access.
   const grants = await db.query<{ kind: string; name: string }>(
     `SELECT g.kind, p.name FROM access_grants g JOIN projects p ON p.id = g.project_id
       WHERE g.user_id = $1 AND g.revoked_at IS NULL AND g.decision IS DISTINCT FROM 'declined'

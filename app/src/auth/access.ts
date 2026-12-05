@@ -23,9 +23,9 @@ export const RequireAnyAction = (action: Action, ...alsoAllowed: Action[]) =>
   SetMetadata(ACCESS_KEY, { kind: 'action', action, alsoAllowed } satisfies Access);
 
 export const NOT_FOR_OUTSIDE_KEY = 'kainow:not-for-outside';
-export const NOT_FOR_OUTSIDE_MESSAGE = 'Outside members cannot use this.';
+export const NOT_FOR_OUTSIDE_MESSAGE = 'External partners cannot use this.';
 
-/** The route is organisation-wide: an outside member (someone from another organisation, spec 4.4) is refused with 403, whatever the access rule says. */
+/** The route is organisation-wide: an external partner (someone from another organisation, spec 4.4) is refused with 403, whatever the access rule says. */
 export const NotForOutside = () => SetMetadata(NOT_FOR_OUTSIDE_KEY, true);
 
 export const BEFORE_SETUP_KEY = 'kainow:before-setup';

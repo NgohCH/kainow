@@ -105,7 +105,7 @@ function MicrosoftForms({ v, done }: { v: SignInView['microsoft']; done: () => v
             Accepts other organisations
           </label>
           <p id={`${id}-other`} className="hint">
-            Off: the registration may be single-tenant, and the Microsoft button serves your staff only; outside members use Google. On: the registration must accept "accounts in any organisational directory and personal Microsoft accounts", and the one Microsoft button serves staff and outside members alike.
+            Off: the registration may be single-tenant, and the Microsoft button serves your staff only; external partners use Google. On: the registration must accept "accounts in any organisational directory and personal Microsoft accounts", and the one Microsoft button serves staff and external partners alike.
           </p>
         </div>
       </Reasoned>
@@ -158,7 +158,7 @@ function CodesForm({ v, microsoftSetUp, done }: { v: SignInView; microsoftSetUp:
           Off
         </label>
         {block && <p id={`${id}-block`} className="hint">{block}</p>}
-        <p className="hint">While Off, codes still work for setup and recovery. To turn them Off you must have signed in to this session with Microsoft. Outside members never use emailed codes.</p>
+        <p className="hint">While Off, codes still work for setup and recovery. To turn them Off you must have signed in to this session with Microsoft. External partners never use emailed codes.</p>
       </fieldset>
     </Reasoned>
   );
@@ -178,7 +178,7 @@ export function SignInSettings({ hash }: { hash: string }) {
   const header = {
     crumbs: [{ text: 'Settings', href: '#/settings' }],
     title: 'Sign-in',
-    intro: "How people sign in to Kainow: your organisation's Microsoft account for staff, Microsoft or Google for outside members, and emailed codes for setup and recovery.",
+    intro: "How people sign in to Kainow: your organisation's Microsoft account for staff, Microsoft or Google for external partners, and emailed codes for setup and recovery.",
   };
   if (!data) {
     return (
@@ -206,7 +206,7 @@ export function SignInSettings({ hash }: { hash: string }) {
         <StatTile label="Microsoft" value={ms} meaning={STATE_MEANING[ms]} word={ms} />
         <StatTile label="Google" value={g} meaning={STATE_MEANING[g]} word={g} />
         <StatTile label="Everyday emailed codes" value={data.emailCodesEveryday ? 'On' : 'Off'} meaning={data.emailCodesEveryday ? 'attention' : 'ok'} word={data.emailCodesEveryday ? 'On until Microsoft is set up' : 'Off'} />
-        <StatTile label="Outside members" value={data.outsideMembersAllowed ? 'Allowed' : 'Not allowed'} href="#/access-settings" />
+        <StatTile label="External partners" value={data.outsideMembersAllowed ? 'Allowed' : 'Not allowed'} href="#/access-settings" />
       </div>
       <p className="meta">
         The phone check for staff is made compulsory by your Microsoft administrator in Microsoft Entra (Conditional Access, or security defaults), for the Kainow application. Microsoft then enforces it on every staff sign-in, before Kainow sees anything.

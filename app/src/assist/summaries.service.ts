@@ -322,7 +322,7 @@ export interface MarkView {
   intendedAt: Date | null;
   /**
    * A member name (kind 'name') whose project members of that name are all outside the organisation: the list labels it
-   * "Outside" (spec 4.5). The domain is given when they share one. Absent for Leave out phrases.
+   * "External Partner" (spec 4.5). The domain is given when they share one. Absent for Leave out phrases.
    */
   outside?: boolean;
   outsideDomain?: string | null;

@@ -6,7 +6,7 @@ const seen = new Map<string, { at: number; includes: boolean }>();
 const FRESH_MS = 15_000;
 
 /**
- * The calm reminder above a sharing confirm button while the project includes outside members (spec 4.6). It states a
+ * The calm reminder above a sharing confirm button while the project includes external partners (spec 4.6). It states a
  * fact and asks for nothing. Pass `includesOutsideMembers` when the page already has the project; otherwise it is read once.
  */
 export function SharingNotice({ projectId, includesOutsideMembers }: { projectId: string; includesOutsideMembers?: boolean }) {

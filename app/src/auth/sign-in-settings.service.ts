@@ -16,7 +16,7 @@ export const OUTSIDE_NEEDS_PROVIDER = 'Set up Google sign-in, or Microsoft sign-
 const CODES_OFF_NEEDS_MICROSOFT = 'Set up Microsoft sign-in first, and sign in with Microsoft yourself, before turning everyday emailed codes Off.';
 const CODES_OFF_NEEDS_MICROSOFT_SESSION = 'Sign in with Microsoft yourself before turning everyday emailed codes Off, so that nobody is locked out.';
 const MICROSOFT_REMOVE_REFUSED = 'Microsoft sign-in cannot be removed while everyday emailed codes are Off. Turn them On first.';
-const LAST_OUTSIDER_REFUSED = 'This is the last sign-in that accepts outside members. Turn "Allow outside members" Off first.';
+const LAST_OUTSIDER_REFUSED = 'This is the last sign-in that accepts external partners. Turn "Allow external partners" Off first.';
 
 /** What the page may see. Secrets are never part of it: only whether one is saved. */
 export interface SignInSettings {
@@ -29,7 +29,7 @@ export interface SignInSettings {
 /** Microsoft is set up when the tenant ID, the application ID and a secret are all saved. */
 export const microsoftReady = (s: SignInSettings): boolean => !!s.microsoft.tenantId && !!s.microsoft.clientId && s.microsoft.hasSecret;
 export const googleReady = (s: SignInSettings): boolean => !!s.google.clientId && s.google.hasSecret;
-/** A provider that outside members can use: Google, or Microsoft that accepts other organisations. */
+/** A provider that external partners can use: Google, or Microsoft that accepts other organisations. */
 export const outsiderProviderReady = (s: SignInSettings): boolean =>
   googleReady(s) || (microsoftReady(s) && s.microsoft.acceptsOtherOrganisations);
 
@@ -104,7 +104,7 @@ export function parseEmailCodesBody(body: unknown): { reason: string; everyday: 
 
 export function parseOutsideBody(body: unknown): { reason: string; allowed: boolean } {
   const b = asObject(body);
-  return { reason: readReason(b.reason), allowed: flag(b.allowed, 'Allow outside members') };
+  return { reason: readReason(b.reason), allowed: flag(b.allowed, 'Allow external partners') };
 }
 
 @Injectable()

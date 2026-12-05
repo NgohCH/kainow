@@ -26,7 +26,7 @@ async function sqlState(pool: Pool, sql: string, params: unknown[] = []): Promis
   }
 }
 
-describe('migration 0051 (outside members and provider sign-in)', { skip: SKIP_NO_DB }, () => {
+describe('migration 0051 (external partners and provider sign-in)', { skip: SKIP_NO_DB }, () => {
   let pool: Pool;
 
   before(() => {
