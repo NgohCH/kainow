@@ -1,7 +1,7 @@
 // Reads a task list from an uploaded .xlsx or .csv into raw rows. No database; formulas are never evaluated.
 import ExcelJS from 'exceljs';
 import { parseCsvChecked } from './csv';
-import { checkZipLimits } from './zip-limits';
+import { verifiedXlsx } from './zip-limits';
 
 export const IMPORT_HEADINGS = ['Ref', 'Task', 'Description', 'Subtask of', 'Assignee email', 'Due date', 'Planned start', 'Starts after', 'Estimate', 'Milestone'] as const;
 
@@ -43,11 +43,11 @@ interface Source {
 const xlsxLoader = { load: (wb: ExcelJS.Workbook, buffer: Buffer): Promise<unknown> => wb.xlsx.load(buffer as unknown as ExcelJS.Buffer) };
 
 async function xlsxSource(buffer: Buffer): Promise<Source | { error: string }> {
-  const limit = checkZipLimits(buffer);
-  if (limit) return { error: limit };
+  const verified = verifiedXlsx(buffer);
+  if ('error' in verified) return verified;
   const wb = new ExcelJS.Workbook();
   try {
-    await xlsxLoader.load(wb, buffer);
+    await xlsxLoader.load(wb, verified.buffer);
   } catch {
     return { error: "This file isn't a readable .xlsx file." };
   }

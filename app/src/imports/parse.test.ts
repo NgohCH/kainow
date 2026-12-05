@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import ExcelJS from 'exceljs';
 import { deflateRawSync } from 'node:zlib';
 import { IMPORT_HEADINGS, _xlsxLoader, readImportFile } from './parse';
+import { verifiedXlsx } from './zip-limits';
 
 const csv = (text: string, name = 'tasks.csv') => ({ originalname: name, buffer: Buffer.from(text, 'utf8') });
 
@@ -195,7 +196,7 @@ test('xlsx: an entry count that lies is refused before exceljs sees it', async (
   zip.writeUInt16LE(1, zip.length - 22 + 8);
   zip.writeUInt16LE(1, zip.length - 22 + 10);
   const r = await neverLoaded(() => readImportFile({ originalname: 'a.xlsx', buffer: zip }, 500));
-  assert.ok('error' in r);
+  assert.deepEqual(r, { error: "This file isn't a readable .xlsx file." });
 });
 
 test('xlsx: bytes before the first part are refused before exceljs sees it', async () => {
@@ -219,4 +220,50 @@ test('xlsx: a hidden part between the listed parts is refused before exceljs see
   assert.equal(eocd.length, 22);
   const r = await neverLoaded(() => readImportFile({ originalname: 'a.xlsx', buffer: withGap }, 500));
   assert.deepEqual(r, { error: "This file isn't a readable .xlsx file." });
+});
+
+test('xlsx: the zip64 trigger shape (end record marks 0xFFFF on this disk) is refused before exceljs sees it', async () => {
+  const hidden = deflateRawSync(Buffer.alloc(30 * 1024 * 1024));
+  const zip = craftZip([['a.xml', hidden, 30 * 1024 * 1024]]);
+  zip.writeUInt16LE(0xffff, zip.length - 22 + 8);
+  const r = await neverLoaded(() => readImportFile({ originalname: 'a.xlsx', buffer: zip }, 500));
+  assert.deepEqual(r, { error: "This file isn't a readable .xlsx file." });
+  for (const at of [4, 6]) {
+    const z = craftZip([['a.xml', deflateRawSync(Buffer.from('x')), 1]]);
+    z.writeUInt16LE(0xffff, z.length - 22 + at);
+    assert.deepEqual(verifiedXlsx(z), { error: "This file isn't a readable .xlsx file." });
+  }
+});
+
+test('xlsx: a zip comment, or bytes after the end record, are refused', async () => {
+  const good = craftZip([['a.xml', deflateRawSync(Buffer.from('x')), 1]]);
+  assert.ok('buffer' in verifiedXlsx(good));
+  assert.deepEqual(verifiedXlsx(Buffer.concat([good, Buffer.from('trailing')])), { error: "This file isn't a readable .xlsx file." });
+  const withComment = Buffer.concat([good, Buffer.from('hidden')]);
+  withComment.writeUInt16LE(6, good.length - 22 + 20);
+  assert.ok('buffer' in verifiedXlsx(withComment), 'an honest comment length is fine; the rebuilt zip drops the comment');
+  const rebuilt = verifiedXlsx(withComment) as { buffer: Buffer };
+  assert.equal(rebuilt.buffer.readUInt16LE(rebuilt.buffer.length - 2), 0);
+});
+
+test('xlsx: exceljs reads a rebuilt copy, which holds exactly the measured parts', async () => {
+  const f = await xlsx((wb) => { const ws = wb.addWorksheet('T'); ws.addRow(['Task', 'Due date']); ws.addRow(['Paint', 'soon']); });
+  const v = verifiedXlsx(f.buffer);
+  assert.ok('buffer' in v);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(v.buffer as unknown as ExcelJS.Buffer);
+  assert.equal(wb.worksheets[0].getRow(2).getCell(1).value, 'Paint');
+  const r = await readImportFile(f, 500);
+  assert.ok(!('error' in r));
+  assert.deepEqual(r.headings, ['Task', 'Due date']);
+  assert.equal(r.rows[0].cells['Task'], 'Paint');
+  // Entry count and total size of the rebuilt zip are the measured ones.
+  const end = v.buffer.length - 22;
+  assert.equal(v.buffer.readUInt16LE(end + 10), (f.buffer.readUInt16LE(f.buffer.length - 22 + 10)));
+});
+
+test('xlsx: the rebuilt copy of a lying file never contains the unmeasured part', () => {
+  const small = craftZip([['a.xml', deflateRawSync(Buffer.from('hello')), 5]]);
+  const v = verifiedXlsx(small) as { buffer: Buffer };
+  assert.ok(v.buffer.includes(Buffer.from('hello')) && v.buffer.readUInt16LE(v.buffer.length - 22 + 10) === 1);
 });
