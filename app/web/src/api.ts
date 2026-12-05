@@ -497,6 +497,8 @@ export interface Project {
   invitations: InvitationRow[];
   myRoles: ProjectRole[];
   isAdmin: boolean;
+  /** Days a new invitation stays valid; sent only to those who invite or hand over. */
+  invitationValidDays?: number;
   missingAccountability: boolean;
   missingRoles: string[];
   onHold: boolean;

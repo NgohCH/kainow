@@ -21,6 +21,7 @@ import { loadArchiveState, loadArchiveStates } from './archive';
 import { type CopiedFrom, copiedFromViews } from './copied-from';
 import { DepartmentTransferService } from './department-transfer.service';
 import { OrganisationService } from './organisation.service';
+import { loadAccessSettings } from '../organisation/access-settings';
 import { grantState } from './grants';
 import { type ClosureOutcome, checkTransition } from './lifecycle';
 import { type MembershipRow, membershipState, requiredRolesCheck, separationCheck } from './membership';
@@ -556,6 +557,8 @@ export class ProjectsService {
       lead: subProjectLead(ctx),
       myRoles: ctx.roles,
       isAdmin: ctx.isAdmin,
+      // Read-only for those who invite or hand over, so the confirmation can say when an invitation expires (D166 item 5).
+      ...(ctx.isAdmin || ctx.roles.some((r) => ['pm', 'deputy_pm', 'owner', 'sponsor'].includes(r)) ? { invitationValidDays: (await loadAccessSettings(this.pool)).invitationValidDays } : {}),
       openReviewFlags: Number((await this.pool.query(`SELECT count(*) AS n FROM review_flags f WHERE f.project_id = $1 AND f.cleared_at IS NULL AND ${liveRecordRefSql('f.record_kind', 'f.record_id')}`, [id])).rows[0].n),
       missingAccountability: ctx.missingAccountability,
       missingRoles: ctx.missingRoles,

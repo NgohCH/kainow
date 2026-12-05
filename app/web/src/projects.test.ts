@@ -117,3 +117,10 @@ test('New project is shown only when the /projects reply says the person may cre
   assert.equal(showNewProject(false, undefined), false, 'hidden until the list has answered');
   assert.equal(showNewProject(true, true), false);
 });
+
+test('handoverHint names the days the link lasts, and 1 day in the singular', async () => {
+  const { handoverHint } = await import('./projects.ts');
+  assert.equal(handoverHint(7), 'They accept through an emailed link that expires in 7 days. Until then you remain Project Manager.');
+  assert.match(handoverHint(1), /expires in 1 day\./);
+  assert.match(handoverHint(), /which says when it expires/);
+});

@@ -109,6 +109,15 @@ describe('projects', { skip: SKIP_NO_DB }, () => {
     assert.equal((await sam.request('GET', '/projects/00000000-0000-7000-8000-000000000000')).status, 404);
   });
 
+  test('those who invite are told how long an invitation stays valid; a Member is not (D166 item 5)', async () => {
+    const id = await seedProject(t.pool, { members: [{ userId: sam.userId, role: 'pm' }, { userId: lee.userId, role: 'member' }] });
+    assert.equal((await sam.request('GET', `/projects/${id}`)).body.project.invitationValidDays, 7);
+    assert.equal((await admin.request('GET', `/projects/${id}`)).body.project.invitationValidDays, 7);
+    assert.equal((await lee.request('GET', `/projects/${id}`)).body.project.invitationValidDays, undefined);
+    await t.pool.query('UPDATE access_settings SET invitation_valid_days = 14');
+    assert.equal((await sam.request('GET', `/projects/${id}`)).body.project.invitationValidDays, 14);
+  });
+
   test('the Project Manager may edit the details; a Member may not', async () => {
     const id = await seedProject(t.pool, { members: [{ userId: sam.userId, role: 'pm' }, { userId: lee.userId, role: 'member' }] });
     const edited = await sam.request('POST', `/projects/${id}/edit`, { name: 'Renamed', purpose: 'New purpose', plannedEnd: '2027-06-30' });

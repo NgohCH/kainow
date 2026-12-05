@@ -54,6 +54,12 @@ export function expiryText(days: number): string {
   return `It expires in ${days} ${days === 1 ? 'day' : 'days'}.`;
 }
 
+/** The handover hint: the emailed link and how long it lasts (when the setting is known), and that the Project Manager stays until it is accepted. */
+export function handoverHint(days?: number): string {
+  const link = days === undefined ? 'They accept through an emailed link, which says when it expires.' : `They accept through an emailed link that expires in ${days} ${days === 1 ? 'day' : 'days'}.`;
+  return `${link} Until then you remain Project Manager.`;
+}
+
 /** Whole days between when an invitation was issued and when it expires, from the server's two timestamps. */
 export function validDays(issuedAt: string, expiresAt: string): number {
   return Math.max(1, Math.round((new Date(expiresAt).getTime() - new Date(issuedAt).getTime()) / 86_400_000));

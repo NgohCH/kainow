@@ -3,7 +3,7 @@ import { ApiError, api, type Department, type Finding, type Grant, type Membersh
 import { formatWhen } from '../format.ts';
 import { type FolderChoice, MOVING_FILES, type TransferView, transferConfirmText } from '../outputs.ts';
 import { useReturnFocus } from './ProjectOutputSettings.tsx';
-import { GRANT_MEANING, type GrantKind, sentExpiry, accessLabel, canArchive, canManageGrants, grantStateLabel, roleLabel } from '../projects.ts';
+import { GRANT_MEANING, type GrantKind, handoverHint, sentExpiry, accessLabel, canArchive, canManageGrants, grantStateLabel, roleLabel } from '../projects.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { personLabel } from '../person.ts';
@@ -305,7 +305,7 @@ export function HandoverForm({ project, act }: { project: Project; act: Act }) {
             <button className="primary">Send handover</button>
             <button type="button" onClick={() => setOpen(false)}>Cancel</button>
           </div>
-          <p className="meta">They accept through an emailed link, which says when it expires. Until then you remain Project Manager.</p>
+          <p className="meta">{handoverHint(project.invitationValidDays)}</p>
         </form>
       ) : (
         <button onClick={() => setOpen(true)}>Hand over the project</button>
