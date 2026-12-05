@@ -6,6 +6,7 @@ import { mailDue } from '../notifications/mailing';
 import { SKIP_NO_DB } from '../testing/db';
 import { type Client, type TestApp, startTestApp } from '../testing/http';
 import { seedProject, seedUser } from '../testing/projects';
+import { type SiblingFamily, seedSiblings } from '../testing/sub-projects';
 
 const tok = (name: string, id: string) => `@[${name}](person:${id})`;
 const CANT_SEE = (name: string) => `${name} can't see this thread. Add them to its audience first, or remove the mention.`;
@@ -193,5 +194,43 @@ describe('@mentions (D164)', { skip: SKIP_NO_DB }, () => {
     assert.equal(await stillRelevant(t.pool, check, t.clock.now()), true);
     await t.pool.query(`DELETE FROM audience_members WHERE user_id = $1`, [ids.ben]);
     assert.equal(await stillRelevant(t.pool, check, t.clock.now()), false);
+  });
+});
+
+describe("@mentions in a parent's announcements space (D164, D144)", { skip: SKIP_NO_DB }, () => {
+  let t: TestApp;
+  let f: SiblingFamily;
+  let thread: string;
+
+  beforeEach(async () => {
+    t = await startTestApp();
+    f = await seedSiblings(t);
+    const r = await f.pm.request('POST', `/projects/${f.parent.id}/threads`, { kind: 'discussion', title: 'Panel visit' });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    thread = r.body.id;
+  });
+  afterEach(async () => {
+    await t.close();
+  });
+
+  test("a reply in one sub-project can't mention another sub-project's Member", async () => {
+    // The leadership's post is read by everyone: it may mention a Member of either sub-project.
+    const lead = await f.pm.request('POST', `/threads/${thread}/messages`, { body: `Please prepare, ${tok('A', f.a.memberId)} and ${tok('B', f.b.memberId)}` });
+    assert.equal(lead.status, 201, JSON.stringify(lead.body));
+    const told = (await t.pool.query(`SELECT user_id, link FROM notifications WHERE kind = 'mentioned' ORDER BY user_id`)).rows;
+    assert.equal(told.length, 2);
+    assert.ok(told.every((n) => n.link === `#/projects/${f.parent.id}/threads/${thread}`), 'no message number: each reader numbers them their own way');
+
+    // A's reply is read by the leadership and A's people only.
+    const refused = await f.a.member.request('POST', `/threads/${thread}/messages`, { body: `Over to ${tok('B member', f.b.memberId)}`, replyToId: lead.body.id });
+    assert.equal(refused.status, 400);
+    assert.equal(refused.body.message, CANT_SEE('B member'));
+    assert.equal((await f.a.member.request('POST', `/threads/${thread}/messages`, { body: `Over to ${tok('pm', f.ids.pm)}`, replyToId: lead.body.id })).status, 201);
+
+    const offered = await f.a.member.request('GET', `/threads/${thread}/mentionable?replyTo=${lead.body.id}`);
+    assert.equal(offered.status, 200);
+    const ids = offered.body.people.map((p: { id: string }) => p.id);
+    assert.ok(ids.includes(f.a.memberId) && ids.includes(f.ids.pm));
+    assert.ok(!ids.includes(f.b.memberId), "B's Member is not offered for A's reply");
   });
 });
