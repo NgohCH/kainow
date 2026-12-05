@@ -2,7 +2,7 @@
 # Build context is the app/ folder. Versions are pinned: change them deliberately, not by accident.
 
 # --- the review screen ---
-FROM node:22.23.4-bookworm-slim AS web
+FROM node:26.14.0-bookworm-slim AS web
 WORKDIR /build/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
@@ -10,7 +10,7 @@ COPY web/ ./
 RUN npm run build
 
 # --- the API and worker, compiled ---
-FROM node:22.23.4-bookworm-slim AS api
+FROM node:26.14.0-bookworm-slim AS api
 WORKDIR /build
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -20,14 +20,14 @@ COPY src ./src
 RUN npx tsc -p tsconfig.json && find dist -name '*.test.js' -delete && rm -rf dist/testing
 
 # --- the server's production dependencies: what the image runs, and what the third-party notices list ---
-FROM node:22.23.4-bookworm-slim AS deps
+FROM node:26.14.0-bookworm-slim AS deps
 WORKDIR /build
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 # --- THIRD-PARTY-NOTICES.txt: every production dependency of the server and of the web app, and the PDF fonts ---
 # npm ls --omit=dev lists the web app's production dependencies only (what its bundle ships), not its build tools.
-FROM node:22.23.4-bookworm-slim AS notices
+FROM node:26.14.0-bookworm-slim AS notices
 WORKDIR /n
 COPY --from=deps /build/package.json /build/package-lock.json ./server/
 COPY --from=deps /build/node_modules ./server/node_modules
@@ -40,7 +40,7 @@ COPY assets/licences/exceljs-MIT.txt ./licences/exceljs-MIT.txt
 RUN node notices/notices-cli.js "Server=/n/server" "Web app=/n/web" "file:Noto Sans fonts (PDF outputs)|OFL-1.1=/n/fonts/OFL.txt" "file:Vite module-preload helper (web app bundle)|MIT=/n/licences/vite-MIT.txt" "file:exceljs (spreadsheet import)|MIT=/n/licences/exceljs-MIT.txt" > THIRD-PARTY-NOTICES.txt   && grep -q '^== Web app' THIRD-PARTY-NOTICES.txt
 
 # --- what actually runs: production dependencies only, no compiler, no tests, not root ---
-FROM node:22.23.4-bookworm-slim AS runtime
+FROM node:26.14.0-bookworm-slim AS runtime
 ENV NODE_ENV=production
 # Debian security fixes released since the base image was built, and no npm/npx/corepack: nothing here runs them (every
 # command is `node dist/...`), and npm's own bundled packages carry known vulnerabilities (the CI image scan, review M10).
