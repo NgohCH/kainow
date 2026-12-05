@@ -214,6 +214,20 @@ function readObligation(src: Record<string, unknown>, base: Partial<ObligationFi
   return { type: type as ObligationFields['type'], title, dueOn, picId, amount: amt, currency: currency as string | null, repeat };
 }
 
+/**
+ * The start of the contract's current term: `contracts.start_on` for term 1, otherwise the start of its term row.
+ * Automatic renewal uses `renewedEnd(currentTermStart, contracts.end_on)`.
+ */
+export async function currentTermStart(c: Pool | PoolClient, contractId: string): Promise<string | null> {
+  const r = (await c.query<{ start: string }>(
+    `SELECT CASE WHEN k.term_no = 1 THEN k.start_on::text ELSE coalesce(t.start_on::text, k.start_on::text) END AS start
+       FROM contracts k LEFT JOIN contract_terms t ON t.contract_id = k.id AND t.term_no = k.term_no
+      WHERE k.id = $1`,
+    [contractId],
+  )).rows[0];
+  return r?.start ?? null;
+}
+
 @Injectable()
 export class ContractsService {
   constructor(
@@ -321,7 +335,10 @@ export class ContractsService {
   private async makeRenewalDecision(c: PoolClient, at: Date, row: Pick<ContractRow, 'id' | 'termKind' | 'renewal' | 'noticeDays' | 'endOn' | 'picId'>, termNo: number) {
     if (row.termKind !== 'fixed' || row.endOn === null || !(row.renewal === 'decision' || row.noticeDays !== null)) return;
     const id = uuidv7(at.getTime());
-    const dueOn = renewalDecisionDue(row.endOn, row.noticeDays);
+    // A due date already past (signed or renewed late) is due today.
+    const due = renewalDecisionDue(row.endOn, row.noticeDays);
+    const today = todayUtc8(at);
+    const dueOn = due < today ? today : due;
     await c.query(
       `INSERT INTO contract_obligations (id, contract_id, type, title, due_on, pic_id, series_id, occurrence_no, auto, term_no, status, created_by, created_at)
        VALUES ($1, $2, 'renewal_decision', 'Renewal decision', $3, $4, $1, 1, true, $5, 'open', NULL, $6)`,
@@ -330,12 +347,12 @@ export class ContractsService {
     await this.event(c, at, { contractId: row.id, obligationId: id, kind: 'obligation_added', actorId: null, detail: { type: 'renewal_decision', dueOn, auto: true, termNo } });
   }
 
-  /** Cancels the open Kainow-made Renewal decision(s), with a reason. */
-  private async cancelRenewalDecisions(c: PoolClient, at: Date, user: AuthUser, contractId: string, reason: string) {
+  /** Cancels the open Kainow-made Renewal decision(s), and with `conditions` the open conditions too, with a reason. */
+  private async cancelRenewalDecisions(c: PoolClient, at: Date, user: AuthUser, contractId: string, reason: string, conditions = false) {
     const { rows } = await c.query<{ id: string }>(
       `UPDATE contract_obligations SET status = 'cancelled', reason = $2, closed_by = $3, closed_at = $4
-        WHERE contract_id = $1 AND auto AND status = 'open' RETURNING id`,
-      [contractId, reason, user.id, at],
+        WHERE contract_id = $1 AND status = 'open' AND (auto OR ($5 AND type = 'condition')) RETURNING id`,
+      [contractId, reason, user.id, at, conditions],
     );
     for (const r of rows) await this.event(c, at, { contractId, obligationId: r.id, kind: 'obligation_cancelled', actorId: user.id, reason });
   }
@@ -388,11 +405,7 @@ export class ContractsService {
         if (isClash(err)) throw new ConflictException(REFERENCE_CLASH);
         throw err;
       }
-      await c.query(
-        `INSERT INTO contract_terms (id, contract_id, term_no, start_on, end_on, value_amount, value_currency, document_ref, kind, actor_id, at)
-         VALUES ($1, $2, 1, $3, $4, $5, $6, $7, 'initial', $8, $9)`,
-        [uuidv7(at.getTime()), id, f.startOn, f.endOn, f.valueAmount, f.valueCurrency, f.documentRef, user.id, at],
-      );
+      // A draft has no term rows: term 1 is written when it is marked signed.
       await this.event(c, at, { contractId: id, kind: 'created', actorId: user.id, detail: { number: contractNo(number) } });
       return { id, number: contractNo(number) };
     });
@@ -402,6 +415,9 @@ export class ContractsService {
     return this.tx(async (c, at) => {
       const { row, viewer } = await this.forHandler(c, user, id);
       this.refuseClosed(row);
+      if (row.status === 'draft' && b.signedOn !== undefined && b.signedOn !== null && b.signedOn !== '') {
+        throw new BadRequestException('Use Mark signed to record the signing date.');
+      }
       const base: ContractFields = Object.fromEntries(FIELD_KEYS.map((k) => [k, row[k]])) as unknown as ContractFields;
       const next = readContract(b, base);
       const fields = FIELD_KEYS.filter((k) => !same(base[k], next[k]));
@@ -448,11 +464,24 @@ export class ContractsService {
       if (row.status !== 'draft') throw new ConflictException('Only a draft can be marked signed.');
       if (!isDate(b.signedOn)) throw new BadRequestException('Give the date it was signed.');
       if (b.signedOn > todayUtc8(at)) throw new BadRequestException("The signed date can't be in the future.");
+      if (row.conditional) {
+        const has = (await c.query(`SELECT 1 FROM contract_obligations WHERE contract_id = $1 AND type = 'condition' AND status <> 'cancelled' LIMIT 1`, [id])).rows.length;
+        if (has === 0) throw new BadRequestException('Add the conditions before marking it signed.');
+      }
       const status = row.conditional ? 'pending_conditions' : 'active';
       await c.query(`UPDATE contracts SET status = $2, signed_on = $3, updated_at = $4 WHERE id = $1`, [id, status, b.signedOn, at]);
+      // Term 1, from the values at signing.
+      await c.query(
+        `INSERT INTO contract_terms (id, contract_id, term_no, start_on, end_on, value_amount, value_currency, document_ref, kind, actor_id, at)
+         VALUES ($1, $2, 1, $3, $4, $5, $6, $7, 'initial', $8, $9)`,
+        [uuidv7(at.getTime()), id, row.startOn, row.endOn, row.valueAmount, row.valueCurrency, row.documentRef, user.id, at],
+      );
       await this.event(c, at, { contractId: id, kind: 'signed', actorId: user.id, detail: { signedOn: b.signedOn, previous: 'draft', next: status } });
       await this.makeRenewalDecision(c, at, row, row.termNo);
-      return { id, status };
+      // Conditions already all done or waived: Active at once.
+      if (status === 'pending_conditions') await this.conditionsCheck(c, at, user, { ...row, status });
+      const now = (await c.query<{ status: string }>(`SELECT status FROM contracts WHERE id = $1`, [id])).rows[0].status;
+      return { id, status: now };
     });
   }
 
@@ -519,8 +548,8 @@ export class ContractsService {
       await c.query(`UPDATE contracts SET status = $2, status_reason = $3, closing_note = coalesce($4, closing_note), updated_at = $5 WHERE id = $1`, [
         id, kind, reason, closingNote, at,
       ]);
-      // An ended contract has no renewal to decide (its other obligations stay owed, Call 6).
-      if (kind === 'terminated') await this.cancelRenewalDecisions(c, at, user, id, 'The contract was terminated');
+      // An ended contract has no renewal to decide and no conditions to meet (its other obligations stay owed, Call 6).
+      if (kind === 'terminated') await this.cancelRenewalDecisions(c, at, user, id, 'The contract was terminated', true);
       await this.event(c, at, { contractId: id, kind, actorId: user.id, reason, detail: { previous: row.status, next: kind, ...(closingNote ? { closingNote } : {}) } });
       return { id, status: kind };
     });
@@ -579,9 +608,12 @@ export class ContractsService {
       this.refuseClosed(row);
       if (ob.status !== 'open') throw new ConflictException(NOT_OPEN);
       const base: ObligationFields = Object.fromEntries(OBLIGATION_KEYS.map((k) => [k, ob[k]])) as unknown as ObligationFields;
+      // The stored JSON's key order is not the read order: compare both in the read form.
+      base.repeat = readRepeat(base.repeat);
       const next = readObligation(b, base);
       const fields = OBLIGATION_KEYS.filter((k) => !same(base[k], next[k]));
       if (fields.length === 0) throw new BadRequestException('Nothing to change.');
+      if (ob.auto && fields.includes('type')) throw new BadRequestException("The type of a renewal decision made by Kainow can't be changed.");
       const reason = readOptionalReason(b.reason, 'a reason');
       await this.checkObligation(c, row, next, fields);
       await c.query(

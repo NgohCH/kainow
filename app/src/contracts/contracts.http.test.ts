@@ -97,14 +97,14 @@ describe('contracts, terms and obligations (D167)', { skip: SKIP_NO_DB }, () => 
     return r.body.id as string;
   };
 
-  test('create: a draft with number, first term and created event; people, currency, category and reference rules', async () => {
+  test('create: a draft with number, no term yet and a created event; people, currency, category and reference rules', async () => {
     const c = await create();
     assert.equal(c.number, 'C-0001');
     const row = await contract(c.id);
     assert.equal(row.status, 'draft');
     assert.equal(row.term_no, 1);
     const terms = (await t.pool.query(`SELECT term_no, kind, start_on::text AS s, end_on::text AS e, value_amount FROM contract_terms WHERE contract_id = $1`, [c.id])).rows;
-    assert.deepEqual(terms, [{ term_no: 1, kind: 'initial', s: '2026-04-01', e: '2027-03-31', value_amount: '120000.00' }]);
+    assert.deepEqual(terms, [], 'a draft has no term rows');
     assert.deepEqual((await events(c.id)).map((e) => e.kind), ['created']);
     assert.equal((await create({ reference: 'LV-1' })).number, 'C-0002');
 
@@ -137,6 +137,9 @@ describe('contracts, terms and obligations (D167)', { skip: SKIP_NO_DB }, () => 
     const c = await create();
     assert.equal((await handler.request('PATCH', `/contracts/${c.id}`, { ownerId: ids.handler })).status, 200);
     assert.deepEqual((await events(c.id)).map((e) => e.kind), ['created'], 'draft edits are not recorded');
+    const early = await handler.request('PATCH', `/contracts/${c.id}`, { signedOn: '2026-03-20' });
+    assert.equal(early.status, 400);
+    assert.equal(early.body.message, 'Use Mark signed to record the signing date.');
     assert.equal((await handler.request('POST', `/contracts/${c.id}/sign`, { signedOn: '2026-03-20' })).status, 200);
 
     const noReason = await handler.request('PATCH', `/contracts/${c.id}`, { ownerId: ids.owner });
@@ -165,8 +168,11 @@ describe('contracts, terms and obligations (D167)', { skip: SKIP_NO_DB }, () => 
   test('sign: active with the Kainow renewal decision; conditional waits; a past one-off makes none', async () => {
     const c = await create();
     assert.equal((await handler.request('POST', `/contracts/${c.id}/sign`, {})).status, 400, 'the signed date is required');
+    await handler.request('PATCH', `/contracts/${c.id}`, { valueAmount: '125000.00', valueCurrency: 'MYR' });
     const r = await handler.request('POST', `/contracts/${c.id}/sign`, { signedOn: '2026-03-20' });
     assert.equal(r.status, 200, JSON.stringify(r.body));
+    const terms = (await t.pool.query(`SELECT term_no, kind, start_on::text AS s, end_on::text AS e, value_amount FROM contract_terms WHERE contract_id = $1`, [c.id])).rows;
+    assert.deepEqual(terms, [{ term_no: 1, kind: 'initial', s: '2026-04-01', e: '2027-03-31', value_amount: '125000.00' }], 'term 1 from the values at signing');
     assert.equal((await contract(c.id)).status, 'active');
     assert.equal((await contract(c.id)).signed_on, '2026-03-20');
     const obs = await obligations(c.id);
@@ -180,9 +186,18 @@ describe('contracts, terms and obligations (D167)', { skip: SKIP_NO_DB }, () => 
     assert.equal((await handler.request('POST', `/contracts/${c.id}/sign`, { signedOn: '2026-03-20' })).status, 409, 'only a draft is signed');
 
     const cond = await create({ conditional: true, renewal: 'none', noticeDays: null });
-    await handler.request('POST', `/contracts/${cond.id}/sign`, { signedOn: '2026-03-20' });
+    const none = await handler.request('POST', `/contracts/${cond.id}/sign`, { signedOn: '2026-03-20' });
+    assert.equal(none.status, 400, 'a conditional contract needs its conditions first');
+    assert.equal(none.body.message, 'Add the conditions before marking it signed.');
+    await addObligation(cond.id, { type: 'condition', title: 'Board approval', dueOn: '2026-12-01' });
+    assert.equal((await handler.request('POST', `/contracts/${cond.id}/sign`, { signedOn: '2026-03-20' })).body.status, 'pending_conditions');
     assert.equal((await contract(cond.id)).status, 'pending_conditions');
-    assert.equal((await obligations(cond.id)).length, 0, 'no renewal decision without "by decision" or a notice period');
+    assert.equal((await obligations(cond.id)).filter((o) => o.type === 'renewal_decision').length, 0, 'no renewal decision without "by decision" or a notice period');
+
+    // Late signing: a renewal decision already past is due today.
+    const late = await create({ startOn: '2025-12-02', endOn: '2026-12-01' });
+    await handler.request('POST', `/contracts/${late.id}/sign`, { signedOn: '2026-03-20' });
+    assert.equal((await obligations(late.id))[0].due_on, '2026-11-09');
 
     const auto = await create({ renewal: 'auto', noticeDays: null });
     await handler.request('POST', `/contracts/${auto.id}/sign`, { signedOn: '2026-03-20' });
@@ -190,6 +205,53 @@ describe('contracts, terms and obligations (D167)', { skip: SKIP_NO_DB }, () => 
     const decision = await create({ noticeDays: null });
     await handler.request('POST', `/contracts/${decision.id}/sign`, { signedOn: '2026-03-20' });
     assert.equal((await obligations(decision.id))[0].due_on, '2027-03-01', '30 days before the end');
+  });
+
+  test('conditions all met before signing: signing makes it Active at once and tells the owner', async () => {
+    const c = await create({ conditional: true, renewal: 'none', noticeDays: null });
+    const a = await addObligation(c.id, { type: 'condition', title: 'Board approval', dueOn: '2026-11-30' });
+    assert.equal((await handler.request('POST', `/contracts/${c.id}/obligations/${a}/done`, { doneOn: '2026-11-08' })).status, 200);
+    assert.equal((await contract(c.id)).status, 'draft');
+    const r = await handler.request('POST', `/contracts/${c.id}/sign`, { signedOn: '2026-11-09' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.status, 'active');
+    assert.equal((await contract(c.id)).status, 'active');
+    assert.deepEqual((await events(c.id)).map((e) => e.kind).filter((k) => k === 'signed' || k === 'conditions_met'), ['signed', 'conditions_met']);
+    const notes = (await t.pool.query(`SELECT user_id, summary FROM notifications WHERE kind = 'contract_reminder'`)).rows;
+    assert.deepEqual(notes, [{ user_id: ids.owner, summary: 'C-0001 Cloud ERP licence: conditions met, now Active' }]);
+  });
+
+  test('terminating a pending contract cancels its open conditions and renewal decision', async () => {
+    const c = await create({ conditional: true });
+    const a = await addObligation(c.id, { type: 'condition', title: 'Board approval', dueOn: '2026-11-30' });
+    const p = await addObligation(c.id, { type: 'payment', title: 'Deposit', dueOn: '2026-11-30' });
+    await handler.request('POST', `/contracts/${c.id}/sign`, { signedOn: '2026-11-01' });
+    assert.equal((await handler.request('POST', `/contracts/${c.id}/terminate`, { reason: 'Board said no' })).status, 200);
+    const obs = await obligations(c.id);
+    assert.equal(obs.find((o) => o.id === a).status, 'cancelled');
+    assert.equal(obs.find((o) => o.id === a).reason, 'The contract was terminated');
+    assert.equal(obs.find((o) => o.type === 'renewal_decision').status, 'cancelled');
+    assert.equal(obs.find((o) => o.id === p).status, 'open', 'other obligations stay owed');
+    assert.equal((await contract(c.id)).status, 'terminated');
+  });
+
+  test('editing a repeating obligation lists only what changed; an edit that changes nothing is refused', async () => {
+    const c = await create();
+    await handler.request('POST', `/contracts/${c.id}/sign`, { signedOn: '2026-03-20' });
+    const ob = await addObligation(c.id, { type: 'payment', title: 'Licence fee', dueOn: '2026-11-30', repeat: { rule: { every: 'month', day: 15 }, end: { count: 12 } } });
+    const r = await handler.request('PATCH', `/contracts/${c.id}/obligations/${ob}`, { title: 'Monthly licence fee' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const edited = (await events(c.id)).filter((e) => e.kind === 'obligation_edited');
+    assert.deepEqual(edited.map((e) => e.detail), [{ previous: { title: 'Licence fee' }, next: { title: 'Monthly licence fee' } }]);
+    const same = await handler.request('PATCH', `/contracts/${c.id}/obligations/${ob}`, { title: 'Monthly licence fee', repeat: { end: { count: 12 }, rule: { day: 15, every: 'month' } } });
+    assert.equal(same.status, 400);
+    assert.equal(same.body.message, 'Nothing to change.');
+
+    const auto = (await obligations(c.id)).find((o) => o.auto);
+    const typed = await handler.request('PATCH', `/contracts/${c.id}/obligations/${auto.id}`, { type: 'review' });
+    assert.equal(typed.status, 400);
+    assert.equal(typed.body.message, "The type of a renewal decision made by Kainow can't be changed.");
+    assert.equal((await handler.request('PATCH', `/contracts/${c.id}/obligations/${auto.id}`, { dueOn: '2027-01-15' })).status, 200, 'its date can change');
   });
 
   test('conditions: the last condition done makes the contract Active and tells the owner', async () => {
