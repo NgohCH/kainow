@@ -33,7 +33,7 @@ export interface GoLiveSummary {
   total: number;
 }
 
-export const CLOSING_RULE = 'The checklist closes by itself once every step except the optional ones (logos, storage) is done, including the safeguards in steps 4 to 9 and the first project launch, and once the protected key is installed on api and worker.';
+export const CLOSING_RULE = 'The checklist closes by itself once every step except the optional ones (sign-in, logos, storage) is done, including the safeguards in steps 4 to 9 and the first project launch, and once the protected key is installed on api and worker.';
 
 /** A day such as "11 Nov 2026", in UTC+8. */
 export function dayText(iso: string): string {

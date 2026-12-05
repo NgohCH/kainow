@@ -33,10 +33,10 @@ An Administrator sets up and runs Kainow. An Administrator does **not** see insi
 
 **Settings › Go-live checklist** lists 14 steps to complete before people use Kainow. The Projects page shows "Go-live: … of … steps done" until it closes.
 
-Each step reads **Not done**, **Done** or **Skipped**, with who did it and when. Kainow ticks most steps itself; a few you confirm with **Mark done** (with an optional note). **Skip** is offered only for the two optional steps.
+Each step reads **Not done**, **Done** or **Skipped**, with who did it and when. Kainow ticks most steps itself; a few you confirm with **Mark done** (with an optional note). **Skip** is offered only for the three optional steps (2, 3 and 13).
 
 1. Register your organisation: its name and email domains *(Kainow ticks it)*.
-2. Set up Microsoft sign-in and turn off everyday emailed codes *(ticked when both are done; see [Sign-in and outside members](#sign-in-and-outside-members))*.
+2. Set up Microsoft sign-in and turn off everyday emailed codes *(optional; ticked when both are done; see [Sign-in and outside members](#sign-in-and-outside-members)). Skip it if your organisation does not use Microsoft 365: everyone then keeps signing in with an emailed code.*
 3. Upload your organisation's logos *(optional)*.
 4. Appoint a second Enterprise Administrator *(ticked when two are active)*.
 5. Nominate the recovery custodian and test the recovery procedure *(you confirm; record the custodian first)*.
