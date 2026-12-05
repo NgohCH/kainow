@@ -6,7 +6,7 @@
 
 Home is the first page you see after signing in. It answers two questions at a glance: **what needs me now?** and **how is my work going?** It shows number boxes, charts and short lists, and you can arrange them the way you like.
 
-You reach it from **Home** in the side menu, or by choosing your organisation's logo in the top bar. Kainow also shows Home whenever you open an address you are not allowed to see.
+You reach it from **Home** in the side menu, or by choosing your organisation's logo in the top bar. Kainow also shows Home when you open an address you are not allowed to see, with the message "You can't open that page. Ask the project's Project Manager if you need it."
 
 ![Home: the greeting, the number boxes, the charts, then the lists](images/home.png)
 
@@ -145,7 +145,7 @@ The reset on **My profile** also puts back your starting page. See [My profile a
 
 ### Needs you
 
-What is waiting on you across all your projects. Home shows the five items that have waited longest, grouped as **Overdue**, **Review and decisions**, **Blocked** and **Due soon**, each with its project. Needs you can be moved but never removed. **All … ›** opens the full **Needs you** page.
+What is waiting on you across all your projects. Home shows the five most urgent items, grouped as **Overdue**, **Review and decisions**, **Blocked** and **Due soon**, each with its project. Overdue items come first, then reviews and decisions, then blocked, then due soon; within each group, the one that has waited longest comes first. Needs you can be moved but never removed. **All … ›** opens the full **Needs you** page.
 
 When nothing is waiting: "Nothing needs you."
 
@@ -174,7 +174,7 @@ On the **Board**, there is one column for each kind of urgency that has somethin
 | Column | What lands in it |
 | --- | --- |
 | **Overdue** | Your own unfinished tasks whose due date has passed. |
-| **Review and decisions** | Change requests you may approve and have not yet, such as "Change a task" or "Review a deadline". A new proposal is not listed here: it waits on its project's **Proposals** tab. "Authorise a proposal" appears only when a project needs more than one approval and someone else has already approved. Also minutes waiting for you to publish, questions you asked that now have an answer to confirm, and, for a Project Manager or Deputy, deadline reviews to prepare. |
+| **Review and decisions** | Change requests you may approve and have not yet, named with their task, such as "Change a task: Order the shelving" or "Review a deadline". Changes sent together as one batch are one item, such as "Reschedule a task: 3 tasks". For an Owner or Sponsor, proposals waiting to be authorised in a Planned or Active project: "Authorise a proposal: …" for one a person made, and "Review 2 proposals from …" for those the AI found in a note. Also minutes waiting for you to publish, questions you asked that now have an answer to confirm, and, for a Project Manager or Deputy, deadline reviews to prepare. |
 | **Blocked** | Your own blocked tasks. A Project Manager or Deputy also sees every blocked task in their projects. |
 | **Due soon** | Your tasks due within seven days, counted the way the project's calendar counts days (working days by default), and risk reviews of your risks that are due soon or missed. A Project Manager or Deputy also sees resources past their needed-by date and possible copies of a reported secret to check. |
 

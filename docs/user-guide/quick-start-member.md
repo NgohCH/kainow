@@ -14,7 +14,7 @@ Kainow has no passwords of its own. You sign in with your organisation's Microso
 2. If you are not signed in, choose **Sign in with Microsoft** (or, as an external partner, **Sign in with Microsoft** or **Sign in with Google**) and sign in there, including any phone check. While your organisation still allows everyday emailed codes, you can instead choose **Sign in with an emailed code** and type the 6-digit code Kainow emails you.
 3. Choose **Accept**. If your role starts today, the project opens. If it starts later, Kainow says so, and the project appears on that day.
 
-Next time, open Kainow and choose the same way to sign in. See [Signing in, invitations and your account](02-signing-in.md).
+Next time, open Kainow and choose the same way to sign in. After 30 minutes without use, Kainow signs you out (it warns you 2 minutes before, with **Stay signed in**); save longer text as you go. See [Signing in, invitations and your account](02-signing-in.md).
 
 ![The sign-in page](images/sign-in.png)
 

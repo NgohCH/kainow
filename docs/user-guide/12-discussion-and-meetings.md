@@ -69,6 +69,7 @@ At the top of every thread and meeting, a status line says what the AI is doing:
 | "Queued" / "Running" | Under way. |
 | "Paused — …" | For example the project is Deferred, a person edited the minutes, or analysis is off for the project. |
 | "Blocked — …" | For example no AI allowance, or AI is not set up for this project. |
+| "Blocked: AI spending is not set up." | The organisation's AI spending settings have not been approved yet, so no analysis can run. |
 
 Under it, Kainow states the rule in force: "Automatic analysis: after 5 minutes without new messages; maximum 2 analyses per thread in any rolling 20 minutes."
 

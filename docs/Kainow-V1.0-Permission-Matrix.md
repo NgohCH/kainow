@@ -27,7 +27,7 @@ Every action also checks account, organisation/project, membership or independen
 | Appoint/replace/remove/extend DPM or Member | PM or O/S | PM and required Member different; no agreed Deputy cap. |
 | Invite for role or task allocation | Manager of the affected role | Same-organisation eligibility; no access before acceptance. An outside address only as a Member, only while "Allow external partners" is On (D147, D148; section 11). |
 | Accept/decline invitation | Named eligible invitee | Unexpired invitation, current dates/separation; not Deferred/Closed. |
-| Revoke unaccepted task-allocation invitation | PM | Preserve records; reassign/amend task through proper approval. |
+| Revoke (withdraw) an unanswered invitation | Manager of the invited role; the PM for their own handover | Any invitation still waiting, whatever its origin, in any project state (as built; D166). Preserve records; reassign/amend a task through proper approval. |
 | Extend expired membership; restore On Hold | Manager of the affected role | Eligibility/investigation/date checks; restoration explicit. |
 | Readmit Revoked membership | Role manager invites; person accepts | Fresh process; current RBAC, stable identity/history; D28–D30. |
 | Disable/re-enable passwordless account | EA | Disable invalidates sessions/codes, blocks grants, places current memberships On Hold; re-enable alone does not restore project access. |
@@ -55,7 +55,7 @@ Required-role vacancy on an Active project flags accountability and blocks new a
 | Fast-track Draft → Active | PM | All Active required roles/separation, mandatory data, recorded reason; no proposal auto-approval; O08. |
 | Active → Deferred | PM or O/S | Reason; ordinary work/invitations locked. |
 | Deferred → Active | EA, PM or O/S | Role validity; new authorised dates required before outstanding execution; D08/O10. |
-| Active/Deferred → Closed | O/S | Explicit outcome and all required work/question/risk dispositions; D07/O11. |
+| Active/Deferred → Closed | O/S; PM while an O/S delegation of closure is current (D72) | Explicit outcome and all required work/question/risk dispositions; D07/O11. Under D72 the PM records dispositions, submits cancellations, offers risk hand-overs, chooses the outcome and closes; cancellations, final risk acceptance and acceptance of handed-over risks stay O/S acts; O/S notified when the PM closes. |
 | Planned → Closed (Abandoned) | O/S | Recorded reason. |
 | Closed → Active | O/S | New stage period; deadline review, membership/role checks; no EA-only authority. |
 | Manage stage/substage while Active | PM | No implied task completion, approval or status transition. |
@@ -73,10 +73,10 @@ Required-role vacancy on an Active project flags accountability and blocks new a
 | Supply/edit answer | Participant, editing own answer | Access; versions; competing answers separate. |
 | Moderate answer | PM or DPM | Separate moderation history; does not impersonate original author. |
 | Resolve/reopen question | Requester, PM or DPM | Reopen to Open, reason/history. |
-| Withdraw question | Requester or PM | Reason; renewed work new linked record. |
+| Withdraw question | Requester or PM (not DPM) | Reason; renewed work new linked record. |
 | Replace/withdraw decision | O/S | Authorisation, affected-work review flags; no automatic downstream change. |
 | Maintain risk mitigation | Risk Responsible Person, PM or DPM | Substantive commitments still need approval. |
-| Accept exposure / approve risk resolution | O/S | Explanation, evidence where available; responsible person/review date for continuing exposure; O11 closure exception. |
+| Accept exposure / approve risk resolution | O/S | Explanation, evidence where available (v0.1: resolving takes a note only, with no evidence attachment; D166); responsible person/review date for continuing exposure, the review date marked required on the form; O11 closure exception. |
 | Reopen Resolved risk | Risk Responsible Person, PM or DPM | Reason, returns Open. |
 | Reverse Accepted exposure | O/S | Explicit human authority; preserve acceptance history. |
 
@@ -113,6 +113,7 @@ Self-approval is allowed by default for an eligible O/S, including a valid combi
 | Mark discussion message Deleted | Author, PM or DPM | Logical deletion with actor/time/reason; exclude ordinary use/future processing. |
 | Mark imported source Deleted | PM or O/S in the source audience | Draft, Planned or Active only; reason (credential-checked); retain source/history and flag affected records; refused while held for a suspected credential. |
 | Mark authorised record Deleted | O/S; PM under a current D83 delegation | Draft, Planned or Active only; must first reach appropriate cancellation/withdrawal/resolution disposition (the refusal names the state needed); subtasks deleted with their parent; no erasure of commitments. |
+| Delegate/revoke closure to the PM | O/S | Per project, with a reason; revocable by any O/S; ends when the PM changes or the project closes (D72). |
 | Delegate/revoke record deletion and restoring | O/S | Per project, to the PM only (never a Deputy), with a reason; one delegation per project; revocable by any O/S; ends when the PM changes; O/S notified in-app of each deletion or restoration under it; D83. |
 | Inspect Deleted content | Explicit Inspect Deleted Content Audit/Oversight scope | Chosen when the grant is requested; within the grant's project and audience rules; read-only and labelled; each opening recorded; no AI, search or export. Not automatic for creator/PM/EA; held items and quarantined originals excluded. |
 | Restore discussion / source / authorised record | PM or DPM / PM or O/S / O/S, or PM under D83 | Any project state (narrow administrative exception while Deferred/Closed). Audience preview naming who regains visibility, current permissions, prior status/history, no automatic work/AI/email/access revival; a parent brings back only the subtasks deleted with it; Q04, D83. |
@@ -160,7 +161,7 @@ Self-approval is allowed by default for an eligible O/S, including a valid combi
 | Grant, change or revoke leadership access | EA, never to themselves | Reason, start date, optional end date and scope (whole organisation, departments now and later, or named projects); gives no matrix action and no project access; revoking ends access at once; D89. |
 | View/configure own leadership summary layout | Holder of an Active leadership grant | Approved summary fields only within granted scope, never project content, discussions, minutes, quotes or management actions; PM name, departments, scope and progress included by default; D89. |
 | View own AI usage | User | Does not disclose source or credentials. |
-| View project/person AI usage | PM or O/S | Project scope; DPM not default merely by role. |
+| View project/person AI usage | PM or O/S | Project scope; DPM not default merely by role. A Deputy's top-bar AI meter therefore shows only their own allowance in the project, never the project's (D166). |
 | View organisation AI usage | EA | No automatic raw source/secret access. |
 
 ## 6. Configuration and protected services
@@ -192,7 +193,7 @@ Preview who will regain visibility. Current account, membership, audience and gr
 
 ### Q05 — Deadline review before resume/reopen (Accepted)
 
-A resume review may run while the project remains Deferred or Closed. PM/Deputy lists every outstanding task and subtask and proposes replacement due dates, showing previous dates, statuses and assignees. Owner/Sponsor approves amendments under project approval policy as a narrow exception to read-only restrictions, not a general reopening of approvals.
+A resume review may run while the project remains Deferred or Closed. PM/Deputy lists every outstanding task and subtask and proposes replacement due dates, showing previous dates, statuses and assignees. Owner/Sponsor approves amendments under project approval policy as a narrow exception to read-only restrictions, not a general reopening of approvals. The Deadline review tab opens to the PM, Deputies, Owner and Sponsors: the Owner and Sponsors see the waiting batches there and approve them one by one or with **Approve all**; only the PM and Deputies see the form that prepares a review (D166).
 
 The actor with existing lifecycle authority then resumes/reopens after required roles and memberships are valid. Only tasks with approved replacement dates may start, resume or complete after activation; others show Deadline review required. Every outstanding task/subtask needs its own replacement date, different from its previous date and not already past when authorised. Partial approvals are allowed; approved tasks proceed independently, subject to parent conditions. Status/assignee remain unchanged unless separately amended. Flag child dates later than parents without automatic adjustment.
 
@@ -205,7 +206,7 @@ For work actually completed during the pause, use the accepted reconciliation ex
 | Open Administrator analytics; configure system analytics/report definitions | Enterprise Administrator | Supported event/metric catalogue, organisation/department/project permitted aggregates; no blanket source read. |
 | Drill into named person, record/source, finance or investigation detail | Person with the relevant current additional permission | Analytics scope alone is insufficient; recheck every level, cached result and export. |
 | Export analytics/report | Current permitted reader with enabled export policy | Recheck at job execution and retrieval; preserve period/filters/definitions/coverage. Sub-project 7: Enterprise Administrator while "Analytics export allowed" is On; each export recorded. |
-| Save own analytics views; read the event definitions | Enterprise Administrator (`analytics.view`) | Counts only below project level unless also a participant; saved views never expand rights. |
+| Save own analytics views; read the event definitions | Enterprise Administrator (`analytics.view`) | Counts only below project level unless also a participant; saved views never expand rights. A drill-down lists records only in projects where the Administrator also holds a role; elsewhere it shows counts only (D166). |
 | Change access settings (archive delay, Audit/Oversight grant lengths, invitation validity, analytics export) | Enterprise Administrator (`organisation.manage`) | Reason; bounds of D90; applies to invitations sent and grants requested or extended afterwards. |
 | Storage connection, destinations, directory lookup, scheduled checks, approved formats, delegation switches, source-area move, storage manifest | Enterprise Administrator (`storage.manage`) | Sub-project 9, D102/D104: reason; the client secret is entered through a protected form and never shown again. |
 | Report types (add, rename, retire) | Enterprise Administrator (`organisation.manage`) | Sub-project 9, R14: retiring keeps history and blocks new selection. |

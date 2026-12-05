@@ -22,7 +22,7 @@ In both cases **nothing is ever erased**. A deleted item is hidden and can be re
 3. If you know, name **Who holds this credential?** "The person named is told at once, so they can revoke or rotate it."
 4. Choose **Report and hold**.
 
-"Reported. The item is held while the text is removed from every copy, and the Administrators and the project's reviewers have been told."
+"Reported. The item is held while the text is removed from every copy. The Administrators have been told, and so have the item's author and any named holder. If the text is found in other places, the Project Manager and Deputies are told too."
 
 ### What happens at once
 

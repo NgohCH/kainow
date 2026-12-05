@@ -32,11 +32,12 @@ Above the chart: "Forecast finish … (planned end …)". **Zoom**: **Week**, **
 - Beside each bar: its status, then labels:
   - **◆ Critical**: on the chain that sets the project's finish; it cannot slip without moving the finish. Its arrows are heavier.
   - **Can slip n working days**: how far an open task can slip without moving the finish.
+  - **Overdue by n working days**: an open task whose due date has passed, counted in the project's working days (at least 1). An overdue task shows this instead of **◆ Critical** or **Can slip**.
   - **⚠ Starts before … ends**: its planned start is before a task it waits for is due to finish.
   - **No start date**.
 - A **Today** line.
 
-Choose a task's name or bar to open it in the side panel, with its **Planned start**, **Starts after**, **Forecast finish** and **Slack**. You can act on it there as on the Work tab. There is no dragging: dates change only through approved changes.
+Choose a task's name or bar to open it in the side panel, with its **Planned start**, **Starts after**, **Forecast finish** and **Slack** (for an overdue task, "Overdue by n working days" instead). You can act on it there as on the Work tab. There is no dragging: dates change only through approved changes.
 
 While a task of the project is held for a suspected secret and not yet cleaned, Kainow still shows the forecast finish, but no critical path or slack.
 
@@ -62,7 +63,7 @@ Forecasts are worked out again after any change and each day.
 
 ## The List view
 
-The same rows as the Gantt, as a table: **Task**, **Stage**, **Assignee**, **Start**, **Due**, **Forecast** ("As approved", "Finished", or the forecast dates and how late), **Slack**, **Status**, and **Starts after and warnings**.
+The same rows as the Gantt, as a table: **Task**, **Stage**, **Assignee**, **Start**, **Due**, **Forecast** ("As approved", "Finished", or the forecast dates and how late), **Slack** ("Overdue by n working days" for an overdue task, and overdue tasks are listed first), **Status**, and **Starts after and warnings**.
 
 ## Reschedule
 

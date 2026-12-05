@@ -10,7 +10,7 @@ If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) f
 
 Open **Reviews** in the side menu. The number beside it shows how many things wait. Each row names the project, what is waiting and since when, with **Open** to go to it. The same items appear in the **Review and decisions** column of the **Needs you** page (open it from the Needs you list on Home).
 
-You will find changes to approve or reject, minutes to publish and other approvals. New proposals are not listed there: they wait on each project's **Proposals** tab, whose number shows how many wait.
+You will find proposals to authorise (a person's proposal as "Authorise a proposal: …", an AI run's as one row such as "Review 3 proposals from Kick-off notes"), changes to approve or reject (each naming its task, and a batch of changes as one row), minutes to publish and other approvals. The most urgent items come first on Home.
 
 ## 2. Review AI proposals against their source
 
@@ -23,7 +23,7 @@ When the Project Manager has run the AI on a set of notes, open the review from 
 3. Read the quote. Does the proposal say what the notes say? Is it really a task, or is it a decision?
 4. If it is wrong, choose **Correct…** to fix its type, wording, owner or due date (a change of type needs a reason). If it should not exist, choose **Reject**.
 
-Keys: **j** and **k** move between proposals; **a** opens the Authorise form; **r** rejects at once.
+Keys: **j** and **k** move between proposals; **a** opens the Authorise form; **r** opens the reject form, where a reason is optional.
 
 > **Kainow says:** "This quote is not in the notes. The model may have made it up, so it cannot be approved."\
 > **Why:** every proposal must point at words that are really in the notes.\
@@ -66,7 +66,7 @@ When someone uses **Propose a change**, **Add subtask** or **Propose cancellatio
 ## 6. Pausing, resuming and closing
 
 - You, like the Project Manager, can **Defer** an Active project (with a reason) and **Resume** it.
-- When a paused project restarts, each unfinished task stays frozen (**Deadline review required**) until it has a new due date: the Project Manager or a Deputy proposes the dates, and you approve them.
+- When a paused project restarts, each unfinished task stays frozen (**Deadline review required**) until it has a new due date: the Project Manager or a Deputy proposes the dates, and you approve them. "Review a deadline" in your **Reviews** opens the project's **Deadline review** tab, where you can approve each date or choose **Approve all**.
 - Closing is yours: choose **Close** on the Overview. Every unfinished task, open question and open risk needs a decision first (cancel or keep; resolve or leave; hand over or accept). Choose the outcome: **Delivered** (nothing left outstanding), **Partially Delivered** or **Abandoned**. You may allow the Project Manager to prepare and close the project for you.
 
 ## What only you can do
