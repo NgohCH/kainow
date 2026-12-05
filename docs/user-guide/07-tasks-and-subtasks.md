@@ -146,7 +146,9 @@ A **milestone** marks a point in the project, such as a hand-over or a go-live. 
 - It may start after other tasks, and other tasks may start after it. The forecast treats it as a task that takes no time.
 - Its assignee completes it like any task, with evidence where the project asks for it.
 - An open milestone past its date shows **Missed**, not a number of days overdue.
-- In this release a task is marked as a milestone by putting **yes** in the **Milestone** column when tasks are imported (see [Importing tasks](05-projects.md#importing-tasks)). Authorising or changing a task can set the mark too, but the Propose and Authorise forms have no tick box for it yet.
+- A task is marked as a milestone with the tick box **This is a milestone**, which says: "A milestone marks a point in the project, such as a hand-over or a go-live. It has a date and no length." It is on **Propose something** (for an action), on **Authorise** (ticked already when the proposal was a milestone), and on **Propose a change**. An imported task is marked by putting **yes** in its **Milestone** column (see [Importing tasks](05-projects.md#importing-tasks)).
+- While the box is ticked, the form shows "Planned start: none. A milestone has no planned start." instead of the planned start, and **Authorise** creates no subtasks. On a milestone, **Add subtask** is not offered. Untick the box (by proposing a change) to make it an ordinary task again.
+- The box cannot be ticked on a subtask, on a task shared from a parent project, on a copy of a repeating task, or on a task with subtasks that are not cancelled. The form then says why under the box.
 
 Where milestones show:
 
@@ -191,6 +193,7 @@ Kainow reads the rule back in words: "Repeats every Monday, until 30 Jun 2027." 
 **The copies.**
 
 - Every day at 02:45 (UTC+8), Kainow makes each copy that is within its lead time and does not exist yet. It does this for an Active or Planned project.
+- A copy is kept as simple as its series: it can't be made a milestone, given subtasks or given tasks to start after (Kainow refuses with the same words, such as "A repeating task can't be a milestone."), so **Add subtask** is not offered on it. Its wording, assignee, due date and estimate can be changed like any task's.
 - A copy has the series' assignee and estimate. Its history says "Created from the repeating task '…', approved by … on …", naming every approver when the project needed more than one.
 - A due date that falls on a day off moves to the working day before it. The first copy can therefore fall earlier than the due date that was authorised.
 - Kainow tells copies apart by the date the series scheduled them for, not by the due date shown. If you move one copy's due date, the series neither makes a second copy for that date nor loses one.
@@ -232,7 +235,7 @@ Kainow reads the rule back in words: "Repeats every Monday, until 30 Jun 2027." 
 > **Kainow says:** "Only a task can have an estimate." · "A parent project's shared items cannot have an estimate."
 
 > **Kainow says:** "A repeating task can't be a milestone." · "A repeating task can't have subtasks." · "A repeating task can't have a planned start." · "A repeating task can't start after other tasks."\
-> **Why:** a repeating task stays simple. Turn **Repeats** off, or propose these as ordinary tasks.
+> **Why:** a repeating task, and each copy it makes, stays simple. Turn **Repeats** off, or propose these as ordinary tasks.
 
 > **Kainow says:** "Only an action can repeat." · "Choose how often it repeats." · "Choose the days of the week it repeats on." · "Choose a day of the month from 1 to 28, or the last working day." · "Choose how many working days apart, from 1 to 60." · "Choose one end: until a date, or a number of times." · "Create each copy 0 to 30 working days before it's due."
 

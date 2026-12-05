@@ -198,7 +198,8 @@ A reviewer with a grant may also **Release unchanged** when the text was not a s
 > **Kainow says:** "This person's email address is not on one of the organisation's approved domains."\
 > **Why:** only a person at one of the organisation's email domains can be changed to from the organisation.
 
-> **Kainow says:** "Hours in a working day must be 1–24, with at most two decimals." · "Most rows in one import must be a whole number, 1–2000."> **Why:** the Task settings page checks both numbers before it saves.
+> **Kainow says:** "Hours in a working day must be 1–24, with at most two decimals." · "Most rows in one import must be a whole number, 1–2000."\
+> **Why:** the Task settings page checks both numbers before it saves.
 
 > **Kainow says:** "The safe floor must be lower than the free space on the database disk now, or Kainow would turn read-only at once."
 

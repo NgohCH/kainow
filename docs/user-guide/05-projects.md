@@ -91,7 +91,7 @@ The copy is a new **Draft** with you as its only member and its Project Manager:
 
 A new project, a sub-project and a duplicate each have a **24-hour window** after they are created. In that window the Project Manager and Deputies can load a task list from a spreadsheet instead of proposing each task by hand. Nobody else can: not Members, not the Owner or Sponsors, and never an external partner. A parent project takes no tasks, so it has no import.
 
-The window is the same in every state, Draft included. Imported tasks are not tasks yet. They become **proposals**, together in one batch, and the Owner or a Sponsor authorises them with one action once the project is Planned or Active. See [Reviewing an imported batch](08-proposals-and-authorising.md#reviewing-an-imported-batch).
+The 24 hours count in every state, but tasks can be imported only while the project is Draft, Planned or Active (not while it is Deferred or Closed). Imported tasks are not tasks yet. They become **proposals**, together in one batch, and the Owner or a Sponsor authorises them with one action once the project is Planned or Active. See [Reviewing an imported batch](08-proposals-and-authorising.md#reviewing-an-imported-batch).
 
 ### Where to start
 

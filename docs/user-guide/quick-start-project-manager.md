@@ -19,7 +19,7 @@ If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) f
 
 You become its Project Manager. The project starts as a **Draft**.
 
-**Have a task list in a spreadsheet?** You and your Deputies have 24 hours after the project is created to import it. On the **Work** tab, choose **Import tasks**, download the template, fill it in, then **Check the file** and **Import the ready rows**. The Owner or a Sponsor approves the whole batch in one step. After 24 hours, tasks are proposed one at a time. See [Importing tasks](05-projects.md#importing-tasks).
+**Have a task list in a spreadsheet?** You and your Deputies have 24 hours after the project is created to import it. On the **Work** tab, choose **Import tasks**, download the template, fill it in, then **Check the file** and **Import the N ready rows** (the button names how many, such as **Import the 48 ready rows**). The Owner or a Sponsor approves the whole batch in one step. After 24 hours, tasks are proposed one at a time. See [Importing tasks](05-projects.md#importing-tasks).
 
 > **Kainow says:** "An Enterprise Administrator creates the first project."\
 > **Why:** the organisation's very first project is set up by an Administrator. After that, anyone eligible may create projects.\

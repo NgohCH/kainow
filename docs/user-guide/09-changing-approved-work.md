@@ -30,7 +30,7 @@ Kainow warns you, without refusing, when:
 ### Two terms added in this release
 
 - **The estimate** is an ordinary term of the task. Write it as "6 h" or "1.5 d" (see [Estimates](07-tasks-and-subtasks.md#estimates)). Clearing the box removes the estimate. The change shows **Now** and **Proposed** in hours.
-- **The milestone mark** is a term too: a change can mark a task as a milestone or take the mark off (see [Milestones](07-tasks-and-subtasks.md#milestones)). A task with subtasks cannot be marked, and a task with a planned start can be marked only if the same change clears the planned start. In this release the Propose a change form has no tick box for the mark.
+- **The milestone mark** is a term too: on **Propose a change**, tick or untick **This is a milestone** to mark a task as a milestone or take the mark off (see [Milestones](07-tasks-and-subtasks.md#milestones)). A task with subtasks that are not cancelled cannot be marked. Ticking the box on a task with a planned start clears the planned start in the same change: the form shows "Planned start: none. A milestone has no planned start."
 
 ## Changing many tasks at once
 

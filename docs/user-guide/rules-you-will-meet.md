@@ -180,7 +180,7 @@ If you open a page you are not allowed to see, Kainow shows your Home with the m
 > **Why:** a milestone is one point in time. **What to do:** make it an ordinary task, then add subtasks.
 
 > **Kainow says:** "Milestones have no planned start"\
-> **Why:** a milestone has a due date and nothing else. **What to do:** clear the planned start in the same change that marks it.
+> **Why:** a milestone has a due date and nothing else. **What to do:** tick **This is a milestone** on **Propose a change**: the form clears the planned start in the same change.
 
 > **Kainow says:** "A subtask cannot be a milestone." · "Only a task can be a milestone." · "A parent project's shared items cannot be milestones." · "A shared task from the parent project can't be a milestone." · "Choose whether this is a milestone."
 
@@ -243,6 +243,8 @@ See [Changing approved work](09-changing-approved-work.md#changing-many-tasks-at
 ## Repeating tasks
 
 > **Kainow says:** "A repeating task can't be a milestone." · "A repeating task can't have subtasks." · "A repeating task can't have a planned start." · "A repeating task can't start after other tasks."
+
+Each copy a repeating task makes is refused the same way when a change would make it a milestone, add a subtask or make it start after other tasks.
 
 > **Kainow says:** "Only an action can repeat." · "Choose how often it repeats."
 
