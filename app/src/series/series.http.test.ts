@@ -117,6 +117,20 @@ describe('Repeating tasks: authorising a recurring proposal once (D163)', { skip
     assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM task_series`)).rows[0].n, 0);
   });
 
+  test('authorising on a non-working day: a first due date moved back into the past is refused, not dropped', async () => {
+    const p = await propose();
+    t.clock.advanceSeconds(5 * 86_400); // Saturday 14 Nov.
+    owner = await t.signIn('owner@example.org');
+    for (const dueOn of ['2026-11-14', '2026-11-15']) {
+      const r = await authorise(owner, p.body.proposal.id, { dueOn });
+      assert.deepEqual([r.status, r.body.message], [400, 'Choose a first due date that is not in the past.'], `${dueOn} moves to Friday 13 Nov`);
+    }
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM task_series`)).rows[0].n, 0);
+    const ok = await authorise(owner, p.body.proposal.id, { dueOn: '2026-11-16' });
+    assert.equal(ok.status, 201, JSON.stringify(ok.body));
+    assert.equal((await copies()).length, 1);
+  });
+
   test('an until date that would make more than 104 copies is refused when authorising', async () => {
     const p = await propose({ recurrence: { rule: { every: 'working_days', n: 1 }, end: { until: '2027-12-31' } } });
     assert.equal(p.status, 201, JSON.stringify(p.body));

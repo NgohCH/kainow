@@ -10,6 +10,9 @@ import type { ProjectContext } from '../projects/access.service';
 import type { RecordsService } from '../records/records.service';
 import { type End, type Recurrence, type Rule, END_BEFORE_FIRST, copiesDue, dueDates } from './rules';
 
+export const SERIES_FINISHED = 'Finished: the last copy was made.';
+export const FIRST_DUE_PAST = 'Choose a first due date that is not in the past.';
+
 /** One task_series row, camel-cased, with its end read back as an End. */
 export interface SeriesRow {
   id: string;
@@ -52,12 +55,12 @@ export async function addSeriesEvent(c: PoolClient, seriesId: string, kind: stri
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "9 Nov 2026": the calendar day in UTC+8. */
-const formatDay = (at: Date): string => {
+export const formatDay = (at: Date): string => {
   const d = new Date(at.getTime() + 8 * 3600_000);
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 };
 
-const listNames = (names: string[]): string => (names.length <= 1 ? (names[0] ?? 'someone') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+export const listNames = (names: string[]): string => (names.length <= 1 ? (names[0] ?? 'someone') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
 /** "Created from the repeating task '<title>', approved by <names> on <date>": every approver of the authorising request. */
 export async function seriesHistoryNote(c: PoolClient, series: SeriesRow): Promise<string> {
@@ -78,42 +81,69 @@ export async function seriesHistoryNote(c: PoolClient, series: SeriesRow): Promi
   return `Created from the repeating task '${series.title}', approved by ${listNames(names)} on ${formatDay(series.authorisedAt)}`;
 }
 
-async function userById(c: PoolClient, id: string): Promise<AuthUser> {
+export async function userById(c: PoolClient, id: string): Promise<AuthUser> {
   const { rows } = await c.query(`SELECT id, email, display_name AS "displayName", role, outside FROM users WHERE id = $1`, [id]);
   if (!rows[0]) throw new Error(`The series' authoriser ${id} has no account`);
   return rows[0] as AuthUser;
 }
 
+/** What makes tasks: `RecordsService` in the application, `{ insertTask: insertTaskRow }` in the worker. */
+export type TaskWriter = Pick<RecordsService, 'insertTask'>;
+
+/**
+ * The series' invitation while it is still waiting for an answer, else null. One past its expiry still counts: the task
+ * shows it as expired and the Project Manager can send it again (the series then follows the new one).
+ */
+export async function pendingInvitation(c: PoolClient, series: Pick<SeriesRow, 'invitationId'>): Promise<string | null> {
+  if (!series.invitationId) return null;
+  const { rowCount } = await c.query(`SELECT 1 FROM invitations WHERE id = $1 AND status = 'invited'`, [series.invitationId]);
+  return rowCount ? series.invitationId : null;
+}
+
+/** What one pass over a series did: the copies made, the past dates passed over, and the dates held back for the assignee. */
+export interface SeriesPass {
+  made: string[];
+  missed: string[];
+  blocked: string[];
+}
+
 /**
  * Makes the copies of `series` that are due now (within its lead time, after the last one dealt with), each through
- * `insertTask` with the series' assignee and estimate and the series' authoriser as the user. Moves `last_due` on and
- * finishes the series when no dates are left. A copy carries the series' invitation while it is still pending. Returns the ids made, in due-date order.
+ * the one task writer with the series' assignee and estimate and the series' authoriser as the user. A copy carries the
+ * series' invitation while it is still pending. Past dates are passed over (`missed`). When `assignable` is false no copy
+ * is made and the dates that would have been are returned as `blocked`; they stay to come (`last_due` is not moved over
+ * them), so a copy still within its lead time is made once the assignee is changed. Moves `last_due` on and finishes the
+ * series when no dates are left.
  */
-export async function makeCopies(
-  records: RecordsService,
+export async function advanceSeries(
+  writer: TaskWriter,
   c: PoolClient,
   series: SeriesRow,
   ctx: ProjectContext,
   at: Date,
-): Promise<string[]> {
+  assignable = true,
+): Promise<SeriesPass> {
   const { cal } = await loadEffective(c, series.projectId);
   const { make, missed } = copiesDue(series, cal, ctx.today);
   const dates = dueDates(series.rule, series.firstDue, series.end, cal, undefined, false);
   const made: string[] = [];
-  if (make.length > 0) {
+  const blocked: string[] = [];
+  // A copy is found by the date the series scheduled it for, so one rescheduled onto a later date never blocks that date's copy.
+  const have = new Set(
+    make.length === 0
+      ? []
+      : (await c.query<{ due: string }>(`SELECT to_char(series_on, 'YYYY-MM-DD') AS due FROM tasks WHERE series_id = $1`, [series.id])).rows.map((r) => r.due),
+  );
+  const toMake = make.filter((d) => !have.has(d));
+  if (toMake.length > 0 && !assignable) {
+    blocked.push(...toMake);
+  } else if (toMake.length > 0) {
     const user = await userById(c, series.authorisedBy);
     const note = await seriesHistoryNote(c, series);
-    // A copy is found by the date the series scheduled it for, so one rescheduled onto a later date never blocks that date's copy.
-    const have = new Set(
-      (await c.query<{ due: string }>(`SELECT to_char(series_on, 'YYYY-MM-DD') AS due FROM tasks WHERE series_id = $1`, [series.id])).rows.map((r) => r.due),
-    );
-    const invitationId = series.invitationId
-      ? ((await c.query(`SELECT 1 FROM invitations WHERE id = $1 AND status = 'invited'`, [series.invitationId])).rowCount ? series.invitationId : null)
-      : null;
-    for (const dueOn of make) {
-      if (have.has(dueOn)) continue;
+    const invitationId = await pendingInvitation(c, series);
+    for (const dueOn of toMake) {
       made.push(
-        await records.insertTask(
+        await writer.insertTask(
           c, ctx,
           { parentId: null, depth: 0, title: series.title, description: series.description, assigneeId: series.assigneeId, ownerAsWritten: null, dueOn, invitationId, origin: null, effortHours: series.effortHours, seriesId: series.id, seriesOn: dueOn },
           user, at, note,
@@ -121,15 +151,24 @@ export async function makeCopies(
       );
     }
   }
-  const handled = [...make, ...missed].sort();
-  const lastDue = handled.length > 0 ? handled[handled.length - 1] : series.lastDue;
+  // Held-back dates are not dealt with: the last one dealt with is before them.
+  const handled = [...missed, ...(blocked.length > 0 ? [] : make)].sort();
+  const lastDue = handled.length > 0 && (series.lastDue === null || handled[handled.length - 1] > series.lastDue) ? handled[handled.length - 1] : series.lastDue;
   const finished = lastDue !== null && dates.every((d) => d <= lastDue);
   if (lastDue !== series.lastDue || finished) {
     await c.query(`UPDATE task_series SET last_due = $2, status = CASE WHEN $3 THEN 'finished' ELSE status END WHERE id = $1`, [series.id, lastDue, finished]);
     series.lastDue = lastDue;
-    if (finished) series.status = 'finished';
+    if (finished) {
+      series.status = 'finished';
+      await addSeriesEvent(c, series.id, 'finished', SERIES_FINISHED, {}, null, at);
+    }
   }
-  return made;
+  return { made, missed, blocked };
+}
+
+/** `advanceSeries` for an assignee just checked (authorising): the ids made, in due-date order. */
+export async function makeCopies(writer: TaskWriter, c: PoolClient, series: SeriesRow, ctx: ProjectContext, at: Date): Promise<string[]> {
+  return (await advanceSeries(writer, c, series, ctx, at)).made;
 }
 
 /**
@@ -137,7 +176,7 @@ export async function makeCopies(
  * copies' history names its approvers). Refuses a first due date in the past and an end before the first due date.
  */
 export async function createSeries(
-  records: RecordsService,
+  records: TaskWriter,
   c: PoolClient,
   ctx: ProjectContext,
   input: {
@@ -154,10 +193,13 @@ export async function createSeries(
   by: AuthUser,
   at: Date,
 ): Promise<{ id: string; firstTaskId?: string }> {
-  if (input.firstDue < ctx.today) throw new BadRequestException('Choose a first due date that is not in the past.');
+  if (input.firstDue < ctx.today) throw new BadRequestException(FIRST_DUE_PAST);
   const { cal } = await loadEffective(c, ctx.project.id);
   const dates = dueDates(input.recurrence.rule, input.firstDue, input.recurrence.end, cal);
   if (dates.length === 0) throw new BadRequestException(END_BEFORE_FIRST);
+  // The first copy is due on the working day before a non-working first due date: that day must not be past either, or
+  // the copy would be passed over at once.
+  if (dates[0] < ctx.today) throw new BadRequestException(FIRST_DUE_PAST);
   const id = uuidv7(at.getTime());
   const end = input.recurrence.end;
   await c.query(

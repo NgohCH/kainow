@@ -176,3 +176,22 @@ export const REPEATING_NOT_MILESTONE = "A repeating task can't be a milestone.";
 export const REPEATING_NO_SUBTASKS = "A repeating task can't have subtasks.";
 export const REPEATING_NO_START_LINKS = "A repeating task can't start after other tasks.";
 export const REPEATING_FOR_ACTIONS = 'Only an action can repeat.';
+
+const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "30 Jun 2027" for a calendar date (YYYY-MM-DD). */
+export const dayWords = (date: string): string => {
+  const m = DATE.exec(date);
+  return m ? `${Number(m[3])} ${MONTH_NAMES[Number(m[2]) - 1]} ${m[1]}` : date;
+};
+const andList = (names: string[]): string => (names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/** A rule and its end in words, as the web's describeRule gives them: "every Monday, until 30 Jun 2027", "every 3 working days, 4 times". */
+export function describeRule(rule: Rule, end: End): string {
+  let how: string;
+  if (rule.every === 'week') how = `every ${andList([...rule.weekdays].sort((a, b) => a - b).map((d) => WEEKDAY_NAMES[d - 1] ?? String(d)))}`;
+  else if (rule.every === 'month') how = rule.day === 'last_working_day' ? 'monthly on the last working day' : `monthly on day ${rule.day}`;
+  else how = rule.n === 1 ? 'every working day' : `every ${rule.n} working days`;
+  const until = 'until' in end ? `until ${dayWords(end.until)}` : `${end.count} ${end.count === 1 ? 'time' : 'times'}`;
+  return `${how}, ${until}`;
+}

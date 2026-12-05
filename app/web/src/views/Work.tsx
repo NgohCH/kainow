@@ -38,6 +38,7 @@ import { flagSentence, mayDeleteRecord } from '../history.ts';
 import type { ProjectRole, ProjectStatus } from '../projects.ts';
 import { DeleteAction } from './DeleteRestore.tsx';
 import { ImportEntry } from './ImportTasks.tsx';
+import { RepeatingTasks } from './RepeatingTasks.tsx';
 import { QuarantineBar } from './ReportSecret.tsx';
 import { Assignee, type Person, who } from './AuthoriseForm.tsx';
 import { ModeLabel } from './ProjectCalendar.tsx';
@@ -110,6 +111,8 @@ export interface TaskView {
   mayAssign?: boolean;
   /** How many evidence lines the task has. */
   evidenceCount?: number;
+  /** The repeating task this is a copy of (D163): `description` is its rule and end in words. */
+  series?: { id: string; title: string; description: string } | null;
 }
 interface QuestionView {
   id: string;
@@ -593,6 +596,7 @@ export function Work({
           </div>
         )}
       </section>
+      <RepeatingTasks projectId={projectId} people={people} hoursPerDay={records.hoursPerDay} focusId={focusId} />
       <section aria-labelledby="questions-heading" className="box">
         <h2 id="questions-heading" className="box-title">Questions</h2>
         <ExportControls projectId={projectId} kind="questions" policy={policy} onSaved={exported} />

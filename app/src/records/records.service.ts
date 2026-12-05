@@ -35,8 +35,9 @@ import { insertHumanProposal } from './human-proposal';
 import { ESTIMATE_FOR_ACTIONS, ESTIMATE_NOT_ON_PARENT, readEffortHours } from './estimate';
 import { MILESTONE_FOR_ACTIONS, MILESTONE_NOT_ON_PARENT, checkMilestone, readMilestone } from './milestone';
 import { loadTaskSettings } from '../organisation/task-settings';
-import { REPEATING_FOR_ACTIONS, REPEATING_NOT_MILESTONE, REPEATING_NO_START_LINKS, REPEATING_NO_SUBTASKS, readRecurrence } from '../series/rules';
+import { REPEATING_FOR_ACTIONS, REPEATING_NOT_MILESTONE, REPEATING_NO_START_LINKS, REPEATING_NO_SUBTASKS, type Rule, describeRule, readRecurrence } from '../series/rules';
 import { createSeries } from '../series/series-handlers';
+import { seriesChangeHandlers } from '../series/change-handlers';
 import { type ProposalLink, proposalLinks } from './proposal-links';
 import { DESCRIPTION_FOR_ACTIONS, readTaskDescription } from './task-description';
 import { NOT_ASSIGNED_NAME, TASK_ACTIONS, type TaskAction, type TaskStatus, ancestorsToReopen, parentMayComplete, taskIndicators, taskTransition } from './tasks';
@@ -99,8 +100,35 @@ export type StartLinkState = 'open' | 'completed' | 'cancelled' | 'deleted';
 /** The task actions refused on a task marked for deadline review. */
 const MARKED_REFUSES: readonly TaskAction[] = ['start', 'unblock', 'complete'];
 
-type Origin = { itemId: string } | { proposalId: string };
+export type Origin = { itemId: string } | { proposalId: string };
 const originColumns = (o: Origin) => ('itemId' in o ? { item: o.itemId, proposal: null } : { item: null, proposal: o.proposalId });
+
+/** A task to make, as `insertTask` takes it. */
+export interface NewTask {
+  parentId: string | null; depth: number; title: string; description?: string | null; assigneeId: string; ownerAsWritten: string | null; dueOn: string; invitationId: string | null;
+  origin: Origin | null; followsTaskId?: string | null; plannedStart?: string | null; isMilestone?: boolean; effortHours?: number | null; seriesId?: string | null; seriesOn?: string | null;
+}
+
+/**
+ * The one task writer, `RecordsService.insertTask`, as a free function: the worker's daily series job (D163), which runs
+ * without the application's services, makes its copies through it too.
+ */
+export async function insertTaskRow(c: PoolClient, ctx: ProjectContext, t: NewTask, user: AuthUser, at: Date, note: string | null): Promise<string> {
+  // Every way a task is made comes here: none on a parent (authorising its action makes a shared item instead).
+  if (ctx.project.isParent) throw new ConflictException(NO_TASKS_ON_PARENT);
+  checkStartBeforeDue(t.plannedStart ?? null, t.dueOn);
+  const id = uuidv7(at.getTime());
+  const o = t.origin ? originColumns(t.origin) : { item: null, proposal: null };
+  await c.query(
+    `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, owner_as_written, due_on, invitation_id, origin_item_id, origin_proposal_id, authorised_by, authorised_at, follows_task_id, description, planned_start, is_milestone, effort_hours, series_id, series_on)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
+    [id, ctx.project.id, t.parentId, t.depth, t.title, t.assigneeId, t.ownerAsWritten, t.dueOn, t.invitationId, o.item, o.proposal, user.id, at, t.followsTaskId ?? null, t.description ?? null, t.plannedStart ?? null, t.isMilestone === true, t.effortHours ?? null, t.seriesId ?? null, t.seriesOn ?? null],
+  );
+  await c.query(`INSERT INTO task_events (id, task_id, kind, to_status, note, actor_id, at) VALUES ($1, $2, 'authorised', 'not_started', $3, $4, $5)`, [
+    uuidv7(at.getTime()), id, note, user.id, at,
+  ]);
+  return id;
+}
 
 /** People who currently belong to the project (Scheduled or Active), the ones a record can name. */
 const isProjectPerson = (ctx: ProjectContext, userId: unknown): userId is string =>
@@ -175,6 +203,8 @@ export class RecordsService {
     for (const h of decisionHandlers()) changes.register(h);
     changes.register(handoverHandler());
     for (const h of deadlineHandlers()) changes.register(h);
+    // Changing and stopping a repeating task (D163).
+    for (const h of seriesChangeHandlers({ records: this })) changes.register(h);
   }
 
   async tx<T>(work: (c: PoolClient) => Promise<T>): Promise<T> {
@@ -292,28 +322,9 @@ export class RecordsService {
     return v;
   }
 
-  async insertTask(
-    c: PoolClient,
-    ctx: ProjectContext,
-    t: { parentId: string | null; depth: number; title: string; description?: string | null; assigneeId: string; ownerAsWritten: string | null; dueOn: string; invitationId: string | null; origin: Origin | null; followsTaskId?: string | null; plannedStart?: string | null; isMilestone?: boolean; effortHours?: number | null; seriesId?: string | null; seriesOn?: string | null },
-    user: AuthUser,
-    at: Date,
-    note: string | null,
-  ): Promise<string> {
-    // Every way a task is made comes here: none on a parent (authorising its action makes a shared item instead).
-    if (ctx.project.isParent) throw new ConflictException(NO_TASKS_ON_PARENT);
-    checkStartBeforeDue(t.plannedStart ?? null, t.dueOn);
-    const id = uuidv7(at.getTime());
-    const o = t.origin ? originColumns(t.origin) : { item: null, proposal: null };
-    await c.query(
-      `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, owner_as_written, due_on, invitation_id, origin_item_id, origin_proposal_id, authorised_by, authorised_at, follows_task_id, description, planned_start, is_milestone, effort_hours, series_id, series_on)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
-      [id, ctx.project.id, t.parentId, t.depth, t.title, t.assigneeId, t.ownerAsWritten, t.dueOn, t.invitationId, o.item, o.proposal, user.id, at, t.followsTaskId ?? null, t.description ?? null, t.plannedStart ?? null, t.isMilestone === true, t.effortHours ?? null, t.seriesId ?? null, t.seriesOn ?? null],
-    );
-    await c.query(`INSERT INTO task_events (id, task_id, kind, to_status, note, actor_id, at) VALUES ($1, $2, 'authorised', 'not_started', $3, $4, $5)`, [
-      uuidv7(at.getTime()), id, note, user.id, at,
-    ]);
-    return id;
+  /** Every task is made here (or by `insertTaskRow`, which this calls and the worker's daily series job uses). */
+  async insertTask(c: PoolClient, ctx: ProjectContext, t: NewTask, user: AuthUser, at: Date, note: string | null): Promise<string> {
+    return insertTaskRow(c, ctx, t, user, at, note);
   }
 
   /** Create the record for an approved proposal, in the caller's transaction. */
@@ -903,7 +914,7 @@ export class RecordsService {
                 t.shared_item_id AS "sharedItemId", t.own_dates AS "ownDates",
                 t.owner_as_written AS "ownerAsWritten", to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", t.status,
                 to_char(t.planned_start, 'YYYY-MM-DD') AS "plannedStart", t.is_milestone AS "isMilestone", t.effort_hours::float8 AS "effortHours",
-                CASE WHEN se.id IS NULL THEN NULL ELSE json_build_object('id', se.id, 'rule', se.rule, 'untilOn', to_char(se.until_on, 'YYYY-MM-DD'), 'maxCount', se.max_count, 'status', se.status, 'leadDays', se.lead_days) END AS series,
+                CASE WHEN se.id IS NULL THEN NULL ELSE json_build_object('id', se.id, 'title', se.title, 'rule', se.rule, 'untilOn', to_char(se.until_on, 'YYYY-MM-DD'), 'maxCount', se.max_count, 'status', se.status, 'leadDays', se.lead_days) END AS series,
                 to_char(p.due_on, 'YYYY-MM-DD') AS "parentDueOn",
                 CASE WHEN i.id IS NULL THEN NULL WHEN i.status = 'invited' AND i.expires_at <= $4 THEN 'expired' ELSE i.status END AS "invitationStatus",
                 x.quote, x.id AS "itemId",
@@ -961,7 +972,10 @@ export class RecordsService {
       plannedStart: (t.plannedStart ?? null) as string | null,
       isMilestone: t.isMilestone as boolean,
       // The repeating task a copy belongs to (D163), else null.
-      series: (t.series ?? null) as { id: string; rule: unknown; untilOn: string | null; maxCount: number | null; status: string; leadDays: number } | null,
+      // `description` is its rule and end in words ("every Monday, until 30 Jun 2027"), as the task page shows it.
+      series: t.series ? { ...t.series, description: describeRule(t.series.rule as Rule, t.series.untilOn ? { until: t.series.untilOn } : { count: t.series.maxCount }) } as {
+        id: string; title: string; description: string; rule: unknown; untilOn: string | null; maxCount: number | null; status: string; leadDays: number;
+      } : null,
       // Planned hours (D160), as a number; null when there is no estimate.
       effortHours: t.effortHours === null || t.effortHours === undefined ? null : Number(t.effortHours),
       // What it starts after (11a.4): a task held for review and not yet cleaned is never listed.

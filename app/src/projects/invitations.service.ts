@@ -266,6 +266,8 @@ export class InvitationsService {
       const name = (await c.query(`SELECT name FROM projects WHERE id = $1`, [r.project_id])).rows[0].name as string;
       const issued = await this.issue(c, { ...r, invited_by: user.id }, name, at);
       await c.query(`UPDATE invitations SET status = 'replaced', replaced_by = $2 WHERE id = $1`, [r.id, issued.id]);
+      // A repeating task waiting on this invitation follows the new one, so its copies carry the link that works (D163).
+      await c.query(`UPDATE task_series SET invitation_id = $2 WHERE invitation_id = $1`, [r.id, issued.id]);
       await writeAudit(c, { at, action: 'invitation.resent', actorUserId: user.id, subjectType: 'project', subjectId: r.project_id, detail: { invitationId: issued.id, replaces: r.id } });
       await this.queueEmail(c, { invitationId: issued.id, email: r.email, token: issued.token, projectId: r.project_id, projectName: name, role: r.role, expiresAt: issued.expiresAt, actorId: user.id }, at);
       const row = (await c.query(`SELECT ${COLUMNS} FROM invitations WHERE id = $1`, [issued.id])).rows[0] as InvitationRow;

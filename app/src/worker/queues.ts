@@ -21,6 +21,8 @@ export const QUEUES = {
   sharedItems: 'shared_items',
   /** The one-minute tick that sends shared-item fan-out rows as jobs. */
   sharedItemsOutbox: 'shared_items.outbox',
+  /** The daily repeating-task run at 02:45 UTC+8 (D163): makes the copies due, and notes closed import windows. */
+  seriesDaily: 'series.daily',
 } as const;
 
 export const BOSS_SCHEMA = 'pgboss';
@@ -47,7 +49,7 @@ export async function startQueues(
     if (
       name === QUEUES.sweep || name === QUEUES.email || name === QUEUES.quarantine ||
       name === QUEUES.storage || name === QUEUES.storageOutbox || name === QUEUES.storageDaily || name === QUEUES.releaseCheck ||
-      name === QUEUES.sharedItems || name === QUEUES.sharedItemsOutbox
+      name === QUEUES.sharedItems || name === QUEUES.sharedItemsOutbox || name === QUEUES.seriesDaily
     ) await boss.createQueue(name, { policy: 'stately' });
     else await boss.createQueue(name);
   }

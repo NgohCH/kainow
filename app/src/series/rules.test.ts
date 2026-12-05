@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Calendar } from '../notifications/calendar';
-import { type SeriesDates, copiesDue, dueDates, readRecurrence } from './rules';
+import { type SeriesDates, copiesDue, describeRule, dueDates, readRecurrence } from './rules';
 
 const cal = (holidays: string[] = []): Calendar => ({ dayCounting: 'working', weekdays: [1, 2, 3, 4, 5], holidays: new Set(holidays) });
 const refusal = (fn: () => unknown): string => {
@@ -108,4 +108,10 @@ describe('copiesDue', () => {
   test('nothing within the lead time', () => {
     assert.deepEqual(copiesDue(series({ firstDue: '2026-12-07', end: { count: 2 } }), cal(), '2026-11-09'), { make: [], missed: [] });
   });
+});
+
+test('describeRule gives the words the web gives', () => {
+  assert.equal(describeRule({ every: 'week', weekdays: [4, 1] }, { until: '2027-06-30' }), 'every Monday and Thursday, until 30 Jun 2027');
+  assert.equal(describeRule({ every: 'month', day: 'last_working_day' }, { count: 1 }), 'monthly on the last working day, 1 time');
+  assert.equal(describeRule({ every: 'working_days', n: 1 }, { count: 4 }), 'every working day, 4 times');
 });

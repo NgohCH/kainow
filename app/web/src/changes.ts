@@ -2,6 +2,8 @@ import { money } from './finance.ts';
 import { type PersonMark, personLabel } from './person.ts';
 import { NO_DESCRIPTION } from './taskPage.ts';
 import { nameStartIds } from './ui/startsAfterPicker.ts';
+import { estimateText } from './estimate.ts';
+import { type SeriesEnd, type SeriesRule, describeRule } from './series.ts';
 /**
  * Change requests (sub-project 2b): types and the plain-words helpers the request panel uses. The server decides
  * who may approve, revise or withdraw (`mayApprove`, `mayRevise`, `mayWithdraw`, `why`); nothing here re-derives that.
@@ -248,6 +250,23 @@ export function termsRows(kind: ChangeKind, terms: Record<string, unknown>, curr
       add('Reason', '', current.rescheduleReason ?? '');
       break;
     }
+    case 'amend_series': {
+      // A repeating task (D163): only the parts named change, for the copies not yet made.
+      add('Wording', current.title ?? '', str(terms.title));
+      description(current.description === undefined ? '' : current.description || NO_DESCRIPTION);
+      add('Assignee', current.assigneeId ? nameOf(current.assigneeId) : '', person(terms));
+      if (terms.effortHours !== undefined) add('Estimate', '', terms.effortHours === null ? 'No estimate' : estimateText(terms.effortHours as number));
+      const r = obj(terms.recurrence);
+      if (r.rule && r.end) {
+        add('Repeats', '', describeRule(r.rule as SeriesRule, r.end as SeriesEnd));
+        if (typeof r.leadDays === 'number') add('Create each copy', '', `${r.leadDays} working ${r.leadDays === 1 ? 'day' : 'days'} before it's due`);
+      }
+      add('Reason', '', str(terms.reason));
+      break;
+    }
+    case 'stop_series':
+      add('Reason', '', str(terms.reason));
+      break;
     case 'authorise_proposal':
       description('');
       add('Assignee', '', person(terms));

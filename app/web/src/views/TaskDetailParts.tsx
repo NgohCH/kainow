@@ -123,6 +123,14 @@ export function TaskDetailParts({
               <dd>Shared from the parent project: its wording and due date are set there{t.ownDates ? ", except this sub-project's own due date" : ''}.</dd>
             </>
           )}
+          {t.series && (
+            <>
+              <dt>Repeats</dt>
+              <dd>
+                Part of a repeating task: <a href={`#/projects/${projectId}/work/${t.series.id}`}>{t.series.description}<span className="visually-hidden"> (open the repeating task {t.series.title})</span></a>
+              </dd>
+            </>
+          )}
           <dt>Authorised by</dt>
           <dd>{reply.authorised.by}, {formatWhen(reply.authorised.at)}</dd>
           {reply.parent && (

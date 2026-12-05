@@ -16,6 +16,9 @@ import { type PickerTask, nameStartIds } from '../ui/startsAfterPicker.ts';
 import { PlannedStartField, StartsAfterField } from './ChangeForms.tsx';
 import { EstimateField } from './EstimateField.tsx';
 import { formatEstimate, readEstimateBox } from '../estimate.ts';
+import { todayUtc8 } from '../changes.ts';
+import { REPEATING_LIMITS, type Recurrence, type RecurrenceForm, describeRule, emptyRecurrence, readRecurrenceForm } from '../series.ts';
+import { RepeatsFields } from './RepeatingTasks.tsx';
 
 type Kind = 'action' | 'decision' | 'question' | 'risk';
 interface Proposal {
@@ -46,6 +49,8 @@ interface Proposal {
   effortHours?: number | null;
   /** Set on a row imported from a task list: it is reviewed with its batch, not here (D161). */
   importBatchId?: string | null;
+  /** A repeating action (D163): authorising it authorises the series. */
+  recurrence?: Recurrence | null;
 }
 
 const KIND_LABEL: Record<Kind, string> = { action: 'Action', decision: 'Decision', question: 'Question', risk: 'Risk' };
@@ -74,6 +79,9 @@ export function HumanProposals({
   const severalButton = useRef<HTMLButtonElement>(null);
   const [form, setForm] = useState({ kind: 'action' as Kind, text: '', description: '', owner: '', due: '', plannedStart: '', startsAfter: [] as string[], estimate: '' });
   const [hoursPerDay, setHoursPerDay] = useState(8);
+  // Repeats (D163): off by default; on, the action becomes a repeating task.
+  const [repeats, setRepeats] = useState(false);
+  const [recurrence, setRecurrence] = useState<RecurrenceForm>(emptyRecurrence());
   // The project's tasks, to choose what an action starts after and to name the links proposed (never a raw id).
   const [tasks, setTasks] = useState<PickerTask[]>([]);
   const [authorising, setAuthorising] = useState<string | null>(null);
@@ -118,16 +126,21 @@ export function HumanProposals({
     const action = form.kind === 'action';
     const estimate = action ? readEstimateBox(form.estimate, hoursPerDay) : { hours: null, error: null };
     if (estimate.error) return setError(estimate.error);
+    const repeating = action && repeats ? readRecurrenceForm(recurrence) : null;
+    if (repeating?.error) return setError(repeating.error);
     const body = {
       kind: form.kind, text: form.text, owner: form.owner, due: form.due,
       description: action ? form.description : undefined,
       ...(action && form.plannedStart ? { plannedStart: form.plannedStart } : {}),
-      ...(action && form.startsAfter.length > 0 ? { startsAfter: form.startsAfter } : {}),
+      ...(action && !repeating && form.startsAfter.length > 0 ? { startsAfter: form.startsAfter } : {}),
       ...(estimate.hours !== null ? { effortHours: estimate.hours } : {}),
+      ...(repeating?.recurrence ? { recurrence: repeating.recurrence } : {}),
     };
     if (await run(() => api.post(`/projects/${projectId}/proposals`, body), 'Proposed. The Owner or a Sponsor reviews it.')) {
       setOpen(false);
       setForm({ kind: 'action', text: '', description: '', owner: '', due: '', plannedStart: '', startsAfter: [], estimate: '' });
+      setRepeats(false);
+      setRecurrence(emptyRecurrence());
     }
   }
 
@@ -190,8 +203,20 @@ export function HumanProposals({
           {form.kind === 'action' && (
             <>
               <PlannedStartField value={form.plannedStart} onChange={(plannedStart) => setForm({ ...form, plannedStart })} dueOn="" warnPast={false} />
-              <StartsAfterField tasks={tasks} selfId={null} chosen={form.startsAfter} onChange={(startsAfter) => setForm({ ...form, startsAfter })} />
+              {/* A repeating task can't start after other tasks (nor be a milestone or have subtasks): shown disabled, with why. */}
+              <fieldset className="plain-fieldset" disabled={repeats} aria-describedby={repeats ? 'repeats-limits' : undefined}>
+                <StartsAfterField tasks={tasks} selfId={null} chosen={repeats ? [] : form.startsAfter} onChange={(startsAfter) => setForm({ ...form, startsAfter })} />
+              </fieldset>
               <EstimateField value={form.estimate} onChange={(estimate) => setForm({ ...form, estimate })} hoursPerDay={hoursPerDay} />
+              <label className="choice">
+                <input type="checkbox" role="switch" checked={repeats} aria-checked={repeats} onChange={(e) => setRepeats(e.target.checked)} /> Repeats
+              </label>
+              {repeats && (
+                <>
+                  <p id="repeats-limits" className="meta">{REPEATING_LIMITS} The first due date is set when it is authorised.</p>
+                  <RepeatsFields value={recurrence} onChange={setRecurrence} start={/^\d{4}-\d{2}-\d{2}$/.test(form.due.trim()) ? form.due.trim() : todayUtc8()} />
+                </>
+              )}
             </>
           )}
           <button className="primary">Propose</button>
@@ -226,6 +251,7 @@ export function HumanProposals({
                 {p.due ? ` · by when: ${p.due}` : ''}
                 {p.plannedStart ? ` · planned start: ${dayLabel(p.plannedStart)}` : ''}
                 {p.effortHours ? ` · estimate: ${formatEstimate(p.effortHours, hoursPerDay)}` : ''}
+                {p.recurrence ? ` · repeats ${describeRule(p.recurrence.rule, p.recurrence.end)}` : ''}
                 {p.startsAfter && p.startsAfter.length > 0 ? ` · starts after: ${nameStartIds(p.startsAfter, tasks).join(', ')}` : ''}
                 {p.reviewStatus === 'rejected' ? ` · rejected: ${p.rejectReason}` : ''}
                 {p.record && !p.recordOpens ? ' · authorised (see the Work tab)' : ''}
