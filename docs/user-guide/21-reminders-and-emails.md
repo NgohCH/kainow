@@ -14,6 +14,7 @@ The **bell** in the top bar shows how many notices you have not read. Choose it 
 - **Mark read** marks one notice read; **Mark all read** marks them all.
 - Notices marked **Urgent** are escalations, unavailable assignees, and due dates set in the past.
 - A notice about a project you can no longer open reads "You no longer have access to this project".
+- **Mentions** shows only the notices that someone mentioned you in a discussion or meeting message; **All** shows everything again.
 
 **Email preferences**: for each project where you hold a role, choose one of:
 
@@ -36,6 +37,7 @@ These run only for **Active** projects. Times are 09:00 UTC+8 on working days, u
 | **Due date set in the past** | When a due date is approved that has already passed | The assignee and the Project Manager |
 | **Risk review due**, **missed** | On the review date (the working day before, if it falls on a day off), and the morning after if missed | The risk's responsible person and the Project Manager |
 | **Task needs a new assignee** | When the assignee's role goes On Hold, expires or is revoked, or their invitation is declined or expires | The Project Manager; else the Owner and Sponsors; else the Administrators, with no task details |
+| **Mentioned** | At once, when a message that mentions you is posted, or edited to mention you for the first time | The person mentioned |
 
 Who receives an overdue escalation:
 
@@ -48,6 +50,8 @@ Who receives an overdue escalation:
 The assignee is never the only recipient of their own escalation. If combined roles in a small team leave nobody else, Kainow shows **No independent escalation recipient** on the project, with the tasks concerned. It does not invent a recipient, and it does not tell the Administrator.
 
 Completed and cancelled tasks, tasks waiting for a deadline review, and shared copies nobody has been assigned get no reminders.
+
+**Mentions** are the one notice that isn't about a task or risk. The bell shows it at once, in any project state. By email it is not urgent: with the default choice it comes in your daily email, and with **Every notice immediately** at the next sweep. Like other notice emails, it waits while the project is not Active. If the message is hidden, deleted or held for a security check before the email goes, or you can no longer read the thread, the email is not sent. See [Discussion and meetings](12-discussion-and-meetings.md#mentioning-someone).
 
 **While a project is Deferred or Closed**, reminders and escalations stop. When it becomes Active again, the Project Manager and each person with open tasks get one summary of the work to check, not a backlog of missed notices. Reminders restart from the new approved due dates.
 
