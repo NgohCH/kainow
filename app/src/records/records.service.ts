@@ -32,6 +32,7 @@ import { QUOTE_CHANGED_TEXT, quoteChangedItems } from '../quarantine/clean';
 import { POSSIBLE_COPY_TEXT, UNDER_REVIEW_TEXT, possibleCopyLabelSql, possibleCopySql } from '../quarantine/labels';
 import { type QuestionAction, type RiskAction, SEVERITIES, type Severity, questionTransition, riskTransition } from './lifecycles';
 import { insertHumanProposal } from './human-proposal';
+import { MILESTONE_FOR_ACTIONS, MILESTONE_NOT_ON_PARENT, checkMilestone } from './milestone';
 import { type ProposalLink, proposalLinks } from './proposal-links';
 import { DESCRIPTION_FOR_ACTIONS, readTaskDescription } from './task-description';
 import { NOT_ASSIGNED_NAME, TASK_ACTIONS, type TaskAction, type TaskStatus, ancestorsToReopen, parentMayComplete, taskIndicators, taskTransition } from './tasks';
@@ -287,7 +288,7 @@ export class RecordsService {
   async insertTask(
     c: PoolClient,
     ctx: ProjectContext,
-    t: { parentId: string | null; depth: number; title: string; description?: string | null; assigneeId: string; ownerAsWritten: string | null; dueOn: string; invitationId: string | null; origin: Origin | null; followsTaskId?: string | null; plannedStart?: string | null },
+    t: { parentId: string | null; depth: number; title: string; description?: string | null; assigneeId: string; ownerAsWritten: string | null; dueOn: string; invitationId: string | null; origin: Origin | null; followsTaskId?: string | null; plannedStart?: string | null; isMilestone?: boolean; effortHours?: number | null; seriesId?: string | null },
     user: AuthUser,
     at: Date,
     note: string | null,
@@ -298,10 +299,11 @@ export class RecordsService {
     const id = uuidv7(at.getTime());
     const o = t.origin ? originColumns(t.origin) : { item: null, proposal: null };
     await c.query(
-      `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, owner_as_written, due_on, invitation_id, origin_item_id, origin_proposal_id, authorised_by, authorised_at, follows_task_id, description, planned_start)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
-      [id, ctx.project.id, t.parentId, t.depth, t.title, t.assigneeId, t.ownerAsWritten, t.dueOn, t.invitationId, o.item, o.proposal, user.id, at, t.followsTaskId ?? null, t.description ?? null, t.plannedStart ?? null],
+      `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, owner_as_written, due_on, invitation_id, origin_item_id, origin_proposal_id, authorised_by, authorised_at, follows_task_id, description, planned_start, is_milestone)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+      [id, ctx.project.id, t.parentId, t.depth, t.title, t.assigneeId, t.ownerAsWritten, t.dueOn, t.invitationId, o.item, o.proposal, user.id, at, t.followsTaskId ?? null, t.description ?? null, t.plannedStart ?? null, t.isMilestone === true],
     );
+    // t.effortHours and t.seriesId are accepted for later tasks (4 and 11); their columns come with those migrations.
     await c.query(`INSERT INTO task_events (id, task_id, kind, to_status, note, actor_id, at) VALUES ($1, $2, 'authorised', 'not_started', $3, $4, $5)`, [
       uuidv7(at.getTime()), id, note, user.id, at,
     ]);
@@ -332,7 +334,7 @@ export class RecordsService {
         const dueOn = this.dueOf(body.dueOn);
         deliver = who.deliver;
         const proposed = 'proposalId' in origin
-          ? (await c.query(`SELECT follows_task_id AS follows, description, to_char(planned_start, 'YYYY-MM-DD') AS "plannedStart", starts_after AS "startsAfter" FROM human_proposals WHERE id = $1`, [origin.proposalId])).rows[0]
+          ? (await c.query(`SELECT follows_task_id AS follows, description, to_char(planned_start, 'YYYY-MM-DD') AS "plannedStart", starts_after AS "startsAfter", is_milestone AS "isMilestone" FROM human_proposals WHERE id = $1`, [origin.proposalId])).rows[0]
           : undefined;
         const follows = (proposed?.follows as string | null | undefined) ?? null;
         // The authoriser's description stands, blank included; when they give none, the proposer's is used.
@@ -344,14 +346,17 @@ export class RecordsService {
         const startsAfter = readStartLinks(
           body.startsAfter === undefined ? (await liveStartLinks(c, ctx.project.id, [proposed?.startsAfter as string[] | undefined]))[0] : body.startsAfter,
         );
+        // The authoriser's choice stands when given; otherwise the proposer's (D159).
+        const isMilestone = body.isMilestone === undefined ? proposed?.isMilestone === true : body.isMilestone === true;
+        const subs = Array.isArray(body.subtasks) ? (body.subtasks as Array<Record<string, unknown>>) : [];
+        checkMilestone({ isMilestone, depth: 0, plannedStart, hasSubtasks: subs.length > 0 });
         const taskId = await this.insertTask(
           c, ctx,
-          { parentId: null, depth: 0, title: content.text, description, assigneeId: who.userId, ownerAsWritten: content.owner, dueOn, invitationId: who.invitationId, origin, followsTaskId: follows, plannedStart },
+          { parentId: null, depth: 0, title: content.text, description, assigneeId: who.userId, ownerAsWritten: content.owner, dueOn, invitationId: who.invitationId, origin, followsTaskId: follows, plannedStart, isMilestone },
           user, at, null,
         );
         if (startsAfter.length > 0) await setStartLinks(c, ctx, taskId, startsAfter, user.id, at);
         const subtaskIds: string[] = [];
-        const subs = Array.isArray(body.subtasks) ? (body.subtasks as Array<Record<string, unknown>>) : [];
         for (const s of subs) {
           const title = typeof s.title === 'string' ? s.title.trim() : '';
           if (title === '') throw new BadRequestException('Each subtask needs a title.');
@@ -416,6 +421,7 @@ export class RecordsService {
    */
   private async sharedItemFrom(c: PoolClient, ctx: ProjectContext, origin: Origin, content: Content, body: Record<string, unknown>, user: AuthUser, at: Date) {
     const given = (v: unknown) => v !== undefined && v !== null && v !== '';
+    if (body.isMilestone === true) throw new BadRequestException(MILESTONE_NOT_ON_PARENT);
     if (given(body.assigneeId) || given(body.inviteEmail)) throw new BadRequestException(SHARED_ITEM_NO_ASSIGNEE);
     if (Array.isArray(body.subtasks) && body.subtasks.length > 0) throw new BadRequestException(SHARED_ITEM_NO_SUBTASKS);
     if (typeof body.dueOn !== 'string' || !isCalendarDate(body.dueOn)) throw new BadRequestException(SHARED_ITEM_NEEDS_DUE);
@@ -451,11 +457,16 @@ export class RecordsService {
     const startsAfter = input.startsAfter === undefined ? [] : readStartLinks(input.startsAfter);
     if ((plannedStart !== null || startsAfter.length > 0) && kind !== 'action') throw new BadRequestException(SCHEDULE_FOR_ACTIONS);
     if (startsAfter.length > MAX_START_LINKS) throw new BadRequestException(TOO_MANY_START_LINKS);
+    // A milestone (D159): an action only, with no planned start.
+    const isMilestone = input.isMilestone === true;
+    if (isMilestone && kind !== 'action') throw new BadRequestException(MILESTONE_FOR_ACTIONS);
+    checkMilestone({ isMilestone, depth: 0, plannedStart, hasSubtasks: false });
     const opt = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim().slice(0, 200) : null);
     const at = this.now();
     return this.tx(async (c) => {
       await this.access.authorize(user, 'proposal.submit', projectId, c, true);
-      const id = await insertHumanProposal(c, { projectId, kind: kind as string, text, description, owner: opt(input.owner), due: opt(input.due), plannedStart, startsAfter }, user.id, at);
+      if (isMilestone && (await c.query(`SELECT 1 FROM projects WHERE id = $1 AND is_parent`, [projectId])).rows.length > 0) throw new BadRequestException(MILESTONE_NOT_ON_PARENT);
+      const id = await insertHumanProposal(c, { projectId, kind: kind as string, text, description, owner: opt(input.owner), due: opt(input.due), plannedStart, startsAfter, isMilestone }, user.id, at);
       return { proposal: { id, kind, text } };
     });
   }
@@ -484,7 +495,7 @@ export class RecordsService {
       `SELECT h.id, h.kind, h.text, h.description, h.owner, h.due, u.display_name AS "proposedBy", ${personSql('u', 'proposedBy')}, h.proposed_at AS "proposedAt",
               h.review_status AS "reviewStatus", h.reject_reason AS "rejectReason", h.follows_task_id AS "followsTaskId",
               h.proposed_subtasks AS "proposedSubtasks", h.copied_from_project_id AS "copiedFromId",
-              to_char(h.planned_start, 'YYYY-MM-DD') AS "plannedStart", h.starts_after AS "startsAfter",
+              to_char(h.planned_start, 'YYYY-MM-DD') AS "plannedStart", h.starts_after AS "startsAfter", h.is_milestone AS "isMilestone",
               ${possibleCopyLabelSql('human_proposal', 'h.id')}
          FROM human_proposals h JOIN users u ON u.id = h.proposed_by WHERE h.project_id = $1 AND ${notHeldSql('h')} ORDER BY h.proposed_at, h.id`,
       [projectId],
@@ -828,7 +839,7 @@ export class RecordsService {
         `SELECT t.id, t.parent_id AS "parentId", t.depth, t.title, t.assignee_id AS "assigneeId", COALESCE(u.display_name, '${NOT_ASSIGNED_NAME}') AS "assigneeName", ${personSql('u', 'assignee')},
                 t.shared_item_id AS "sharedItemId", t.own_dates AS "ownDates",
                 t.owner_as_written AS "ownerAsWritten", to_char(t.due_on, 'YYYY-MM-DD') AS "dueOn", t.status,
-                to_char(t.planned_start, 'YYYY-MM-DD') AS "plannedStart",
+                to_char(t.planned_start, 'YYYY-MM-DD') AS "plannedStart", t.is_milestone AS "isMilestone",
                 to_char(p.due_on, 'YYYY-MM-DD') AS "parentDueOn",
                 CASE WHEN i.id IS NULL THEN NULL WHEN i.status = 'invited' AND i.expires_at <= $4 THEN 'expired' ELSE i.status END AS "invitationStatus",
                 x.quote, x.id AS "itemId",
@@ -883,6 +894,7 @@ export class RecordsService {
       ownerAsWritten: t.ownerAsWritten,
       dueOn: t.dueOn,
       plannedStart: (t.plannedStart ?? null) as string | null,
+      isMilestone: t.isMilestone as boolean,
       // What it starts after (11a.4): a task held for review and not yet cleaned is never listed.
       startsAfter: (startLinks.get(t.id) ?? []).map((l) => ({
         id: l.id,

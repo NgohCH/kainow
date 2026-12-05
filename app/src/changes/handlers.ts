@@ -94,6 +94,8 @@ const AUTHORISE_TERMS = [
   'stageId',
   // A task's planned start and the tasks it starts after (11a.4): they override the proposal's.
   'plannedStart', 'startsAfter',
+  // A milestone (D159): the authoriser may mark or unmark it.
+  'isMilestone',
 ] as const;
 
 /** The person who decided a request, as an AuthUser read in full (the outside mark too), for the work done on approval. */
