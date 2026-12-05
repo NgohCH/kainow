@@ -18,8 +18,8 @@ export class SeriesService {
   ) {}
 
   /** Makes the copies of `series` that are due now, through the one task writer; the ids made, in due-date order. */
-  makeCopies(c: PoolClient, series: SeriesRow, ctx: ProjectContext, at: Date, opts: { invitationId?: string | null } = {}): Promise<string[]> {
-    return makeCopies(this.records, c, series, ctx, at, opts);
+  makeCopies(c: PoolClient, series: SeriesRow, ctx: ProjectContext, at: Date): Promise<string[]> {
+    return makeCopies(this.records, c, series, ctx, at);
   }
 
   private columns(): string {

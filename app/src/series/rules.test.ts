@@ -28,6 +28,9 @@ describe('readRecurrence', () => {
     assert.equal(refusal(() => readRecurrence({ ...good, end: { count: 105 } })), 'A repeating task can make at most 104 copies.');
     assert.equal(refusal(() => readRecurrence({ ...good, leadDays: 31 })), "Create each copy 0 to 30 working days before it's due.");
   });
+  test('weekends are refused: weekdays are 1 to 5', () => {
+    assert.equal(refusal(() => readRecurrence({ ...good, rule: { every: 'week', weekdays: [6] } })), 'Choose the days of the week it repeats on.');
+  });
   test('accepts the last working day', () => {
     assert.deepEqual(readRecurrence({ rule: { every: 'month', day: 'last_working_day' }, end: { until: '2027-03-01' } }).rule, { every: 'month', day: 'last_working_day' });
   });
@@ -52,10 +55,33 @@ describe('dueDates', () => {
   test('every 3 working days skips a holiday', () => {
     assert.deepEqual(dueDates({ every: 'working_days', n: 3 }, '2026-11-09', { count: 3 }, cal(['2026-11-12'])), ['2026-11-09', '2026-11-13', '2026-11-18']);
   });
+  test('the first due date on a holiday moves to the working day before, as the others do', () => {
+    assert.deepEqual(dueDates({ every: 'week', weekdays: [1] }, '2026-11-16', { count: 3 }, cal(['2026-11-16', '2026-11-23'])), ['2026-11-13', '2026-11-20', '2026-11-30']);
+  });
+  test('dates that merge after a move are made once', () => {
+    // Monday and Tuesday, with Tuesday 17 Nov a holiday: Tuesday moves to Monday 16 Nov, which is already a date.
+    assert.deepEqual(dueDates({ every: 'week', weekdays: [1, 2] }, '2026-11-09', { count: 4 }, cal(['2026-11-17'])), ['2026-11-09', '2026-11-10', '2026-11-16', '2026-11-23']);
+  });
+  test('an until date is the last day a copy may be due: the day a date is moved to is what counts', () => {
+    // 1 Nov 2026 is a Sunday and moves to Friday 30 Oct: kept with until Saturday 31 Oct, dropped with until Thursday 29 Oct.
+    assert.deepEqual(dueDates({ every: 'month', day: 1 }, '2026-10-01', { until: '2026-10-31' }, cal()), ['2026-10-01', '2026-10-30']);
+    assert.deepEqual(dueDates({ every: 'month', day: 1 }, '2026-10-01', { until: '2026-10-29' }, cal()), ['2026-10-01']);
+    assert.deepEqual(dueDates({ every: 'week', weekdays: [1] }, '2026-11-09', { until: '2026-11-16' }, cal(['2026-11-16'])), ['2026-11-09', '2026-11-13']);
+  });
+  test('calendar day counting uses every day', () => {
+    const c: Calendar = { dayCounting: 'calendar', weekdays: [1, 2, 3, 4, 5], holidays: new Set() };
+    assert.deepEqual(dueDates({ every: 'working_days', n: 2 }, '2026-11-13', { count: 3 }, c), ['2026-11-13', '2026-11-15', '2026-11-17']);
+  });
   test('count 5 gives 5, and until ends the series', () => {
     assert.equal(dueDates({ every: 'working_days', n: 1 }, '2026-11-09', { count: 5 }, cal()).length, 5);
     assert.deepEqual(dueDates({ every: 'week', weekdays: [1] }, '2026-11-09', { until: '2026-11-23' }, cal()), ['2026-11-09', '2026-11-16', '2026-11-23']);
     assert.deepEqual(dueDates({ every: 'week', weekdays: [1] }, '2026-11-09', { until: '2026-11-22' }, cal()), ['2026-11-09', '2026-11-16']);
+  });
+  test('a stored series is never refused: it is cut quietly at 104', () => {
+    const out = dueDates({ every: 'working_days', n: 1 }, '2026-11-09', { until: '2027-12-31' }, cal(), 104, false);
+    assert.equal(out.length, 104);
+    const due = copiesDue({ rule: { every: 'working_days', n: 1 }, firstDue: '2026-11-09', end: { until: '2027-12-31' }, lastDue: null, leadDays: 2 }, cal(), '2026-11-09');
+    assert.deepEqual(due.make, ['2026-11-09', '2026-11-10', '2026-11-11']);
   });
   test('an until that would make more than 104 copies is refused', () => {
     assert.equal(
@@ -74,6 +100,10 @@ describe('copiesDue', () => {
   });
   test('dates already dealt with are left out; earlier dates not made are missed', () => {
     assert.deepEqual(copiesDue(series({ lastDue: '2026-11-09' }), cal(), '2026-11-17'), { make: ['2026-11-23'], missed: ['2026-11-16'] });
+  });
+  test('lead 0 makes only what is due today', () => {
+    assert.deepEqual(copiesDue(series({ leadDays: 0 }), cal(), '2026-11-09'), { make: ['2026-11-09'], missed: [] });
+    assert.deepEqual(copiesDue(series({ leadDays: 0 }), cal(), '2026-11-10'), { make: [], missed: ['2026-11-09'] });
   });
   test('nothing within the lead time', () => {
     assert.deepEqual(copiesDue(series({ firstDue: '2026-12-07', end: { count: 2 } }), cal(), '2026-11-09'), { make: [], missed: [] });

@@ -295,7 +295,7 @@ export class RecordsService {
   async insertTask(
     c: PoolClient,
     ctx: ProjectContext,
-    t: { parentId: string | null; depth: number; title: string; description?: string | null; assigneeId: string; ownerAsWritten: string | null; dueOn: string; invitationId: string | null; origin: Origin | null; followsTaskId?: string | null; plannedStart?: string | null; isMilestone?: boolean; effortHours?: number | null; seriesId?: string | null },
+    t: { parentId: string | null; depth: number; title: string; description?: string | null; assigneeId: string; ownerAsWritten: string | null; dueOn: string; invitationId: string | null; origin: Origin | null; followsTaskId?: string | null; plannedStart?: string | null; isMilestone?: boolean; effortHours?: number | null; seriesId?: string | null; seriesOn?: string | null },
     user: AuthUser,
     at: Date,
     note: string | null,
@@ -306,9 +306,9 @@ export class RecordsService {
     const id = uuidv7(at.getTime());
     const o = t.origin ? originColumns(t.origin) : { item: null, proposal: null };
     await c.query(
-      `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, owner_as_written, due_on, invitation_id, origin_item_id, origin_proposal_id, authorised_by, authorised_at, follows_task_id, description, planned_start, is_milestone, effort_hours, series_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
-      [id, ctx.project.id, t.parentId, t.depth, t.title, t.assigneeId, t.ownerAsWritten, t.dueOn, t.invitationId, o.item, o.proposal, user.id, at, t.followsTaskId ?? null, t.description ?? null, t.plannedStart ?? null, t.isMilestone === true, t.effortHours ?? null, t.seriesId ?? null],
+      `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, owner_as_written, due_on, invitation_id, origin_item_id, origin_proposal_id, authorised_by, authorised_at, follows_task_id, description, planned_start, is_milestone, effort_hours, series_id, series_on)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
+      [id, ctx.project.id, t.parentId, t.depth, t.title, t.assigneeId, t.ownerAsWritten, t.dueOn, t.invitationId, o.item, o.proposal, user.id, at, t.followsTaskId ?? null, t.description ?? null, t.plannedStart ?? null, t.isMilestone === true, t.effortHours ?? null, t.seriesId ?? null, t.seriesOn ?? null],
     );
     await c.query(`INSERT INTO task_events (id, task_id, kind, to_status, note, actor_id, at) VALUES ($1, $2, 'authorised', 'not_started', $3, $4, $5)`, [
       uuidv7(at.getTime()), id, note, user.id, at,
@@ -335,6 +335,8 @@ export class RecordsService {
     switch (content.kind) {
       case 'action': {
         if (ctx.project.isParent) {
+          // A project that became a parent after the proposal was made takes no tasks: the recurrence is refused, not dropped.
+          if ('proposalId' in origin && (await c.query(`SELECT 1 FROM human_proposals WHERE id = $1 AND recurrence IS NOT NULL`, [origin.proposalId])).rowCount) throw new ConflictException(NO_TASKS_ON_PARENT);
           record = await this.sharedItemFrom(c, ctx, origin, content, body, user, at);
           break;
         }

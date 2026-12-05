@@ -4,6 +4,11 @@ import { uuidv7 } from '../common/uuid7';
 import { SKIP_NO_DB } from '../testing/db';
 import { type Client, type TestApp, startTestApp } from '../testing/http';
 import { seedProject, seedUser } from '../testing/projects';
+import { ProjectAccess } from '../projects/access.service';
+import { RecordsService } from '../records/records.service';
+import type { AuthUser } from '../auth/tokens';
+import { loadSeries } from './series-handlers';
+import { SeriesService } from './series.service';
 
 describe('Repeating tasks: authorising a recurring proposal once (D163)', { skip: SKIP_NO_DB }, () => {
   let t: TestApp;
@@ -146,7 +151,66 @@ describe('Repeating tasks: authorising a recurring proposal once (D163)', { skip
   test("a parent project's proposal cannot repeat", async () => {
     await t.pool.query(`UPDATE projects SET is_parent = true WHERE id = $1`, [projectId]);
     const r = await propose();
-    assert.equal(r.status, 409, JSON.stringify(r.body));
+    assert.deepEqual([r.status, r.body.message], [409, 'A parent project has no tasks of its own. Propose the work as a shared item: each sub-project receives a copy.']);
+  });
+
+  test('a project that became a parent after the proposal refuses to authorise it, and drops nothing', async () => {
+    const p = await propose();
+    await t.pool.query(`UPDATE projects SET is_parent = true WHERE id = $1`, [projectId]);
+    const a = await authorise(owner, p.body.proposal.id, { assigneeId: undefined });
+    assert.equal(a.status, 409, JSON.stringify(a.body));
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM shared_items`)).rows[0].n, 0);
+    assert.equal((await t.pool.query(`SELECT review_status FROM human_proposals WHERE id = $1`, [p.body.proposal.id])).rows[0].review_status, 'pending');
+  });
+
+  /** Runs the copy-making the daily job will run, for one series, as the application does. */
+  const makeCopies = async (seriesId: string): Promise<string[]> => {
+    const records = t.app.get(RecordsService);
+    const user = { id: ids.pm } as AuthUser;
+    const ctx = await t.app.get(ProjectAccess).authorize(user, 'project.view', projectId);
+    return records.tx(async (c) => t.app.get(SeriesService).makeCopies(c, (await loadSeries(c, seriesId))!, ctx, t.clock.now()));
+  };
+
+  test('an assignee invited by email: every copy made while the invitation is pending carries it', async () => {
+    await seedUser(t.pool, 'admin@example.org', 'enterprise_administrator');
+    await (await t.signIn('admin@example.org')).request('POST', '/domains', { domain: 'example.org' });
+    const p = await propose();
+    const a = await owner.request('POST', `/proposals/${p.body.proposal.id}/authorise`, { inviteEmail: 'newbie@example.org', dueOn: '2026-12-14' });
+    assert.equal(a.status, 201, JSON.stringify(a.body));
+    assert.equal((await copies()).length, 0);
+    const series = (await t.pool.query(`SELECT invitation_id FROM task_series WHERE id = $1`, [a.body.record.id])).rows[0];
+    assert.ok(series.invitation_id, 'the series keeps the invitation');
+    t.clock.advanceSeconds(28 * 86400);
+    assert.equal((await makeCopies(a.body.record.id)).length, 1);
+    assert.equal((await t.pool.query(`SELECT invitation_id FROM tasks WHERE series_id = $1`, [a.body.record.id])).rows[0].invitation_id, series.invitation_id);
+    // Once the invitation is answered the later copies carry none.
+    await t.pool.query(`UPDATE invitations SET status = 'accepted', responded_at = now() WHERE id = $1`, [series.invitation_id]);
+    t.clock.advanceSeconds(7 * 86400);
+    assert.equal((await makeCopies(a.body.record.id)).length, 1);
+    const rows = (await t.pool.query(`SELECT invitation_id FROM tasks WHERE series_id = $1 ORDER BY due_on`, [a.body.record.id])).rows;
+    assert.deepEqual(rows.map((r) => r.invitation_id === series.invitation_id), [true, false]);
+  });
+
+  test('a stored until-series over 104 dates is never refused by the copy-making', async () => {
+    const id = uuidv7();
+    await t.pool.query(
+      `INSERT INTO task_series (id, project_id, title, assignee_id, rule, first_due, until_on, lead_days, authorised_by, authorised_at)
+       VALUES ($1, $2, 'Daily', $3, '{"every":"working_days","n":1}', '2026-11-09', '2027-12-31', 2, $4, now())`,
+      [id, projectId, ids.ann, ids.owner],
+    );
+    assert.deepEqual((await makeCopies(id)).length, 3, '9, 10 and 11 Nov are within 2 working days');
+    assert.equal((await t.pool.query(`SELECT status FROM task_series WHERE id = $1`, [id])).rows[0].status, 'active');
+  });
+
+  test('a copy rescheduled onto a later date does not stop that date being made', async () => {
+    const a = await authorise(owner, (await propose()).body.proposal.id);
+    await t.pool.query(`UPDATE tasks SET due_on = '2026-11-23' WHERE series_id = $1`, [a.body.record.id]);
+    await t.pool.query(`UPDATE task_series SET lead_days = 10 WHERE id = $1`, [a.body.record.id]);
+    assert.equal((await makeCopies(a.body.record.id)).length, 1);
+    assert.deepEqual((await t.pool.query(`SELECT to_char(due_on, 'YYYY-MM-DD') AS d, to_char(series_on, 'YYYY-MM-DD') AS s FROM tasks WHERE series_id = $1 ORDER BY series_on`, [a.body.record.id])).rows, [
+      { d: '2026-11-23', s: '2026-11-16' },
+      { d: '2026-11-23', s: '2026-11-23' },
+    ]);
   });
 
   test('under a two-approval policy the copy is made by the second approval and its history names both approvers', async () => {

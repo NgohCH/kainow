@@ -8,6 +8,8 @@ CREATE TABLE task_series (
   title                text        NOT NULL,
   description          text,
   assignee_id          uuid        NOT NULL REFERENCES users (id),
+  -- The pending invitation of an assignee invited by email: every copy made while it is pending carries it.
+  invitation_id        uuid        REFERENCES invitations (id),
   effort_hours         numeric(7,2) CHECK (effort_hours > 0 AND effort_hours <= 9999),
   rule                 jsonb       NOT NULL,
   first_due            date        NOT NULL,
@@ -31,8 +33,11 @@ CREATE INDEX task_series_project_idx ON task_series (project_id, status);
 CREATE UNIQUE INDEX task_series_origin_idx ON task_series (origin_proposal_id) WHERE origin_proposal_id IS NOT NULL;
 
 ALTER TABLE tasks ADD COLUMN series_id uuid REFERENCES task_series (id);
+-- The date the series scheduled the copy for; a copy rescheduled later keeps it, so it never blocks another copy.
+ALTER TABLE tasks ADD COLUMN series_on date;
+ALTER TABLE tasks ADD CONSTRAINT tasks_series_on_complete CHECK ((series_id IS NULL) = (series_on IS NULL));
 -- A copy is never made twice.
-CREATE UNIQUE INDEX tasks_series_due_idx ON tasks (series_id, due_on) WHERE series_id IS NOT NULL;
+CREATE UNIQUE INDEX tasks_series_on_idx ON tasks (series_id, series_on) WHERE series_id IS NOT NULL;
 
 ALTER TABLE human_proposals ADD COLUMN recurrence jsonb;
 

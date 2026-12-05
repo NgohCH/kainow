@@ -54,7 +54,8 @@ export function readRecurrence(v: unknown): Recurrence {
   let rule: Rule;
   if (r.every === 'week') {
     const days = Array.isArray(r.weekdays) ? r.weekdays : [];
-    if (days.length === 0 || !days.every((d: unknown) => isInt(d, 1, 7))) throw new BadRequestException(PICK_WEEKDAYS);
+    // Working weekdays only (spec §8: 1 to 5).
+    if (days.length === 0 || !days.every((d: unknown) => isInt(d, 1, 5))) throw new BadRequestException(PICK_WEEKDAYS);
     rule = { every: 'week', weekdays: [...new Set<number>(days)].sort((a, b) => a - b) };
   } else if (r.every === 'month') {
     if (r.day !== 'last_working_day' && !isInt(r.day, 1, 28)) throw new BadRequestException(PICK_MONTH_DAY);
@@ -93,19 +94,23 @@ function monthDate(cal: Calendar, year: number, month: number, day: number | 'la
 }
 
 /**
- * Every due date of a series, in order: `firstDue` first, then the rule's dates after it, each moved to the working day
- * before when it falls on a non-working day, with repeats dropped. Ends by `end`; refuses (400) an "until" that would
- * make more than `limit` copies.
+ * Every due date of a series, in order: `firstDue` first, then the rule's dates after it, each (the first too) moved to
+ * the working day before when it falls on a non-working day, with repeats dropped. An "until" date is the last day a copy
+ * may be due: a date is kept when the day it is moved to is on or before it. Ends by `end`. With `strict` (authorising or
+ * amending) an "until" that would make more than `limit` copies is refused (400); without it (a stored series, whose
+ * calendar may have changed since) the series is quietly cut at `limit` and never fails.
  */
-export function dueDates(rule: Rule, firstDue: string, end: End, cal: Calendar, limit = MAX_COPIES): string[] {
-  const out: string[] = [firstDue];
-  const room = 'count' in end ? Math.min(end.count, limit) : limit + 1;
+export function dueDates(rule: Rule, firstDue: string, end: End, cal: Calendar, limit = MAX_COPIES, strict = true): string[] {
+  const eff = (raw: string): string => (isWorkingDay(cal, raw) ? raw : stepBackWorking(cal, raw, 1));
   const stop = 'until' in end ? end.until : null;
-  // The first date of a "count" series is always made; of an "until" series, only when it is on or before the end.
-  if (stop !== null && firstDue > stop) return [];
+  const first = eff(firstDue);
+  if (stop !== null && first > stop) return [];
+  const out: string[] = [first];
+  const room = 'count' in end ? Math.min(end.count, limit) : limit + 1;
+  // The date a raw date is moved to never goes backwards as the raw date grows, so the first one past the end stops the walk.
   const add = (raw: string): boolean => {
-    if (stop !== null && raw > stop) return false;
-    const d = isWorkingDay(cal, raw) ? raw : stepBackWorking(cal, raw, 1);
+    const d = eff(raw);
+    if (stop !== null && d > stop) return false;
     if (d > out[out.length - 1]) out.push(d);
     return true;
   };
@@ -113,8 +118,9 @@ export function dueDates(rule: Rule, firstDue: string, end: End, cal: Calendar, 
   if (rule.every === 'week') {
     let day = shift(firstDue, 1);
     while (out.length < room && guard++ < 366 * 40) {
-      if (stop !== null && day > stop) break;
-      if (rule.weekdays.includes(weekdayOf(day)) && !add(day)) break;
+      if (rule.weekdays.includes(weekdayOf(day))) {
+        if (!add(day)) break;
+      } else if (stop !== null && eff(day) > stop) break;
       day = shift(day, 1);
     }
   } else if (rule.every === 'month') {
@@ -123,11 +129,7 @@ export function dueDates(rule: Rule, firstDue: string, end: End, cal: Calendar, 
     let month = start.getUTCMonth();
     while (out.length < room && guard++ < 12 * 40) {
       const raw = monthDate(cal, year, month, rule.day);
-      if (raw > firstDue) {
-        // A month's date moved back before the end still counts; one past the end stops the series.
-        if (stop !== null && raw > stop) break;
-        add(raw);
-      }
+      if (raw > firstDue && !add(raw)) break;
       month += 1;
       if (month > 11) {
         month = 0;
@@ -135,14 +137,13 @@ export function dueDates(rule: Rule, firstDue: string, end: End, cal: Calendar, 
       }
     }
   } else {
-    let prev = firstDue;
+    let prev = first;
     while (out.length < room && guard++ < 366 * 40) {
-      const next = addWorkingDays(cal, prev, rule.n);
-      prev = next;
-      if (!add(next)) break;
+      prev = addWorkingDays(cal, prev, rule.n);
+      if (!add(prev)) break;
     }
   }
-  if ('until' in end && out.length > limit) throw new BadRequestException(TOO_MANY_UNTIL);
+  if ('until' in end && out.length > limit && strict) throw new BadRequestException(TOO_MANY_UNTIL);
   return out.slice(0, 'count' in end ? Math.min(end.count, limit) : limit);
 }
 
@@ -161,7 +162,8 @@ export interface SeriesDates {
 export function copiesDue(series: SeriesDates, cal: Calendar, today: string): { make: string[]; missed: string[] } {
   const make: string[] = [];
   const missed: string[] = [];
-  for (const due of dueDates(series.rule, series.firstDue, series.end, cal)) {
+  // A stored series never fails here: its calendar may have changed since it was authorised (cut quietly at 104).
+  for (const due of dueDates(series.rule, series.firstDue, series.end, cal, MAX_COPIES, false)) {
     if (series.lastDue !== null && due <= series.lastDue) continue;
     if (due < today) missed.push(due);
     else if (workingDaysBetween(cal, today, due) <= series.leadDays) make.push(due);
