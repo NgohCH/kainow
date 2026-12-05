@@ -130,7 +130,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
       ['planned', 'active', 'deferred'].includes(status) && roles.length > 0
         ? api.get<ClosureView>(`/projects/${projectId}/closure`).catch(() => null)
         : null,
-      pmOrDeputy && ['active', 'deferred', 'closed'].includes(status)
+      (pmOrDeputy || roles.some((r) => r === 'owner' || r === 'sponsor')) && ['active', 'deferred', 'closed'].includes(status)
         ? api.get<{ tasks: unknown[] }>(`/projects/${projectId}/deadline-review`).catch(() => null)
         : null,
     ]).then(([dash, closure, review]) => {
@@ -513,9 +513,9 @@ function Overview({ project, act, contentAllowed }: { project: Project; act: Act
     api.get<ClosureView>(`/projects/${project.id}/closure`).then((v) => setAtClosure(v.closedSummary ?? null), () => setAtClosure(null));
   }, [project.id, project.status]);
   useEffect(() => {
-    if (!isPmOrDeputy || !['active', 'deferred', 'closed'].includes(project.status)) return setMarkedTasks(0);
+    if (!(isPmOrDeputy || project.myRoles.some((r) => r === 'owner' || r === 'sponsor')) || !['active', 'deferred', 'closed'].includes(project.status)) return setMarkedTasks(0);
     api.get<{ tasks: unknown[] }>(`/projects/${project.id}/deadline-review`).then((r) => setMarkedTasks(r.tasks.length), () => setMarkedTasks(0));
-  }, [project.id, project.status, isPmOrDeputy]);
+  }, [project.id, project.status, isPmOrDeputy, project.myRoles.length]);
   const flags = project.openReviewFlags ?? 0;
   const dashboard = useProjectDashboard(project.id, contentAllowed);
 
