@@ -1,6 +1,7 @@
 // Reads a task list from an uploaded .xlsx or .csv into raw rows. No database; formulas are never evaluated.
 import ExcelJS from 'exceljs';
-import { parseCsv } from './csv';
+import { parseCsvChecked } from './csv';
+import { checkZipLimits } from './zip-limits';
 
 export const IMPORT_HEADINGS = ['Ref', 'Task', 'Description', 'Subtask of', 'Assignee email', 'Due date', 'Planned start', 'Starts after', 'Estimate', 'Milestone'] as const;
 
@@ -33,30 +34,45 @@ function cellText(v: ExcelJS.CellValue): string {
   return '';
 }
 
-async function xlsxRecords(buffer: Buffer): Promise<string[][] | { error: string }> {
+/** Rows read on demand: `count` rows numbered from 1; `get` returns the cells of row i (0-based), only those in `cols` when given. */
+interface Source {
+  count: number;
+  get(i: number, cols?: Set<number>): string[];
+}
+
+const xlsxLoader = { load: (wb: ExcelJS.Workbook, buffer: Buffer): Promise<unknown> => wb.xlsx.load(buffer as unknown as ExcelJS.Buffer) };
+
+async function xlsxSource(buffer: Buffer): Promise<Source | { error: string }> {
+  const limit = checkZipLimits(buffer);
+  if (limit) return { error: limit };
   const wb = new ExcelJS.Workbook();
   try {
-    await wb.xlsx.load(buffer as unknown as ExcelJS.Buffer);
+    await xlsxLoader.load(wb, buffer);
   } catch {
-    return { error: 'The file could not be read as an .xlsx file.' };
+    return { error: "This file isn't a readable .xlsx file." };
   }
   const sheet = wb.worksheets.find((w) => w.state === 'visible');
   if (!sheet) return { error: 'The file has no visible sheet.' };
-  const records: string[][] = [];
-  for (let r = 1; r <= sheet.rowCount; r++) {
-    const row = sheet.getRow(r);
-    const cells: string[] = [];
-    for (let c = 1; c <= Math.max(sheet.columnCount, row.cellCount); c++) cells.push(cellText(row.getCell(c).value));
-    records.push(cells);
-  }
-  return records;
+  return {
+    count: sheet.rowCount,
+    get(i, cols) {
+      const out: string[] = [];
+      const row = sheet.findRow(i + 1);
+      if (!row) return out;
+      row.eachCell({ includeEmpty: false }, (cell, col) => {
+        if (!cols || cols.has(col - 1)) out[col - 1] = cellText(cell.value);
+      });
+      for (let k = 0; k < out.length; k++) out[k] ??= '';
+      return out;
+    },
+  };
 }
 
-const isBlank = (cells: string[]): boolean => cells.every((c) => c.trim() === '');
+const isBlank = (cells: string[]): boolean => cells.every((c) => (c ?? '').trim() === '');
 
 /**
  * The headings and rows of the file. `line` is the spreadsheet row number; blank rows are skipped and not counted
- * towards `maxRows`.
+ * towards `maxRows`, and reading stops at the first row over the limit.
  */
 export async function readImportFile(file: { originalname: string; buffer: Buffer }, maxRows: number): Promise<ImportFile> {
   const name = file.originalname.toLowerCase();
@@ -64,24 +80,41 @@ export async function readImportFile(file: { originalname: string; buffer: Buffe
   if (!isXlsx && !name.endsWith('.csv')) return { error: 'Choose an .xlsx or .csv file.' };
   if (file.buffer.length > MAX_IMPORT_BYTES) return { error: 'The file is larger than 2 MB.' };
 
-  const records = isXlsx ? await xlsxRecords(file.buffer) : parseCsv(file.buffer.toString('utf8'));
-  if (!Array.isArray(records)) return records;
+  let source: Source;
+  if (isXlsx) {
+    const s = await xlsxSource(file.buffer);
+    if ('error' in s) return s;
+    source = s;
+  } else {
+    const text = file.buffer.toString('utf8');
+    if (text.includes('\uFFFD')) return { error: 'Save the file as CSV UTF-8 and try again.' };
+    const { records, unclosed } = parseCsvChecked(text);
+    if (unclosed !== null) return { error: `A quotation mark in row ${unclosed} is never closed.` };
+    source = { count: records.length, get: (i, cols) => (cols ? records[i].map((c, k) => (cols.has(k) ? c : '')) : records[i]) };
+  }
 
-  const first = records[0] ?? [];
+  const first = source.count > 0 ? source.get(0) : [];
   const columns = new Map<number, string>();
-  first.forEach((h, i) => {
-    const canon = KNOWN.get(h.trim().toLowerCase());
-    if (canon && ![...columns.values()].includes(canon)) columns.set(i, canon);
-  });
+  for (let i = 0; i < first.length; i++) {
+    const canon = KNOWN.get((first[i] ?? '').trim().toLowerCase());
+    if (!canon) continue;
+    if ([...columns.values()].includes(canon)) return { error: `The heading ${canon} appears twice.` };
+    columns.set(i, canon);
+  }
   if (![...columns.values()].includes('Task')) return { error: 'The first row needs a "Task" heading.' };
 
+  const wanted = new Set(columns.keys());
   const rows: RawRow[] = [];
-  for (let i = 1; i < records.length; i++) {
-    if (isBlank(records[i])) continue;
-    const cells: Record<string, string> = Object.fromEntries(IMPORT_HEADINGS.map((h) => [h, '']));
-    for (const [col, heading] of columns) cells[heading] = (records[i][col] ?? '').trim();
-    rows.push({ line: i + 1, cells });
+  for (let i = 1; i < source.count; i++) {
+    const cells = source.get(i, wanted);
+    if (isBlank(cells)) continue;
+    const out: Record<string, string> = Object.fromEntries(IMPORT_HEADINGS.map((h) => [h, '']));
+    for (const [col, heading] of columns) out[heading] = (cells[col] ?? '').trim();
+    rows.push({ line: i + 1, cells: out });
     if (rows.length > maxRows) return { error: `The file has more than ${maxRows} rows. Split it, or ask an Enterprise Administrator about the limit.` };
   }
   return { headings: [...columns.values()], rows };
 }
+
+/** For tests: the one place the workbook library is called. */
+export const _xlsxLoader = xlsxLoader;

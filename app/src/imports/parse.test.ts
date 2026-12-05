@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import ExcelJS from 'exceljs';
-import { IMPORT_HEADINGS, readImportFile } from './parse';
+import { deflateRawSync } from 'node:zlib';
+import { IMPORT_HEADINGS, _xlsxLoader, readImportFile } from './parse';
 
 const csv = (text: string, name = 'tasks.csv') => ({ originalname: name, buffer: Buffer.from(text, 'utf8') });
 
@@ -105,5 +106,85 @@ test('xlsx: an Excel date reads as YYYY-MM-DD, numbers and text as written', asy
 
 test('xlsx: a file that is not a workbook is refused in plain words', async () => {
   const r = await readImportFile({ originalname: 'a.xlsx', buffer: Buffer.from('not a zip') }, 500);
-  assert.deepEqual(r, { error: 'The file could not be read as an .xlsx file.' });
+  assert.deepEqual(r, { error: "This file isn't a readable .xlsx file." });
+});
+
+/** A zip built by hand: entries are [name, deflated bytes, declared uncompressed size]. */
+function craftZip(entries: Array<[string, Buffer, number]>): Buffer {
+  const locals: Buffer[] = [];
+  const central: Buffer[] = [];
+  let offset = 0;
+  for (const [name, data, size] of entries) {
+    const n = Buffer.from(name);
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(8, 8);
+    lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(size, 22); lh.writeUInt16LE(n.length, 26);
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(8, 10);
+    ch.writeUInt32LE(data.length, 20); ch.writeUInt32LE(size, 24); ch.writeUInt16LE(n.length, 28); ch.writeUInt32LE(offset, 42);
+    locals.push(lh, n, data);
+    central.push(ch, n);
+    offset += 30 + n.length + data.length;
+  }
+  const dir = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, dir, end]);
+}
+
+async function neverLoaded<T>(run: () => Promise<T>): Promise<T> {
+  const real = _xlsxLoader.load;
+  let called = false;
+  _xlsxLoader.load = async () => { called = true; throw new Error('should not be reached'); };
+  try {
+    const r = await run();
+    assert.equal(called, false, 'the workbook library must not see the file');
+    return r;
+  } finally {
+    _xlsxLoader.load = real;
+  }
+}
+
+test('xlsx: a small file that expands past 20 MB is refused before exceljs sees it', async () => {
+  const zeros = Buffer.alloc(30 * 1024 * 1024);
+  const bomb = craftZip([['xl/worksheets/sheet1.xml', deflateRawSync(zeros), zeros.length]]);
+  assert.ok(bomb.length < 100 * 1024, 'the file itself is small');
+  const r = await neverLoaded(() => readImportFile({ originalname: 'a.xlsx', buffer: bomb }, 500));
+  assert.deepEqual(r, { error: 'The spreadsheet expands to more than 20 MB. Save it with fewer sheets or rows, or as .csv.' });
+});
+
+test('xlsx: more than 1000 parts is refused before exceljs sees it', async () => {
+  const entries: Array<[string, Buffer, number]> = Array.from({ length: 1001 }, (_, i) => [`p${i}.xml`, deflateRawSync(Buffer.from('x')), 1]);
+  const r = await neverLoaded(() => readImportFile({ originalname: 'a.xlsx', buffer: craftZip(entries) }, 500));
+  assert.deepEqual(r, { error: 'The spreadsheet has too many parts to read. Save it again as a plain .xlsx or .csv.' });
+});
+
+test('xlsx: not a zip is refused before exceljs sees it', async () => {
+  const r = await neverLoaded(() => readImportFile({ originalname: 'a.xlsx', buffer: Buffer.from('not a zip at all, just words') }, 500));
+  assert.deepEqual(r, { error: "This file isn't a readable .xlsx file." });
+});
+
+test('xlsx: a real workbook still passes the limits', async () => {
+  const f = await xlsx((wb) => { const ws = wb.addWorksheet('T'); ws.addRow(['Task']); ws.addRow(['x']); });
+  const r = await readImportFile(f, 500);
+  assert.ok(!('error' in r));
+});
+
+test('xlsx: stops at the row limit', async () => {
+  const f = await xlsx((wb) => { const ws = wb.addWorksheet('T'); ws.addRow(['Task']); for (let i = 0; i < 6; i++) ws.addRow([`t${i}`]); });
+  assert.deepEqual(await readImportFile(f, 5), { error: 'The file has more than 5 rows. Split it, or ask an Enterprise Administrator about the limit.' });
+});
+
+test('a heading that appears twice refuses the file', async () => {
+  assert.deepEqual(await readImportFile(csv('Task,due date,Due Date\nx,y,z\n'), 500), { error: 'The heading Due date appears twice.' });
+});
+
+test('csv: text that is not UTF-8 is refused', async () => {
+  const r = await readImportFile({ originalname: 'a.csv', buffer: Buffer.concat([Buffer.from('Task\ncaf'), Buffer.from([0xe9]), Buffer.from('\n')]) }, 500);
+  assert.deepEqual(r, { error: 'Save the file as CSV UTF-8 and try again.' });
+});
+
+test('csv: a quotation mark that is never closed names its row', async () => {
+  assert.deepEqual(await readImportFile(csv('Task\nfine\n"open, never closed\nmore\n'), 500), { error: 'A quotation mark in row 3 is never closed.' });
 });

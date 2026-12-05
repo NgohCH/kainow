@@ -1,5 +1,6 @@
 // Raw rows from a task list to checked rows: what is ready, and what needs fixing and why. Pure: no database; the
 // assignee lookup is passed in.
+import { MAX_START_LINKS } from '../forecast/links';
 import { parseEstimate } from '../records/estimate';
 import type { RawRow } from './parse';
 
@@ -25,7 +26,6 @@ export interface CheckedRow {
   note: string | null;
 }
 
-export const MAX_STARTS_AFTER = 20;
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 function validDate(s: string): boolean {
@@ -129,8 +129,11 @@ export function checkRows(rows: RawRow[], ctx: { hoursPerDay: number; resolveAss
       else effortHours = p.hours;
     }
 
-    const startsAfterRefs = cell(r, 'Starts after').split(/[,;]/).map((s) => s.trim()).filter(Boolean);
-    if (startsAfterRefs.length > MAX_STARTS_AFTER) reasons.push(`A row can start after at most ${MAX_STARTS_AFTER} rows`);
+    const startsAfterRefs: string[] = [];
+    for (const s of cell(r, 'Starts after').split(';').map((x) => x.trim()).filter(Boolean)) {
+      if (!startsAfterRefs.some((x) => key(x) === key(s))) startsAfterRefs.push(s);
+    }
+    if (startsAfterRefs.length > MAX_START_LINKS) reasons.push(`A row can start after at most ${MAX_START_LINKS} rows`);
 
     out.push({
       line: r.line, ref, title, description: cell(r, 'Description'), parentRef: cell(r, 'Subtask of') || null, email, dueOn,
@@ -153,15 +156,19 @@ export function checkRows(rows: RawRow[], ctx: { hoursPerDay: number; resolveAss
     } else if (row.isMilestone && out.some((o) => o.parentRef && key(o.parentRef) === key(row.ref ?? '\u0000'))) {
       row.reasons.push("A milestone can't be a subtask or have subtasks");
     }
-    if (!row.parentRef || !row.startsAfterRefs.length) {
-      for (const ref of row.startsAfterRefs) if (!target(ref)) row.reasons.push(`Starts after a Ref that isn't in the file: ${ref}`);
+    if (!row.parentRef) {
+      for (const ref of row.startsAfterRefs) {
+        const t = target(ref);
+        if (!t) row.reasons.push(`Starts after a Ref that isn't in the file: ${ref}`);
+        else if (t.parentRef) row.reasons.push(`Starts after must name a top-level row: ${ref}`);
+      }
     }
   }
 
   const starts = new Map<number, number[]>();
   for (const row of out) {
     if (row.parentRef) continue;
-    const to = row.startsAfterRefs.map((r) => target(r)).filter((t): t is CheckedRow => !!t).map((t) => t.line);
+    const to = row.startsAfterRefs.map((r) => target(r)).filter((t): t is CheckedRow => !!t && !t.parentRef).map((t) => t.line);
     if (to.length) starts.set(row.line, to);
   }
   for (const comp of circles(starts)) {

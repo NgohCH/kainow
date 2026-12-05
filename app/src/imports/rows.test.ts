@@ -94,7 +94,7 @@ test("a milestone can't be a subtask or have subtasks", () => {
 });
 
 test("Starts after a Ref that isn't in the file", () => {
-  const r = one({ 'Starts after': 'X, Y' });
+  const r = one({ 'Starts after': 'X; Y' });
   assert.deepEqual(r.reasons, ["Starts after a Ref that isn't in the file: X", "Starts after a Ref that isn't in the file: Y"]);
 });
 
@@ -104,12 +104,26 @@ test('starts after lists are split on commas and semicolons', () => {
   assert.equal(r[2].status, 'ready');
 });
 
+test('a row cannot start after a subtask row, and that link stays out of the circle check', () => {
+  const r = checkRows(mk({ ...GOOD, Ref: 'P' }, { ...GOOD, Ref: 'S', 'Subtask of': 'P' }, { ...GOOD, Ref: 'Q', 'Starts after': 'S' }, { ...GOOD, Ref: 'Z', 'Starts after': 'Q; Z2' }), ctx);
+  assert.deepEqual(r[2].reasons, ['Starts after must name a top-level row: S']);
+  assert.equal(r[0].status, 'ready');
+  assert.deepEqual(r[3].reasons.filter((x) => x.includes('circle')), []);
+  const own = checkRows(mk({ ...GOOD, Ref: 'P', 'Starts after': 'S' }, { ...GOOD, Ref: 'S', 'Subtask of': 'P' }), ctx);
+  assert.deepEqual(own[0].reasons, ['Starts after must name a top-level row: S']);
+});
+
+test('repeated refs in Starts after count once', () => {
+  const r = checkRows(mk({ ...GOOD, Ref: 'A' }, { ...GOOD, 'Starts after': 'A; a ; A' }), ctx);
+  assert.deepEqual(r[1].startsAfterRefs, ['A']);
+});
+
 test('a row can start after at most 20 rows', () => {
   const refs = Array.from({ length: 21 }, (_, i) => `R${i}`);
   const base = refs.map((ref) => ({ ...GOOD, Ref: ref }));
-  const r = checkRows(mk(...base, { ...GOOD, 'Starts after': refs.join(',') }), ctx);
+  const r = checkRows(mk(...base, { ...GOOD, 'Starts after': refs.join(';') }), ctx);
   assert.deepEqual(r[21].reasons, ['A row can start after at most 20 rows']);
-  const ok = checkRows(mk(...base.slice(0, 20), { ...GOOD, 'Starts after': refs.slice(0, 20).join(',') }), ctx);
+  const ok = checkRows(mk(...base.slice(0, 20), { ...GOOD, 'Starts after': refs.slice(0, 20).join(';') }), ctx);
   assert.equal(ok[20].status, 'ready');
 });
 
