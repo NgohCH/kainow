@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { formatEstimate, readEstimateBox } from '../estimate.ts';
 
-/** The Estimate field (D160): hours or days as text; the problem is written next to it. Never a capacity figure. */
+/** The Estimate field (D160): hours or days as text; the problem is written next to it. It says nothing about workload. */
 export function EstimateField({ value, onChange, hoursPerDay, hint = 'In hours or days, such as 6 h or 1.5 d' }: { value: string; onChange: (v: string) => void; hoursPerDay: number; hint?: string }) {
   const id = useId();
   const { hours, error } = readEstimateBox(value, hoursPerDay);

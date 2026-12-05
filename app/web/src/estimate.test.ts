@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatEstimate, parseEstimate } from './estimate.ts';
+import { PEOPLE_EFFORT_NOTE, formatDays, formatEstimate, overviewEffortLine, parseEstimate, taskEstimateLine } from './estimate.ts';
 
 const WRITE = 'Write an estimate in hours or days, such as 6 h or 1.5 d.';
 const RANGE = 'An estimate must be more than 0 and at most 9999 hours.';
@@ -36,4 +36,30 @@ test('a stored estimate put in the box reads back as the same hours', async () =
   }
   assert.equal(estimateText(null), '');
   assert.equal(estimateText(12), '12 h');
+});
+
+test('taskEstimateLine adds the estimate to the subtasks and leaves a cancelled subtask out', () => {
+  const subs = [
+    { effortHours: 8, status: 'completed' },
+    { effortHours: 4, status: 'in_progress' },
+    { effortHours: 40, status: 'cancelled' },
+    { effortHours: null, status: 'not_started' },
+  ];
+  assert.equal(taskEstimateLine({ effortHours: 16 }, subs, 8), 'Estimate: 2 d. Subtasks: 1.5 d. Total: 3.5 d');
+  assert.equal(taskEstimateLine({ effortHours: 16 }, [], 8), 'Estimate: 2 d');
+  assert.equal(taskEstimateLine({ effortHours: null }, subs, 8), 'Subtasks: 1.5 d');
+  assert.equal(taskEstimateLine({ effortHours: null }, [{ effortHours: 5, status: 'cancelled' }, { effortHours: null, status: 'not_started' }], 8), null);
+  assert.equal(taskEstimateLine({ effortHours: null }, [], 8), null);
+});
+
+test('overviewEffortLine says open, done and how many have no estimate, in days', () => {
+  const e = (openHours: number, doneHours: number, withoutEstimate: number) => ({ openHours, doneHours, withoutEstimate, byPerson: [] });
+  assert.equal(overviewEffortLine(e(336, 144, 6), 8), 'Estimated effort: 42 d open · 18 d done · 6 tasks without an estimate');
+  assert.equal(overviewEffortLine(e(12, 0, 1), 8), 'Estimated effort: 1.5 d open · 0 d done · 1 task without an estimate');
+  assert.equal(overviewEffortLine(e(12, 4, 0), 8), 'Estimated effort: 1.5 d open · 0.5 d done');
+  assert.equal(formatDays(28, 8), '3.5 d');
+});
+
+test('the People note says what the total is not', () => {
+  assert.equal(PEOPLE_EFFORT_NOTE, "The total of estimates on their open tasks here. It doesn't show how busy someone is.");
 });

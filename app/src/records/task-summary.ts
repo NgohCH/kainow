@@ -4,7 +4,7 @@ import type { Pool } from 'pg';
 import type { AuthUser } from '../auth/tokens';
 import { shown } from '../dashboards/shown';
 import { PG_POOL } from '../db/database.module';
-import { unheldRecordSql } from '../history/deleted-sql';
+import { liveRecordSql, unheldRecordSql } from '../history/deleted-sql';
 import { workingDaysBetween } from '../notifications/calendar';
 import { loadEffective } from '../notifications/settings';
 import { loadTaskSettings } from '../organisation/task-settings';
@@ -40,13 +40,32 @@ export class TaskSummaryService {
     const missed = open.filter((m) => m.dueOn < today).length;
     const next = open.find((m) => m.dueOn >= today);
     const cal = next ? (await loadEffective(this.pool, projectId)).cal : null;
+    const effort = (
+      await this.pool.query<{ open: string; done: string; without: string }>(
+        `SELECT COALESCE(SUM(effort_hours) FILTER (WHERE status NOT IN ('completed', 'cancelled')), 0) AS open,
+                COALESCE(SUM(effort_hours) FILTER (WHERE status = 'completed'), 0) AS done,
+                COUNT(*) FILTER (WHERE status NOT IN ('completed', 'cancelled') AND effort_hours IS NULL AND NOT is_milestone) AS without
+           FROM tasks t WHERE t.project_id = $1 AND ${liveRecordSql('t')}`,
+        [projectId],
+      )
+    ).rows[0];
+    // Only this project's open tasks, only people with an estimate: a total of estimates, never a measure of how busy someone is.
+    const byPerson = (
+      await this.pool.query<{ userId: string; hours: string }>(
+        `SELECT t.assignee_id AS "userId", SUM(t.effort_hours) AS hours
+           FROM tasks t
+          WHERE t.project_id = $1 AND ${liveRecordSql('t')} AND t.status NOT IN ('completed', 'cancelled') AND t.effort_hours IS NOT NULL AND t.assignee_id IS NOT NULL
+          GROUP BY t.assignee_id ORDER BY t.assignee_id`,
+        [projectId],
+      )
+    ).rows;
     return {
       hoursPerDay: (await loadTaskSettings(this.pool)).hoursPerDay,
       milestones: {
         next: next && cal ? { id: next.id, title: next.title, dueOn: next.dueOn, workingDaysAway: Math.max(0, workingDaysBetween(cal, today, next.dueOn)) } : null,
         missed,
       },
-      effort: { openHours: 0, doneHours: 0, withoutEstimate: 0, byPerson: [] },
+      effort: { openHours: Number(effort.open), doneHours: Number(effort.done), withoutEstimate: Number(effort.without), byPerson: byPerson.map((p) => ({ userId: p.userId, openHours: Number(p.hours) })) },
     };
   }
 }

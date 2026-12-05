@@ -817,7 +817,7 @@ export class RecordsService {
       task: { ...view, ...ownOnly, description: more.description as string | null },
       history,
       parent: parent ? { id: parent.id, title: parent.title } : null,
-      subtasks: tasks.filter((t) => t.parentId === view.id).map((t) => ({ id: t.id, title: t.title, status: t.status, dueOn: t.dueOn })),
+      subtasks: tasks.filter((t) => t.parentId === view.id).map((t) => ({ id: t.id, title: t.title, status: t.status, dueOn: t.dueOn, effortHours: t.effortHours })),
       authorised: { by: more.authorisedBy as string, at: more.authorisedAt as Date },
       blocked: block ? { reason: block.note as string | null, by: block.actor as string, at: block.at as Date } : null,
       proposal: view.proposal,

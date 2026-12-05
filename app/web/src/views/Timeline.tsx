@@ -143,6 +143,15 @@ function Schedule({
 }) {
   const [reply, setReply] = useState<ScheduleReply | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // How many hours a day is, for the estimate in a row's label; 8 until it is read.
+  const [hoursPerDay, setHoursPerDay] = useState(8);
+  useEffect(() => {
+    let stale = false;
+    api.get<{ hoursPerDay: number }>(`/projects/${projectId}/task-summary`).then((r) => !stale && setHoursPerDay(r.hoursPerDay), () => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [projectId]);
   // Replies in the order their reads were made: a read overtaken by a newer one is dropped.
   const read = useRef(0);
   const load = useCallback(() => {
@@ -210,7 +219,7 @@ function Schedule({
           titles={new Map(reply.rows.map((r) => [r.id, r.title]))}
           onChanged={changed}
         />
-        {view === 'gantt' ? <Gantt reply={reply} openId={selected} onOpen={open} /> : <ScheduleList reply={reply} openId={selected} onOpen={open} />}
+        {view === 'gantt' ? <Gantt reply={reply} openId={selected} onOpen={open} hoursPerDay={hoursPerDay} /> : <ScheduleList reply={reply} openId={selected} onOpen={open} />}
       </div>
       {selected && panel && (
         <TaskPanel key={selected} projectId={projectId} taskId={selected} {...panel} onClose={close} onChanged={changed} onTyped={setPanelTyped} />

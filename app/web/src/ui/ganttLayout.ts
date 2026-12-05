@@ -3,6 +3,7 @@
  * carries, the arrows between tasks, the month marks, the Today line and the text read instead of the drawing.
  * Positions are in rem from the window's start; the plot is as wide as the zoom says (rem per week).
  */
+import { formatEstimate } from '../estimate.ts';
 import { dayLabel, type ScheduleReply, type ScheduleRow } from '../dashboard.ts';
 import { MILESTONE_PREFIX, milestoneLabel, milestoneText } from '../milestones.ts';
 import { TASK_STATUS_LABEL, TASK_STATUS_MEANING } from '../records.ts';
@@ -104,7 +105,7 @@ export function monthMarks(from: string, to: string, x: (day: string) => number)
   return months;
 }
 
-export function ganttLayout(reply: ScheduleReply, zoom: Zoom): GanttLayout {
+export function ganttLayout(reply: ScheduleReply, zoom: Zoom, hoursPerDay = 8): GanttLayout {
   const { today, rows, criticalShown } = reply;
   const perDay = ZOOM_REM[zoom] / 7;
   const byId = new Map(rows.map((r) => [r.id, r]));
@@ -170,7 +171,7 @@ export function ganttLayout(reply: ScheduleReply, zoom: Zoom): GanttLayout {
     const missed = milestoneLabel(r, today);
     const labels = (missed
       ? [milestoneText(r.title, r.dueOn), ...warnings] // 'Missed' is the status word, said once
-      : [r.isMilestone ? milestoneText(r.title, r.dueOn) : null, forecastText, slackText, r.noStartDate && !r.isMilestone ? 'No start date' : null, ...warnings]
+      : [r.isMilestone ? milestoneText(r.title, r.dueOn) : null, forecastText, slackText, r.noStartDate && !r.isMilestone ? 'No start date' : null, r.effortHours ? `Estimate: ${formatEstimate(r.effortHours, hoursPerDay)}` : null, ...warnings]
     ).filter((l): l is string => l !== null);
     return {
       id: r.id, title: r.title, depth, assignee: r.assignee?.name ?? null, status: statusOf(r, today), approved, forecast: missed ? null : forecast, critical,

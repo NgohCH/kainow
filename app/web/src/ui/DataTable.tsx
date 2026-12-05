@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { sortRows, type SortDir } from './table.ts';
 
 /** `wide` marks a cell that holds forms or long text: on narrow screens its label sits above it instead of beside it. */
-export interface Column<T> { key: string; header: string; cell: (row: T) => ReactNode; sortValue?: (row: T) => string | number; wide?: boolean }
+export interface Column<T> { key: string; header: string; cell: (row: T) => ReactNode; sortValue?: (row: T) => string | number; wide?: boolean; /** Words shown under the heading, as visible text. */ note?: string }
 
 /** Whether the element's content is wider than the element, kept up to date as either changes size. */
 function useOverflows() {
@@ -71,6 +71,7 @@ export function DataTable<T>({ caption, columns, rows, rowKey, rowId, empty, loa
                     <span aria-hidden="true" className="sort-mark">{active ? (sort!.dir === 'asc' ? '▲' : '▼') : '↕'}</span>
                   </button>
                 ) : c.header}
+                {c.note && <span className="meta work-parent">{c.note}</span>}
               </th>
             );
           })}

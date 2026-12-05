@@ -270,3 +270,11 @@ test('an open milestone not yet due keeps its slack text', () => {
   const m = flat(ganttLayout(reply([milestone('m', { slack: 4 })]), 'month'))[0];
   assert.ok(m.labels.includes('Can slip 4 working days'));
 });
+
+test('a row label carries the estimate when one is set', () => {
+  const l = ganttLayout(reply([row('a', { effortHours: 12 }), row('b', { effortHours: 6 }), row('c')]), 'month', 8);
+  const labels = (id: string) => l.groups.flatMap((g) => g.rows).find((x) => x.id === id)!.labels;
+  assert.ok(labels('a').includes('Estimate: 1.5 d (12 h)'));
+  assert.ok(labels('b').includes('Estimate: 6 h'));
+  assert.ok(!labels('c').some((x) => x.startsWith('Estimate')));
+});

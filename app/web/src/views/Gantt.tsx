@@ -47,10 +47,10 @@ function Bars({ row, onOpen }: { row: GanttRow; onOpen: () => void }) {
  * which read the summary; each task's name is a button that opens it in the side panel. Below its natural width the chart
  * scrolls sideways inside its own box, never the page. There is no dragging: dates change only through actions.
  */
-export function Gantt({ reply, openId, onOpen }: { reply: ScheduleReply; openId: string | null; onOpen: (id: string) => void }) {
+export function Gantt({ reply, openId, onOpen, hoursPerDay }: { reply: ScheduleReply; openId: string | null; onOpen: (id: string) => void; hoursPerDay?: number }) {
   // The zoom is remembered for this visit only (plan call 7).
   const [zoom, setZoom] = useState<Zoom>('month');
-  const layout = useMemo(() => ganttLayout(reply, zoom), [reply, zoom]);
+  const layout = useMemo(() => ganttLayout(reply, zoom, hoursPerDay), [reply, zoom, hoursPerDay]);
   const forecast = forecastLine(reply);
   const height = layout.lines * LINE_REM;
   return (

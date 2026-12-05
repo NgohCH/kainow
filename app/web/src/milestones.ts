@@ -1,5 +1,6 @@
 // Milestones in the web app (D159): the words, the Missed rule and the Work tab's filter. Pure, so each is tested.
 import { dayLabel } from './dashboard.ts';
+import type { EffortSummary } from './estimate.ts';
 
 /** Always shown with the diamond, so the meaning never rests on the symbol alone. */
 export const MILESTONE_PREFIX = '◆ Milestone';
@@ -7,6 +8,8 @@ export const MILESTONE_PREFIX = '◆ Milestone';
 /** What `GET /projects/:id/task-summary` says about milestones (the effort part comes with estimates). */
 export interface MilestoneSummary {
   milestones: { next: { id: string; title: string; dueOn: string; workingDaysAway: number } | null; missed: number };
+  hoursPerDay?: number;
+  effort?: EffortSummary;
 }
 
 const isOpen = (status: string) => status !== 'completed' && status !== 'cancelled';
