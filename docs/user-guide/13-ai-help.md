@@ -90,6 +90,8 @@ Wherever the AI wrote something, there is a way to flag it:
 - **Report a problem with this analysis**;
 - **Flag this proposal**.
 
+**Give feedback on this draft** shows only on a version the AI wrote. A version a person edited has no such button, because feedback is only for what the AI wrote.
+
 Choose **What was wrong?** (**Incorrect**, **Missed item**, **Misleading** or **Other**), write a **Correction note**, and **Send feedback**. "The Project Manager sees it. It does not change this output, train a model or change a setting."
 
 The **Feedback** tab lists feedback with its status: **Open**, **Reviewed** or **Closed**. The Project Manager and Deputies see all of it; others see only their own. The Project Manager and Deputies move items along (**Mark as reviewed**, **Close**, **Reopen**, each with a note). They can **Escalate to Administrator** when the problem is with the AI setup or the provider. The Administrator receives only the note, the project, the category, the model and the run.

@@ -7,6 +7,8 @@ export interface AuthSettings {
   maxCodeAttempts: number;
   lockoutMinutes: number;
   sessionHours: number;
+  /** Minutes without activity (sign-in, or the page reporting use) before a session ends; 0 turns it off (D67, D166). */
+  idleMinutes: number;
   /** Design detail, not an accepted product default: minimum gap between codes for one account. */
   codeResendSeconds: number;
 }
@@ -53,6 +55,7 @@ export const DEFAULT_AUTH_SETTINGS: AuthSettings = {
   maxCodeAttempts: 5,
   lockoutMinutes: 30,
   sessionHours: 12,
+  idleMinutes: 30,
   codeResendSeconds: 60,
 };
 

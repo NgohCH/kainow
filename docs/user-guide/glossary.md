@@ -58,19 +58,25 @@
 
 **Leadership access.** A time-limited grant that shows a person summary figures for a set of projects, without their content. Only an Enterprise Administrator gives it.
 
+**Lesson learned.** Something a project found the next project like it should **repeat** or **avoid**, recorded in its **Lessons learned** box. Anyone with a role in the project may add one. See **Pass on**.
+
 **Linked account.** The one Microsoft or Google account that signs you in to Kainow. Kainow links it the first time you sign in with it, using the address you were invited on; afterwards only that account signs you in. An Enterprise Administrator can unlink it, for example when you lose access to it, and your next sign-in links again.
 
 **Member.** Does the project's work: starts, blocks and completes their own tasks, proposes things and takes part in discussion.
 
-**Needs you.** A list on Home, and a page of its own, of what is waiting on you: what is overdue, waiting for your review or decision, blocked, or due soon. It can be moved on Home but never removed.
+**Mention.** Typing **@** in a discussion or meeting message and choosing someone from the list. They get a notice in their bell and their notice emails. You can mention only people who can already read the thread: a mention never lets anyone read more.
+
+**Needs you.** A list on Home, and a page of its own, of what is waiting on you: what is overdue, waiting for your review or decision, blocked, or due soon. Home shows the five most urgent. It can be moved on Home but never removed.
 
 **On Hold.** A role that gives no access for now, because the person's account was disabled. Enabling the account does not lift the hold by itself: the role is restored on the People tab.
 
-**Overdue.** Past its due date and not finished. Kainow works this out; nobody sets it by hand.
+**Overdue.** Past its due date and not finished. Kainow works this out; nobody sets it by hand. The Gantt chart says by how many working days, for example "Overdue by 3 working days".
 
 **Owner.** Accountable for the project. The Owner authorises proposals, approves changes, accepts risks and closes the project. A project has at most one Owner, appointed by an Enterprise Administrator.
 
 **Parent project, sub-project.** A parent holds many sub-projects that repeat the same checklist, for example one per branch. Work proposed on the parent as a **shared item** appears as a task in every sub-project.
+
+**Pass on (lessons).** What the Project Manager, the Owner or a Sponsor does to show chosen lessons learned to anyone who later creates a project of the same type. Those people see the lesson and the project's name, nothing else. It can be undone with **Stop passing on**.
 
 **People from other organisations.** See **External partner**.
 
@@ -87,6 +93,8 @@
 **Reschedule.** When forecasts differ from approved dates, the Project Manager, a Deputy, the Owner or a Sponsor can send the new dates as one batch for the Owner or a Sponsor to approve.
 
 **Reviews.** The page listing everything waiting for your review or decision. The number beside it in the side menu counts them.
+
+**Session.** The time you stay signed in. It ends after 30 minutes without use (with a warning 2 minutes before), and in any case 12 hours after you sign in.
 
 **Small team.** A project with fewer than seven people. Only in a small team may one person hold more than one of the Project Manager, Owner and Sponsor roles.
 

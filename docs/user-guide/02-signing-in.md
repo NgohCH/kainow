@@ -144,9 +144,13 @@ A special invitation asks you to **take over as Project Manager**. When you acce
 
 ## How long you stay signed in
 
-- A session lasts **12 hours** from sign-in. Working in Kainow does not extend it.
-- There is no warning before it ends. When it has ended, pages show **Unauthorized** when you try to do something. Reload the page and sign in again.
-- Text you were typing in a form may be lost when the session ends, so save longer work as you go.
+- **After 30 minutes without use**, you are signed out. Using Kainow means typing, clicking, scrolling or touching the screen in any Kainow tab. A page that updates by itself (the bell, a discussion) does not count, so a tab left open is still signed out.
+- **Two minutes before** that happens, Kainow shows "You'll be signed out in 2 minutes." with the time left and a **Stay signed in** button. Choose it (or press Escape) to carry on. If you are working in another Kainow tab, the warning in an idle tab goes away by itself.
+- **However much you use it**, a session ends **12 hours** after sign-in.
+- When the session has ended, the next thing you do takes you to the sign-in page, which says "Your session ended. Sign in again to carry on." After you sign in, Kainow opens the page you were on.
+- **Text you were typing in a form is not kept** when the session ends (in this version). Typing counts as using Kainow, so this happens only if you leave a form half-filled for more than 30 minutes, or at the 12-hour limit. Save longer work as you go.
+
+These times (30 minutes, 2 minutes, 12 hours) are fixed in this version; an Administrator cannot change them.
 
 > **Kainow says:** "Missing or wrong anti-forgery token. Reload the page and try again."\
 > **Why:** the page was opened under an earlier sign-in, for example before you signed in again in another tab.\

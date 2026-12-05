@@ -267,7 +267,7 @@ export function DraftDetail({ projectId, draftId }: { projectId: string; draftId
           {draft.canUnshare && <button type="button" disabled={busy} onClick={() => void act(() => unshareDraft(draft.id), 'This draft is no longer shared')}>Unshare</button>}
           {shownVersion && <a href={draftDownloadUrl(draft.id, shownNo)} download>Download Markdown (version {shownNo})</a>}
           {draft.versions.length > 1 && <button type="button" aria-expanded={comparing} onClick={toggleCompare}>Compare versions</button>}
-          {shownVersion && <FeedbackButton projectId={projectId} targetKind="report_version" targetId={shownVersion.id} label="Give feedback on this draft" />}
+          {shownVersion?.origin === 'ai' && <FeedbackButton projectId={projectId} targetKind="report_version" targetId={shownVersion.id} label="Give feedback on this draft" />}
         </div>
       )}
       {!editing && shownVersion && !active && <SubmitDraftAsOutput projectId={projectId} draftVersionId={shownVersion.id} versionNo={shownNo} title={draft.title} />}

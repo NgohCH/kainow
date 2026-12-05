@@ -46,6 +46,13 @@ export class ThreadsController {
     return this.threads.get(who(req), threadId, afterNo === undefined ? 0 : Number(afterNo));
   }
 
+  /** Whom the person may @mention in a new message here (D164): `replyTo` and `subProject` narrow it in a parent's announcements space. */
+  @Get('threads/:threadId/mentionable')
+  @AnySignedInUser()
+  async mentionable(@Param('threadId') threadId: string, @Query('replyTo') replyTo: string | undefined, @Query('subProject') subProject: string | undefined, @Req() req: HttpRequest) {
+    return { people: await this.threads.mentionable(who(req), threadId, { replyToId: replyTo, subProjectId: subProject }) };
+  }
+
   @Post('threads/:threadId/messages')
   @AnySignedInUser()
   @HttpCode(201)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ScheduleReply, ScheduleRow } from '../dashboard.ts';
-import { ZOOM_REM, ganttLayout } from './ganttLayout.ts';
+import { ZOOM_REM, ganttLayout, slackLabel } from './ganttLayout.ts';
 
 const TODAY = '2026-11-25';
 
@@ -27,6 +27,7 @@ function row(id: string, over: Partial<ScheduleRow> = {}): ScheduleRow {
     startsAfter: [],
     warnings: [],
     pushedBy: null,
+    overdueDays: 0,
     ownDates: false,
     sharedItemId: null,
     isMilestone: false,
@@ -277,4 +278,15 @@ test('a row label carries the estimate when one is set', () => {
   assert.ok(labels('a').includes('Estimate: 1.5 d (12 h)'));
   assert.ok(labels('b').includes('Estimate: 6 h'));
   assert.ok(!labels('c').some((x) => x.startsWith('Estimate')));
+});
+
+test('an overdue open task says Overdue by N working days, not slack or Critical; a completed late task says nothing', () => {
+  const late = { dueOn: '2026-11-20', plannedStart: '2026-11-16', forecastStart: '2026-11-16', forecastFinish: '2026-11-20', overdueDays: 11 };
+  const r = reply([row('a', { ...late, slack: 30 }), row('b', { ...late, critical: true, slack: 0 }), row('c', { ...late, status: 'completed' })]);
+  const by = new Map(flat(ganttLayout(r, 'month')).map((x) => [x.id, x]));
+  assert.equal(by.get('a')!.slackText, 'Overdue by 11 working days');
+  assert.ok(!by.get('a')!.labels.some((s) => s.startsWith('Can slip')));
+  assert.equal(by.get('b')!.slackText, 'Overdue by 11 working days');
+  assert.equal(by.get('c')!.slackText, null);
+  assert.equal(slackLabel(row('d', { ...late, overdueDays: 1 }), true, TODAY), 'Overdue by 1 working day');
 });

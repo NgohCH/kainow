@@ -31,7 +31,7 @@ When you are in no project: "You are not in any project yet. Create one, or acce
 
 ## How to create a project
 
-1. Choose **New project**.
+1. Choose **New project**. It shows only if you may create a project now: the organisation's first project is created by an Enterprise Administrator, and later ones by an Administrator or anyone at an eligible email domain. External partners never see it.
 2. Fill in:
    - **Name** (required, up to 200 characters).
    - **Purpose** (required).
@@ -41,6 +41,8 @@ When you are in no project: "You are not in any project yet. Create one, or acce
    - **Planned end (optional)**.
    - **Parent of sub-projects**. Tick it only for work that repeats one checklist across many teams, such as programmes or branches. This cannot be changed later. See [Parent projects and sub-projects](20-sub-projects.md).
 3. Choose **Create project**.
+
+When you choose a type, the form may show a box **Lessons from earlier <type> projects**. It lists up to 10 lessons that earlier projects of that type passed on, newest first. Each shows whether to **Repeat** or **Avoid** something, its words, and where it came from, such as "from Harbour survey, closed March 2027". Choose **Show all (N)** to see them all. The box shows nothing else of those projects: no links and no people. It appears only when there are lessons to show. See [Lessons learned](19-project-lifecycle.md#lessons-learned).
 
 The project opens. It is a **Draft**, in the first stage of its type, and you are its **Project Manager**. Next:
 

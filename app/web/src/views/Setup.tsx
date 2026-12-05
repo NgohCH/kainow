@@ -10,7 +10,7 @@ type SetupStatus = { state: SetupState; email: string | null; kind?: SetupKind }
  * The page a setup or recovery link opens: sign in as the invited Administrator, or say why the link no longer works.
  * The wording follows the link's kind.
  */
-export function Setup({ token, branding, onSignedIn }: { token: string; branding: Branding | null; onSignedIn: (u: User) => void }) {
+export function Setup({ token, branding, onSignedIn, notice }: { token: string; branding: Branding | null; onSignedIn: (u: User) => void; notice?: string }) {
   const [status, setStatus] = useState<SetupStatus | null>(null);
   useEffect(() => {
     api.get<SetupStatus>(`/setup/${token}`).then(setStatus, () => setStatus({ state: 'expired', email: null }));
@@ -34,6 +34,7 @@ export function Setup({ token, branding, onSignedIn }: { token: string; branding
   return (
     <SignIn
       branding={branding}
+      notice={notice}
       context={status.kind === 'recovery' ? 'recovery' : 'setup'}
       initialEmail={status.email ?? ''}
       intro={text.intro}

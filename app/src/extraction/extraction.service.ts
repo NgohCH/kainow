@@ -179,9 +179,10 @@ const listedTranscriptSql = (s: string, a: string, user: string, today: string):
  * Succeeded runs with proposals, of the project's notes in the viewer's notes list and of analysed discussions, each
  * with its own source's audience filter.
  */
-const LISTED_RUN_ITEMS = `extraction_runs r JOIN source_versions v ON v.id = r.source_version_id JOIN sources s ON s.id = v.source_id
+const listedRunItems = (project: string): string => `extraction_runs r JOIN source_versions v ON v.id = r.source_version_id JOIN sources s ON s.id = v.source_id
   JOIN audiences a ON a.id = s.audience_id JOIN extraction_items i ON i.run_id = r.id AND ${notHeldSql('i')}
- WHERE r.status = 'succeeded' AND s.project_id = $1 AND (${listedSourceSql('s', 'a', '$2', '$3')} OR (${listedTranscriptSql('s', 'a', '$2', '$3')}))`;
+ WHERE r.status = 'succeeded' AND ${project} AND (${listedSourceSql('s', 'a', '$2', '$3')} OR (${listedTranscriptSql('s', 'a', '$2', '$3')}))`;
+const LISTED_RUN_ITEMS = listedRunItems('s.project_id = $1');
 
 /**
  * The Proposals tab's runs, newest first (`GET /projects/:projectId/proposal-runs`). The caller has checked `note.view`;
@@ -214,6 +215,36 @@ export async function waitingProposals(db: Queryable, projectId: string, userId:
     [projectId, userId, today],
   );
   return rows[0].n as number;
+}
+
+/** A run with proposals still waiting for review and no authorisation waiting for approval (Needs you, D166 item 25). */
+export interface WaitingRun {
+  runId: string;
+  projectId: string;
+  sourceTitle: string;
+  waiting: number;
+  /** When its oldest waiting proposal was made. */
+  since: Date;
+}
+
+/**
+ * Across several projects, the runs whose proposals wait for review, with the same listing and audience filter as the
+ * Proposals tab. A proposal with an authorisation waiting for approval is left out: it is the approver's now.
+ */
+export async function waitingRuns(db: Queryable, projectIds: string[], userId: string, today: string): Promise<WaitingRun[]> {
+  if (projectIds.length === 0) return [];
+  const { rows } = await db.query(
+    `SELECT r.id AS "runId", s.project_id AS "projectId",
+            CASE WHEN ${possibleCopySql('source', 's.id')} OR ${possibleCopySql('thread', 's.thread_id')} THEN '${POSSIBLE_COPY_TEXT}' ELSE s.title END AS "sourceTitle",
+            count(*)::int AS waiting, min(i.created_at) AS since
+       FROM ${listedRunItems('s.project_id = ANY($1::uuid[])')}
+        AND i.review_status = 'pending'
+        AND NOT EXISTS (SELECT 1 FROM change_requests cr WHERE cr.target_kind = 'extraction_item' AND cr.target_id = i.id AND cr.status = 'pending')
+      GROUP BY r.id, s.id
+      ORDER BY min(i.created_at), r.id`,
+    [projectIds, userId, today],
+  );
+  return rows as WaitingRun[];
 }
 
 export const SUMMARY_NOT_EVIDENCE = 'A shareable summary is never used as evidence, so it cannot be analysed for proposals.';
@@ -332,7 +363,7 @@ export class ExtractionService {
               e.id IS NOT NULL AS edited, i.kind AS "originalKind", i.text AS "originalText", i.owner AS "originalOwner", i.due AS "originalDue",
               i.quote, i.quote_start AS "quoteStart", i.quote_end AS "quoteEnd",
               i.quote_matches AS "quoteMatches", i.review_status AS "reviewStatus",
-              i.chosen_occurrence AS "chosenOccurrence",
+              i.chosen_occurrence AS "chosenOccurrence", i.reject_reason AS "rejectReason",
               i.reviewed_by AS "reviewedBy", i.reviewed_at AS "reviewedAt", ${possibleCopyLabelSql('proposal', 'i.id')},
               (SELECT json_build_object('kind', x.kind, 'id', x.id) FROM (
                  SELECT 'task' AS kind, id FROM tasks WHERE origin_item_id = i.id AND depth = 0
@@ -541,7 +572,7 @@ export class ExtractionService {
   async review(
     runId: string,
     itemId: string,
-    input: { decision: unknown; sourceVersionId: unknown; occurrence?: unknown },
+    input: { decision: unknown; sourceVersionId: unknown; occurrence?: unknown; reason?: unknown },
     actorUserId: string,
   ) {
     if (input.decision !== 'approved' && input.decision !== 'rejected') {
@@ -550,6 +581,10 @@ export class ExtractionService {
     if (typeof input.sourceVersionId !== 'string' || input.sourceVersionId === '') {
       throw new BadRequestException('sourceVersionId is required: the version the reviewer was looking at');
     }
+    // The optional reason for a rejection is kept on the item (its own typed text, so quarantine covers it), never in the audit detail.
+    if (input.reason !== undefined && input.reason !== null && typeof input.reason !== 'string') throw new BadRequestException('The reason must be text');
+    const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+    if (reason.length > 500) throw new BadRequestException('The reason can be at most 500 characters');
     const at = this.now();
     const client = await this.pool.connect();
     try {
@@ -561,8 +596,8 @@ export class ExtractionService {
         const item = await this.lockForReview(client, runId, itemId, input.sourceVersionId);
         await this.refuseIfAuthorised(client, itemId);
         await client.query(
-          `UPDATE extraction_items SET review_status = 'rejected', chosen_occurrence = NULL, reviewed_by = $2, reviewed_at = $3 WHERE id = $1`,
-          [itemId, actorUserId, at],
+          `UPDATE extraction_items SET review_status = 'rejected', chosen_occurrence = NULL, reviewed_by = $2, reviewed_at = $3, reject_reason = $4 WHERE id = $1`,
+          [itemId, actorUserId, at, reason || null],
         );
         await writeAudit(client, {
           at,
@@ -570,7 +605,7 @@ export class ExtractionService {
           actorUserId,
           subjectType: 'extraction_item',
           subjectId: itemId,
-          detail: { runId, sourceVersionId: item.source_version_id, previousStatus: item.review_status },
+          detail: { runId, sourceVersionId: item.source_version_id, previousStatus: item.review_status, ...(reason ? { withReason: true } : {}) },
         });
         await rejectPendingAuthorisation(client, 'extraction_item', itemId, actorUserId, at, PROPOSAL_REJECTED_REASON);
       }
@@ -651,7 +686,7 @@ export class ExtractionService {
     const approved = await this.approvedItem(client, runId, itemId);
     if (approved.kind === 'action' && approved.due.state === 'needs_date') throw new ConflictException(NEEDS_DATE_MESSAGE);
     await client.query(
-      `UPDATE extraction_items SET review_status = 'approved', chosen_occurrence = $2, reviewed_by = $3, reviewed_at = $4 WHERE id = $1`,
+      `UPDATE extraction_items SET review_status = 'approved', reject_reason = NULL, chosen_occurrence = $2, reviewed_by = $3, reviewed_at = $4 WHERE id = $1`,
       [itemId, chosen, actorUserId, at],
     );
     await writeAudit(client, {
@@ -769,7 +804,7 @@ export class ExtractionService {
       );
       if (item.review_status !== 'pending') {
         await client.query(
-          `UPDATE extraction_items SET review_status = 'pending', chosen_occurrence = NULL, reviewed_by = NULL, reviewed_at = NULL WHERE id = $1`,
+          `UPDATE extraction_items SET review_status = 'pending', reject_reason = NULL, chosen_occurrence = NULL, reviewed_by = NULL, reviewed_at = NULL WHERE id = $1`,
           [itemId],
         );
       }

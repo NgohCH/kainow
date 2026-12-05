@@ -30,6 +30,25 @@ Messages from people have a solid outline and their name. AI answers shared into
 
 Hiding or deleting a message also affects AI output built on it. Private AI answers that used it are withdrawn; shared answers and drafts go to review.
 
+## Mentioning someone
+
+To call someone into a discussion or a meeting, mention them in your message.
+
+1. In **Write a message** (or while editing your message), type **@**.
+2. A list opens with the people who can read this thread: everyone in the project for a Project-wide thread, or the people a Restricted meeting names plus the Project Manager, Deputies, Owner and Sponsors. Keep typing to narrow it.
+3. Choose a name with the mouse, or with **↑** and **↓** and then **Enter** (or **Tab**). **Escape** closes the list and leaves what you typed.
+
+The name then shows in the message as **@** and the person's name. An external partner's name carries their label, for example "@Jane Tan · External Partner · partnerco.example".
+
+When you post, each person you mentioned gets a notice in their bell, "<your name> mentioned you in '<thread title>'", which opens your message. It also goes in their notice emails, as their email preferences say (see [Reminders, notifications and emails](21-reminders-and-emails.md)).
+
+- **A mention never lets anyone read more.** You can only mention people who can already read the thread. To bring someone else in, a Project Manager, Deputy, Owner or Sponsor adds them to the meeting's audience first.
+- **Editing** your message tells only the people you have newly mentioned. Nobody is told twice about the same message.
+- **Hiding or deleting** a message sends nothing more about it. An email not yet sent is dropped.
+- At most 20 people in one message. Mentioning yourself sends nothing.
+- Typing @ in the middle of a word, such as an email address, does not open the list. A plain "@name" that you didn't choose from the list is just text and tells nobody.
+- Mentions work in discussion and meeting messages only, not in notes, minutes, task descriptions or proposals. There is no @everyone.
+
 ## Meetings
 
 1. Choose **Start meeting**.
@@ -69,6 +88,7 @@ At the top of every thread and meeting, a status line says what the AI is doing:
 | "Queued" / "Running" | Under way. |
 | "Paused — …" | For example the project is Deferred, a person edited the minutes, or analysis is off for the project. |
 | "Blocked — …" | For example no AI allowance, or AI is not set up for this project. |
+| "Blocked: AI spending is not set up." | The organisation's AI spending settings have not been approved yet, so no analysis can run. |
 
 Under it, Kainow states the rule in force: "Automatic analysis: after 5 minutes without new messages; maximum 2 analyses per thread in any rolling 20 minutes."
 
@@ -101,6 +121,10 @@ Meetings have no analyse buttons; they have **Draft minutes**. Proposals from di
 > **Kainow says:** "No new messages since the last analysis; analysing again may repeat earlier proposals."
 
 > **Kainow says:** "Only the person who started the meeting can submit its minutes."
+
+> **Kainow says:** "<name> can't see this thread. Add them to its audience first, or remove the mention."
+
+> **Kainow says:** "A message can mention at most 20 people."
 
 ## Related
 

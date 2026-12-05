@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { amendDescription, blockedLine, descriptionNow, historyChanges, proposalHref, statusMeaning, taskHref } from './taskPage.ts';
+import { amendDescription, blockedLine, descriptionNow, historyChanges, mayChangeEvidence, mayProposeFollowUp, mayProposeTaskChange, proposalHref, statusMeaning, taskHref } from './taskPage.ts';
 import { parseProjectHash, tabForHash } from './ui/projectTabs.ts';
 
 const P = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -108,4 +108,41 @@ test('history shows planned start and starts-after changes', () => {
   );
   // Nothing added or removed: no row.
   assert.deepEqual(historyChanges({ startsAfter: { added: [], removed: [] } }, {}), []);
+});
+
+test('task proposal and evidence buttons follow the server rules (D166 item 13)', () => {
+  const me = 'me-id';
+  const mine = { status: 'in_progress' as const, assignee: { id: me } };
+  const theirs = { status: 'in_progress' as const, assignee: { id: 'someone-else' } };
+  const unassigned = { status: 'not_started' as const, assignee: { id: null } };
+
+  // A Member who is not the assignee: no proposal and no evidence buttons.
+  assert.equal(mayProposeTaskChange(['member'], 'active', me, theirs), false);
+  assert.equal(mayChangeEvidence(['member'], 'active', me, theirs), false);
+  assert.equal(mayProposeTaskChange(['member'], 'active', me, unassigned), false);
+  assert.equal(mayChangeEvidence(['member'], 'active', me, unassigned), false);
+  // The assignee Member may, while Active.
+  assert.equal(mayProposeTaskChange(['member'], 'active', me, mine), true);
+  assert.equal(mayChangeEvidence(['member'], 'active', me, mine), true);
+  // Each managing role may on anyone's task.
+  for (const r of ['pm', 'deputy_pm', 'owner', 'sponsor'] as const) {
+    assert.equal(mayProposeTaskChange([r], 'active', me, theirs), true, r);
+    assert.equal(mayChangeEvidence([r], 'active', me, unassigned), true, r);
+  }
+  // Outside Active: no change proposals and no evidence, for any role.
+  for (const s of ['draft', 'planned', 'deferred', 'closed'] as const) {
+    assert.equal(mayProposeTaskChange(['pm'], s, me, mine), false, s);
+    assert.equal(mayProposeTaskChange(['member'], s, me, mine), false, s);
+    assert.equal(mayChangeEvidence(['pm'], s, me, mine), false, s);
+  }
+  // No role in the project (an administrator managing appointments): nothing.
+  assert.equal(mayProposeTaskChange([], 'active', me, mine), false);
+  assert.equal(mayChangeEvidence([], 'active', me, mine), false);
+  // A cancelled task takes no evidence.
+  assert.equal(mayChangeEvidence(['pm'], 'active', me, { status: 'cancelled', assignee: { id: me } }), false);
+
+  // A follow-up is a people's proposal: anyone in the project while it is Draft, Planned or Active.
+  for (const s of ['draft', 'planned', 'active'] as const) assert.equal(mayProposeFollowUp(['member'], s), true, s);
+  for (const s of ['deferred', 'closed'] as const) assert.equal(mayProposeFollowUp(['pm'], s), false, s);
+  assert.equal(mayProposeFollowUp([], 'active'), false);
 });

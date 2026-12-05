@@ -58,7 +58,7 @@ export function ScheduleList({ reply, openId, onOpen }: { reply: ScheduleReply; 
           <span className="meta">As approved</span>
         ),
     },
-    { key: 'slack', header: 'Slack', sortValue: (l) => (l.critical ? -1 : l.task.slack ?? Number.MAX_SAFE_INTEGER), cell: (l) => l.slackText ?? <span className="meta">–</span> },
+    { key: 'slack', header: 'Slack', sortValue: (l) => (l.task.overdueDays > 0 ? -1_000_000 - l.task.overdueDays : l.critical ? -1 : l.task.slack ?? Number.MAX_SAFE_INTEGER), cell: (l) => l.slackText ?? <span className="meta">–</span> },
     { key: 'status', header: 'Status', cell: (l) => <StatusLabel meaning={l.status.meaning} word={l.status.word} /> },
     {
       key: 'warnings',

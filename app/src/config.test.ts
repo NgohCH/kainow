@@ -23,6 +23,7 @@ test('defaults the port and keeps the accepted sign-in settings', () => {
     maxCodeAttempts: 5,
     lockoutMinutes: 30,
     sessionHours: 12,
+    idleMinutes: 30,
     codeResendSeconds: 60,
   });
   assert.deepEqual(config.auth, DEFAULT_AUTH_SETTINGS);

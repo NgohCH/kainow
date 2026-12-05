@@ -30,7 +30,11 @@ import { AudienceService } from './audience.service';
 import { type MessageState, cleanBody, displayBody, refuseSecrets, replyQuote } from './messages';
 import { HELD_TEXT, POSSIBLE_COPY_TEXT, possibleCopies, possibleCopyLabelSql } from '../quarantine/labels';
 import { HELD } from '../history/deleted-sql';
-import { personSql, rowMark } from '../people/person-sql';
+import { markedName, personSql, rowMark } from '../people/person-sql';
+import { MAX_MENTIONS, TOO_MANY_MENTIONS, cantSee, parseMentions } from './mentions';
+import { mentionReaderSql } from './mentions-sql';
+import { recordTriggerIn } from '../notifications/fire';
+import { messageLink, triggerSummary } from '../notifications/summaries';
 
 type Db = Pool | PoolClient;
 
@@ -59,6 +63,11 @@ export interface MessageView {
    * leadership only (the sub-project's name). Null for everyone else, and for every message with no scope.
    */
   subProject: { id: string; name: string } | null;
+  /**
+   * The people the shown text mentions (D164), each with their current name and External Partner mark, in the order
+   * first mentioned; the page draws each token with PersonName. Empty when no text is shown.
+   */
+  mentions: Person[];
 }
 
 export interface MessageVersionView {
@@ -302,6 +311,9 @@ export class ThreadsService {
       [...params, viewerId, this.access.today()],
     );
     const possible = await possibleCopies(db, 'message', rows.map((r) => r.id));
+    const mentioned = new Map((await this.people(db, [...new Set(rows.flatMap((r) => parseMentions(r.body as string).map((m) => m.id)))])).map((p) => [p.id, p]));
+    const mentionsOf = (text: string | null): Person[] =>
+      text === null ? [] : parseMentions(text).flatMap((m) => (mentioned.has(m.id) ? [mentioned.get(m.id) as Person] : []));
     return rows.map((r) => {
       // A held message shows no text to anyone, only the label (history spec 7.2).
       const shown = r.held
@@ -328,6 +340,7 @@ export class ThreadsService {
               notice: r.replyHeld ? `Reply to a held message` : r.replyState === 'visible' ? null : `Reply to a ${r.replyState} message`,
             }
           : null,
+        mentions: mentionsOf(inspected ? (r.body as string) : shown.text),
         ...(inspected ? { text: r.body as string, deletedBy: r.stateByName as string, deletedAt: r.stateAt as Date, deleteReason: r.stateReason as string } : {}),
       } satisfies MessageView;
     });
@@ -461,6 +474,101 @@ export class ThreadsService {
     await indexVersion(db, 'message_version', versionId, projectId, text, { messageNo: mode === 'parent_wide' ? undefined : messageNo, author, at: formatMessageTime(at) });
   }
 
+  /**
+   * The mentions in a message version just written (D164), checked and recorded in the same transaction. Every person
+   * mentioned must read this message (mentionReaderSql: the thread's audience and the reply-scope rule; a mention never
+   * widens access), or the whole post or edit is refused naming the first who can't. Each person mentioned for the first
+   * time in this message, except the author, gets one `mentioned` notice; the trigger key (message, person) makes sure
+   * an edit notifies only the people newly mentioned.
+   */
+  private async recordMentions(db: PoolClient, t: ThreadRow, messageId: string, messageNo: number, authorId: string, text: string, versionNo: number, at: Date): Promise<void> {
+    const tokens = parseMentions(text);
+    if (tokens.length === 0) return;
+    if (tokens.length > MAX_MENTIONS) throw new BadRequestException(TOO_MANY_MENTIONS);
+    const { rows } = await db.query(
+      `SELECT x.id::text AS id, a.mode FROM unnest($1::uuid[]) AS x(id)
+         JOIN users u ON u.id = x.id
+         JOIN discussion_messages m ON m.id = $2
+         JOIN discussion_threads mt ON mt.id = m.thread_id
+         JOIN audiences a ON a.id = mt.audience_id
+        WHERE ${mentionReaderSql('x.id', 'u', 'm', 'mt', 'a', '$3')}`,
+      [tokens.map((x) => x.id), messageId, this.access.today()],
+    );
+    const readers = new Set(rows.map((r) => r.id as string));
+    const refused = tokens.find((x) => !readers.has(x.id));
+    if (refused) throw new BadRequestException(cantSee(refused.name));
+    const added = await db.query(
+      `INSERT INTO message_mentions (message_id, user_id, first_version, created_at)
+       SELECT $1, x, $3, $4 FROM unnest($2::uuid[]) AS x
+       ON CONFLICT (message_id, user_id) DO NOTHING RETURNING user_id::text AS id`,
+      [messageId, tokens.map((x) => x.id), versionNo, at],
+    );
+    const fresh = added.rows.map((r) => r.id as string).filter((id) => id !== authorId);
+    if (fresh.length === 0) return;
+    const author = (await db.query(`SELECT u.display_name AS name, ${personSql('u')} FROM users u WHERE u.id = $1`, [authorId])).rows[0];
+    const parentWide = rows[0]?.mode === 'parent_wide';
+    const summary = triggerSummary('mentioned', { author: markedName(author.name, rowMark(author)), title: t.title });
+    const link = messageLink(t.projectId, t.id, parentWide ? null : messageNo);
+    for (const userId of fresh) {
+      await recordTriggerIn(
+        db,
+        {
+          key: `mentioned:${messageId}:${userId}`,
+          kind: 'mentioned',
+          projectId: t.projectId,
+          recordKind: 'message',
+          recordId: messageId,
+          fireAt: at,
+          outcome: 'sent',
+          recipients: [userId],
+          detail: { threadId: t.id, versionNo, userId },
+          summary,
+          link,
+        },
+        at,
+      );
+    }
+  }
+
+  /**
+   * Whom the person may mention in a new message in this thread (D164): the thread's readers among the project's
+   * people (mentionReaderSql), by name. In a parent's announcements space the reply's scope narrows the list as it will
+   * narrow who reads the reply; when the scope can't be told yet (a Member of several sub-projects who hasn't chosen),
+   * the list is the leadership's and the server still checks each mention when the message is posted.
+   */
+  async mentionable(user: AuthUser, threadId: string, opts: { replyToId?: string; subProjectId?: string } = {}): Promise<Person[]> {
+    const t = await this.threadRow(this.pool, threadId);
+    const { ctx } = await this.readable(this.pool, user, t);
+    let answering: string | null = null;
+    if (opts.replyToId && UUID.test(opts.replyToId)) {
+      const found = await this.pool.query(
+        `SELECT m.reply_scope_project_id AS scope FROM discussion_messages m
+          WHERE m.id = $1 AND m.thread_id = $2 AND ${replyScopeVisibleSql('m', '$3::uuid', '$4', '$5')}`,
+        [opts.replyToId, t.id, t.projectId, user.id, this.access.today()],
+      );
+      answering = (found.rows[0]?.scope as string | null | undefined) ?? null;
+    }
+    let scope: string | null = null;
+    try {
+      scope = this.replyScope(ctx, answering, opts.subProjectId);
+    } catch {
+      scope = null;
+    }
+    const { rows } = await this.pool.query(
+      `SELECT u.id, u.display_name AS "displayName", ${personSql('u')}
+         FROM users u
+         JOIN discussion_threads mt ON mt.id = $1
+         JOIN audiences a ON a.id = mt.audience_id
+         CROSS JOIN (SELECT $2::uuid AS reply_scope_project_id) sc
+        WHERE u.id IN (SELECT ms.user_id FROM memberships ms WHERE ms.project_id = mt.project_id
+                       UNION SELECT ms.user_id FROM memberships ms JOIN projects sp ON sp.id = ms.project_id WHERE sp.parent_id = mt.project_id)
+          AND ${mentionReaderSql('u.id', 'u', 'sc', 'mt', 'a', '$3')}
+        ORDER BY u.display_name, u.id`,
+      [t.id, scope, this.access.today()],
+    );
+    return rows as Person[];
+  }
+
   async post(user: AuthUser, threadId: string, body: { body: unknown; replyToId?: unknown; subProjectId?: unknown }): Promise<MessageView> {
     const messageId = await this.inTransaction(async (db) => {
       // The thread row lock keeps message numbers gap-free and in order when two people post at once.
@@ -502,6 +610,7 @@ export class ThreadsService {
         [versionId, id, text, sha256Hex(text), at],
       );
       await this.indexMessage(db, versionId, t.projectId, no, user.id, text, at);
+      await this.recordMentions(db, t, id, no, user.id, text, 1, at);
       await db.query(
         `INSERT INTO discussion_events (id, thread_id, message_id, actor_id, action, detail, at) VALUES ($1, $2, $3, $4, 'posted', $5, $6)`,
         [uuidv7(at.getTime()), t.id, id, user.id, JSON.stringify(meta(text)), at],
@@ -555,6 +664,7 @@ export class ThreadsService {
       );
       const no = (await db.query(`SELECT message_no AS n FROM discussion_messages WHERE id = $1`, [messageId])).rows[0].n as number;
       await this.indexMessage(db, versionId, m.t.projectId, no, m.authorId, text, at);
+      await this.recordMentions(db, m.t, messageId, no, m.authorId, text, latest.v + 1, at);
       await db.query(`UPDATE discussion_threads SET last_message_at = $2 WHERE id = $1`, [m.t.id, at]);
       await db.query(
         `INSERT INTO discussion_events (id, thread_id, message_id, actor_id, action, detail, at) VALUES ($1, $2, $3, $4, 'edited', $5, $6)`,

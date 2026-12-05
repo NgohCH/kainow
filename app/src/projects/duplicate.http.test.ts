@@ -14,10 +14,10 @@ const ORIGINAL = 'Harbour survey 2026';
 const NEVER_COPIED: string[] = [
   'access_grants', 'ai_answers', 'ai_assist_events', 'ai_connection_events', 'ai_connection_keys', 'ai_connections', 'ai_feedback',
   'ai_request_material', 'ai_requests', 'ai_spend_entries', 'analysis_runs', 'analysis_settings_changes', 'approvals', 'audience_events',
-  'audience_members', 'audiences', 'budget_versions', 'change_batches', 'change_request_versions', 'change_requests', 'closure_delegations', 'closure_dispositions',
+  'audience_members', 'audiences', 'budget_versions', 'change_batches', 'change_request_versions', 'change_requests', 'closure_delegations', 'closure_dispositions', 'lesson_events', 'lessons',
   'decisions', 'digest_runs', 'discussion_events', 'discussion_messages', 'discussion_threads', 'email_attempts', 'email_outbox',
   'email_preferences', 'expenditure_adjustments', 'expenditures', 'extraction_item_edits', 'extraction_items', 'extraction_runs', 'feedback_events',
-  'grant_events', 'import_batches', 'invitations', 'leadership_grant_projects', 'meeting_attendees', 'membership_findings', 'message_versions', 'minutes_drafts',
+  'grant_events', 'import_batches', 'invitations', 'leadership_grant_projects', 'meeting_attendees', 'membership_findings', 'message_mentions', 'message_versions', 'minutes_drafts',
   'notification_triggers', 'notifications', 'output_categories', 'output_contributors', 'output_events', 'output_version_bytes', 'output_versions',
   'outputs', 'passages', 'project_ai_limit_events', 'project_ai_limits', 'project_analysis_settings', 'project_archive_events',
   'project_department_changes', 'project_department_transfers', 'project_events', 'project_finance_changes', 'project_finance_settings', 'project_finance_state',

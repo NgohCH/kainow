@@ -206,11 +206,26 @@ export class AuthService {
     const { rows } = await this.pool.query<UserRow & { session_id: string }>(
       `SELECT s.id AS session_id, u.id, u.email, u.display_name, u.role, u.status, u.outside, u.locked_until, u.failed_code_attempts
          FROM sessions s JOIN users u ON u.id = s.user_id
-        WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > $2 AND u.status = 'active'`,
-      [tokenHash(token), this.clock()],
+        WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > $2 AND u.status = 'active'
+          AND ($3 = 0 OR s.last_active_at > $2 - make_interval(mins => $3))`,
+      [tokenHash(token), this.clock(), this.config.auth.idleMinutes],
     );
     const row = rows[0];
     return row ? { user: toAuthUser(row), sessionId: row.session_id } : null;
+  }
+
+  /** Records that the person is using the page (the only thing besides signing in that keeps a session from going idle). */
+  async touch(sessionId: string): Promise<void> {
+    await this.pool.query('UPDATE sessions SET last_active_at = $2 WHERE id = $1 AND revoked_at IS NULL', [sessionId, this.clock()]);
+  }
+
+  /** When the session ends for being idle (null when the limit is off) and when it ends at the latest. Does not count as activity. */
+  async sessionTimes(sessionId: string): Promise<{ idleEndsAt: string | null; endsAt: string }> {
+    const { rows } = await this.pool.query<{ last_active_at: Date; expires_at: Date }>('SELECT last_active_at, expires_at FROM sessions WHERE id = $1', [sessionId]);
+    const row = rows[0];
+    const idle = this.config.auth.idleMinutes;
+    const idleEnd = row && idle > 0 ? new Date(row.last_active_at.getTime() + idle * 60_000) : null;
+    return { idleEndsAt: idleEnd ? idleEnd.toISOString() : null, endsAt: (row?.expires_at ?? this.clock()).toISOString() };
   }
 
   /** How a session was started: email_code, microsoft or google. */

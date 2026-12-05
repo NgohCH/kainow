@@ -77,7 +77,7 @@ When a project is **Deferred** or **Closed**, every unfinished task is marked **
 
 **Work finished during the pause:** choose **This work was finished during the pause**. Give the date it was **Finished on**, **How it was finished**, and optional **Evidence**, then send it. The task's assignee, the Project Manager or a Deputy can do this.
 
-**Approving** (Owner or Sponsor): each new date is a change request. Approve it from the task's page, or under **Waiting for authorisation** on the **Work** tab. The **Deadline review** tab, with **Approve all** for a whole batch, opens only for the Project Manager and Deputies, so an Owner or Sponsor who follows the "Review a deadline" item in Reviews is refused there; use the Work tab instead.
+**Approving** (Owner or Sponsor): each new date is a change request. The "Review a deadline" item in your **Reviews** opens the project's **Deadline review** tab, which shows the dates waiting for you with **Approve all** for a whole batch. You can also approve each date from the task's page, or under **Waiting for authorisation** on the **Work** tab. Only the Project Manager and Deputies see the form for preparing dates.
 
 An ordinary approved **Propose a change** to a task's due date also clears the mark.
 

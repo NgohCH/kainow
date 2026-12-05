@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ApiError } from '../api.ts';
-import { BLOCKED_PREFIX } from '../ai.ts';
 import { AiSettingsLink } from './AiLink.tsx';
 import { FeedbackButton } from './Feedback.tsx';
-import { analyseNow, analyseSelected, analysisBox, analysisStatus, type AnalysisStatusView } from '../discussion.ts';
+import { analyseNow, analyseSelected, analysisBlocked, analysisBox, analysisStatus, type AnalysisStatusView } from '../discussion.ts';
 
 /**
  * The status box of a thread: where analysis stands, the settings sentence, the last failure, and the buttons that ask for
@@ -71,7 +70,7 @@ export function AnalysisStatus({
       {lines.map((l, i) => (
         <p key={i} className={i === 0 ? 'analysis-line' : 'meta'}>{l}</p>
       ))}
-      <AiSettingsLink projectId={projectId} show={!!status && status.line.startsWith(BLOCKED_PREFIX)} />
+      <AiSettingsLink projectId={projectId} show={!!status && analysisBlocked(status)} />
       {canRequest && (
         <div className="actions">
           <button disabled={busy} onClick={() => request(() => analyseNow(threadId), 'Analysis requested.')}>Analyse now</button>

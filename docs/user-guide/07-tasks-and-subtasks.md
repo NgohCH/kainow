@@ -109,6 +109,8 @@ These buttons work only while the project is **Active**. The Owner and Sponsors 
 - **Report a suspected secret**: see [Reported secrets, held and deleted items](22-held-and-deleted-items.md).
 - **Delete**: the Owner or a Sponsor, or the Project Manager if they have delegated it.
 
+**Propose a change**, **Add subtask** and **Propose cancellation** show only while the project is **Active**, and only to the task's assignee, the Project Manager, a Deputy, the Owner or a Sponsor. **Propose follow-up task** shows to anyone with a role in the project while it is Draft, Planned or Active. Kainow shows a button only when it would let you use it.
+
 There is no button to cancel a task outright. Cancelling is proposed and then approved. See [Changing approved work](09-changing-approved-work.md).
 
 ## Subtasks
@@ -121,7 +123,7 @@ There is no button to cancel a task outright. Cancelling is proposed and then ap
 
 ## Evidence
 
-The **Evidence** box shows what proves the work. While the project is Active, the task's assignee, the Project Manager, a Deputy, the Owner or a Sponsor can:
+The **Evidence** box shows what proves the work. While the project is Active, the task's assignee, the Project Manager, a Deputy, the Owner or a Sponsor can (the buttons show only to them, and not on a cancelled task):
 
 - **Add evidence**: upload a file (text, Markdown, Word or PDF, up to 10 MB). It becomes a document of the project.
 - **Link a note or document**: a published note, minutes or document of the project, at a chosen version.

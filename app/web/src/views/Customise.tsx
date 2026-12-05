@@ -178,7 +178,8 @@ export function Customise({
   onClose,
   ready = true,
   failed = false,
-  show = ['appearance', 'leadership'],
+  show: shownParts = ['appearance', 'leadership'],
+  hasGrant = false,
   orgColour = null,
   headingRef,
 }: {
@@ -191,11 +192,14 @@ export function Customise({
   failed?: boolean;
   /** The parts shown. Not Home: it is arranged on the page itself. */
   show?: Exclude<PrefsPart, 'home'>[];
+  /** Whether the viewer holds Leadership access; the Leadership card fields are offered only then. */
+  hasGrant?: boolean;
   /** The organisation colour, when set: offers the Organisation scheme. */
   orgColour?: string | null;
   /** The heading, so whoever opened the panel can move focus to it. */
   headingRef?: Ref<HTMLHeadingElement>;
 }) {
+  const show = shownParts.filter((p) => p !== 'leadership' || hasGrant);
   const { save, status, error } = useSaveStatus(onChange);
 
   const leadershipRows: Row[] = prefs.leadership.fields.order.map((k) => ({

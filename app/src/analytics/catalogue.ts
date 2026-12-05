@@ -312,6 +312,14 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
   ]),
 
   // ---- per-domain event tables --------------------------------------------------------------------------------------
+  ...group('lesson_events', 'Projects', PERSON, 'project', [
+    ['added', 'A lesson learned was recorded in the project (D165).'],
+    ['edited', 'A lesson learned was changed by its author; a passed-on lesson stops being passed on.'],
+    ['deleted', 'A lesson learned was deleted, with a reason when it was not the author’s own.'],
+    ['passed_on', 'A lesson learned was passed on to future projects of the same type.'],
+    ['withdrawn', 'Passing a lesson learned on was undone.'],
+    ['closed_without_lessons', 'The project was closed with no lessons learned recorded.'],
+  ]),
   ...group('task_events', 'Records', PERSON, 'task', [
     ['authorised', 'The task was authorised.', ['trends.tasks_authorised']],
     ['started', 'The task was started.'],

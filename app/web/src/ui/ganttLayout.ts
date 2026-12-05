@@ -71,6 +71,18 @@ export const daysBetween = (a: string, b: string) => Math.round(dayNumber(b) - d
 export const addDays = (day: string, n: number) => new Date((dayNumber(day) + n) * 86_400_000).toISOString().slice(0, 10);
 export const workingDays = (n: number) => `${n} working ${n === 1 ? 'day' : 'days'}`;
 const isOpen = (r: ScheduleRow) => r.status !== 'completed' && r.status !== 'cancelled';
+
+/**
+ * The slack text for a task: an open task past its due date says how overdue it is (that wins over slack and Critical);
+ * otherwise "◆ Critical", "Can slip N working days", or null.
+ */
+export function slackLabel(r: ScheduleRow, criticalShown: boolean, today: string): string | null {
+  // A milestone past its date reads Missed, not Overdue (D159); it has no length to be overdue by.
+  if (milestoneLabel(r, today) === 'Missed') return 'Missed';
+  if (isOpen(r) && r.dueOn < today) return `Overdue by ${workingDays(Math.max(1, r.overdueDays))}`;
+  if (criticalShown && r.critical && isOpen(r)) return '◆ Critical';
+  return criticalShown && isOpen(r) && r.slack !== null ? `Can slip ${workingDays(r.slack)}` : null;
+}
 const startOf = (r: ScheduleRow) => r.plannedStart ?? r.dueOn;
 
 /** Whether an open task's forecast differs from its approved dates (the server's rule for Reschedule). */
@@ -159,7 +171,7 @@ export function ganttLayout(reply: ScheduleReply, zoom: Zoom, hoursPerDay = 8): 
     const forecastText = !forecast
       ? null
       : r.lateDays > 0 ? `Forecast: ${workingDays(r.lateDays)} late` : `Forecast: ${dayLabel(r.forecastStart)} to ${dayLabel(r.forecastFinish)}`;
-    const slackText = critical ? '◆ Critical' : criticalShown && isOpen(r) && r.slack !== null ? `Can slip ${workingDays(r.slack)}` : null;
+    const slackText = slackLabel(r, criticalShown, today);
     const warnings: string[] = [];
     for (const w of r.warnings) {
       const t = titleOf(w.afterId);

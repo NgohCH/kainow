@@ -24,6 +24,7 @@ interface MarkedTask {
 }
 interface Review {
   projectStatus: string;
+  mayPrepare?: boolean;
   tasks: MarkedTask[];
 }
 interface BatchResult {
@@ -97,7 +98,8 @@ export function DeadlineReview({ project }: { project: Project }) {
     }
   }
 
-  const open = review?.tasks.filter((t) => !t.pendingRequest) ?? [];
+  const mayPrepare = review?.mayPrepare ?? false;
+  const open = mayPrepare ? (review?.tasks.filter((t) => !t.pendingRequest) ?? []) : [];
   const anyDate = Object.values(dates).some((d) => d !== '');
   const columns: Column<MarkedTask>[] = [
     { key: 'task', header: 'Task', cell: (t) => <span className={`work-title depth-${Math.min(t.depth, 2)}`}>{t.title}</span> },
@@ -151,13 +153,14 @@ export function DeadlineReview({ project }: { project: Project }) {
       <h2>Deadline review</h2>
       <p className="meta">
         These tasks were left unfinished when the project paused or closed. Each needs a new, authorised due date before it can restart, or
-        confirmation that the work was finished.
+        confirmation that the work was finished.{!mayPrepare && ' The project manager prepares the new dates; you can approve them here.'}
       </p>
       {error && <p role="alert" className="error">{error}</p>}
       {notice && <p role="status" className="meta">{notice}</p>}
       {!review && !error && <p className="loading">Loading</p>}
       {review && review.tasks.length === 0 && <p className="empty">No tasks are waiting for a deadline review.</p>}
-      {review && review.tasks.length > 0 && (
+      {review && review.tasks.length > 0 && !mayPrepare && waiting.length === 0 && <p className="empty">Nothing is waiting for your approval here.</p>}
+      {review && review.tasks.length > 0 && mayPrepare && (
         <div className="stat-grid">
           <StatTile label="Need a new date" value={String(open.length)} meaning={open.length > 0 ? 'review' : undefined} />
           <StatTile label="Waiting for authorisation" value={String(waiting.length)} />

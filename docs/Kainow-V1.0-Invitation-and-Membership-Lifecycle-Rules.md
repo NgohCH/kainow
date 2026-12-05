@@ -76,7 +76,7 @@ A pending invitation is not an Active membership. A Deferred or Closed project d
 
 ### Invitation expiry and resending
 
-- Default invitation validity is seven days.
+- Default invitation validity is seven days; the Enterprise Administrator sets it from 1 to 30 days (C75). The confirmation after inviting or sending a handover states the number of days (D166).
 - Invitation duration is configurable under the organisation's business-rule policy.
 - Resending creates a new invitation and invalidates the previous invitation's acceptance link.
 - Preserve earlier invitation history; a fresh invitation must not erase a previous decline, expiry or revocation.
@@ -85,7 +85,7 @@ A pending invitation is not an Active membership. A Deferred or Closed project d
 ### Decline and withdrawal
 
 - A declined invitation requires the Project Manager to reassign associated responsibility.
-- The Project Manager may revoke an unaccepted invitation originating from task allocation, consistent with the permitted role scope.
+- Anyone who manages the invited role may revoke (withdraw) any unanswered invitation, whatever its origin (including task allocation) and in any project state; the Project Manager may withdraw their own handover (as built; D166).
 - Invitation expiry, decline or revocation does not silently assign the task to another person.
 
 ## 5. Authority to manage roles and membership

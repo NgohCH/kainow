@@ -85,10 +85,12 @@ async function send(base: string, method: string, path: string, body: unknown, h
  * (the upgrade test restores a reference database and migrates it first).
  */
 /** Ending a meeting does nothing unless a test gives a hook, or an analysis queue (then the real hook requests the final draft). */
-export async function startTestApp(startAt = Date.UTC(2026, 10, 9, 2, 0, 0), opts: { organisation?: boolean; emailNudge?: { nudge(): Promise<void> }; meetingEndHook?: MeetingEndHook; automaticAnalysis?: AutomaticAnalysis; analysisQueue?: AnalysisQueue; assistQueue?: AssistQueue; protectedKeyFile?: string; storageConnectors?: StorageConnectorFactory; fanOutNudge?: { nudge(): Promise<void> }; oidcIssuers?: OidcIssuers; trustProxy?: number; existingDatabase?: boolean } = {}): Promise<TestApp> {
+export async function startTestApp(startAt = Date.UTC(2026, 10, 9, 2, 0, 0), opts: { organisation?: boolean; emailNudge?: { nudge(): Promise<void> }; meetingEndHook?: MeetingEndHook; automaticAnalysis?: AutomaticAnalysis; analysisQueue?: AnalysisQueue; assistQueue?: AssistQueue; protectedKeyFile?: string; storageConnectors?: StorageConnectorFactory; fanOutNudge?: { nudge(): Promise<void> }; oidcIssuers?: OidcIssuers; trustProxy?: number; idleMinutes?: number; existingDatabase?: boolean } = {}): Promise<TestApp> {
   const sender = new CaptureSender();
   const clock = new FakeClock(startAt);
   const config = loadConfig({ ...testEnv(testDatabaseUrl() as string), ...(opts.protectedKeyFile ? { KAINOW_PROTECTED_KEY_FILE: opts.protectedKeyFile } : {}), ...(opts.trustProxy ? { TRUST_PROXY: String(opts.trustProxy) } : {}) });
+  // Most suites move the clock by hours; only the idle tests turn the idle limit on.
+  config.auth.idleMinutes = opts.idleMinutes ?? 0;
   const pool = new Pool({ connectionString: config.databaseUrl });
   if (!opts.existingDatabase) {
     await resetPublicSchema(pool);

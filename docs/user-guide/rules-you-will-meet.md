@@ -12,7 +12,7 @@ Three things explain most refusals:
 2. **The project's status.** Draft, Planned, Active, Deferred and Closed each allow different things.
 3. **A missing person.** A project needs a Project Manager, a Member who is not the Project Manager, and an Owner or Sponsor.
 
-If you open a page you are not allowed to see, Kainow shows your Home instead of an error. If you open a project you do not belong to, Kainow says "Project not found".
+If you open a page you are not allowed to see, Kainow shows your Home with the message "You can't open that page. Ask the project's Project Manager if you need it." Kainow shows a button only to people it would let use it; the button may still ask for something first, such as a reason. If you open a project you do not belong to, Kainow says "Project not found".
 
 ## Signing in
 
@@ -24,9 +24,13 @@ If you open a page you are not allowed to see, Kainow shows your Home instead of
 > **Why:** too many sign-in requests came from your network in a short time.\
 > **What to do:** wait a minute. Note that Kainow sends at most one code a minute to each person, and none while an account is locked, without saying so: asking again too soon brings no new email.
 
-> **Kainow says:** "Unauthorized"\
-> **Why:** your session has ended. A session lasts 12 hours from sign-in.\
-> **What to do:** reload the page and sign in again.
+> **Kainow says:** "You'll be signed out in 2 minutes."\
+> **Why:** you have not used Kainow for 28 minutes. After 30 minutes without use, you are signed out.\
+> **What to do:** choose **Stay signed in**.
+
+> **Kainow says:** "Your session ended. Sign in again to carry on."\
+> **Why:** you were signed out after 30 minutes without use, 12 hours after signing in, or by **Sign out everywhere** on another device. Text you had typed in a form and not saved is not kept.\
+> **What to do:** sign in again. Kainow opens the page you were on.
 
 > **Kainow says:** "Missing or wrong anti-forgery token. Reload the page and try again."\
 > **Why:** the page was opened under an earlier sign-in, for example before you signed in again in another tab.\
@@ -206,6 +210,13 @@ If you open a page you are not allowed to see, Kainow shows your Home instead of
 > **Kainow says:** "Only people in the project can post, and not while the project is Deferred or Closed."\
 > **Why:** a paused or finished project is read-only. Discussion, notes and AI are paused with it.
 
+> **Kainow says:** "… can't see this thread. Add them to its audience first, or remove the mention."\
+> **Why:** a mention tells someone about a message; it never lets them read it. You can mention only people who can already read the thread. Audit and Oversight readers, and people outside the project, can't be mentioned.\
+> **What to do:** remove the mention, or ask the Project Manager, a Deputy, the Owner or a Sponsor to add the person to the meeting's audience first. See [Mentioning someone](12-discussion-and-meetings.md#mentioning-someone).
+
+> **Kainow says:** "A message can mention at most 20 people."\
+> **What to do:** mention fewer people, or split the message.
+
 ## Paused and finished projects
 
 While a project is **Deferred** or **Closed**, it is read-only. Most messages end "…and not while the project is Deferred or Closed." A few things stay possible:
@@ -273,7 +284,7 @@ The tables below show Kainow's defaults. Some depend on settings your Administra
 | Reopen a completed task | Project Manager, Deputy |
 | Complete a parent task with unfinished subtasks | Project Manager, Deputy, with a reason |
 | Prepare new due dates after a pause | Project Manager, Deputy |
-| Approve new due dates | Owner, Sponsor |
+| Approve new due dates (including **Approve all** on the Deadline review tab) | Owner, Sponsor |
 | Answer a question | Anyone with a role in the project |
 | Resolve or reopen a question | The person who asked, Project Manager, Deputy |
 | Record mitigation on a risk, reopen it | The risk's responsible person, Project Manager, Deputy |
@@ -290,6 +301,7 @@ The tables below show Kainow's defaults. Some depend on settings your Administra
 | Appoint the Project Manager | Enterprise Administrator, Owner, Sponsor |
 | Appoint a Deputy or a Member | Project Manager, Owner, Sponsor |
 | Hand the Project Manager role to someone else | The current Project Manager |
+| Withdraw a waiting invitation | Anyone who manages that role, in any project status |
 | Give Audit or Oversight access | Enterprise Administrator, Owner, Sponsor; never to oneself. 30 days by default, 90 at most† |
 | Give Leadership access | Enterprise Administrator; never to oneself |
 | Add an Administrator, disable an account | Enterprise Administrator |

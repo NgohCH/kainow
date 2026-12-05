@@ -11,9 +11,9 @@ export const URGENT_KINDS: ReadonlySet<string> = new Set(['overdue', 'parent_dea
 
 export interface Decided {
   key: string;
-  kind: RouteKind;
+  kind: RouteKind | 'mentioned';
   projectId: string;
-  recordKind: 'task' | 'risk' | 'project';
+  recordKind: 'task' | 'risk' | 'project' | 'message';
   recordId: string;
   fireAt: Date;
   outcome: Outcome;
@@ -63,7 +63,12 @@ export async function unrecordedKeys(db: Pool | PoolClient, keys: string[]): Pro
  * Returns how many trigger rows (0 or 1) and notifications were written.
  */
 export async function recordTrigger(pool: Pool, d: Decided, now: Date): Promise<{ triggers: number; notifications: number }> {
-  return inTransaction(pool, async (c) => {
+  return inTransaction(pool, (c) => recordTriggerIn(c, d, now));
+}
+
+/** recordTrigger inside a transaction the caller holds (a mention is recorded with the message that makes it). */
+export async function recordTriggerIn(c: PoolClient, d: Decided, now: Date): Promise<{ triggers: number; notifications: number }> {
+  {
     const ins = await c.query(
       `INSERT INTO notification_triggers (id, key, kind, project_id, record_kind, record_id, fire_at, decided_at, outcome, recipients, detail)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid[], $11::jsonb)
@@ -83,5 +88,5 @@ export async function recordTrigger(pool: Pool, d: Decided, now: Date): Promise<
       );
     }
     return { triggers: 1, notifications: d.recipients.length };
-  });
+  }
 }

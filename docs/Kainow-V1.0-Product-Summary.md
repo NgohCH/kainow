@@ -53,7 +53,7 @@ These are product targets. Fast processing alone does not establish extraction a
 | Deputy Project Manager | Optional project-management support and permitted task-closure overrides. |
 | Project Owner | Project accountability and authority to authorise proposals. |
 | Project Sponsor | Project sponsorship and authority to authorise proposals. |
-| Member | Assigned work; may mark their own tasks complete. |
+| Member | Assigned work; may move their own tasks (start, block, unblock, complete). Any assignee, whatever their role, moves their own task in the same way (D166). |
 | Oversight | Explicitly granted, time-limited oversight access, including discussion access where permitted. |
 | Audit | Explicitly granted, time-limited audit access, including discussion access where permitted. |
 
@@ -62,13 +62,13 @@ These are product targets. Fast processing alone does not establish extraction a
 - Draft may be created with incomplete appointments. Planned needs accepted required appointments (including eligible Scheduled memberships); Active/resumption needs Active appointments. The required set is exactly one accountable PM, at least one different Member and at least one Owner or Sponsor.
 - A project may have a maximum of one Owner and multiple Sponsors.
 - Owner and Sponsor roles may coexist. Neither is individually mandatory when the other exists.
-- Arrange replacement before required-role removal. Natural expiry still removes access. If a required role becomes vacant, flag it, allow existing authorised work and block new authorisations/substantive amendments until repaired; never extend access silently.
+- Arrange replacement before required-role removal. Natural expiry still removes access. If a required role becomes vacant, flag it, allow existing authorised work and, while the project is Active, block new authorisations/substantive amendments until repaired; never extend access silently. (In Draft and Planned the readiness checks for the next move already require the roles, so the flag does not block there; D166.)
 - Deputy Project Manager is optional. No numerical cap has been agreed.
 - Multiple people may hold Audit or Oversight appointments.
 
 ### Small teams and combined roles
 
-- A small team has fewer than seven people: at most six distinct active project participants, including role holders.
+- A small team has fewer than seven people: at most six distinct project participants, including role holders. The count includes people whose role has been accepted but has not started yet, and leaves out Audit and Oversight holders (D166).
 - One person holding multiple roles counts as one person.
 - In a small team, Project Manager, Owner and Sponsor responsibilities may be combined.
 - The required Project Manager and Member must still be different people.
@@ -88,9 +88,9 @@ These are product targets. Fast processing alone does not establish extraction a
 - Project Managers, Owners and Sponsors can invite eligible people who do not yet use Kainow.
 - Assignment can trigger an invitation when the assignee has no active project membership.
 - Pending invitation or membership status is visible to the team; invitation does not itself grant active access.
-- Invitations expire after seven days, after which a fresh invitation can be sent.
+- Invitations expire after the number of days the Administrator sets for project invitations (C75: 7 days by default, 1–30), after which a fresh invitation can be sent. The confirmation after inviting states the number of days, and the invitation email states when it expires (D166).
 - If an invitation is declined, the Project Manager reassigns the responsibility.
-- The Project Manager can revoke an unaccepted invitation originating from task allocation.
+- Anyone who manages the invited role (see the Permission Matrix) can revoke (withdraw) any unanswered invitation, whatever its origin and in any project state; the Project Manager can withdraw their own handover (D166).
 
 ### Dates, expiry and extension
 
@@ -153,8 +153,8 @@ Passwordless access requires eligible invitation and current account/membership 
 - People review, correct and authorise proposals before they become authoritative records.
 - Project Owners and Sponsors authorise proposals.
 - A small-team Project Manager holding Owner/Sponsor responsibility may authorise in that capacity.
-- Project Managers manage operational state transitions.
-- Questions may be resolved by their requester, Project Manager or an explicitly permitted equivalent role.
+- Project Managers manage operational state transitions. The Owner and Sponsors may also make the Draft → Planned, Planned → Active and Active → Deferred moves, and the Project Manager may close the project while an Owner or Sponsor has delegated closure (D72; the Permission Matrix gives each move).
+- Questions may be resolved or reopened by their requester, the Project Manager or a Deputy. Only the requester or the Project Manager may withdraw one.
 - Authorisation and later changes retain actor attribution, supporting evidence and history.
 - Source edits remain versioned; AI and human edits remain distinguishable.
 
@@ -167,7 +167,7 @@ Exact source matching shows that quoted words occur in the discussion; it does n
 - Subtasks may be nested no more than two levels. Deeper work must be re-scoped into additional tasks.
 - Every authorised actionable task requires a due date.
 - AI must not invent a missing date: an authorised person supplies it before the task becomes an actionable commitment.
-- Members may mark their own tasks complete.
+- A task's assignee, whatever their role, may start, block, unblock and complete it; the Project Manager and Deputies may move any task.
 - Subtasks must complete before their parent closes, unless a Project Manager or Deputy overrides the requirement. The override is recorded.
 - Tasks support a next review date, reminders and escalation.
 - All deadlines and related notification calculations use UTC+8.
@@ -258,7 +258,7 @@ V1.0 is not a resource reservation or financial accounting system.
 
 ### Accepted O03 — Launch integrations and configurable formats
 
-Accepted launch services: OpenAI and Anthropic APIs; configurable email providers (Microsoft 365 initially supported); SharePoint document libraries and OneDrive storage initially, with Dropbox, Box and other cloud storage options addable later through supported approved connectors. These are supported launch options, not a permanent provider restriction. Multiple Enterprise Administrators may approve additional supported services and destinations. Delegated PM/Owner/Sponsor can add/change/remove project connections, with project credentials, usage attribution and spending controls. Unsupported protocols require a supported connector extension, not an arbitrary URL or API key. No plugin-loading capability is implied.
+Accepted launch services: OpenAI and Anthropic APIs; configurable email providers (Microsoft 365 initially supported; in v0.1 the provider is chosen when Kainow is installed, not in the app, D166); SharePoint document libraries and OneDrive storage initially, with Dropbox, Box and other cloud storage options addable later through supported approved connectors. These are supported launch options, not a permanent provider restriction. Multiple Enterprise Administrators may approve additional supported services and destinations. Delegated PM/Owner/Sponsor can add/change/remove project connections, with project credentials, usage attribution and spending controls. Unsupported protocols require a supported connector extension, not an arbitrary URL or API key. No plugin-loading capability is implied.
 
 Accepted input formats: pasted text, TXT, Markdown, DOCX and selectable-text PDF. Generated outputs: Markdown, DOCX, PDF and CSV for permitted tabular reports. Projects can add/remove formats from the Administrator-approved supported catalogue. Removal blocks new import/generation, preserving old files and history; adding a format does not automatically convert old documents. New parsers/exporters require a supported extension. OCR remains outside V1.0. Actual authentication/permissions and service compatibility must be verified in integration contracts.
 
@@ -359,9 +359,9 @@ For work actually completed during the pause, use the accepted reconciliation ex
 
 MYR is the organisation's initial financial currency default; initially support MYR, SGD and USD. A financially tracked project selects one reporting currency. Other supported currencies may be enabled later. No automatic conversion. Resource units initially include hours, days, person-hours, person-days, items, seats and square metres; record usage period separately and do not assume conversions such as one day equalling eight hours.
 
-OpenAI and Anthropic APIs remain AI launch options. Administrators enable tested models and nominate project primary/fallback choices. Model identifiers are configurable rather than frozen product requirements. No calls until project credentials, model selection and positive applicable spending allowances exist.
+OpenAI and Anthropic APIs remain AI launch options. Administrators enable tested models; each project chooses and orders its own connections (primary, then fallbacks) from the approved models, set by an Administrator or, where allowed, by the project's PM, Owner or Sponsor (D84, D166). Model identifiers are configurable rather than frozen product requirements. No calls until project credentials, model selection and positive applicable spending allowances exist.
 
-Email provider is configurable through supported Administrator-approved connections; Microsoft 365 is the initial supported option, not a mandatory sole provider. Use an approved organisational sender and retain the person/project event initiating each message. SharePoint document libraries and OneDrive are the initial storage options; SharePoint is the suggested default destination type, with each project selecting an approved destination. Dropbox, Box and other cloud storage providers may be added later as configurable options once supported connectors are implemented, verified and approved. Their future inclusion is not a claim of V1.0 launch implementation.
+Email provider is configurable through supported Administrator-approved connections; Microsoft 365 is the initial supported option, not a mandatory sole provider. In v0.1 the provider is set in the installation's configuration when Kainow is installed; the Administrator's Email delivery page shows it, with recent sends, failures and a test email, but does not change it (D166). Use an approved organisational sender and retain the person/project event initiating each message. SharePoint document libraries and OneDrive are the initial storage options; SharePoint is the suggested default destination type, with each project selecting an approved destination. Dropbox, Box and other cloud storage providers may be added later as configurable options once supported connectors are implemented, verified and approved. Their future inclusion is not a claim of V1.0 launch implementation.
 
 Connections receive only needed destinations/operations. Register requested permissions for Administrator approval; do not assume organisation-wide mailbox/file access. Removing a catalogue entry prevents new selection but preserves historical records; removing a connection stops new operations without erasing prior evidence.
 

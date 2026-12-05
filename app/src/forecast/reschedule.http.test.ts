@@ -140,9 +140,9 @@ describe('Reschedule (11a.4, spec §7)', { skip: SKIP_NO_DB }, () => {
       }
       // Nothing is written to the tasks yet.
       assert.deepEqual(await dates(b), { plannedStart: '2026-11-12', dueOn: '2026-11-13', ownDates: false });
-      // The Owner and the Sponsor have each request waiting for them.
+      // The Owner and the Sponsor have the batch waiting for them, as one row.
       const needs = ok(await people.owner.request('GET', '/dashboard/me')).needsYou.filter((n: { kind: string; label: string }) => n.kind === 'approval');
-      assert.equal(needs.filter((n: { label: string }) => n.label === 'Reschedule a task').length, 3);
+      assert.deepEqual(needs.map((n: { label: string }) => n.label), ['Reschedule a task: 3 tasks'], 'one row for the batch');
       // The preview now lists only the line not sent; sending a task again is refused by name, and nothing is sent.
       assert.deepEqual((await preview()).map((l) => l.taskId).sort(), [b, d, o, late].sort(), 'forecasts are unchanged until approval');
       const again = await send([late, b]);

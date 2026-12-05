@@ -1,4 +1,6 @@
 import { liveRecordSql, unheldRecordSql } from '../history/deleted-sql';
+import { mentionReaderSql } from '../discussion/mentions-sql';
+import { todayUtc8 } from '../projects/membership';
 import type { Db } from './letterhead';
 
 /** What must still be true for a queued email to be worth delivering (checked by the dispatcher before every attempt). */
@@ -12,6 +14,8 @@ export type Relevance =
   | { kind: 'project_active'; projectId: string; taskIds?: string[]; appUrl?: string }
   /** An invitation email: worth sending only while the invitation is still open (not revoked, replaced or answered) and unexpired. */
   | { kind: 'invitation'; invitationId: string }
+  /** A mention (D164): the message is still visible and unheld, and the person mentioned still reads it. */
+  | { kind: 'message'; messageId: string; userId: string }
   | { kind: 'none' };
 
 /**
@@ -65,6 +69,16 @@ export async function stillRelevant(db: Db, r: Relevance, now: Date = new Date()
       if (!r.taskIds || r.taskIds.length === 0) return true;
       const gone = await db.query(`SELECT 1 FROM tasks t WHERE t.id = ANY($1::uuid[]) AND NOT ${unheldRecordSql('t')} LIMIT 1`, [r.taskIds]);
       return gone.rows.length === 0;
+    }
+    case 'message': {
+      const m = await db.query(
+        `SELECT 1 FROM discussion_messages m JOIN discussion_threads t ON t.id = m.thread_id JOIN audiences a ON a.id = t.audience_id
+           JOIN users u ON u.id = $2::uuid
+          WHERE m.id = $1 AND m.state = 'visible' AND m.held_case_id IS NULL AND t.held_case_id IS NULL
+            AND ${mentionReaderSql('$2', 'u', 'm', 't', 'a', '$3')}`,
+        [r.messageId, r.userId, todayUtc8(now)],
+      );
+      return m.rows.length > 0;
     }
     case 'invitation': {
       const i = (await db.query(`SELECT 1 FROM invitations WHERE id = $1 AND status = 'invited' AND expires_at > $2`, [r.invitationId, now])).rows[0];

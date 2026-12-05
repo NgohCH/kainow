@@ -47,7 +47,7 @@ Open the task, then use its buttons (**Start**, **Block**, **Unblock**, **Comple
 
 The table **Waiting for your review or decision** has the columns **Project**, **What**, **Since** and **Open**. It holds exactly the items in the **Review and decisions** column of the **Needs you** page. These include:
 
-- proposals that already have one approval and need yours, when a project needs more than one (new proposals wait on each project's **Proposals** tab instead);
+- proposals waiting to be authorised, if you are the Owner or a Sponsor of a Planned or Active project: "Authorise a proposal: …" for one a person made, and one row such as "Review 3 proposals from Kick-off notes" for all those the AI found in one note. When a project needs more than one approval and another Owner or Sponsor has already approved a person's proposal, it shows instead as an approval waiting for yours;
 - changes to approve:
   - changing or cancelling a task;
   - replacing or withdrawing a decision;
@@ -57,9 +57,12 @@ The table **Waiting for your review or decision** has the columns **Project**, *
   - setting a budget or adjusting a spending entry;
   - shared-item changes;
   - reschedules;
+
+  each change names its task, such as "Change a task: Order the shelving". Changes sent together as one batch show as one row, such as "Reschedule a task: 3 tasks";
 - minutes submitted for you to publish, if you are a Project Manager, Deputy, Owner or Sponsor;
 - answered questions for you to confirm, if you asked them;
-- deadline reviews to prepare, if you are a Project Manager or Deputy.
+- deadline reviews to prepare, if you are a Project Manager or Deputy;
+- new dates from a deadline review to approve ("Review a deadline"), if you are the Owner or a Sponsor. **Open** takes you to the project's **Deadline review** tab, where you can approve them one by one or all at once.
 
 Choose **Open** to go to the item.
 

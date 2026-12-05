@@ -115,6 +115,8 @@ Choose a box to open its page. Each page starts with **At a glance**, then one b
 - **Everyday emailed codes**: On after installation, so nobody is locked out. Once your own Microsoft test has worked, turn them Off: Kainow refuses until Microsoft is set up and you signed in to this session with Microsoft ("Sign in with Microsoft first, so we know it works for you."). While Off, codes still work for setup and recovery.
 - The **phone check** for staff is made compulsory by your Microsoft administrator in Microsoft Entra (Conditional Access, or security defaults) for the Kainow application. Microsoft then enforces it on every staff sign-in.
 
+The sign-in times are not on this page, because they are fixed in this version: an emailed code lasts 10 minutes, five wrong codes lock an account for 30 minutes, and a session ends after 30 minutes without use or 12 hours after sign-in.
+
 If Microsoft or Google stops answering, every Enterprise Administrator gets an urgent notice (at most one an hour) pointing to this page.
 
 **Allow external partners** is on **Settings › Access and records**, in the **External partners** box. It is Off at first, and can be turned On only once Google sign-in, or Microsoft sign-in accepting other organisations, is set up. Before you turn it Off, the box shows how many external partners keep their place and how many open invitations will stop working; nothing is removed automatically.
@@ -126,7 +128,7 @@ If Microsoft or Google stops answering, every Enterprise Administrator gets an u
 
 ## Analytics
 
-**Analytics** in the side menu shows counts and project names across the organisation: "Records are listed in a drill-down only in projects where you are a participant."
+**Analytics** in the side menu shows counts and project names across the organisation: "Records are listed in a drill-down only in projects where you are a participant." So a drill-down lists records only from projects where you also hold a role; elsewhere you see the counts only.
 
 - **Filters**:
   - **Period** (default the last 12 weeks);
