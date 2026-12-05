@@ -1,5 +1,5 @@
-import { IMPORT_NOTICE_NEW } from '../imports.ts';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { IMPORT_NOTICE_NEW } from '../imports.ts';
 import { ApiError, api, type AdminProjectRow, type Department, type Project, type ProjectSummary } from '../api.ts';
 import { go } from '../App.tsx';
 import { dayLabel, onTimeLabel, type OnTime, type PersonalDashboard, type PersonalProject, updatedLabel } from '../dashboard.ts';

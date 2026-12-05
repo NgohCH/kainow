@@ -1,5 +1,5 @@
-import { IMPORT_NOTICE_DUPLICATE } from '../imports.ts';
 import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { IMPORT_NOTICE_DUPLICATE } from '../imports.ts';
 import { ApiError, api, setCsrfToken, type Department, type Project, type User } from '../api.ts';
 import { go } from '../App.tsx';
 import { dayLabel } from '../dashboard.ts';

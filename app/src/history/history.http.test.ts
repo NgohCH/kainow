@@ -378,7 +378,9 @@ describe('project history and Inspect Deleted Content', { skip: SKIP_NO_DB }, ()
   });
 
   test('the project events (imports and their corrections) are listed newest first for anyone who can view the project', async () => {
-    await t.pool.query(`INSERT INTO project_events (id, project_id, kind, detail, actor_id, at, reason) VALUES ($1, $2, 'import', $3, $4, '2026-11-09T02:00:00Z', NULL), ($5, $2, 'import_row_withdrawn', '{"line":3}', $4, '2026-11-09T03:00:00Z', 'Typo')`, [uuidv7(), project, JSON.stringify({ fileName: 'tasks.xlsx', rows: 4 }), ids.pm, uuidv7()]);
+    const batchId = uuidv7();
+    await t.pool.query(`INSERT INTO import_batches (id, project_id, file_name, row_count, imported_by, imported_at, skipped_rows) VALUES ($1, $2, 'tasks.xlsx', 4, $3, '2026-11-09T02:00:00Z', '[]')`, [batchId, project, ids.pm]);
+    await t.pool.query(`INSERT INTO project_events (id, project_id, kind, detail, actor_id, at, reason) VALUES ($1, $2, 'import', $3, $4, '2026-11-09T02:00:00Z', NULL), ($5, $2, 'import_row_withdrawn', '{"line":3}', $4, '2026-11-09T03:00:00Z', 'Typo')`, [uuidv7(), project, JSON.stringify({ batchId, rows: 4 }), ids.pm, uuidv7()]);
     const { events } = await ok(ada.request('GET', `/projects/${project}/history/events`));
     assert.deepEqual(events.map((e: any) => [e.kind, e.actor, e.reason]), [['import_row_withdrawn', 'pm', 'Typo'], ['import', 'pm', null]]);
     assert.equal(events[1].detail.fileName, 'tasks.xlsx');

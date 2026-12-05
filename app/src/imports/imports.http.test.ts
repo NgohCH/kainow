@@ -161,7 +161,7 @@ describe('importing a task list', { skip: SKIP_NO_DB }, () => {
     // The project's history: counts, ids and the file name only.
     const line = await events('import');
     assert.equal(line.length, 1);
-    assert.deepEqual(line[0].detail, { batchId: r.body.batchId, fileName: 'tasks.csv', rows: 48 });
+    assert.deepEqual(line[0].detail, { batchId: r.body.batchId, rows: 48 });
     const text = JSON.stringify(line[0].detail);
     assert.ok(!text.includes('@') && !text.includes('Task 1'));
   });

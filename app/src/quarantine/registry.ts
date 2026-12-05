@@ -882,7 +882,7 @@ export const NO_USER_TEXT: Readonly<Record<string, string>> = {
   'stage_template_stages.name': 'a stage name in an Administrator-managed template: organisation-level, no project scope (spec 7.4); credential-checked when typed',
   'stage_template_stages.substages': 'substage names in an Administrator-managed template: organisation-level, no project scope (spec 7.4); credential-checked when typed',
   'project_stages.status': ENUM,
-  'project_events.detail': 'counts and ids of what happened to the project (the import window closing, imports, withdrawals, corrections), no typed text',
+  'project_events.detail': 'counts and ids of what happened to the project (the import window closing, imports, withdrawals, corrections), no typed text; the file name of an import is read from its batch',
   'project_events.kind': ENUM,
   'project_stage_changes.kind': ENUM,
   'storage_admin_events.kind': ENUM,

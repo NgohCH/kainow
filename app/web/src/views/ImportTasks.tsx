@@ -102,7 +102,8 @@ export function ImportTasks({ projectId, closeLine, onDone, onClose }: { project
   return (
     <section className="box" aria-labelledby="import-heading">
       <h3 id="import-heading" className="box-title">Import tasks</h3>
-      <p className="meta">{closeLine}. Imported tasks join the project's proposal and are approved together, in one batch, by the Owner or a Sponsor.</p>
+      <p className="meta">{closeLine}</p>
+      <p className="meta">Imported tasks join the project's proposal and are approved together, in one batch, by the Owner or a Sponsor.</p>
       <p><a href={api.url(`/projects/${projectId}/imports/template`)} download>Download the template</a> (a spreadsheet with the columns Kainow reads). A file can be .xlsx or .csv, up to 2 MB.</p>
       {!made && (
         <div className="stack">
@@ -177,7 +178,7 @@ export function ImportEntry({ projectId, roles }: { projectId: string; roles: st
   };
   return (
     <div className="stack">
-      <p className="meta">{line}.</p>
+      <p className="meta">{line}</p>
       <div>
         <button ref={button} type="button" className="quiet" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
           {open ? 'Close importing' : 'Import tasks'}

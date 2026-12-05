@@ -286,6 +286,16 @@ describe('authorising, correcting and withdrawing an imported batch', { skip: SK
     assert.equal((await c.pm.request('POST', `/proposals/${lines.get(2)}/withdraw`, { reason: 'Again' })).status, 409);
   });
 
+  test('an Owner rejects one imported row the existing way; the rest of the batch goes on, and a Member may not', async () => {
+    const { batchId, byLine: lines } = await importRows(T({ Task: 'One' }), T({ Task: 'Two' }));
+    assert.equal((await c.mem.request('POST', `/proposals/${lines.get(3)}/reject`, { reason: 'No' })).status, 403);
+    const r = await c.own.request('POST', `/proposals/${lines.get(3)}/reject`, { reason: 'Not wanted' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const out = (await authorise(c.own, batchId)).body.results as Result[];
+    assert.deepEqual(out.map((x) => [x.line, x.outcome]), [[2, 'created']]);
+    assert.equal((await t.pool.query(`SELECT review_status FROM human_proposals WHERE id = $1`, [lines.get(3)])).rows[0].review_status, 'rejected');
+  });
+
   test('a Member cannot authorise (403) or correct (403)', async () => {
     const { batchId, byLine: lines } = await importRows(T());
     assert.equal((await authorise(c.mem, batchId)).status, 403);

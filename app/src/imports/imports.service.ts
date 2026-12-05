@@ -185,7 +185,7 @@ export class ImportsService {
       // Counts, ids and the file name only: never a row's wording or an address.
       await client.query(
         `INSERT INTO project_events (id, project_id, kind, detail, actor_id, at) VALUES ($1, $2, 'import', $3, $4, $5)`,
-        [uuidv7(at.getTime()), projectId, JSON.stringify({ batchId, fileName, rows: ready.length }), user.id, at],
+        [uuidv7(at.getTime()), projectId, JSON.stringify({ batchId, rows: ready.length }), user.id, at],
       );
       await writeAudit(client, { at, action: 'import.created', actorUserId: user.id, subjectType: 'project', subjectId: projectId, detail: { batchId, proposals: tops.length, rows: ready.length, skipped: skipped.length } });
       await client.query('COMMIT');
