@@ -54,6 +54,13 @@ test('requests of one labelled batch are one group; others stand alone', () => {
   ]);
 });
 
+test('an import batch is grouped as an import, so the Work tab offers Review import, never Approve all', () => {
+  const imp = (id: string) => ({ id, batchId: 'i', batchLabel: 'Imported from tasks.csv · 2 tasks waiting', batchKind: 'import' as const, reason: null, mayApprove: true });
+  const groups = groupWaiting([imp('1'), imp('2')]);
+  assert.deepEqual(groups.map((g) => [g.heading, g.isImport, g.requests.length]), [['Imported from tasks.csv · 2 tasks waiting', true, 2]]);
+  assert.equal(groupWaiting([{ id: '3', batchId: 'b', batchLabel: 'Cancel 1 task', batchKind: 'bulk', reason: null, mayApprove: true }])[0].isImport, false);
+});
+
 test('the approval line names what was not approved', () => {
   assert.equal(
     approveSummary([{ requestId: '1', taskId: 'a', outcome: 'applied' }, { requestId: '2', taskId: 'b', outcome: 'refused', reason: 'Too late', title: 'B' }]),

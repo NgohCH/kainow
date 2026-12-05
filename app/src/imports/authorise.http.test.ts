@@ -92,10 +92,10 @@ describe('authorising, correcting and withdrawing an imported batch', { skip: SK
     // One batch line, one change request per row sharing the import's id.
     assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM change_requests WHERE batch_id = $1 AND status = 'authorised'`, [batchId])).rows[0].n, 500);
     const label = (await t.pool.query(`SELECT kind, label FROM change_batches WHERE id = $1`, [batchId])).rows[0];
-    assert.deepEqual(label, { kind: 'import', label: 'Import from tasks.csv · 500 tasks' });
+    assert.deepEqual(label, { kind: 'import', label: 'Imported from tasks.csv · 500 tasks' });
     const listed = (await c.own.request('GET', `/projects/${project}/changes?status=authorised`)).body;
     const requests = (Array.isArray(listed) ? listed : listed.requests) as Array<{ batchLabel: string | null }>;
-    assert.ok(requests.length > 0 && requests.every((x) => x.batchLabel === 'Import from tasks.csv · 500 tasks'));
+    assert.ok(requests.length > 0 && requests.every((x) => x.batchLabel === 'Imported from tasks.csv · 500 tasks'));
     const imports = (await c.own.request('GET', `/projects/${project}/imports`)).body;
     assert.deepEqual([imports[0].status, imports[0].pending, imports[0].created, imports[0].mayAuthorise], ['done', 0, 500, false]);
   });
@@ -172,6 +172,51 @@ describe('authorising, correcting and withdrawing an imported batch', { skip: SK
       assert.deepEqual(view.authorised.approvers.map((x: { name: string }) => x.name), ['own', 'spo']);
       assert.equal(view.authorised.by, 'spo');
     }
+  });
+
+  test('two approvals: Approve all on the Work tab is refused for an import (409); the batch is labelled as an import, with its tasks waiting', async () => {
+    await twoApprovals();
+    const { batchId } = await importRows(T({ Ref: 'A', Task: 'First' }), T({ Task: 'Second', 'Starts after': 'A' }), T({ Task: 'Third' }));
+    assert.equal((await authorise(c.own, batchId)).status, 200);
+    const waiting = (await c.spo.request('GET', `/projects/${project}/changes?status=pending`)).body.requests as Array<{ batchId: string; batchLabel: string; batchKind: string; status: string }>;
+    const mine = waiting.filter((r) => r.batchId === batchId && r.status === 'pending');
+    assert.equal(mine.length, 3);
+    assert.deepEqual([...new Set(mine.map((r) => `${r.batchKind}|${r.batchLabel}`))], ['import|Imported from tasks.csv · 3 tasks waiting']);
+    const r = await c.spo.request('POST', `/changes/batch/${batchId}/approve`);
+    assert.equal(r.status, 409, JSON.stringify(r.body));
+    assert.equal(r.body.message, 'Approve this import on the Proposals tab with Review import.');
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM tasks WHERE project_id = $1`, [project])).rows[0].n, 0, 'nothing approved request by request');
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM approvals a JOIN change_requests r ON r.id = a.request_id WHERE r.batch_id = $1`, [batchId])).rows[0].n, 3, "only the Owner's approvals");
+    const second = await authorise(c.spo, batchId);
+    assert.deepEqual((second.body.results as Result[]).map((x) => x.outcome), ['created', 'created', 'created'], 'Review import still works');
+  });
+
+  test('the count is of tasks, not rows: an import of 2 tasks and 1 subtask says "2 tasks" everywhere', async () => {
+    const { batchId } = await importRows(T({ Ref: 'A', Task: 'Parent' }), T({ Task: 'Child', 'Subtask of': 'A' }), T({ Task: 'Other' }));
+    const listed = (await c.own.request('GET', `/projects/${project}/imports`)).body[0];
+    assert.equal(listed.rowCount, 2);
+    assert.equal((await t.pool.query(`SELECT row_count FROM import_batches WHERE id = $1`, [batchId])).rows[0].row_count, 2);
+    await twoApprovals();
+    assert.equal((await authorise(c.own, batchId)).status, 200);
+    assert.equal((await t.pool.query(`SELECT label FROM change_batches WHERE id = $1`, [batchId])).rows[0].label, 'Imported from tasks.csv · 2 tasks');
+  });
+
+  test('the proposals list gives the rows of an import in the order of the file, with the terms of each subtask', async () => {
+    const rows = Array.from({ length: 12 }, (_, i) => T({ Task: `Row ${i + 1}`, ...(i === 0 ? { Ref: 'P' } : {}) }));
+    rows.splice(1, 0, T({ Task: 'Sub of P', 'Subtask of': 'P', 'Due date': '2026-12-20', Estimate: '1.5 d' }));
+    await importRows(...rows);
+    const listed = ((await c.own.request('GET', `/projects/${project}/proposals`)).body.proposals as Array<{ importLine: number; text: string; proposedSubtasks: Array<Record<string, unknown>> }>).filter((p) => p.importLine !== null);
+    assert.deepEqual(listed.map((p) => p.importLine), [...listed.map((p) => p.importLine)].sort((a, b) => a - b));
+    const sub = listed[0].proposedSubtasks[0];
+    assert.deepEqual([sub.title, sub.assigneeId, sub.dueOn, sub.effortHours], ['Sub of P', ids.mem, '2026-12-20', 12]);
+  });
+
+  test('a Deputy may withdraw but is not offered Correct (the server refuses a Deputy)', async () => {
+    await importRows(T());
+    const dep = (await c.dep.request('GET', `/projects/${project}/imports`)).body[0];
+    assert.deepEqual([dep.mayWithdraw, dep.mayCorrect], [true, false]);
+    const pm = (await c.pm.request('GET', `/projects/${project}/imports`)).body[0];
+    assert.equal(pm.mayCorrect, true);
   });
 
   test('a row that cannot be authorised is held with its reason; the row after it waits; the rest are made', async () => {

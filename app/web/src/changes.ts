@@ -55,6 +55,8 @@ export interface RequestView {
   batchId: string | null;
   /** The one line naming the request's batch (a many-task change, an import), or null (D162). */
   batchLabel?: string | null;
+  /** The kind of that batch: an import is approved with Review import on the Proposals tab, never with Approve all. */
+  batchKind?: 'import' | 'bulk' | null;
   /** A reschedule's reason, worded by the server for this reader (11a.4); its cause in the terms is data only. */
   rescheduleReason?: string;
 }

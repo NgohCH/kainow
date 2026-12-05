@@ -130,7 +130,7 @@ export class ImportsService {
     const ctx = await this.gate(user, projectId, this.pool, false);
     const rows = await this.check(this.pool, ctx, file);
     const ready = rows.filter((r) => r.status === 'ready').length;
-    return { rows, ready, needsFixing: rows.length - ready, summary: `${ready} rows ready, ${rows.length - ready} need fixing.` };
+    return { rows, ready, needsFixing: rows.length - ready, summary: `${ready} ${ready === 1 ? 'row' : 'rows'} ready, ${rows.length - ready} ${rows.length - ready === 1 ? 'needs' : 'need'} fixing.` };
   }
 
   /** Re-reads and re-checks the file, then writes one batch: a proposal per ready top-level row, its ready subtasks inside it. */
@@ -165,7 +165,7 @@ export class ImportsService {
       const resolve = this.assigneeOf(await this.resolveAll(client, ctx, ready.map((r) => r.email)));
       await client.query(
         `INSERT INTO import_batches (id, project_id, file_name, row_count, imported_by, imported_at, skipped_rows) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [batchId, projectId, fileName, ready.length, user.id, at, JSON.stringify(skipped.map((r) => ({ line: r.line, reasons: r.reasons })))],
+        [batchId, projectId, fileName, tops.length, user.id, at, JSON.stringify(skipped.map((r) => ({ line: r.line, reasons: r.reasons })))],
       );
       for (const r of tops) {
         const subtasks: ProposedSubtask[] = ready

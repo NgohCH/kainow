@@ -24,6 +24,7 @@ import { isDueSoon, latestBlockNotes } from '../records/board-fields';
 import { type ProjectMeasures, loadProjectMeasures } from './measures';
 import { archivedAmong, groupBy, loadProjectContexts } from './project-contexts';
 import { shown } from './project-dashboard.service';
+import { importWaitingLabel } from '../imports/labels';
 
 export type NeedsYouKind =
   | 'approval' | 'minutes' | 'question' | 'copies' | 'deadline_review' | 'resources'
@@ -377,20 +378,30 @@ export class PersonalDashboardService {
     // earliest request (rows come oldest first). A batch of one reads like any single request.
     const batches = groupBy(open.filter((r) => r.batchId !== null), (r) => `${r.batchId}:${r.kind}`);
     // A many-task change (D162) has a labelled batch: its row reads '<label> · <reason>' and links to the project's work
-    // list, where Approve all is.
+    // list, where Approve all is. An import (D161) reads 'Imported from <file> · N tasks waiting' and links to the
+    // Proposals tab, where Review import is.
     const batchIds = [...new Set(open.map((r) => r.batchId).filter((id): id is string => id !== null))];
-    const labelled = new Map<string, { label: string; reason: string | null }>(
+    const labelled = new Map<string, { label: string; reason: string | null; fileName: string | null }>(
       batchIds.length === 0
         ? []
-        : (await this.pool.query(`SELECT id, label, reason FROM change_batches WHERE id = ANY($1::uuid[]) AND kind = 'bulk'`, [batchIds])).rows.map(
-            (x) => [x.id as string, { label: x.label as string, reason: x.reason as string | null }],
-          ),
+        : (
+            await this.pool.query(
+              `SELECT cb.id, cb.label, cb.reason, b.file_name AS "fileName"
+                 FROM change_batches cb LEFT JOIN import_batches b ON b.id = cb.id AND cb.kind = 'import'
+                WHERE cb.id = ANY($1::uuid[]) AND (cb.kind = 'bulk' OR b.id IS NOT NULL)`,
+              [batchIds],
+            )
+          ).rows.map((x) => [x.id as string, { label: x.label as string, reason: x.reason as string | null, fileName: x.fileName as string | null }]),
     );
     const out: NeedsYouItem[] = [];
     for (const r of open) {
       const batch = r.batchId === null ? [r] : (batches.get(`${r.batchId}:${r.kind}`) as typeof open);
       if (batch[0] !== r) continue;
       const named = r.batchId === null ? undefined : labelled.get(r.batchId);
+      if (named?.fileName) {
+        out.push({ kind: 'approval', projectId: r.projectId, projectName: nameOf(r.projectId), label: importWaitingLabel(named.fileName, batch.length), since: iso(r.submittedAt), link: `#/projects/${r.projectId}/proposals` });
+        continue;
+      }
       if (named) {
         out.push({ kind: 'approval', projectId: r.projectId, projectName: nameOf(r.projectId), label: named.reason ? `${named.label} · ${named.reason}` : named.label, since: iso(r.submittedAt), link: `#/projects/${r.projectId}/work`, count: batch.length });
         continue;
@@ -430,8 +441,10 @@ export class PersonalDashboardService {
     const imports = (
       await this.pool.query(
         `SELECT b.id, b.project_id AS "projectId", b.file_name AS "fileName", MIN(h.proposed_at) AS since, COUNT(*)::int AS waiting
-           FROM import_batches b JOIN human_proposals h ON h.import_batch_id = b.id AND h.review_status = 'pending'
+           FROM import_batches b JOIN human_proposals h ON h.import_batch_id = b.id AND h.review_status = 'pending' AND ${notHeldSql('h')}
           WHERE b.project_id = ANY($1::uuid[])
+            -- A row already under approval shows as that approval, to those who may still approve it (approvals() above).
+            AND NOT EXISTS (SELECT 1 FROM change_requests cr WHERE cr.target_kind = 'human_proposal' AND cr.target_id = h.id AND cr.status = 'pending')
           GROUP BY b.id
           ORDER BY MIN(h.proposed_at), b.id`,
         [ids],
@@ -451,7 +464,7 @@ export class PersonalDashboardService {
         kind: 'proposal' as const,
         projectId: r.projectId,
         projectName: nameOf(r.projectId),
-        label: `Imported from ${r.fileName} · ${plural(r.waiting, 'task', 'tasks')}`,
+        label: importWaitingLabel(r.fileName, r.waiting),
         since: iso(r.since),
         link: `#/projects/${r.projectId}/proposals`,
       })),

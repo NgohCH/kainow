@@ -133,7 +133,7 @@ describe('importing a task list', { skip: SKIP_NO_DB }, () => {
     assert.equal((await c.pm.request('POST', `/projects/${project}/imports/preview`, {})).status, 400);
   });
 
-  test('import: 48 ready rows and 2 needing fixing make 48 proposals in one batch', async () => {
+  test('import: 48 ready rows and 2 needing fixing make 47 proposals (one holds the subtask) in one batch', async () => {
     const rows: Array<Record<string, string>> = [];
     for (let i = 1; i <= 46; i += 1) rows.push(T({ Ref: `R${i}`, Task: `Task ${i}` }));
     rows.push(T({ Ref: 'S1', Task: 'A subtask', 'Subtask of': 'R1', Estimate: '2 h' })); // line 48, folded into R1
@@ -146,7 +146,8 @@ describe('importing a task list', { skip: SKIP_NO_DB }, () => {
     assert.equal(r.body.created, 47);
     assert.equal(r.body.skipped.length, 2);
     const batch = (await t.pool.query(`SELECT * FROM import_batches WHERE id = $1`, [r.body.batchId])).rows[0];
-    assert.equal(batch.row_count, 48);
+    // The batch counts its tasks, as every line about it does ("47 tasks"); the subtask row is inside its task.
+    assert.equal(batch.row_count, 47);
     assert.equal(batch.file_name, 'tasks.csv');
     assert.equal(batch.skipped_rows.length, 2);
     assert.deepEqual(Object.keys(batch.skipped_rows[0]).sort(), ['line', 'reasons']);

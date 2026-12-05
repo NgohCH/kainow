@@ -18,6 +18,7 @@ import { readEffortHours } from '../records/estimate';
 import { checkMilestone, readMilestone } from '../records/milestone';
 import { NEEDS_ASSIGNEE, NO_TASKS_ON_PARENT } from '../records/records.service';
 import { readTaskDescription } from '../records/task-description';
+import { importLabel } from './labels';
 
 export const ONLY_IMPORTED = 'Only an imported proposal waiting for approval can be corrected here.';
 export const ONLY_IMPORTED_WITHDRAW = 'Only an imported proposal waiting for approval can be withdrawn here.';
@@ -25,7 +26,7 @@ export const NOT_WITHDRAWER = 'Only the person who imported these tasks, the Pro
 export const NOTHING_WAITING = 'Nothing in this import is waiting for approval.';
 export const DRAFT_WAITS = 'Imported tasks are authorised once the project is Planned or Active.';
 export const approvalsReset = (n: number) => `This import changed after ${n} approval${n === 1 ? '' : 's'}. It needs approving again.`;
-export const importLabel = (fileName: string, n: number) => `Import from ${fileName} · ${n} task${n === 1 ? '' : 's'}`;
+export { importLabel } from './labels';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_TITLE = 2000;
@@ -138,7 +139,9 @@ export class ImportBatchesService {
     const ctx = await this.access.authorize(user, 'project.view', projectId);
     const required = await this.policy.effectiveFor(this.pool, projectId);
     const { rows } = await this.pool.query(
-      `SELECT b.id, b.file_name AS "fileName", b.row_count AS "rowCount", b.imported_by AS "importedById", u.display_name AS "importedBy", b.imported_at AS "importedAt",
+      `SELECT b.id, b.file_name AS "fileName",
+              -- The import's tasks (its subtask rows are inside them): the count every line about an import uses.
+              (SELECT count(*)::int FROM human_proposals h WHERE h.import_batch_id = b.id) AS "rowCount", b.imported_by AS "importedById", u.display_name AS "importedBy", b.imported_at AS "importedAt",
               b.status, b.skipped_rows AS "skippedRows", b.approvals_reset AS "approvalsReset",
               (SELECT count(*)::int FROM human_proposals h WHERE h.import_batch_id = b.id AND h.review_status = 'pending' AND ${notHeldSql('h')}) AS pending,
               (SELECT count(*)::int FROM human_proposals h JOIN tasks t ON t.origin_proposal_id = h.id AND t.depth = 0 WHERE h.import_batch_id = b.id) AS created,
@@ -156,11 +159,14 @@ export class ImportBatchesService {
       [projectId, user.id],
     );
     const reviewer = decide({ action: 'proposal.review', roles: ctx.roles, status: ctx.project.status }).allowed && eligibleApprovers(ctx).includes(user.id) && !ctx.missingAccountability;
+    // Correct is the Project Manager's, an Owner's or a Sponsor's (proposal.edit): never offered to a Deputy, who is refused.
+    const corrector = decide({ action: 'proposal.edit', roles: ctx.roles, status: ctx.project.status }).allowed;
     return rows.map(({ importedById, approvedByMe, ...b }) => ({
       ...b,
       required,
       mayAuthorise: reviewer && b.status === 'pending' && b.pending > 0,
       mayWithdraw: ctx.roles.length > 0 && (importedById === user.id || isManager(ctx)) && b.status === 'pending' && b.pending > 0,
+      mayCorrect: corrector && b.status === 'pending' && b.pending > 0,
       approvedByMe: approvedByMe as boolean,
     }));
   }

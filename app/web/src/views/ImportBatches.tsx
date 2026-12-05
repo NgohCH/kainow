@@ -9,10 +9,17 @@ import { Assignee, type Person } from './AuthoriseForm.tsx';
 interface Batch {
   id: string; fileName: string; rowCount: number; importedBy: string; importedAt: string; status: string;
   pending: number; created: number; waiting: number; skippedRows: Array<{ line: number; reasons: string[] }> | null; approvalsReset: number;
-  approvals: number; required: number; mayAuthorise: boolean; mayWithdraw: boolean; approvedByMe: boolean;
+  approvals: number; required: number; mayAuthorise: boolean; mayWithdraw: boolean; mayCorrect?: boolean; approvedByMe: boolean;
 }
 interface Row extends BatchRow { importBatchId: string | null; reviewStatus: string }
 interface Outcome { batchId: string; results: RowResult[]; titles: Map<string, string> }
+
+/** "Correct, reject or withdraw a single task", naming only what this person may do. */
+function singleSummary(b: { mayCorrect?: boolean; mayAuthorise: boolean; mayWithdraw: boolean }): string {
+  const verbs = [b.mayCorrect && 'correct', b.mayAuthorise && 'reject', b.mayWithdraw && 'withdraw'].filter((v): v is string => typeof v === 'string');
+  const words = verbs.length === 1 ? verbs[0] : `${verbs.slice(0, -1).join(', ')} or ${verbs[verbs.length - 1]}`;
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)} a single task`;
+}
 
 const message = (e: unknown): string => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -34,6 +41,7 @@ export function ImportBatches({ projectId, people }: { projectId: string; people
   const [reason, setReason] = useState('');
   const [title, setTitle] = useState('');
   const [dueOn, setDueOn] = useState('');
+  const [hoursPerDay, setHoursPerDay] = useState(8);
 
   const load = useCallback(() => {
     api.get<Batch[]>(`/projects/${projectId}/imports`).then(
@@ -43,6 +51,7 @@ export function ImportBatches({ projectId, people }: { projectId: string; people
       },
       (e) => setError(message(e)),
     );
+    api.get<{ hoursPerDay?: number }>(`/projects/${projectId}/task-summary`).then((r) => setHoursPerDay(r.hoursPerDay ?? 8), () => undefined);
     api.get<{ proposals: Row[] }>(`/projects/${projectId}/proposals`).then((r) => { setRows(r.proposals.filter((p) => p.importBatchId)); setRowsFailed(false); }, () => { setRows([]); setRowsFailed(true); });
   }, [projectId]);
   useEffect(load, [load]);
@@ -80,7 +89,8 @@ export function ImportBatches({ projectId, people }: { projectId: string; people
       {notice && <p role="status" className="meta">{notice}</p>}
       <ul className="plain work-list">
         {batches.map((b) => {
-          const mine = rows.filter((r) => r.importBatchId === b.id);
+          // In the order of the file's lines (the server lists them so too).
+          const mine = rows.filter((r) => r.importBatchId === b.id).sort((x, y) => (x.importLine ?? 0) - (y.importLine ?? 0));
           const waiting = mine.filter((r) => r.reviewStatus === 'pending');
           return (
             <li key={b.id} className="work-item">
@@ -129,25 +139,25 @@ export function ImportBatches({ projectId, people }: { projectId: string; people
               )}
               {reviewing === b.id && b.mayAuthorise && (
                 <AuthoriseBatch
-                  projectId={projectId} batchId={b.id} rows={waiting} people={people}
+                  projectId={projectId} batchId={b.id} rows={waiting} people={people} hoursPerDay={hoursPerDay}
                   lineOf={new Map(mine.map((r) => [r.id, r.importLine]))}
                   onAuthorised={(results, titles) => { setOutcome({ batchId: b.id, results, titles }); setReviewing(null); load(); }}
                   onClose={() => setReviewing(null)}
                 />
               )}
-              {waiting.length > 0 && (b.mayAuthorise || b.mayWithdraw) && (
+              {waiting.length > 0 && (b.mayAuthorise || b.mayWithdraw || b.mayCorrect) && (
                 <details>
-                  <summary>Correct, reject or withdraw a single task ({waiting.length})</summary>
+                  <summary>{singleSummary(b)} ({waiting.length})</summary>
                   <ul className="plain">
                     {waiting.map((r) => (
                       <li key={r.id}>
                         Line {r.importLine}: {r.text}{' '}
-                        <button type="button" className="quiet" onClick={() => {
+                        {b.mayCorrect && <button type="button" className="quiet" onClick={() => {
                           finish(); setTitle(r.text); setDueOn(r.dueOn ?? '');
                           const a = r.assigneeId ?? (r.inviteEmail ? INVITE : '');
                           setAssignee(a); setEmail(r.inviteEmail ?? ''); setStart({ assignee: a, email: r.inviteEmail ?? '' });
                           setFixing({ id: r.id, kind: 'correct' });
-                        }}>Correct<span className="visually-hidden"> line {r.importLine}</span></button>
+                        }}>Correct<span className="visually-hidden"> line {r.importLine}</span></button>}
                         {b.mayAuthorise && <button type="button" className="quiet" onClick={() => { finish(); setFixing({ id: r.id, kind: 'reject' }); }}>Reject<span className="visually-hidden"> line {r.importLine}</span></button>}
                         {b.mayWithdraw && <button type="button" className="quiet" onClick={() => { finish(); setFixing({ id: r.id, kind: 'withdraw' }); }}>Withdraw<span className="visually-hidden"> line {r.importLine}</span></button>}
                         {fixing?.id === r.id && (

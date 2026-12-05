@@ -93,11 +93,20 @@ export function sentSummary(sent: number, leftOut: number): string {
 /** "Change 12 tasks: due date +5 working days · The plan moved" */
 export const batchHeading = (label: string, reason: string | null): string => (reason ? `${label} · ${reason}` : label);
 
-interface Waiting { id: string; batchId: string | null; batchLabel?: string | null; reason: string | null; mayApprove: boolean }
+interface Waiting { id: string; batchId: string | null; batchLabel?: string | null; batchKind?: 'import' | 'bulk' | null; reason: string | null; mayApprove: boolean }
+
+export interface WaitingGroup<T> {
+  batchId: string | null;
+  heading: string | null;
+  /** An import (D161): approved with Review import on the Proposals tab, never with Approve all. */
+  isImport: boolean;
+  mayApprove: boolean;
+  requests: T[];
+}
 
 /** The waiting requests, with those of one labelled batch gathered into one group (in the order the first of each appears). */
-export function groupWaiting<T extends Waiting>(requests: T[]): Array<{ batchId: string | null; heading: string | null; mayApprove: boolean; requests: T[] }> {
-  const out: Array<{ batchId: string | null; heading: string | null; mayApprove: boolean; requests: T[] }> = [];
+export function groupWaiting<T extends Waiting>(requests: T[]): Array<WaitingGroup<T>> {
+  const out: Array<WaitingGroup<T>> = [];
   const byBatch = new Map<string, number>();
   for (const r of requests) {
     if (r.batchId && r.batchLabel) {
@@ -108,8 +117,8 @@ export function groupWaiting<T extends Waiting>(requests: T[]): Array<{ batchId:
         continue;
       }
       byBatch.set(r.batchId, out.length);
-      out.push({ batchId: r.batchId, heading: batchHeading(r.batchLabel, r.reason), mayApprove: r.mayApprove, requests: [r] });
-    } else out.push({ batchId: null, heading: null, mayApprove: r.mayApprove, requests: [r] });
+      out.push({ batchId: r.batchId, heading: batchHeading(r.batchLabel, r.reason), isImport: r.batchKind === 'import', mayApprove: r.mayApprove, requests: [r] });
+    } else out.push({ batchId: null, heading: null, isImport: false, mayApprove: r.mayApprove, requests: [r] });
   }
   return out;
 }

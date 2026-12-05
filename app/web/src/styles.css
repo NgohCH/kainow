@@ -1124,6 +1124,7 @@ button.stat-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow:
 .label-stack { display: flex; flex-wrap: wrap; gap: 0.25rem 0.4rem; }
 .work-title { display: block; }
 .work-title.depth-1 { padding-left: 1.2rem; }
+.import-subtask { padding-left: 1.2rem; }
 .work-title.depth-2 { padding-left: 2.4rem; }
 .work-parent { display: block; font-weight: 400; }
 .work-details > :first-child { margin-top: 0; }

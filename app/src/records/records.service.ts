@@ -560,7 +560,9 @@ export class RecordsService {
               ${possibleCopyLabelSql('human_proposal', 'h.id')}
          FROM human_proposals h JOIN users u ON u.id = h.proposed_by
         -- A withdrawn proposal (an import taken back, D161) is no longer a proposal: never listed or counted as waiting.
-        WHERE h.project_id = $1 AND ${notHeldSql('h')} AND h.review_status <> 'withdrawn' ORDER BY h.proposed_at, h.id`,
+        WHERE h.project_id = $1 AND ${notHeldSql('h')} AND h.review_status <> 'withdrawn'
+        -- An import's rows share one moment and random ids within it: they come in the order of the file's lines.
+        ORDER BY h.proposed_at, h.import_batch_id NULLS FIRST, h.import_line, h.id`,
       [projectId],
     );
     // Only the proposed links to tasks live in this project now: a held or foreign one is never counted or pre-chosen.

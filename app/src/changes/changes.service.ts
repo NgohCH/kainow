@@ -20,6 +20,7 @@ import { type ChangeHandler, HANDLERS, type RequestRow, type Row, type TargetKin
 import { PolicyService } from './policy.service';
 import { type ChangeKind, approvalOutcome, kindAllowedIn } from './rules';
 import { forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
+import { importWaitingLabel } from '../imports/labels';
 import { RESCHEDULE_NO_REVISE, causeOrNull, shownCauses, shownParentCauses } from '../forecast/reschedule-cause';
 
 export const MISSING_ACCOUNTABILITY = 'The project is missing a required role, so proposals cannot be approved until it is repaired.';
@@ -113,6 +114,8 @@ export interface RequestView {
   batchId: string | null;
   /** The one line naming the request's batch (an import, a many-task change), or null (call 10). */
   batchLabel: string | null;
+  /** What kind of batch it is: an import (approved with Review import on the Proposals tab) or a many-task change. */
+  batchKind: 'import' | 'bulk' | null;
   /** For a reschedule: why it differs, worded for this reader (the task it starts after named only while visible). */
   rescheduleReason?: string;
 }
@@ -741,8 +744,20 @@ export class ChangesService {
     );
     // The one line naming each batch (call 10).
     const batchIds = [...new Set(rows.map((r) => r.batchId).filter((b): b is string => !!b))];
-    const batchLabels = new Map<string, string>(
-      batchIds.length === 0 ? [] : (await db.query(`SELECT id, label FROM change_batches WHERE id = ANY($1::uuid[])`, [batchIds])).rows.map((b) => [b.id, b.label]),
+    // An import's line counts the tasks still waiting for approval in it, so it stays right as rows are authorised; once
+    // none waits, it is the line it was given ("Imported from <file> · N tasks").
+    const batchLabels = new Map<string, { label: string; kind: 'import' | 'bulk' }>(
+      batchIds.length === 0
+        ? []
+        : (
+            await db.query(
+              `SELECT cb.id, cb.kind, cb.label, b.file_name AS "fileName",
+                      (SELECT count(*)::int FROM change_requests r WHERE r.batch_id = cb.id AND r.status = 'pending') AS waiting
+                 FROM change_batches cb LEFT JOIN import_batches b ON b.id = cb.id AND cb.kind = 'import'
+                WHERE cb.id = ANY($1::uuid[])`,
+              [batchIds],
+            )
+          ).rows.map((b) => [b.id, { label: b.kind === 'import' && b.fileName !== null && b.waiting > 0 ? importWaitingLabel(b.fileName, b.waiting) : b.label, kind: b.kind }]),
     );
     // What each pending kind's handler says about the project, asked once per kind.
     const handlerBlocks = new Map<ChangeKind, string | null>();
@@ -783,7 +798,8 @@ export class ChangesService {
         mayWithdraw: pending && (r.submittedBy === user.id || (r.kind !== 'risk_handover' && ctx.roles.includes('pm'))),
         why,
         batchId: r.batchId,
-        batchLabel: (r.batchId && batchLabels.get(r.batchId)) || null,
+        batchLabel: (r.batchId && batchLabels.get(r.batchId)?.label) || null,
+        batchKind: (r.batchId && batchLabels.get(r.batchId)?.kind) || null,
         ...(cause ? { rescheduleReason: cause.reason } : {}),
       };
     });
