@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cardForKey, mayAct, mayTakeFocus, openingSelection, reviewOwnsKey, stepCard, type KeyTarget } from './reviewKeys.ts';
+import { KEYS_HINT, cardForKey, mayAct, mayTakeFocus, openingSelection, reviewOwnsKey, stepCard, type KeyTarget } from './reviewKeys.ts';
 
 test('a and r do what their buttons do: nothing for an authorised proposal, a waiting one, one being saved, or without the right', () => {
   const free = { allowed: true, hasRecord: false, waiting: false, saving: false, ready: true };
@@ -88,4 +88,8 @@ test('the named proposal takes focus unless the reader has moved, or is in a for
   assert.equal(mayTakeFocus(el('INPUT'), false), false);
   assert.equal(mayTakeFocus(el('BUTTON', ['form']), false), false);
   assert.equal(mayTakeFocus(el('BUTTON', ['.ask-panel']), false), false);
+});
+
+test('the key hint says what a and r do', () => {
+  assert.equal(KEYS_HINT, 'Keys: j and k move, a opens Authorise, r rejects.');
 });

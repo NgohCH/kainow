@@ -10,7 +10,7 @@ import { plural } from '../format.ts';
 import { KINDS, correctionLine, kindWord, needsReason, originalLine, setAsideWarning } from '../ui/corrections.ts';
 import { REVIEW_STATUS_LABEL } from '../records.ts';
 import { canMarkByOffset, evidenceView, occurrenceChoiceText } from '../discussion.ts';
-import { cardForKey, mayAct, mayTakeFocus, openingSelection, reviewOwnsKey, stepCard } from '../reviewKeys.ts';
+import { KEYS_HINT, cardForKey, mayAct, mayTakeFocus, openingSelection, reviewOwnsKey, stepCard } from '../reviewKeys.ts';
 import { buildSegments, contextAround, markedSpan } from '../segments.ts';
 import { placeLink, recordHref } from '../proposalLinks.ts';
 import { useFocusItem } from './useFocusItem.ts';
@@ -47,6 +47,9 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
   const [notice, setNotice] = useState<string | null>(null);
   // The proposal whose Authorise form is open, and the project's people to choose from.
   const [authorising, setAuthorising] = useState<string | null>(null);
+  // The proposal whose reject form is open, and the reason typed so far.
+  const [rejecting, setRejecting] = useState<{ id: string; reason: string } | null>(null);
+  const reasonBox = useRef<HTMLTextAreaElement | null>(null);
   const [people, setPeople] = useState<Person[]>([]);
   // Authorisations already waiting for more approvers (a second Owner sees the request, not a fresh form).
   const { requests, reload: reloadRequests } = useRequests(view?.projectId);
@@ -158,7 +161,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
   }, []);
 
   const decide = useCallback(
-    async (item: Item, decision: 'approved' | 'rejected') => {
+    async (item: Item, decision: 'approved' | 'rejected', reason?: string) => {
       if (!view || saving.has(item.id)) return;
       setSaving((s) => new Set(s).add(item.id));
       setError(null);
@@ -167,8 +170,13 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
           decision,
           sourceVersionId: view.run.sourceVersionId,
           occurrence: decision === 'approved' && item.quoteMatches > 1 ? pick[item.id] : undefined,
+          reason: decision === 'rejected' && reason?.trim() ? reason.trim() : undefined,
         });
         setView((v) => (v ? { ...v, items: v.items.map((i) => (i.id === item.id ? r.item : i)) } : v));
+        if (decision === 'rejected') {
+          setRejecting(null);
+          cards.current.get(item.id)?.focus({ preventScroll: true });
+        }
       } catch (e) {
         setError(e instanceof ApiError ? e.message : 'The decision was not saved. Try again.');
       } finally {
@@ -234,6 +242,19 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
     [showPassage],
   );
 
+  /** r and the Reject button: open the reject form for one proposal, with the focus in its Reason box. */
+  const openReject = useCallback((id: string) => {
+    setAuthorising(null);
+    setRejecting({ id, reason: '' });
+  }, []);
+  useEffect(() => {
+    if (rejecting) reasonBox.current?.focus();
+  }, [rejecting?.id]);
+  const closeReject = useCallback((id: string) => {
+    setRejecting(null);
+    cards.current.get(id)?.focus({ preventScroll: true });
+  }, []);
+
   // j and k move between proposals, a approves and r rejects the selected one, which follows the focus.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -250,12 +271,12 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
       const current = id ? byId.get(id) : undefined;
       if (!current || !view) return;
       const its = { hasRecord: current.record !== null && current.record !== undefined, waiting: pendingAuthorisation(requests, current.id) !== undefined, saving: saving.has(current.id) };
-      if (e.key === 'a' && mayAct({ ...its, allowed: view.permissions.approve, ready: canApprove(current, pick) })) setAuthorising(current.id);
-      else if (e.key === 'r' && mayAct({ ...its, allowed: view.permissions.reject, ready: current.reviewStatus !== 'rejected' })) void decide(current, 'rejected');
+      if (e.key === 'a' && mayAct({ ...its, allowed: view.permissions.approve, ready: canApprove(current, pick) })) { setRejecting(null); setAuthorising(current.id); }
+      else if (e.key === 'r' && mayAct({ ...its, allowed: view.permissions.reject, ready: current.reviewStatus !== 'rejected' })) openReject(current.id);
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [items, byId, selected, moveTo, decide, pick, view, requests, saving]);
+  }, [items, byId, selected, moveTo, openReject, pick, view, requests, saving]);
 
   if (error && !view) return <p role="alert" className="error">{error}</p>;
   if (!view) return <p className="loading">Loading</p>;
@@ -279,7 +300,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
       </div>
       <p className="meta">
         From {view.source.title}, version {view.source.versionNo}. Approving a proposal confirms the quoted passage in this version says it.{' '}
-        {view.permissions.reject ? 'Keys: j and k move, a approves, r rejects.' : 'Keys: j and k move.'}
+        {view.permissions.reject ? KEYS_HINT : 'Keys: j and k move.'}
       </p>
       {view.permissions.note && <p className="warn">{view.permissions.note}</p>}
       {missing && <p role="status" className="warn">That proposal is not in this run.</p>}
@@ -602,13 +623,13 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                   title={blocksApproval(item) ? 'Add a due date, a date range or the event it waits on first' : undefined}
                   aria-describedby={blocksApproval(item) ? `due-${item.id}` : undefined}
                   aria-expanded={authorising === item.id}
-                  onClick={() => setAuthorising(authorising === item.id ? null : item.id)}
+                  onClick={() => { setRejecting(null); setAuthorising(authorising === item.id ? null : item.id); }}
                 >
                   Authorise
                 </button>
                 )}
                 {view.permissions.reject && !item.record && !pendingAuthorisation(requests, item.id) && (
-                <button className="reject" disabled={saving.has(item.id) || item.reviewStatus === 'rejected'} onClick={() => void decide(item, 'rejected')}>
+                <button className="reject" disabled={saving.has(item.id) || item.reviewStatus === 'rejected'} aria-expanded={rejecting?.id === item.id} onClick={() => (rejecting?.id === item.id ? closeReject(item.id) : openReject(item.id))}>
                   Reject
                 </button>
                 )}
@@ -622,6 +643,37 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                     api.get<RunView>(`/extractions/${runId}`).then(setView, () => undefined);
                   }}
                 />
+              )}
+              {rejecting?.id === item.id && !item.record && !pendingAuthorisation(requests, item.id) && (
+                <form
+                  aria-label="Reject this proposal"
+                  className="reject-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void decide(item, 'rejected', rejecting.reason);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.stopPropagation();
+                      closeReject(item.id);
+                    }
+                  }}
+                >
+                  <label>
+                    Reason (optional)
+                    <textarea
+                      ref={reasonBox}
+                      rows={2}
+                      maxLength={500}
+                      value={rejecting.reason}
+                      onChange={(e) => setRejecting({ id: item.id, reason: e.target.value })}
+                    />
+                  </label>
+                  <div className="row">
+                    <button type="submit" className="reject" disabled={saving.has(item.id)}>Reject</button>
+                    <button type="button" onClick={() => closeReject(item.id)}>Cancel</button>
+                  </div>
+                </form>
               )}
               {authorising === item.id && !pendingAuthorisation(requests, item.id) && (
                 <ProjectCalendarProvider projectId={view.projectId}>

@@ -88,7 +88,7 @@ export class ExtractionController {
     return { ...view, projectId: ctx.project.id, permissions: { approve, reject: review.allowed, edit: edit.allowed, note } };
   }
 
-  /** Approve or reject one proposal: { decision, sourceVersionId, occurrence? } (occurrence is needed to approve a quote that repeats). */
+  /** Approve or reject one proposal: { decision, sourceVersionId, occurrence?, reason? } (occurrence is needed to approve a quote that repeats; reason is an optional note, up to 500 characters, kept with a rejection). */
   @Post('extractions/:runId/items/:itemId/review')
   @AnySignedInUser()
   @HttpCode(200)
@@ -97,7 +97,7 @@ export class ExtractionController {
     // No new authorisations while a required role is missing (V1.0 role rules); rejection is allowed.
     const b = bodyOf(body);
     if (ctx.missingAccountability && b.decision === 'approved') throw new ConflictException(MISSING_ACCOUNTABILITY);
-    return this.extraction.review(runId, uuid(itemId), { decision: b.decision, sourceVersionId: b.sourceVersionId, occurrence: b.occurrence }, who(req).id);
+    return this.extraction.review(runId, uuid(itemId), { decision: b.decision, sourceVersionId: b.sourceVersionId, occurrence: b.occurrence, reason: b.reason }, who(req).id);
   }
 
   /** The meeting date for one note version, when the notes do not give it or give it wrongly: { meetingDate: 'YYYY-MM-DD' }. */

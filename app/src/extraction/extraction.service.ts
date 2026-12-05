@@ -572,7 +572,7 @@ export class ExtractionService {
   async review(
     runId: string,
     itemId: string,
-    input: { decision: unknown; sourceVersionId: unknown; occurrence?: unknown },
+    input: { decision: unknown; sourceVersionId: unknown; occurrence?: unknown; reason?: unknown },
     actorUserId: string,
   ) {
     if (input.decision !== 'approved' && input.decision !== 'rejected') {
@@ -581,6 +581,10 @@ export class ExtractionService {
     if (typeof input.sourceVersionId !== 'string' || input.sourceVersionId === '') {
       throw new BadRequestException('sourceVersionId is required: the version the reviewer was looking at');
     }
+    // The optional reason for a rejection goes into the audit event (items have no column for it).
+    if (input.reason !== undefined && input.reason !== null && typeof input.reason !== 'string') throw new BadRequestException('The reason must be text');
+    const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+    if (reason.length > 500) throw new BadRequestException('The reason can be at most 500 characters');
     const at = this.now();
     const client = await this.pool.connect();
     try {
@@ -601,7 +605,7 @@ export class ExtractionService {
           actorUserId,
           subjectType: 'extraction_item',
           subjectId: itemId,
-          detail: { runId, sourceVersionId: item.source_version_id, previousStatus: item.review_status },
+          detail: { runId, sourceVersionId: item.source_version_id, previousStatus: item.review_status, ...(reason ? { reason } : {}) },
         });
         await rejectPendingAuthorisation(client, 'extraction_item', itemId, actorUserId, at, PROPOSAL_REJECTED_REASON);
       }

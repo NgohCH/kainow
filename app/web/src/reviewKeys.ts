@@ -47,3 +47,6 @@ export function openingSelection(ids: string[], named: string | undefined, selec
 
 /** Whether the named proposal may take focus once everything has loaded: not if the reader has moved since, or is in a form, the Ask panel or a dialog. */
 export const mayTakeFocus = (active: KeyTarget | null, moved: boolean): boolean => !moved && !(active && inFormOrElsewhere(active));
+
+/** The review screen's key hint, for a person who may reject. */
+export const KEYS_HINT = 'Keys: j and k move, a opens Authorise, r rejects.';
