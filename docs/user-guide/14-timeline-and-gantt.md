@@ -63,7 +63,7 @@ Forecasts are worked out again after any change and each day.
 
 ## The List view
 
-The same rows as the Gantt, as a table: **Task**, **Stage**, **Assignee**, **Start**, **Due**, **Forecast** ("As approved", "Finished", or the forecast dates and how late), **Slack** ("Overdue by n working days" for an overdue task, and overdue tasks are listed first), **Status**, and **Starts after and warnings**.
+The same rows as the Gantt, as a table: **Task**, **Stage**, **Assignee**, **Start**, **Due**, **Forecast** ("As approved", "Finished", or the forecast dates and how late), **Slack** ("Overdue by n working days" for an overdue task, and sorting by Slack puts overdue tasks first), **Status**, and **Starts after and warnings**.
 
 ## Reschedule
 

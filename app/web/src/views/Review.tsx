@@ -616,6 +616,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                 ) : (
                   <span className={`badge badge-${item.reviewStatus}`}>{STATUS_LABEL[item.reviewStatus]}</span>
                 )}
+                {item.reviewStatus === 'rejected' && item.rejectReason && <span className="meta reject-reason">Rejected: {item.rejectReason}</span>}
                 <FeedbackButton projectId={view.projectId} targetKind="proposal" targetId={item.id} label="Flag this proposal" />
                 {view.permissions.approve && !item.record && !pendingAuthorisation(requests, item.id) && (
                 <button

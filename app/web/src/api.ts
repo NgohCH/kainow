@@ -312,6 +312,7 @@ export interface Item {
   occurrences?: Array<{ start: number; end: number; label?: string | null }>;
   /** Which of the occurrences the reviewer approved, 0-based. null unless approved and repeated. */
   chosenOccurrence: number | null;
+  rejectReason: string | null;
   reviewStatus: ReviewStatus;
   /** The record authorising created, if any. */
   record: { kind: 'task' | 'decision' | 'question' | 'risk'; id: string } | null;

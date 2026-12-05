@@ -120,7 +120,7 @@ More about the task fields:
 
 Choose **Authorise**. The record appears on the **Work** tab, linked both ways to its proposal and to the passage it came from.
 
-**Reject** on an AI proposal (or **r** on the review screen) opens a small form, **Reject this proposal**, with a **Reason (optional)** box (up to 500 characters). Choose **Reject** to reject it, or **Cancel** (or press Escape) to go back. Rejecting a person's proposal also asks for a **Reason**. A rejected AI proposal can still be authorised later. A rejected person's proposal cannot: "This proposal was rejected."
+**Reject** on an AI proposal (or **r** on the review screen) opens a small form with a **Reason (optional)** box (up to 500 characters). The reason is shown on the rejected proposal, where other reviewers can read it. Choose **Reject** to reject it, or **Cancel** (or press Escape) to go back. Rejecting a person's proposal also asks for a **Reason**. A rejected AI proposal can still be authorised later. A rejected person's proposal cannot: "This proposal was rejected."
 
 ### Authorise several
 

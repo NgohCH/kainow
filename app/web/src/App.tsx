@@ -572,8 +572,8 @@ export function App() {
   const setupLink = /^#\/setup\/([A-Za-z0-9_-]{20,})$/.exec(hash);
   if (user === null) {
     if (path === ABOUT_HREF) return <AboutSignedOut />;
-    if (setupLink) return <Setup token={setupLink[1]} branding={branding} onSignedIn={setUser} />;
-    if (invitation) return <Invitation token={invitation[1]} user={null} onSignedIn={setUser} />;
+    if (setupLink) return <Setup token={setupLink[1]} branding={branding} onSignedIn={setUser} notice={sessionEnded ? SESSION_ENDED : undefined} />;
+    if (invitation) return <Invitation token={invitation[1]} user={null} onSignedIn={setUser} notice={sessionEnded ? SESSION_ENDED : undefined} />;
     return <SignIn onSignedIn={setUser} branding={branding} notice={sessionEnded ? SESSION_ENDED : undefined} />;
   }
 

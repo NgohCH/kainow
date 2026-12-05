@@ -363,7 +363,7 @@ export class ExtractionService {
               e.id IS NOT NULL AS edited, i.kind AS "originalKind", i.text AS "originalText", i.owner AS "originalOwner", i.due AS "originalDue",
               i.quote, i.quote_start AS "quoteStart", i.quote_end AS "quoteEnd",
               i.quote_matches AS "quoteMatches", i.review_status AS "reviewStatus",
-              i.chosen_occurrence AS "chosenOccurrence",
+              i.chosen_occurrence AS "chosenOccurrence", i.reject_reason AS "rejectReason",
               i.reviewed_by AS "reviewedBy", i.reviewed_at AS "reviewedAt", ${possibleCopyLabelSql('proposal', 'i.id')},
               (SELECT json_build_object('kind', x.kind, 'id', x.id) FROM (
                  SELECT 'task' AS kind, id FROM tasks WHERE origin_item_id = i.id AND depth = 0

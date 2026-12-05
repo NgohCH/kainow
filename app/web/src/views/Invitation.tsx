@@ -20,7 +20,7 @@ interface Shown {
 }
 
 /** The page an invitation link opens. Works before sign-in: it shows the invitation, then asks the person to sign in. */
-export function Invitation({ token, user, onSignedIn }: { token: string; user: User | null; onSignedIn: (u: User) => void }) {
+export function Invitation({ token, user, onSignedIn, notice }: { token: string; user: User | null; onSignedIn: (u: User) => void; notice?: string }) {
   const [inv, setInv] = useState<Shown | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -93,7 +93,7 @@ export function Invitation({ token, user, onSignedIn }: { token: string; user: U
           <h1>Invitation</h1>
           {summary}
           {open ? <p>Sign in with {inv.email} to answer it.</p> : closed}
-          {open && <SignIn onSignedIn={onSignedIn} embedded outsideInvitation={inv.outside === true} />}
+          {open && <SignIn onSignedIn={onSignedIn} notice={notice} embedded outsideInvitation={inv.outside === true} />}
         </main>
       </AuthFrame>
     );

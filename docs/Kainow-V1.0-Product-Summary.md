@@ -88,7 +88,7 @@ These are product targets. Fast processing alone does not establish extraction a
 - Project Managers, Owners and Sponsors can invite eligible people who do not yet use Kainow.
 - Assignment can trigger an invitation when the assignee has no active project membership.
 - Pending invitation or membership status is visible to the team; invitation does not itself grant active access.
-- Invitations expire after the number of days the Administrator sets for project invitations (C75: 7 days by default, 1–30), after which a fresh invitation can be sent. The confirmation after inviting, and the emailed link, state that number (D166).
+- Invitations expire after the number of days the Administrator sets for project invitations (C75: 7 days by default, 1–30), after which a fresh invitation can be sent. The confirmation after inviting states the number of days, and the invitation email states when it expires (D166).
 - If an invitation is declined, the Project Manager reassigns the responsibility.
 - Anyone who manages the invited role (see the Permission Matrix) can revoke (withdraw) any unanswered invitation, whatever its origin and in any project state; the Project Manager can withdraw their own handover (D166).
 
