@@ -509,13 +509,19 @@ export class RecordsService {
               h.review_status AS "reviewStatus", h.reject_reason AS "rejectReason", h.follows_task_id AS "followsTaskId",
               h.proposed_subtasks AS "proposedSubtasks", h.copied_from_project_id AS "copiedFromId",
               to_char(h.planned_start, 'YYYY-MM-DD') AS "plannedStart", h.starts_after AS "startsAfter", h.is_milestone AS "isMilestone", h.effort_hours::float8 AS "effortHours",
+              h.import_batch_id AS "importBatchId", h.import_line AS "importLine", h.import_ref AS "importRef", h.assignee_id AS "assigneeId",
+              h.invite_email AS "inviteEmail", to_char(h.due_on, 'YYYY-MM-DD') AS "dueOn",
               ${possibleCopyLabelSql('human_proposal', 'h.id')}
-         FROM human_proposals h JOIN users u ON u.id = h.proposed_by WHERE h.project_id = $1 AND ${notHeldSql('h')} ORDER BY h.proposed_at, h.id`,
+         FROM human_proposals h JOIN users u ON u.id = h.proposed_by
+        -- A withdrawn proposal (an import taken back, D161) is no longer a proposal: never listed or counted as waiting.
+        WHERE h.project_id = $1 AND ${notHeldSql('h')} AND h.review_status <> 'withdrawn' ORDER BY h.proposed_at, h.id`,
       [projectId],
     );
     // Only the proposed links to tasks live in this project now: a held or foreign one is never counted or pre-chosen.
-    const links = await liveStartLinks(this.pool, projectId, rows.map((r) => r.startsAfter as string[] | null));
+    // An imported row's links are rows of its batch (proposal ids, call 8): kept apart as importStartsAfter.
+    const links = await liveStartLinks(this.pool, projectId, rows.map((r) => (r.importBatchId ? null : (r.startsAfter as string[] | null))));
     rows.forEach((r, i) => {
+      r.importStartsAfter = r.importBatchId ? ((r.startsAfter as string[] | null) ?? []) : [];
       r.startsAfter = links[i];
     });
     const copiedFrom = await copiedFromViews(this.pool, this.access, user, rows.map((r) => r.copiedFromId as string | null));
@@ -797,6 +803,18 @@ export class RecordsService {
         [task.id],
       )
     ).rows[0];
+    // Everyone whose approval made the task (each approver of its authorise_proposal request, in order), so a task
+    // authorised by two or three people names them all (D161).
+    const approvers = (
+      await this.pool.query(
+        `SELECT u.display_name AS name, ${personSql('u')}, a.at
+           FROM tasks t JOIN change_requests r ON r.kind = 'authorise_proposal' AND r.status = 'authorised'
+                AND r.target_id = COALESCE(t.origin_proposal_id, t.origin_item_id)
+           JOIN approvals a ON a.request_id = r.id AND a.version = r.version JOIN users u ON u.id = a.approver_id
+          WHERE t.id = $1 AND t.depth = 0 ORDER BY a.at, a.id`,
+        [task.id],
+      )
+    ).rows.map((a) => ({ name: a.name as string, at: a.at as Date, ...rowMark(a) }));
     const history = (
       await this.pool.query(
         `SELECT e.kind, e.from_status AS "from", e.to_status AS "to", e.note, e.override_reason AS "overrideReason", e.detail, u.display_name AS actor, ${personSql('u', 'actor')}, e.at
@@ -818,7 +836,7 @@ export class RecordsService {
       history,
       parent: parent ? { id: parent.id, title: parent.title } : null,
       subtasks: tasks.filter((t) => t.parentId === view.id).map((t) => ({ id: t.id, title: t.title, status: t.status, dueOn: t.dueOn, effortHours: t.effortHours })),
-      authorised: { by: more.authorisedBy as string, at: more.authorisedAt as Date },
+      authorised: { by: more.authorisedBy as string, at: more.authorisedAt as Date, approvers },
       blocked: block ? { reason: block.note as string | null, by: block.actor as string, at: block.at as Date } : null,
       proposal: view.proposal,
       // Each line named only for a reader who may open it; otherwise "Evidence you cannot open" (D144, spec §7).

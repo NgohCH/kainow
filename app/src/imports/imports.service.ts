@@ -156,6 +156,12 @@ export class ImportsService {
         idOf.set(r.line, id);
         if (r.ref) proposalId.set(keyOf(r.ref), id);
       }
+      // Every ready row's links name ready top-level rows (rows.ts); one that does not is a fault, never a dropped link.
+      const linkTo = (ref: string, line: number): string => {
+        const id = proposalId.get(keyOf(ref));
+        if (!id) throw new Error(`Import row ${line} starts after a row that is not being imported`);
+        return id;
+      };
       const resolve = this.assigneeOf(await this.resolveAll(client, ctx, ready.map((r) => r.email)));
       await client.query(
         `INSERT INTO import_batches (id, project_id, file_name, row_count, imported_by, imported_at, skipped_rows) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
@@ -171,7 +177,7 @@ export class ImportsService {
         const p: NewHumanProposal = {
           id: idOf.get(r.line)!, projectId, kind: 'action', text: r.title, description: r.description || null, owner: null, due: r.dueOn,
           proposedSubtasks: subtasks, plannedStart: r.plannedStart, isMilestone: r.isMilestone, effortHours: r.effortHours,
-          startsAfter: r.startsAfterRefs.map((x) => proposalId.get(keyOf(x))!).filter(Boolean),
+          startsAfter: r.startsAfterRefs.map((x) => linkTo(x, r.line)),
           importBatchId: batchId, importLine: r.line, importRef: r.ref, dueOn: r.dueOn, ...resolve(r.email),
         };
         await insertHumanProposal(client, p, user.id, at);

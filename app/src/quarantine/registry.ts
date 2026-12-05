@@ -292,6 +292,10 @@ const TABLES: TableDef[] = [
   },
   // Task import (D161): the file's name and the rows it skipped are the importer's own words and cells; not reportable items.
   { table: 'import_batches', project: `t.project_id ${P}`, text: ['file_name'], json: ['skipped_rows'] },
+  // A batch's one line (it names the import's file) and a many-task change's reason (call 10); not reportable items.
+  { table: 'change_batches', project: `t.project_id ${P}`, text: ['label', 'reason'] },
+  // The reason someone gave for withdrawing or correcting an import (the detail beside it holds ids and counts only).
+  { table: 'project_events', project: `t.project_id ${P}`, text: ['reason'] },
   {
     table: 'human_proposals',
     project: `t.project_id ${P}`,
@@ -878,7 +882,7 @@ export const NO_USER_TEXT: Readonly<Record<string, string>> = {
   'stage_template_stages.name': 'a stage name in an Administrator-managed template: organisation-level, no project scope (spec 7.4); credential-checked when typed',
   'stage_template_stages.substages': 'substage names in an Administrator-managed template: organisation-level, no project scope (spec 7.4); credential-checked when typed',
   'project_stages.status': ENUM,
-  'project_events.detail': 'counts and ids of what happened to the project (the import window closing), no typed text',
+  'project_events.detail': 'counts and ids of what happened to the project (the import window closing, imports, withdrawals, corrections), no typed text',
   'project_events.kind': ENUM,
   'project_stage_changes.kind': ENUM,
   'storage_admin_events.kind': ENUM,
@@ -1082,6 +1086,7 @@ export const NO_USER_TEXT: Readonly<Record<string, string>> = {
   'human_proposals.kind': ENUM,
   'human_proposals.review_status': ENUM,
   'import_batches.status': ENUM,
+  'change_batches.kind': ENUM,
   'invitations.display_name': IDENTITY,
   'invitations.email': IDENTITY,
   'invitations.kind': ENUM,

@@ -5,6 +5,7 @@ import type { ExtractionService } from '../extraction/extraction.service';
 import { AUTHORISED_MESSAGE } from '../extraction/extraction.service';
 import { type ProjectContext } from '../projects/access.service';
 import { decide } from '../projects/matrix';
+import { liveRecordSql } from '../history/deleted-sql';
 import type { Created, RecordsService } from '../records/records.service';
 import { ESTIMATE_FOR_ACTIONS, readEffortHours } from '../records/estimate';
 import { DESCRIPTION_FOR_ACTIONS, readTaskDescription } from '../records/task-description';
@@ -118,8 +119,69 @@ export async function dryRun<T>(c: PoolClient, work: () => Promise<T>): Promise<
   }
 }
 
+/** A people's proposal that was withdrawn (an import taken back, D161) is not authorised. */
+export const PROPOSAL_WITHDRAWN = 'This proposal was withdrawn.';
+/** An imported row whose row it starts after has no task yet (D161, call 8). */
+export const waitsForRow = (line: number | string): string => `Waits for row ${line}`;
+
+/**
+ * An imported proposal's terms, read from its own row (D161: the file's values are the terms, never the client's): the
+ * assignee, due date, planned start, milestone mark, estimate, description and subtasks. Its links are not here: they
+ * are proposal ids, resolved by `importedLinks` only when the task is made.
+ */
+export async function importedTerms(c: PoolClient, proposalId: string): Promise<Record<string, unknown>> {
+  const p = (
+    await c.query(
+      `SELECT assignee_id AS "assigneeId", invite_email AS "inviteEmail", to_char(due_on, 'YYYY-MM-DD') AS "dueOn", to_char(planned_start, 'YYYY-MM-DD') AS "plannedStart",
+              is_milestone AS "isMilestone", effort_hours::float8 AS "effortHours", description, proposed_subtasks AS "subtasks"
+         FROM human_proposals WHERE id = $1`,
+      [proposalId],
+    )
+  ).rows[0];
+  if (!p) throw new ConflictException('This proposal is no longer there.');
+  const who = (x: { assigneeId?: string | null; inviteEmail?: string | null }) => (x.assigneeId ? { assigneeId: x.assigneeId } : x.inviteEmail ? { inviteEmail: x.inviteEmail } : {});
+  const subs = (Array.isArray(p.subtasks) ? p.subtasks : []) as Array<Record<string, unknown>>;
+  return {
+    ...who(p),
+    dueOn: p.dueOn,
+    plannedStart: p.plannedStart,
+    isMilestone: p.isMilestone === true,
+    effortHours: p.effortHours,
+    description: p.description,
+    subtasks: subs.map((s) => ({
+      title: s.title,
+      description: s.description ?? null,
+      dueOn: s.dueOn ?? s.due ?? null,
+      ...who(s as { assigneeId?: string; inviteEmail?: string }),
+      ...(s.effortHours !== undefined && s.effortHours !== null ? { effortHours: s.effortHours } : {}),
+    })),
+  };
+}
+
+/**
+ * The tasks an imported proposal starts after: each linked row's task, by `tasks.origin_proposal_id` (call 8). A linked
+ * row with no task yet refuses with "Waits for row N"; a link that names no row of the batch refuses too, so no task is
+ * ever made with a link silently dropped (spec §7).
+ */
+export async function importedLinks(c: PoolClient, proposalId: string): Promise<string[]> {
+  const { rows } = await c.query<{ after: string; line: number | null; taskId: string | null; batch: string | null; own: string | null }>(
+    `SELECT a.after, h.import_line AS line, h.import_batch_id AS batch, me.import_batch_id AS own,
+            (SELECT t.id FROM tasks t WHERE t.origin_proposal_id = a.after AND t.depth = 0 AND ${liveRecordSql('t')} LIMIT 1) AS "taskId"
+       FROM human_proposals me CROSS JOIN LATERAL unnest(me.starts_after) WITH ORDINALITY AS a(after, n)
+       LEFT JOIN human_proposals h ON h.id = a.after
+      WHERE me.id = $1 ORDER BY a.n`,
+    [proposalId],
+  );
+  return rows.map((r) => {
+    if (r.batch === null || r.batch !== r.own) throw new ConflictException('A row this one starts after is not in its import. Correct or withdraw it.');
+    if (r.taskId === null) throw new ConflictException(waitsForRow(r.line ?? '?'));
+    return r.taskId;
+  });
+}
+
 /** Authorising an AI proposal (extraction_item) or a people's proposal (human_proposal) into its record (spec §3.3). */
 export function authoriseProposalHandler(deps: { records: RecordsService; extraction: ExtractionService }): ChangeHandler {
+  const imported = (target: Row): boolean => target.targetKind === 'human_proposal' && !!target.importBatchId;
   const origin = (target: Row) => (target.targetKind === 'extraction_item' ? { itemId: target.id as string } : { proposalId: target.id as string });
 
   const make = async (c: PoolClient, ctx: ProjectContext, target: Row, terms: Record<string, unknown>, by: AuthUser, at: Date) => {
@@ -145,6 +207,13 @@ export function authoriseProposalHandler(deps: { records: RecordsService; extrac
       if (existing) throw new AlreadyAuthorised(existing);
       // A people's proposal stays rejected; an Owner may change their mind on a rejected AI proposal (2a).
       if (target.targetKind === 'human_proposal' && target.reviewStatus === 'rejected') throw new ConflictException('This proposal was rejected.');
+      if (target.targetKind === 'human_proposal' && target.reviewStatus === 'withdrawn') throw new ConflictException(PROPOSAL_WITHDRAWN);
+      if (imported(target)) {
+        // Everything is checked but the links: a row it starts after may get its task later in the same batch.
+        const own = await importedTerms(c, target.id);
+        await dryRun(c, () => make(c, ctx, target, { ...own, startsAfter: [] }, user, at));
+        return own;
+      }
       const out: Record<string, unknown> = {};
       for (const k of AUTHORISE_TERMS) if (terms[k] !== undefined) out[k] = terms[k];
       if (out.description !== undefined) {
@@ -158,7 +227,9 @@ export function authoriseProposalHandler(deps: { records: RecordsService; extrac
     },
     async apply(c, ctx, target, terms, request, at) {
       const by = await decidedBy(c, request);
-      const made = await make(c, ctx, target, terms, by, at);
+      // An imported row is made from its row as it is now, its links resolved to the tasks made from the rows it starts after.
+      const chosen = imported(target) ? { ...(await importedTerms(c, target.id)), startsAfter: await importedLinks(c, target.id) } : terms;
+      const made = await make(c, ctx, target, chosen, by, at);
       return { record: made.record, ...(made.deliver ? { deliver: made.deliver } : {}) };
     },
   };
