@@ -60,3 +60,13 @@ test('the resumption summary lists what to check, by section, omitting empty one
   assert.match(s, /'T10', and 3 more\.$/);
   assert.doesNotMatch(s, /T11/);
 });
+
+test('a mention reads "<author> mentioned you in \'<thread>\'" and links to the message (D164)', () => {
+  assert.equal(triggerSummary('mentioned', { author: 'Ada Tan', title: 'Site access' }), "Ada Tan mentioned you in 'Site access'");
+  assert.equal(linkFor('p1', 'message', 't1', 4), '#/projects/p1/threads/t1?m=4');
+  assert.equal(linkFor('p1', 'message', 't1'), '#/projects/p1/threads/t1', 'no number in an announcements space');
+  assert.equal(
+    emailLine("Ada Tan mentioned you in 'Site access'", 'https://kainow.test/', linkFor('p1', 'message', 't1', 4)),
+    "Ada Tan mentioned you in 'Site access' — https://kainow.test/#/projects/p1/threads/t1?m=4",
+  );
+});

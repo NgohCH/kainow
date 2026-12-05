@@ -18,6 +18,8 @@ export const ADMIN_FALLBACK = (projectName: string): string => `A task in ${proj
 
 export interface SummaryFacts {
   title?: string;
+  /** For a mention: who wrote the message (their name as the page shows it, with any External Partner mark). */
+  author?: string;
   dueOn?: string;
   parentDueOn?: string;
   description?: string;
@@ -25,7 +27,7 @@ export interface SummaryFacts {
 }
 
 /** The in-app summary of one fired trigger (the resumption summary has its own function). */
-export function triggerSummary(kind: Exclude<RouteKind, 'resumption'>, f: SummaryFacts): string {
+export function triggerSummary(kind: Exclude<RouteKind, 'resumption'> | 'mentioned', f: SummaryFacts): string {
   const title = f.title ?? '';
   const due = f.dueOn ? shortDate(f.dueOn) : '';
   switch (kind) {
@@ -41,6 +43,8 @@ export function triggerSummary(kind: Exclude<RouteKind, 'resumption'>, f: Summar
       return `Task '${title}' needs a new assignee`;
     case 'risk_review_due':
       return `Risk review due: '${f.description ?? ''}' on ${f.reviewOn ? shortDate(f.reviewOn) : ''}`;
+    case 'mentioned':
+      return `${f.author ?? ''} mentioned you in '${title}'`;
     case 'risk_review_missed':
       return `Risk review missed: '${f.description ?? ''}' was due for review on ${f.reviewOn ? shortDate(f.reviewOn) : ''}`;
   }
@@ -68,9 +72,20 @@ export function resumptionSummary(projectName: string, f: ResumptionFacts): stri
   return `${projectName}: work to check after resuming. ${parts.length > 0 ? parts.join(' ') : 'Nothing is outstanding.'}`;
 }
 
-/** The in-app link: a task's own page, another record in the project's work view, or the work view itself for a project-level notice. */
-export function linkFor(projectId: string, recordKind: string, recordId: string): string {
+/**
+ * A message in its thread: `?m=<no>` scrolls to it. Without a number (a parent's announcements space, where each reader
+ * numbers the messages their own way) the thread opens at its top.
+ */
+export const messageLink = (projectId: string, threadId: string, messageNo: number | null): string =>
+  `#/projects/${projectId}/threads/${threadId}${messageNo === null ? '' : `?m=${messageNo}`}`;
+
+/**
+ * The in-app link: a task's own page, a message in its thread (`recordId` is then the thread, `messageNo` the number),
+ * another record in the project's work view, or the work view itself for a project-level notice.
+ */
+export function linkFor(projectId: string, recordKind: string, recordId: string, messageNo: number | null = null): string {
   if (recordKind === 'task') return taskLink(projectId, recordId);
+  if (recordKind === 'message') return messageLink(projectId, recordId, messageNo);
   return recordKind === 'project' ? `#/projects/${projectId}/work` : `#/projects/${projectId}/work/${recordId}`;
 }
 

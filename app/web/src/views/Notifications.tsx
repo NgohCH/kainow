@@ -10,6 +10,7 @@ import {
   type NotificationPage,
 } from '../notifications.ts';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
+import { notificationsPath, type NotificationFilter } from '../mentions.ts';
 
 const message = (e: unknown): string => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -214,6 +215,8 @@ export function Notifications() {
   const [moreError, setMoreError] = useState<string | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [done, setDone] = useState('');
+  // "Mentions" shows only the notices that someone @mentioned you (D164).
+  const [filter, setFilter] = useState<NotificationFilter>('all');
   const heading = useRef<HTMLHeadingElement>(null);
 
   const loadCount = useCallback(() => {
@@ -228,14 +231,14 @@ export function Notifications() {
   const load = useCallback(() => {
     setError(null);
     setItems(null);
-    api.get<NotificationPage>('/notifications').then(
+    api.get<NotificationPage>(notificationsPath(filter)).then(
       (r) => {
         setItems(r.items);
         setNext(r.more ? r.next : null);
       },
       (e: unknown) => setError(message(e)),
     );
-  }, []);
+  }, [filter]);
   useEffect(load, [load]);
 
   async function showMore() {
@@ -243,7 +246,7 @@ export function Notifications() {
     setLoadingMore(true);
     setMoreError(null);
     try {
-      const r = await api.get<NotificationPage>(`/notifications?before=${encodeURIComponent(next)}`);
+      const r = await api.get<NotificationPage>(notificationsPath(filter, next));
       setItems((cur) => [...(cur ?? []), ...r.items]);
       setNext(r.more ? r.next : null);
     } catch (e) {
@@ -297,10 +300,14 @@ export function Notifications() {
           {error} <button type="button" onClick={load}>Retry</button>
         </p>
       )}
+      <div className="actions notif-filter" role="group" aria-label="Show">
+        <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All</button>
+        <button type="button" aria-pressed={filter === 'mentions'} onClick={() => setFilter('mentions')}>Mentions</button>
+      </div>
       {!items && !error && <p className="loading" role="status">Loading</p>}
-      {items && items.length === 0 && <p className="meta">No notifications yet.</p>}
+      {items && items.length === 0 && <p className="meta">{filter === 'mentions' ? 'No mentions yet.' : 'No notifications yet.'}</p>}
       {items && items.length > 0 && (
-        <ul className="notif-list" aria-label="Notifications, newest first">
+        <ul className="notif-list" aria-label={filter === 'mentions' ? 'Mentions, newest first' : 'Notifications, newest first'}>
           {items.map((n) => (
             <Entry key={n.id} n={n} onRead={markOne} />
           ))}

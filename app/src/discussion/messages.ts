@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { findCredentials } from '../extraction/credentials';
 import { NoteTextError, normaliseText } from '../notes/text';
+import { mentionsToPlain } from './mentions';
 
 export type MessageState = 'visible' | 'hidden' | 'deleted';
 
@@ -30,7 +31,7 @@ export function refuseSecrets(text: string): void {
 
 /** The first 140 characters, cut at a word, with an ellipsis when something was cut. */
 export function replyQuote(body: string): string {
-  const flat = body.replace(/\s+/g, ' ').trim();
+  const flat = mentionsToPlain(body).replace(/\s+/g, ' ').trim();
   if (flat.length <= QUOTE_CHARS) return flat;
   let cut = flat.slice(0, QUOTE_CHARS);
   if (flat[QUOTE_CHARS] !== ' ') {

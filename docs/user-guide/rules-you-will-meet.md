@@ -206,6 +206,13 @@ If you open a page you are not allowed to see, Kainow shows your Home instead of
 > **Kainow says:** "Only people in the project can post, and not while the project is Deferred or Closed."\
 > **Why:** a paused or finished project is read-only. Discussion, notes and AI are paused with it.
 
+> **Kainow says:** "… can't see this thread. Add them to its audience first, or remove the mention."\
+> **Why:** a mention tells someone about a message; it never lets them read it. You can mention only people who can already read the thread. Audit and Oversight readers, and people outside the project, can't be mentioned.\
+> **What to do:** remove the mention, or ask the Project Manager, a Deputy, the Owner or a Sponsor to add the person to the meeting's audience first. See [Mentioning someone](12-discussion-and-meetings.md#mentioning-someone).
+
+> **Kainow says:** "A message can mention at most 20 people."\
+> **What to do:** mention fewer people, or split the message.
+
 ## Paused and finished projects
 
 While a project is **Deferred** or **Closed**, it is read-only. Most messages end "…and not while the project is Deferred or Closed." A few things stay possible:

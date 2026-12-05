@@ -37,6 +37,7 @@ import { useFocusItem } from './useFocusItem.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { personLabel } from '../person.ts';
 import { PersonName } from '../ui/PersonName.tsx';
+import { MentionBox, MessageText } from './MentionBox.tsx';
 
 /** The crumbs above a thread or meeting: Projects, the project, its Discussion tab (a parent's Announcements). */
 const threadCrumbs = (projectId: string, projectName: string | undefined, announcements = false) => [
@@ -280,6 +281,7 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
               <MessageItem
                 key={item.message.id}
                 projectId={projectId}
+                threadId={t.id}
                 onReported={() => void reloadThread()}
                 m={item.message}
                 s={s}
@@ -322,11 +324,16 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
           {announcements && mySubs.length <= 1 && roles.length === 0 && (
             <p className="hint">Your reply is read by the leadership and the people of your own sub-project only.</p>
           )}
-          <label>
-            Write a message
-            <textarea ref={composer} value={s.draft} onChange={(e) => dispatch({ type: 'draft', text: e.target.value })} rows={4} maxLength={10000} required />
-            <span className="hint">Plain text, up to 10,000 characters. Do not paste passwords or keys.</span>
-          </label>
+          <MentionBox
+            threadId={t.id}
+            label="Write a message"
+            value={s.draft}
+            onChange={(text) => dispatch({ type: 'draft', text })}
+            inputRef={composer}
+            replyToId={s.replyToId}
+            subProjectId={mySubs.length > 1 && replyFor ? replyFor : null}
+            hint="Plain text, up to 10,000 characters. Do not paste passwords or keys."
+          />
           {postError && <p role="alert" className="error">{postError}</p>}
           <button className="primary" disabled={posting || s.draft.trim() === ''}>{posting ? 'Posting' : 'Post'}</button>
         </form>
@@ -349,6 +356,7 @@ const ACTION_LABEL: Record<MessageActionName, string> = {
 
 function MessageItem({
   projectId,
+  threadId,
   onReported,
   m,
   s,
@@ -363,6 +371,7 @@ function MessageItem({
   onReply,
 }: {
   projectId: string;
+  threadId: string;
   onReported: () => void;
   m: MessageView;
   s: ReturnType<typeof initialThread>;
@@ -473,10 +482,14 @@ function MessageItem({
       {m.quarantineLabel && <p className="warn" role="note">{m.quarantineLabel}</p>}
       {editing ? (
         <form className="stack" onSubmit={saveEdit}>
-          <label>
-            Edit message {m.no}
-            <textarea value={editing.text} onChange={(e) => dispatch({ type: 'editText', text: e.target.value })} rows={4} maxLength={10000} required autoFocus />
-          </label>
+          <MentionBox
+            threadId={threadId}
+            label={`Edit message ${m.no}`}
+            value={editing.text}
+            onChange={(text) => dispatch({ type: 'editText', text })}
+            replyToId={m.replyTo?.id ?? null}
+            autoFocus
+          />
           {error && <p role="alert" className="error">{error}</p>}
           <span className="actions">
             <button className="primary" disabled={busy}>Save</button>
@@ -484,13 +497,13 @@ function MessageItem({
           </span>
         </form>
       ) : (
-        lines.text !== null && <p className="message-text">{lines.text}</p>
+        lines.text !== null && <p className="message-text"><MessageText text={lines.text} people={m.mentions ?? []} /></p>
       )}
       {versions && (
         <ol className="meta versions-list" aria-label={`Earlier versions of message ${m.no}`}>
           {versions.map((v) => (
             <li key={v.versionNo}>
-              Version {v.versionNo}, {formatWhen(v.createdAt)}: <span className="message-text">{v.text}</span>
+              Version {v.versionNo}, {formatWhen(v.createdAt)}: <span className="message-text"><MessageText text={v.text} people={m.mentions ?? []} /></span>
             </li>
           ))}
         </ol>
