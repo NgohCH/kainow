@@ -2,8 +2,10 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api, type Project, type ProjectSummary } from '../api.ts';
 import { type Readiness, closureSummary } from '../changes.ts';
 import { OUTCOME_LABEL, type ClosureOutcome } from '../projects.ts';
+import { CLOSING_PROMPT } from '../lessons.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
+import { LessonsSection } from './Lessons.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -56,6 +58,9 @@ export function Closing({ project, act }: { project: Project; act: (work: () => 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [targets, setTargets] = useState<Array<{ id: string; name: string }>>([]);
+  // The Lessons learned step (D165): asked for, never required. Closing with none is recorded by the server.
+  const [lessonCount, setLessonCount] = useState<number | null>(null);
+  const [skipLessons, setSkipLessons] = useState(false);
   const base = `#/projects/${project.id}`;
 
   const load = useCallback(() => {
@@ -130,7 +135,19 @@ export function Closing({ project, act }: { project: Project; act: (work: () => 
             </details>
           )}
 
-          {view.mayPrepare && (isOwnerOrSponsor || isPm) && <CloseForm project={project} view={view} act={act} />}
+          {project.status !== 'closed' && (
+            <>
+              <LessonsSection project={project} headingLevel={3} intro={CLOSING_PROMPT} onCount={setLessonCount} />
+              {view.mayPrepare && (isOwnerOrSponsor || isPm) && lessonCount === 0 && !skipLessons && (
+                <p>
+                  <button onClick={() => setSkipLessons(true)}>Continue without lessons</button>
+                </p>
+              )}
+              {lessonCount === 0 && skipLessons && <p className="meta">The project's history will say it was closed without lessons.</p>}
+            </>
+          )}
+
+          {view.mayPrepare && (isOwnerOrSponsor || isPm) && ((lessonCount ?? 0) > 0 || skipLessons) && <CloseForm project={project} view={view} act={act} />}
         </>
       )}
     </>

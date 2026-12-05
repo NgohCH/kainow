@@ -32,6 +32,8 @@ CREATE INDEX lessons_passed_on ON lessons (stage_template_id, passed_on_at DESC)
 -- The lessons' history, and "Closed without lessons" (lesson_id NULL), written when a project closes with none.
 CREATE TABLE lesson_events (
   id          uuid        PRIMARY KEY,
+  -- Insertion order: several lines may share one moment (an edit that also stops passing a lesson on).
+  seq         bigint      GENERATED ALWAYS AS IDENTITY,
   project_id  uuid        NOT NULL REFERENCES projects (id),
   lesson_id   uuid        REFERENCES lessons (id),
   kind        text        NOT NULL CHECK (kind IN ('added', 'edited', 'deleted', 'passed_on', 'withdrawn', 'closed_without_lessons')),
@@ -40,4 +42,4 @@ CREATE TABLE lesson_events (
   reason      text        CHECK (reason IS NULL OR char_length(reason) <= 2000 OR strpos(reason, '[credential removed]') > 0),
   CONSTRAINT lesson_events_lesson CHECK ((kind = 'closed_without_lessons') = (lesson_id IS NULL))
 );
-CREATE INDEX lesson_events_project ON lesson_events (project_id, at);
+CREATE INDEX lesson_events_project ON lesson_events (project_id, at, seq);

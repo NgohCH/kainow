@@ -197,6 +197,13 @@ export async function finaliseClosure(c: PoolClient, projectId: string, actorId:
     }
   }
   await c.query(`UPDATE closure_dispositions SET final = true WHERE project_id = $1 AND replaced_at IS NULL AND NOT final`, [projectId]);
+  // Closing asks for lessons learned but does not require them (D165): closing without any is recorded in their history.
+  const lessons = await c.query(`SELECT 1 FROM lessons WHERE project_id = $1 AND deleted_at IS NULL LIMIT 1`, [projectId]);
+  if (!lessons.rowCount) {
+    await c.query(`INSERT INTO lesson_events (id, project_id, lesson_id, kind, actor_id, at) VALUES ($1, $2, NULL, 'closed_without_lessons', $3, $4)`, [
+      uuidv7(at.getTime()), projectId, actorId, at,
+    ]);
+  }
   await writeAudit(c, { at, action: 'closure.finalised', actorUserId: actorId, subjectType: 'project', subjectId: projectId, detail: { applied } });
   await endDelegation(c, projectId, actorId, at, 'closed');
 }
