@@ -480,13 +480,21 @@ export function Work({
             g.batchId && g.heading ? (
               <section key={g.batchId} className="box" aria-labelledby={`batch-${g.batchId}`}>
                 <div className="settings-box-head">
-                  <h3 id={`batch-${g.batchId}`} className="box-title">{g.heading} ({g.requests.length})</h3>
-                  {g.mayApprove && <button type="button" className="approve" onClick={() => void approveAll(g.batchId as string)}>Approve all</button>}
+                  <h3 id={`batch-${g.batchId}`} className="box-title">{g.isImport ? g.heading : `${g.heading} (${g.requests.length})`}</h3>
+                  {g.mayApprove && !g.isImport && <button type="button" className="approve" onClick={() => void approveAll(g.batchId as string)}>Approve all</button>}
                 </div>
-                <details>
-                  <summary>Show the {g.requests.length === 1 ? 'change' : `${g.requests.length} changes`}</summary>
-                  {g.requests.map((r) => <ChangeRequestPanel key={`${r.id}:${r.version}`} request={r} work={work} onChanged={changed} projectId={projectId} level={5} />)}
-                </details>
+                {g.isImport ? (
+                  // An import is approved as one, in the order its tasks start after each other, with Review import.
+                  <p className="meta">
+                    {g.mayApprove ? 'Approve it with ' : 'It is approved with '}
+                    <a href={`#/projects/${projectId}/proposals`}>Review import on the Proposals tab</a>.
+                  </p>
+                ) : (
+                  <details>
+                    <summary>Show the {g.requests.length === 1 ? 'change' : `${g.requests.length} changes`}</summary>
+                    {g.requests.map((r) => <ChangeRequestPanel key={`${r.id}:${r.version}`} request={r} work={work} onChanged={changed} projectId={projectId} level={4} />)}
+                  </details>
+                )}
               </section>
             ) : (
               g.requests.map((r) => <ChangeRequestPanel key={`${r.id}:${r.version}`} request={r} work={work} onChanged={changed} projectId={projectId} />)
@@ -791,7 +799,9 @@ export function TaskActions({
   // a follow-up by anyone in the project while it is open. The server still checks and says why when it refuses.
   const proposer = mayProposeTaskChange(roles, status, meId, t);
   const mayProposeChange = proposer && !finished && !t.changeWaiting;
-  const mayAddSubtask = mayProposeChange && t.depth < 2 && work.people.length > 0;
+  // A milestone and a copy of a repeating task have no subtasks (D159, spec §8): the server refuses one, so it is not offered.
+  const mayAddSubtask = mayProposeChange && t.depth < 2 && work.people.length > 0 && !t.isMilestone && !t.series;
+  const hasOpenSubtasks = work.tasks.some((x) => x.parentId === t.id && x.status !== 'cancelled');
   const mayFollowUp = mayProposeFollowUp(roles, status) && t.status === 'cancelled';
   // A copy of a parent's shared item (D144): its first assignee is given here without approval; its own due date is a proposal.
   const mayAssign = Boolean(t.mayAssign);
@@ -862,7 +872,7 @@ export function TaskActions({
           />
         )}
         {open === 'own-dates' && <OwnDatesForm task={t} onSubmit={send('set_own_dates')} onCancel={cancel} />}
-        {open === 'amend' && <AmendForm task={t} people={work.people} tasks={work.tasks} projectId={projectId} hoursPerDay={work.hoursPerDay} onSubmit={send('amend_task')} onCancel={cancel} />}
+        {open === 'amend' && <AmendForm task={t} people={work.people} tasks={work.tasks} projectId={projectId} hoursPerDay={work.hoursPerDay} hasOpenSubtasks={hasOpenSubtasks} onSubmit={send('amend_task')} onCancel={cancel} />}
         {open === 'subtask' && <AddSubtaskForm task={t} people={work.people} projectId={projectId} hoursPerDay={work.hoursPerDay} onSubmit={send('amend_task')} onCancel={cancel} />}
         {open === 'cancel' && <CancelForm task={t} tasks={work.tasks} onSubmit={send('cancel_task')} onCancel={cancel} />}
         {open === 'followup' && (

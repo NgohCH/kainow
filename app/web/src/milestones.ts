@@ -5,6 +5,25 @@ import type { EffortSummary } from './estimate.ts';
 /** Always shown with the diamond, so the meaning never rests on the symbol alone. */
 export const MILESTONE_PREFIX = '◆ Milestone';
 
+/** The "This is a milestone" tick box (spec §5): its label and the help beside it. */
+export const MILESTONE_BOX_LABEL = 'This is a milestone';
+export const MILESTONE_BOX_HELP = 'A milestone marks a point in the project, such as a hand-over or a go-live. It has a date and no length.';
+/** Why a form hides what a milestone cannot have. */
+export const MILESTONE_NO_START_HINT = 'A milestone has no planned start.';
+
+/**
+ * Why the tick box may not be ticked for this task, or null when it may: the server refuses each of these. A box already
+ * ticked (a milestone) can always be unticked.
+ */
+export function milestoneBoxBlocked(t: { isMilestone?: boolean; depth: number; sharedItemId?: string | null; series?: unknown; hasOpenSubtasks?: boolean }): string | null {
+  if (t.isMilestone) return null;
+  if (t.depth > 0) return 'A subtask cannot be a milestone.';
+  if (t.sharedItemId) return "A shared task from the parent project can't be a milestone.";
+  if (t.series) return "A repeating task can't be a milestone.";
+  if (t.hasOpenSubtasks) return 'A task with subtasks cannot be a milestone. Finish or cancel its subtasks first.';
+  return null;
+}
+
 /** What `GET /projects/:id/task-summary` says about milestones (the effort part comes with estimates). */
 export interface MilestoneSummary {
   milestones: { next: { id: string; title: string; dueOn: string; workingDaysAway: number } | null; missed: number };
@@ -30,7 +49,8 @@ const days = (n: number) => `${n} working ${n === 1 ? 'day' : 'days'}`;
 
 export function nextMilestoneLine(summary: MilestoneSummary): string {
   const next = summary.milestones.next;
-  return next ? `Next milestone: ${next.title}, ${dayLabel(next.dueOn)} (in ${days(next.workingDaysAway)})` : 'No milestones';
+  if (!next) return 'No milestones';
+  return `Next milestone: ${next.title}, ${dayLabel(next.dueOn)} (${next.workingDaysAway <= 0 ? 'today' : `in ${days(next.workingDaysAway)}`})`;
 }
 
 export const missedMilestonesLine = (n: number): string => `Missed milestones: ${n}`;

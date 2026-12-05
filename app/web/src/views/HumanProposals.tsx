@@ -13,7 +13,7 @@ import { ChangeRequestPanel, pendingAuthorisation, useRequests } from './ChangeR
 import { waitingLine, type RequestView } from '../changes.ts';
 import { dayLabel } from '../dashboard.ts';
 import { type PickerTask, nameStartIds } from '../ui/startsAfterPicker.ts';
-import { PlannedStartField, StartsAfterField } from './ChangeForms.tsx';
+import { MilestoneField, NoStartForMilestone, PlannedStartField, StartsAfterField } from './ChangeForms.tsx';
 import { EstimateField } from './EstimateField.tsx';
 import { formatEstimate, readEstimateBox } from '../estimate.ts';
 import { todayUtc8 } from '../changes.ts';
@@ -47,6 +47,8 @@ interface Proposal {
   startsAfter?: string[] | null;
   /** The proposer's estimate in hours (D160). */
   effortHours?: number | null;
+  /** Proposed as a milestone (D159). */
+  isMilestone?: boolean;
   /** Set on a row imported from a task list: it is reviewed with its batch, not here (D161). */
   importBatchId?: string | null;
   /** A repeating action (D163): authorising it authorises the series. */
@@ -81,6 +83,8 @@ export function HumanProposals({
   const [hoursPerDay, setHoursPerDay] = useState(8);
   // Repeats (D163): off by default; on, the action becomes a repeating task.
   const [repeats, setRepeats] = useState(false);
+  // "This is a milestone" (D159): off by default; a milestone has no planned start and does not repeat.
+  const [milestone, setMilestone] = useState(false);
   const [recurrence, setRecurrence] = useState<RecurrenceForm>(emptyRecurrence());
   // The project's tasks, to choose what an action starts after and to name the links proposed (never a raw id).
   const [tasks, setTasks] = useState<PickerTask[]>([]);
@@ -131,7 +135,8 @@ export function HumanProposals({
     const body = {
       kind: form.kind, text: form.text, owner: form.owner, due: form.due,
       description: action ? form.description : undefined,
-      ...(action && !repeating && form.plannedStart ? { plannedStart: form.plannedStart } : {}),
+      ...(action && !repeating && !milestone && form.plannedStart ? { plannedStart: form.plannedStart } : {}),
+      ...(action && !repeating && milestone ? { isMilestone: true } : {}),
       ...(action && !repeating && form.startsAfter.length > 0 ? { startsAfter: form.startsAfter } : {}),
       ...(estimate.hours !== null ? { effortHours: estimate.hours } : {}),
       ...(repeating?.recurrence ? { recurrence: repeating.recurrence } : {}),
@@ -140,6 +145,7 @@ export function HumanProposals({
       setOpen(false);
       setForm({ kind: 'action', text: '', description: '', owner: '', due: '', plannedStart: '', startsAfter: [], estimate: '' });
       setRepeats(false);
+      setMilestone(false);
       setRecurrence(emptyRecurrence());
     }
   }
@@ -203,14 +209,16 @@ export function HumanProposals({
           {form.kind === 'action' && (
             <>
               {/* A repeating task has no planned start and can't start after other tasks: shown disabled, with why. */}
+              <MilestoneField checked={milestone} onChange={setMilestone} blocked={repeats ? "A repeating task can't be a milestone." : null} />
               <fieldset className="plain-fieldset" disabled={repeats} aria-describedby={repeats ? 'repeats-limits' : undefined}>
-                <PlannedStartField value={repeats ? '' : form.plannedStart} onChange={(plannedStart) => setForm({ ...form, plannedStart })} dueOn="" warnPast={false} />
+                {milestone ? <NoStartForMilestone /> : <PlannedStartField value={repeats ? '' : form.plannedStart} onChange={(plannedStart) => setForm({ ...form, plannedStart })} dueOn="" warnPast={false} />}
                 <StartsAfterField tasks={tasks} selfId={null} chosen={repeats ? [] : form.startsAfter} onChange={(startsAfter) => setForm({ ...form, startsAfter })} />
               </fieldset>
               <EstimateField value={form.estimate} onChange={(estimate) => setForm({ ...form, estimate })} hoursPerDay={hoursPerDay} />
               <label className="choice">
-                <input type="checkbox" role="switch" checked={repeats} onChange={(e) => setRepeats(e.target.checked)} /> Repeats
+                <input type="checkbox" role="switch" checked={repeats} disabled={milestone && !repeats} aria-describedby={milestone && !repeats ? 'repeats-milestone' : undefined} onChange={(e) => setRepeats(e.target.checked)} /> Repeats
               </label>
+              {milestone && !repeats && <p id="repeats-milestone" className="hint">A milestone doesn&apos;t repeat.</p>}
               {repeats && (
                 <>
                   <p id="repeats-limits" className="meta">{REPEATING_LIMITS} The first due date is set when it is authorised.</p>
@@ -230,7 +238,7 @@ export function HumanProposals({
           {proposals.map((p) => (
             <li key={p.id} id={`item-${p.id}`} tabIndex={-1} className="work-item">
               <div>
-                <span className="badge">{KIND_LABEL[p.kind]}</span> <strong>{p.text}</strong>
+                <span className="badge">{KIND_LABEL[p.kind]}</span> {p.isMilestone && <span className="meta"><span aria-hidden="true">◆ </span>Milestone</span>} <strong>{p.text}</strong>
               </div>
               {p.description && <p className="task-description">{p.description}</p>}
               {p.proposedSubtasks && p.proposedSubtasks.length > 0 && (
@@ -284,6 +292,8 @@ export function HumanProposals({
                   plannedStart={p.plannedStart ?? null}
                   startsAfter={p.startsAfter ?? []}
                   effortHours={p.effortHours ?? null}
+                  isMilestone={p.isMilestone === true}
+                  offerMilestone
                   hoursPerDay={hoursPerDay}
                   tasks={tasks}
                   due={p.dueReading}

@@ -62,7 +62,7 @@ const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did n
  * the server says this viewer may take (or why there are none). `onChanged` gets a short message to show.
  */
 export function ChangeRequestPanel({ request, work, current, onChanged, projectId, level = 3 }: {
-  request: RequestView; work?: WorkContext; onChanged: (message: string) => void; projectId?: string; level?: 3 | 5;
+  request: RequestView; work?: WorkContext; onChanged: (message: string) => void; projectId?: string; level?: 3 | 4 | 5;
   /** What the viewer knows of the target now, when it is not a record of the Work tab (a parent's shared item). */
   current?: CurrentView;
 }) {
@@ -114,7 +114,7 @@ export function ChangeRequestPanel({ request, work, current, onChanged, projectI
       return initial.addSubtask !== undefined ? (
         <AddSubtaskForm task={task} people={work.people} initial={initial} projectId={projectId} hoursPerDay={work.hoursPerDay} onSubmit={onSubmit} onCancel={onCancel} />
       ) : (
-        <AmendForm task={task} people={work.people} tasks={work.tasks} initial={initial} projectId={projectId} hoursPerDay={work.hoursPerDay} onSubmit={onSubmit} onCancel={onCancel} />
+        <AmendForm task={task} people={work.people} tasks={work.tasks} initial={initial} projectId={projectId} hoursPerDay={work.hoursPerDay} hasOpenSubtasks={work.tasks.some((x) => x.parentId === task.id && x.status !== 'cancelled')} onSubmit={onSubmit} onCancel={onCancel} />
       );
     }
     if (task && request.kind === 'cancel_task') return <CancelForm task={task} tasks={work.tasks} initial={initial} onSubmit={onSubmit} onCancel={onCancel} />;

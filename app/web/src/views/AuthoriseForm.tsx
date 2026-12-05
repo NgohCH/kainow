@@ -2,7 +2,7 @@ import { type FormEvent, useState } from 'react';
 import type { DueReading } from '../api.ts';
 import { INVITE, type ProposedSubtask } from '../authoriseMany.ts';
 import { NonWorkingDayNote } from './ProjectCalendar.tsx';
-import { PlannedStartField, StartsAfterField } from './ChangeForms.tsx';
+import { MilestoneField, NoStartForMilestone, PlannedStartField, StartsAfterField } from './ChangeForms.tsx';
 import { EstimateField } from './EstimateField.tsx';
 import { estimateText, readEstimateBox } from '../estimate.ts';
 import { type PickerTask, shownChoices } from '../ui/startsAfterPicker.ts';
@@ -98,6 +98,8 @@ export function AuthoriseForm({
   plannedStart: proposedStart = null,
   startsAfter: proposedLinks = [],
   effortHours: proposedHours = null,
+  isMilestone: proposedMilestone = false,
+  offerMilestone = false,
   hoursPerDay,
   tasks,
   projectId,
@@ -120,6 +122,10 @@ export function AuthoriseForm({
   startsAfter?: string[];
   /** The proposer's estimate in hours (D160), and the hours in a working day for showing it in days. */
   effortHours?: number | null;
+  /** Proposed as a milestone (D159): the tick box starts ticked, so authorising keeps the mark unless it is unticked. */
+  isMilestone?: boolean;
+  /** Offer "This is a milestone" (a person's own proposal, spec §5); an AI proposal is authorised as an ordinary task. */
+  offerMilestone?: boolean;
   /** The organisation's hours in a working day (C129), for writing estimates in days. */
   hoursPerDay: number;
   /** The project's tasks, for "Starts after"; without them the proposed links are kept as they are. */
@@ -149,6 +155,8 @@ export function AuthoriseForm({
   // Only the proposed links the picker shows are chosen: the count and the boxes agree, and nothing unseen is sent.
   const [links, setLinks] = useState<string[]>(() => (tasks ? shownChoices(proposedLinks, tasks, null) : proposedLinks));
   const [estimate, setEstimate] = useState(estimateText(proposedHours));
+  const [ticked, setMilestone] = useState(proposedMilestone);
+  const milestone = offerMilestone && ticked;
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
@@ -156,19 +164,21 @@ export function AuthoriseForm({
     let body: Record<string, unknown> = {};
     if (kind === 'action') {
       const mine = readEstimateBox(estimate, hoursPerDay);
-      const theirs = subs.filter((s) => (s.copied ? s.on : split)).map((s) => readEstimateBox(s.estimate, hoursPerDay));
+      const theirs = repeats || milestone ? [] : subs.filter((s) => (s.copied ? s.on : split)).map((s) => readEstimateBox(s.estimate, hoursPerDay));
       // The problem is already written next to the box.
       if (mine.error || theirs.some((r) => r.error)) return;
       body = {
         ...who(lead, leadEmail),
         dueOn,
-        plannedStart: repeats ? null : plannedStart || null,
+        plannedStart: repeats || milestone ? null : plannedStart || null,
+        // Always sent for a one-off action, so the proposal's mark is kept or taken off as the box shows.
+        ...(repeats || !offerMilestone ? {} : { isMilestone: milestone }),
         ...(tasks ? { startsAfter: repeats ? [] : links } : {}),
         // Left out when it is as proposed; sent blank, it removes the proposer's.
         ...(description.trim() !== (proposed ?? '') ? { description } : {}),
         // Sent when it differs from the proposal's; null removes the proposer's.
         ...(mine.hours !== proposedHours ? { effortHours: mine.hours } : {}),
-        subtasks: repeats ? [] : subs.filter((s) => (s.copied ? s.on : split)).map((s, i) => ({ title: s.title, ...(theirs[i].hours === null ? {} : { effortHours: theirs[i].hours }), ...(s.description === null ? {} : { description: s.description }), ...who(s.assignee, s.email), dueOn: s.dueOn })),
+        subtasks: repeats || milestone ? [] : subs.filter((s) => (s.copied ? s.on : split)).map((s, i) => ({ title: s.title, ...(theirs[i].hours === null ? {} : { effortHours: theirs[i].hours }), ...(s.description === null ? {} : { description: s.description }), ...who(s.assignee, s.email), dueOn: s.dueOn })),
       };
     } else if (kind === 'question') body = { requesterId: requester };
     else if (kind === 'risk') body = { severity, responsibleId: responsible || null };
@@ -194,9 +204,14 @@ export function AuthoriseForm({
               Repeats {repeats}. The due date is the first copy&apos;s. {REPEATING_LIMITS}
             </p>
           )}
-          <fieldset className="plain-fieldset" disabled={!!repeats} aria-describedby={repeats ? 'authorise-repeats' : undefined}>
-            <PlannedStartField value={repeats ? '' : plannedStart} onChange={setPlannedStart} dueOn={dueOn} warnPast={false} />
-          </fieldset>
+          {!repeats && offerMilestone && <MilestoneField checked={milestone} onChange={setMilestone} />}
+          {milestone && !repeats ? (
+            <NoStartForMilestone />
+          ) : (
+            <fieldset className="plain-fieldset" disabled={!!repeats} aria-describedby={repeats ? 'authorise-repeats' : undefined}>
+              <PlannedStartField value={repeats ? '' : plannedStart} onChange={setPlannedStart} dueOn={dueOn} warnPast={false} />
+            </fieldset>
+          )}
           <label>
             {repeats ? 'First due date' : 'Due date'}
             <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
@@ -209,12 +224,13 @@ export function AuthoriseForm({
           )}
           <EstimateField value={estimate} onChange={setEstimate} hoursPerDay={hoursPerDay} />
           <DescriptionField value={description} onChange={setDescription} hint={proposed ? "It is optional. Clear it to remove the proposer's description." : 'It is optional.'} />
-          {!repeats && names.length > 1 && (
+          {!repeats && milestone && subs.length > 0 && <p className="meta">A milestone has no subtasks, so the subtasks named are not created while it is ticked.</p>}
+          {!repeats && !milestone && names.length > 1 && (
             <label className="check">
               <input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} /> Split into subtasks for the other people named
             </label>
           )}
-          {!repeats && subs.map((s, i) =>
+          {!repeats && !milestone && subs.map((s, i) =>
             !s.copied && !split ? null : s.copied && !s.on ? (
               <label key={i} className="check">
                 <input type="checkbox" checked={false} onChange={() => setSubs(subs.map((x, j) => (j === i ? { ...x, on: true } : x)))} /> Create the subtask “{s.title}”
