@@ -91,6 +91,18 @@ export class HistoryService {
   ) {}
 
   /** Newest first. 404 for anyone who is neither a participant nor an Active grant holder of the project. */
+  /** The project's `project_events` lines (D161): ids and counts in `detail`, never a row's wording; anyone who may view the project sees them. */
+  async projectEvents(user: AuthUser, projectId: string) {
+    const ctx = await this.access.authorize(user, 'project.view', projectId);
+    const { rows } = await this.pool.query(
+      `SELECT e.id, e.kind, e.at, e.detail, e.reason, u.display_name AS actor
+         FROM project_events e LEFT JOIN users u ON u.id = e.actor_id
+        WHERE e.project_id = $1 ORDER BY e.at DESC, e.id DESC`,
+      [ctx.project.id],
+    );
+    return rows.map((r) => ({ id: r.id as string, kind: r.kind as string, at: iso(r.at), detail: r.detail as Record<string, unknown>, reason: (r.reason as string | null) ?? null, actor: (r.actor as string | null) ?? null }));
+  }
+
   async deletions(user: AuthUser, projectId: string): Promise<HistoryLine[]> {
     const ctx = await this.access.authorize(user, 'project.view', projectId);
     const seesReporter = ctx.isAdmin || ctx.roles.some((r) => r === 'pm' || r === 'owner' || r === 'sponsor');

@@ -4,6 +4,7 @@ import { formatWhen } from '../format.ts';
 import { type SourceAddress, sourceHref } from '../proposalLinks.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { HumanProposals } from './HumanProposals.tsx';
+import { ImportBatches } from './ImportBatches.tsx';
 import type { Person } from './AuthoriseForm.tsx';
 
 /** One extraction run of the project, as `GET /projects/:projectId/proposal-runs` lists it. */
@@ -84,6 +85,7 @@ export function ProjectProposals({
           </>
         )}
       </section>
+      <ImportBatches projectId={projectId} people={people} />
       <HumanProposals projectId={projectId} canPropose={canPropose} canReview={canReview} people={people} meId={meId} focusId={focusId} />
     </>
   );

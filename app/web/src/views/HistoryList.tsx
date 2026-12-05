@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError } from '../api.ts';
+import { ApiError, api } from '../api.ts';
+import { eventLine } from '../imports.ts';
 import { formatDay } from '../format.ts';
 import { RestoreAction } from './DeleteRestore.tsx';
 import { type HistoryLine, historyLineText, historyLineTitle, listDeletions } from '../history.ts';
@@ -50,6 +51,31 @@ export function DeletionsList({ projectId }: { projectId: string }) {
           })}
         </ul>
       )}
+    </>
+  );
+}
+
+interface ProjectEvent { id: string; kind: string; at: string; detail: Record<string, unknown>; reason: string | null; actor: string | null }
+
+/** "Imports": the project's import lines (an import, its corrections and withdrawals, the window closing). Nothing shows when there are none. */
+export function ProjectEventsList({ projectId }: { projectId: string }) {
+  const [events, setEvents] = useState<ProjectEvent[] | null>(null);
+  useEffect(() => {
+    let stale = false;
+    api.get<{ events: ProjectEvent[] }>(`/projects/${projectId}/history/events`).then((r) => !stale && setEvents(r.events), () => !stale && setEvents(null));
+    return () => {
+      stale = true;
+    };
+  }, [projectId]);
+  if (!events || events.length === 0) return null;
+  return (
+    <>
+      <h3 id="project-events-heading">Imports and corrections</h3>
+      <ul className="plain" aria-labelledby="project-events-heading">
+        {events.map((e) => (
+          <li key={e.id}>{formatDay(e.at)} — {eventLine(e)}</li>
+        ))}
+      </ul>
     </>
   );
 }

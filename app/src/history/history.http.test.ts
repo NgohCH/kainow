@@ -377,5 +377,13 @@ describe('project history and Inspect Deleted Content', { skip: SKIP_NO_DB }, ()
     assert.equal(await count(`SELECT count(*) AS n FROM audit_events WHERE action = 'deleted.inspected'`), 0);
   });
 
+  test('the project events (imports and their corrections) are listed newest first for anyone who can view the project', async () => {
+    await t.pool.query(`INSERT INTO project_events (id, project_id, kind, detail, actor_id, at, reason) VALUES ($1, $2, 'import', $3, $4, '2026-11-09T02:00:00Z', NULL), ($5, $2, 'import_row_withdrawn', '{"line":3}', $4, '2026-11-09T03:00:00Z', 'Typo')`, [uuidv7(), project, JSON.stringify({ fileName: 'tasks.xlsx', rows: 4 }), ids.pm, uuidv7()]);
+    const { events } = await ok(ada.request('GET', `/projects/${project}/history/events`));
+    assert.deepEqual(events.map((e: any) => [e.kind, e.actor, e.reason]), [['import_row_withdrawn', 'pm', 'Typo'], ['import', 'pm', null]]);
+    assert.equal(events[1].detail.fileName, 'tasks.xlsx');
+    assert.equal((await (await t.signIn('outsider@example.org')).request('GET', `/projects/${project}/history/events`)).status, 404);
+  });
+
   const count = async (sql: string, params: unknown[] = []) => Number((await t.pool.query(sql, params)).rows[0].n);
 });

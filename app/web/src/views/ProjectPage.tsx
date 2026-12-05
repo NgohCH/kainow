@@ -65,7 +65,7 @@ import { ProjectFigures, type DashboardState, useProjectDashboard } from './Proj
 import { Timeline } from './Timeline.tsx';
 import type { Prefs } from '../prefs.ts';
 import { DeletionDelegationPanel } from './DeleteRestore.tsx';
-import { DeletionsList } from './HistoryList.tsx';
+import { DeletionsList, ProjectEventsList } from './HistoryList.tsx';
 import { CopiesAwaitingList, HeldForReviewList } from './HeldReview.tsx';
 import { type Act, ArchivePanel, DepartmentMove, GrantsSection, HandoverForm, HoldActions } from './ProjectAccessPanels.tsx';
 import { Announcements } from './Announcements.tsx';
@@ -676,6 +676,7 @@ function Overview({ project, act, contentAllowed }: { project: Project; act: Act
             </li>
           ))}
         </ul>
+        <ProjectEventsList projectId={project.id} />
         <DeletionsList projectId={project.id} />
         <h3>Status changes</h3>
         {project.transitions.length === 0 ? (

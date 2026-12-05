@@ -37,6 +37,7 @@ import { type ProposalRef, proposalHref, taskHref } from '../taskPage.ts';
 import { flagSentence, mayDeleteRecord } from '../history.ts';
 import type { ProjectRole, ProjectStatus } from '../projects.ts';
 import { DeleteAction } from './DeleteRestore.tsx';
+import { ImportEntry } from './ImportTasks.tsx';
 import { QuarantineBar } from './ReportSecret.tsx';
 import { Assignee, type Person, who } from './AuthoriseForm.tsx';
 import { ModeLabel } from './ProjectCalendar.tsx';
@@ -445,6 +446,7 @@ export function Work({
       </section>
       <section aria-labelledby="tasks-heading" className="box">
         <h2 id="tasks-heading" className="box-title">Tasks</h2>
+        <ImportEntry projectId={projectId} roles={roles} />
         <ExportControls projectId={projectId} kind="tasks" policy={policy} onSaved={exported} />
         {records.tasks.length > 0 && (
           <div className="table-filters work-view">

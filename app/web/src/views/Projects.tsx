@@ -1,3 +1,4 @@
+import { IMPORT_NOTICE_NEW } from '../imports.ts';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api, type AdminProjectRow, type Department, type Project, type ProjectSummary } from '../api.ts';
 import { go } from '../App.tsx';
@@ -446,6 +447,7 @@ function NewProject({ onCreated }: { onCreated: (p: Project) => void }) {
         </div>
         {departments.length === 0 && <p className="warn">No departments yet. An administrator adds them under Departments.</p>}
         {error && <p role="alert" className="error">{error}</p>}
+        {!isParent && <p><strong>Importing tasks.</strong> {IMPORT_NOTICE_NEW}</p>}
         <button className="primary" disabled={busy}>Create project</button>
         <p className="meta">
           {isParent

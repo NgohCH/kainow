@@ -44,6 +44,8 @@ interface Proposal {
   startsAfter?: string[] | null;
   /** The proposer's estimate in hours (D160). */
   effortHours?: number | null;
+  /** Set on a row imported from a task list: it is reviewed with its batch, not here (D161). */
+  importBatchId?: string | null;
 }
 
 const KIND_LABEL: Record<Kind, string> = { action: 'Action', decision: 'Decision', question: 'Question', risk: 'Risk' };
@@ -80,7 +82,7 @@ export function HumanProposals({
   const { requests, reload: reloadRequests } = useRequests(projectId);
 
   const load = useCallback(() => {
-    api.get<{ proposals: Proposal[] }>(`/projects/${projectId}/proposals`).then((r) => setProposals(r.proposals), (e: Error) => setError(e.message));
+    api.get<{ proposals: Proposal[] }>(`/projects/${projectId}/proposals`).then((r) => setProposals(r.proposals.filter((p) => !p.importBatchId)), (e: Error) => setError(e.message));
     api.get<{ tasks: PickerTask[]; hoursPerDay?: number }>(`/projects/${projectId}/records`).then((r) => { setTasks(r.tasks); setHoursPerDay(r.hoursPerDay ?? 8); }, () => setTasks([]));
     reloadRequests();
   }, [projectId, reloadRequests]);
