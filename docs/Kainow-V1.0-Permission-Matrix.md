@@ -58,6 +58,10 @@ Required-role vacancy on an Active project flags accountability and blocks new a
 | Active/Deferred → Closed | O/S; PM while an O/S delegation of closure is current (D72) | Explicit outcome and all required work/question/risk dispositions; D07/O11. Under D72 the PM records dispositions, submits cancellations, offers risk hand-overs, chooses the outcome and closes; cancellations, final risk acceptance and acceptance of handed-over risks stay O/S acts; O/S notified when the PM closes. |
 | Planned → Closed (Abandoned) | O/S | Recorded reason. |
 | Closed → Active | O/S | New stage period; deadline review, membership/role checks; no EA-only authority. |
+| Record a lesson learned; change or delete own (D165) | Participant | Planned, Active or Deferred, and for 30 days after closing; not Draft, not archived. External partners included. |
+| Delete another person's lesson (D165) | PM or DPM | Reason; same states as recording. |
+| Pass lessons on to future projects of the same type, or stop passing them on (D165) | PM or O/S, never an external partner | Any state. The project must have a type. Shown on the New project form with the project's name only: no links, no people. Changing a passed-on lesson stops passing it on. |
+| See lessons passed on from earlier projects of a type (D165) | Anyone who may create a project | New project form only; external partners never. |
 | Manage stage/substage while Active | PM | No implied task completion, approval or status transition. |
 | Archive/unarchive project | PM or O/S; configured automatic archive | Only Closed projects; default archive after12 months. Unarchive changes navigation only, stays Closed/read-only; Q04. |
 | Draft/submit own proposal | Participant | Human or AI origin explicit; Draft permits drafts, Planned permits authorisation. |

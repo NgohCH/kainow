@@ -689,6 +689,10 @@ const TABLES: TableDef[] = [
   { table: 'project_stage_changes', project: `t.project_id ${P}`, text: ['reason'], json: ['previous', 'next'] },
   { table: 'holidays', project: `t.project_id ${P}`, text: ['name'] },
   { table: 'closure_delegations', project: `t.project_id ${P}`, text: ['reason'] },
+  // Lessons learned (D165, 0061): a lesson's text, and a reason given for deleting one. A passed-on lesson's text is
+  // shown on the New project page, so cleaning it here cleans it there too.
+  { table: 'lessons', project: `t.project_id ${P}`, text: ['text'] },
+  { table: 'lesson_events', project: `t.project_id ${P}`, text: ['reason'] },
   // AI configuration (sub-project 6). Connections belong to a project; their events and the project limit events
   // carry reasons typed by a manager. The catalogue (ai_models, ai_model_events) is organisation-level: NO_USER_TEXT.
   { table: 'ai_connections', project: `t.project_id ${P}`, text: ['label'] },
@@ -1039,6 +1043,9 @@ export const NO_USER_TEXT: Readonly<Record<string, string>> = {
   'change_requests.status': ENUM,
   'change_requests.target_kind': ENUM,
   'closure_dispositions.disposition': ENUM,
+  'lessons.kind': ENUM,
+  'lessons.link_kind': ENUM,
+  'lesson_events.kind': ENUM,
   'closure_dispositions.record_kind': ENUM,
   'decisions.status': ENUM,
   'departments.name': 'departments have no project scope (spec 7.4)',

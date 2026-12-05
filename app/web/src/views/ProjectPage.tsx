@@ -67,6 +67,7 @@ import { Timeline } from './Timeline.tsx';
 import type { Prefs } from '../prefs.ts';
 import { DeletionDelegationPanel } from './DeleteRestore.tsx';
 import { DeletionsList } from './HistoryList.tsx';
+import { LessonsSection } from './Lessons.tsx';
 import { CopiesAwaitingList, HeldForReviewList } from './HeldReview.tsx';
 import { type Act, ArchivePanel, DepartmentMove, GrantsSection, HandoverForm, HoldActions } from './ProjectAccessPanels.tsx';
 import { Announcements } from './Announcements.tsx';
@@ -641,6 +642,8 @@ function Overview({ project, act, contentAllowed }: { project: Project; act: Act
           {closure?.delegation && <p className="meta">{closure.delegation.pm} may close this project. Allowed by {closure.delegation.by}: {closure.delegation.reason}</p>}
         </section>
       )}
+
+      {contentAllowed && project.status !== 'draft' && <LessonsSection project={project} />}
 
       <DeletionDelegationPanel project={project} act={act} />
 
