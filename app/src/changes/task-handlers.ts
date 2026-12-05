@@ -10,6 +10,7 @@ import { readEffortHours } from '../records/estimate';
 import { MILESTONE_NO_SUBTASKS, checkMilestone, readMilestone } from '../records/milestone';
 import { readTaskDescription } from '../records/task-description';
 import { checkStartBeforeDue, readPlannedStart, readStartLinks, setStartLinks } from '../forecast/links';
+import { REPEATING_NOT_MILESTONE, REPEATING_NO_START_LINKS, REPEATING_NO_SUBTASKS } from '../series/rules';
 import { type ChangeHandler, type Row, decidedBy, dryRun } from './handlers';
 import { checkReplacementDate } from './rules';
 
@@ -82,6 +83,8 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
         }
         if (target.depth >= 2) throw new ConflictException(TOO_DEEP);
         if (target.is_milestone) throw new ConflictException(MILESTONE_NO_SUBTASKS);
+        // A copy of a repeating task (D163) is kept as simple as its series (spec §8).
+        if (target.series_id) throw new ConflictException(REPEATING_NO_SUBTASKS);
         const who = assigneePart(add);
         if (Object.keys(who).length === 0) throw new BadRequestException('Name the assignee of the subtask.');
         const description = readTaskDescription(add.description);
@@ -135,6 +138,7 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
       const milestone = readMilestone(terms.milestone);
       if (milestone !== undefined && milestone !== !!target.is_milestone) out.milestone = milestone;
       if (out.milestone === true && target.shared_item_id) throw new ConflictException(SHARED_NOT_MILESTONE);
+      if (out.milestone === true && target.series_id) throw new ConflictException(REPEATING_NOT_MILESTONE);
       checkMilestone({
         isMilestone: 'milestone' in out ? (out.milestone as boolean) : !!target.is_milestone,
         depth: target.depth as number,
@@ -149,6 +153,7 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
       // The whole list of tasks it starts after; checked now as it would be written (limit, project, loop).
       if (terms.startsAfter !== undefined) {
         const startsAfter = readStartLinks(terms.startsAfter);
+        if (startsAfter.length > 0 && target.series_id) throw new ConflictException(REPEATING_NO_START_LINKS);
         const diff = await dryRun(c, () => setStartLinks(c, ctx, target.id as string, startsAfter, user.id, at));
         if (diff.added.length > 0 || diff.removed.length > 0) out.startsAfter = startsAfter;
       }
@@ -189,6 +194,7 @@ export function taskHandlers(deps: { records: RecordsService }): ChangeHandler[]
       const milestone = typeof terms.milestone === 'boolean' ? terms.milestone : milestoneBefore;
       if (milestone !== milestoneBefore) detail.milestone = { from: milestoneBefore, to: milestone };
       if (milestone && !milestoneBefore && target.shared_item_id) throw new ConflictException(SHARED_NOT_MILESTONE);
+      if (milestone && !milestoneBefore && target.series_id) throw new ConflictException(REPEATING_NOT_MILESTONE);
       const effortBefore = (target.effortHours ?? null) as number | null;
       const effortHours = terms.effortHours === undefined ? effortBefore : (terms.effortHours as number | null);
       if (effortHours !== effortBefore) detail.effortHours = { from: effortBefore, to: effortHours };

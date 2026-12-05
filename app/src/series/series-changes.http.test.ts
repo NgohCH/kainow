@@ -71,6 +71,30 @@ describe('Repeating tasks: changing and stopping a series (D163)', { skip: SKIP_
     ]);
   });
 
+  test('a copy of a repeating task cannot be made a milestone, given a subtask or given tasks to start after (spec §8); other changes go through', async () => {
+    const copy = (await t.pool.query(`SELECT id FROM tasks WHERE series_id = $1`, [seriesId])).rows[0].id as string;
+    const other = uuidv7();
+    await t.pool.query(
+      `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, due_on, status, authorised_by, authorised_at) VALUES ($1, $2, NULL, 0, 'Other task', $3, '2026-11-20', 'not_started', $4, now())`,
+      [other, projectId, ids.ann, ids.owner],
+    );
+    const amend = (terms: Record<string, unknown>) =>
+      owner.request('POST', `/projects/${projectId}/changes`, { kind: 'amend_task', targetKind: 'task', targetId: copy, terms: { ...terms, reason: 'Try it' }, reason: 'Try it', approve: true });
+    for (const [terms, message] of [
+      [{ milestone: true }, "A repeating task can't be a milestone."],
+      [{ addSubtask: { title: 'Part', assigneeId: ids.bob, dueOn: '2026-11-13' } }, "A repeating task can't have subtasks."],
+      [{ startsAfter: [other] }, "A repeating task can't start after other tasks."],
+    ] as const) {
+      const r = await amend(terms);
+      assert.deepEqual([r.status, r.body.message], [409, message], JSON.stringify(terms));
+    }
+    const fine = await amend({ dueOn: '2026-11-17' });
+    assert.equal(fine.status, 201, JSON.stringify(fine.body));
+    const after = (await t.pool.query(`SELECT is_milestone, to_char(due_on, 'YYYY-MM-DD') AS due FROM tasks WHERE id = $1`, [copy])).rows[0];
+    assert.deepEqual([after.is_milestone, after.due], [false, '2026-11-17']);
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM tasks WHERE parent_id = $1`, [copy])).rows[0].n, 0);
+  });
+
   test('amend_series changes the rule, end and lead time; the until end is held to 104 copies', async () => {
     const tooMany = await change(owner, 'amend_series', { recurrence: { rule: { every: 'working_days', n: 1 }, end: { until: '2027-12-31' } }, reason: 'Daily now' });
     assert.deepEqual([tooMany.status, tooMany.body.message], [400, 'A repeating task can make at most 104 copies. Choose an earlier end date.']);
@@ -174,6 +198,8 @@ describe('Repeating tasks: changing and stopping a series (D163)', { skip: SKIP_
       const a = await owner.request('POST', `/proposals/${p.body.proposal.id}/authorise`, { assigneeId: ids.ann, dueOn: '2026-12-01' });
       assert.equal(a.status, 201, JSON.stringify(a.body));
       seriesId = a.body.record.id;
+      // Its history is read in time order: the change comes after the creation, never in the same moment.
+      t.clock.advanceSeconds(60);
       const stored = (await t.pool.query(`SELECT rule::text AS r FROM task_series WHERE id = $1`, [seriesId])).rows[0].r as string;
       assert.ok(!stored.startsWith('{"every"'), `jsonb reorders the keys: ${stored}`);
       const same = await change(owner, 'amend_series', { recurrence, reason: 'No change' });
