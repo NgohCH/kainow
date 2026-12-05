@@ -183,13 +183,15 @@ describe('protective read-only mode in the API', { skip: SKIP_NO_DB }, () => {
     assert.ok(routes.length > 150, `found ${routes.length} routes`);
     const unsafe = routes.filter((r) => !['GET', 'HEAD', 'OPTIONS'].includes(r.method));
     assert.ok(!unsafe.some((r) => r.method === 'ALL'), 'no @All route');
-    // The allow-list is exactly sign-in, sign-out, Resume, the release check and cancelling an update (M7).
+    // The allow-list is exactly sign-in, sign-out, staying signed in, Resume, the release check and cancelling an update (M7).
     assert.deepEqual(unsafe.filter((r) => r.allowed).map((r) => `${r.method} ${r.path}`).sort(), [
       'POST /admin/operations/resume',
       // Cancelling an approved update stays possible while the mode is on (M7).
       'POST /admin/updates/:id/cancel',
       // The release check runs in protective mode too, recording what it finds and sending release_available (10b spec 6.2, amended).
       'POST /admin/updates/check',
+      // Activity only keeps the session from idling out (D67, D166 item 1); a read-only spell must not sign people out.
+      'POST /auth/activity',
       'POST /auth/logout',
       'POST /auth/logout-all',
       'POST /auth/oidc/link-code',
