@@ -126,7 +126,7 @@ export function signInRule(i: { microsoft: SignInConnection; google: SignInConne
   const values: Value[] = [
     { label: 'Microsoft', value: CONNECTION_STATE_WORDS[i.microsoft] },
     { label: 'Google', value: CONNECTION_STATE_WORDS[i.google] },
-    { label: 'Outside members', value: i.outsideMembersAllowed ? 'Allowed' : 'Not allowed' },
+    { label: 'External partners', value: i.outsideMembersAllowed ? 'Allowed' : 'Not allowed' },
   ];
   if (i.microsoft === 'failing' || i.google === 'failing') {
     return make('signIn', 'failing', values, 'A saved sign-in connection cannot be used. Open the page to see which.');

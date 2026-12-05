@@ -130,7 +130,7 @@ describe('authorising proposals into records', { skip: SKIP_NO_DB }, () => {
 
   test('assigning a task to an outside address invites them as Member when the switch is On, and is refused when Off', async () => {
     const off = await authorise(owner, 'action', { inviteEmail: 'lee@partnerco.example', dueOn: '2026-11-20' });
-    assert.deepEqual([off.status, off.body.message], [400, 'That address is not in an eligible organisation domain. Outside members are not allowed in this organisation.']);
+    assert.deepEqual([off.status, off.body.message], [400, 'That address is not in an eligible organisation domain. External partners are not allowed in this organisation.']);
     assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM users WHERE email = 'lee@partnerco.example'`)).rows[0].n, 0, 'no account is made');
     assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM invitations WHERE email = 'lee@partnerco.example'`)).rows[0].n, 0);
     await t.pool.query(`UPDATE sign_in_settings SET outside_members_allowed = true`);

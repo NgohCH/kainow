@@ -206,7 +206,7 @@ export class SetupService {
   private async recipient(c: PoolClient, email: string, displayName: string | null, at: Date, carried: Prior | undefined): Promise<Recipient> {
     const existing = (await c.query(`SELECT id, role, status FROM users WHERE email = $1 FOR UPDATE`, [email])).rows[0];
     if (existing) {
-      // An outside member can never become an Enterprise Administrator (spec 4.2).
+      // An external partner can never become an Enterprise Administrator (spec 4.2).
       await assertNotOutside(c, existing.id as string);
       await c.query(
         `UPDATE users SET status = CASE WHEN status = 'disabled' THEN 'invited' ELSE status END,

@@ -35,7 +35,7 @@ export interface MenuContext {
   maintainer: boolean;
   reviewer: boolean;
   reviewCount: number;
-  /** An outside member sees Work and their projects only (spec 4.4), whatever else the context says. */
+  /** An external partner sees Work and their projects only (spec 4.4), whatever else the context says. */
   outside?: boolean;
   /** The person's current projects (menuProjects); left out, or none, and the group is not shown. */
   projects?: { items: MenuItem[]; more: boolean };

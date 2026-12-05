@@ -38,7 +38,7 @@ Before the project can leave Draft it needs:
 You may invite Members and Deputies; so may the Owner and the Sponsors. The Owner is appointed by an Enterprise Administrator; a Sponsor by an Administrator or the Owner. Ask them early.
 
 > **Kainow says:** "That address is not in an eligible organisation domain."\
-> **Why:** only people at your organisation's email domains can be invited, unless an Enterprise Administrator allows outside members (see [People and roles](15-people-and-roles.md#outside-members)).\
+> **Why:** only people at your organisation's email domains can be invited, unless an Enterprise Administrator allows external partners (see [People and roles](15-people-and-roles.md#external-partners)).\
 > **Who can help:** an Enterprise Administrator, who keeps the list of domains.
 
 > **Kainow says:** "With seven or more people, the Project Manager, Owner and Sponsors must be different people."\

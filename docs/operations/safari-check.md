@@ -132,10 +132,10 @@ This part needs an installation where an Administrator has set up **Microsoft** 
 |---|---|---|---|
 | C2-1 | Open the installation's address. | The organisation's logo and name, **Sign in with Microsoft**, and **Sign in with Google** if it is set up. | |
 | C2-2 | Tap **Sign in with Microsoft** and sign in with a staff account of the organisation. | Microsoft's own sign-in page, then back in Kainow on Home, signed in. No loop back to the sign-in page. | |
-| C2-3 | Sign out. As an outside member invited to a project, tap **Sign in with Google** (or Microsoft with an account from another organisation) and sign in. | Google's page, then Kainow: the first time, the invitation to accept and the reminder to turn on 2-step verification; afterwards, Home. | |
-| C2-4 | Open the project's **People** tab. | The outside member's name with **Outside** and the domain of their address. | |
+| C2-3 | Sign out. As an external partner invited to a project, tap **Sign in with Google** (or Microsoft with an account from another organisation) and sign in. | Google's page, then Kainow: the first time, the invitation to accept and the reminder to turn on 2-step verification; afterwards, Home. | |
+| C2-4 | Open the project's **People** tab. | The external partner's name with **External Partner** and the domain of their address. | |
 
-The automated browser run (`tests/browsers/smoke.mjs` with `KAINOW_FAKE_PROVIDER`, WebKit included) already walks the outside-member steps with a stand-in provider; this part checks that real sign-in works in Safari itself.
+The automated browser run (`tests/browsers/smoke.mjs` with `KAINOW_FAKE_PROVIDER`, WebKit included) already walks the external-partner steps with a stand-in provider; this part checks that real sign-in works in Safari itself.
 
 ## Part D. The result to send back
 

@@ -15,9 +15,9 @@ test('connectionState: Set up, Not set up, Failing', () => {
 });
 
 test('switchOffSummary says who keeps their place and what stops working', () => {
-  assert.equal(switchOffSummary({ activeOrScheduled: 0, openInvitations: 0 }), '0 outside members keep their place; 0 open invitations will stop working.');
-  assert.equal(switchOffSummary({ activeOrScheduled: 1, openInvitations: 1 }), '1 outside member keeps their place; 1 open invitation will stop working.');
-  assert.equal(switchOffSummary({ activeOrScheduled: 4, openInvitations: 2 }), '4 outside members keep their place; 2 open invitations will stop working.');
+  assert.equal(switchOffSummary({ activeOrScheduled: 0, openInvitations: 0 }), '0 external partners keep their place; 0 open invitations will stop working.');
+  assert.equal(switchOffSummary({ activeOrScheduled: 1, openInvitations: 1 }), '1 external partner keeps their place; 1 open invitation will stop working.');
+  assert.equal(switchOffSummary({ activeOrScheduled: 4, openInvitations: 2 }), '4 external partners keep their place; 2 open invitations will stop working.');
 });
 
 test('testReturn reads the result a test sign-in left in the address', () => {

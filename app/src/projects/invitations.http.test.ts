@@ -31,7 +31,7 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
   test('an invitation goes only to an eligible domain, and its link reaches the invitee', async () => {
     const bad = await invite({ email: 'someone@outside.example.net' });
     assert.equal(bad.status, 400);
-    assert.equal(bad.body.message, 'That address is not in an eligible organisation domain. Outside members are not allowed in this organisation.');
+    assert.equal(bad.body.message, 'That address is not in an eligible organisation domain. External partners are not allowed in this organisation.');
     assert.deepEqual(await t.outbox('someone@outside.example.net'), [], 'a refused invitation leaves no outbox row');
     const made = await invite({ email: 'Lee@EXAMPLE.com' });
     assert.equal(made.status, 201);
@@ -185,7 +185,7 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
     assert.equal((await invite({ email: 'y@example.com' })).status, 403);
   });
 
-  describe('outside members (spec 5)', () => {
+  describe('external partners (spec 5)', () => {
     const allow = (on: boolean) => t.pool.query(`UPDATE sign_in_settings SET outside_members_allowed = $1`, [on]);
     // Outside accounts have no emailed code, so the session is made while the account is briefly marked as an organisation one.
     const signInOutsider = async (email: string) => {
@@ -198,7 +198,7 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
 
     test('inviting partnerco.example as Member is refused with the switch Off and accepted with it On', async () => {
       const off = await invite({ email: 'lee@partnerco.example' });
-      assert.deepEqual([off.status, off.body.message], [400, 'That address is not in an eligible organisation domain. Outside members are not allowed in this organisation.']);
+      assert.deepEqual([off.status, off.body.message], [400, 'That address is not in an eligible organisation domain. External partners are not allowed in this organisation.']);
       assert.deepEqual(await t.outbox('lee@partnerco.example'), []);
       await allow(true);
       const on = await invite({ email: 'lee@partnerco.example' });
@@ -206,10 +206,10 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
       assert.equal((await t.outbox('lee@partnerco.example')).length, 1);
     });
 
-    test('inviting an outsider as deputy_pm is refused with "Outside members can only be Members."', async () => {
+    test('inviting an outsider as deputy_pm is refused with "External partners can only be Members."', async () => {
       await allow(true);
       const r = await invite({ email: 'lee@partnerco.example', role: 'deputy_pm' });
-      assert.deepEqual([r.status, r.body.message], [400, 'Outside members can only be Members.']);
+      assert.deepEqual([r.status, r.body.message], [400, 'External partners can only be Members.']);
       assert.deepEqual(await t.outbox('lee@partnerco.example'), []);
     });
 
@@ -236,7 +236,7 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
       const made = await invite({ email: 'lee@partnerco.example' });
       await allow(false);
       const r = await pm.request('POST', `/invitations/${made.body.invitation.id}/resend`);
-      assert.deepEqual([r.status, r.body.message], [400, 'That address is not in an eligible organisation domain. Outside members are not allowed in this organisation.']);
+      assert.deepEqual([r.status, r.body.message], [400, 'That address is not in an eligible organisation domain. External partners are not allowed in this organisation.']);
       assert.equal((await t.outbox('lee@partnerco.example')).length, 1, 'nothing more was sent');
     });
 
@@ -259,7 +259,7 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
       await t.pool.query(`INSERT INTO eligible_domains (id, domain, added_by, added_at) VALUES ($1, 'newdomain.example', $2, now())`, [uuidv7(), pm.userId]);
       await allow(true);
       const r = await invite({ email: 'ola@newdomain.example', role: 'deputy_pm' });
-      assert.deepEqual([r.status, r.body.message], [400, 'Outside members can only be Members.']);
+      assert.deepEqual([r.status, r.body.message], [400, 'External partners can only be Members.']);
       // An organisation account whose domain was removed is still an organisation person: no switch needed.
       await seedUser(t.pool, 'old@gone.example');
       await allow(false);
@@ -276,7 +276,7 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
       // The role is no longer Member.
       await t.pool.query(`UPDATE invitations SET role = 'deputy_pm' WHERE email = 'lee@partnerco.example'`);
       const wrongRole = await accept(lee, token);
-      assert.deepEqual([wrongRole.status, wrongRole.body.message], [409, 'Outside members can only be Members.']);
+      assert.deepEqual([wrongRole.status, wrongRole.body.message], [409, 'External partners can only be Members.']);
       await t.pool.query(`UPDATE invitations SET role = 'member' WHERE email = 'lee@partnerco.example'`);
       // A disabled account.
       await t.pool.query(`UPDATE users SET status = 'disabled' WHERE email = 'lee@partnerco.example'`);

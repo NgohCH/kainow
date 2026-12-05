@@ -10,23 +10,23 @@ test('a person from the organisation is the name alone', () => {
   assert.equal(personSpokenName({ displayName: 'Ada Lim', outside: false, outsideDomain: null }), 'Ada Lim');
 });
 
-test('an outside member carries Outside and the domain, in text', () => {
-  assert.equal(personLabel(jane), 'Jane Tan · Outside · partnerco.example');
-  assert.equal(personSpokenName(jane), 'Jane Tan, outside member, partnerco.example');
-  assert.equal(personLabel({ displayName: 'Jane Tan', outside: true, outsideDomain: null }), 'Jane Tan · Outside');
-  assert.equal(personSpokenName({ displayName: 'Jane Tan', outside: true, outsideDomain: null }), 'Jane Tan, outside member');
+test('an external partner carries External Partner and the domain, in text', () => {
+  assert.equal(personLabel(jane), 'Jane Tan · External Partner · partnerco.example');
+  assert.equal(personSpokenName(jane), 'Jane Tan, external partner, partnerco.example');
+  assert.equal(personLabel({ displayName: 'Jane Tan', outside: true, outsideDomain: null }), 'Jane Tan · External Partner');
+  assert.equal(personSpokenName({ displayName: 'Jane Tan', outside: true, outsideDomain: null }), 'Jane Tan, external partner');
 });
 
 test('the mark alone, beside a quoted name or a stored location, reads as the full label does', () => {
-  assert.deepEqual(outsideTag(jane), { text: 'Outside · partnerco.example', spoken: 'outside member, partnerco.example' });
-  assert.deepEqual(outsideTag({ outside: true, outsideDomain: null }), { text: 'Outside', spoken: 'outside member' });
+  assert.deepEqual(outsideTag(jane), { text: 'External Partner · partnerco.example', spoken: 'external partner, partnerco.example' });
+  assert.deepEqual(outsideTag({ outside: true, outsideDomain: null }), { text: 'External Partner', spoken: 'external partner' });
   assert.equal(outsideTag({ outside: false, outsideDomain: null }), null);
   assert.equal(outsideTag({}), null);
 });
 
 test('a leadership card or grant names its person through sibling keys', () => {
   const card = { projectManager: 'Jane Tan', projectManagerOutside: true, projectManagerOutsideDomain: 'partnerco.example' };
-  assert.equal(personLabel(markOfField(card, 'projectManager')), 'Jane Tan · Outside · partnerco.example');
+  assert.equal(personLabel(markOfField(card, 'projectManager')), 'Jane Tan · External Partner · partnerco.example');
   assert.equal(personLabel(markOfField({ userName: 'Ada Lim', userNameOutside: false, userNameOutsideDomain: null }, 'userName')), 'Ada Lim');
 });
 
@@ -36,8 +36,8 @@ test('a plain-string name takes its mark from the sibling keys', () => {
   assert.deepEqual(markOfField({ by: 'Ada' }, 'by'), { displayName: 'Ada', outside: false, outsideDomain: null });
 });
 
-test('the sharing notice states the fact, and shows only when the project includes outside members', () => {
-  assert.equal(SHARING_NOTICE.lead, 'This project includes outside members.');
+test('the sharing notice states the fact, and shows only when the project includes external partners', () => {
+  assert.equal(SHARING_NOTICE.lead, 'This project includes external partners.');
   assert.equal(SHARING_NOTICE.body, 'People from other organisations will be able to read this. Choose Restricted if they should not.');
   assert.equal(showSharingNotice({ includesOutsideMembers: true }), true);
   assert.equal(showSharingNotice({ includesOutsideMembers: false }), false);
@@ -52,7 +52,7 @@ test('the phone check reads as the provider reported it', () => {
 
 test('the invite form offers only Member for an outside address, and says so before sending', () => {
   assert.equal(OUTSIDE_INVITE_NOTICE.lead, 'This person is outside your organisation.');
-  assert.equal(OUTSIDE_INVITE_NOTICE.body, 'They will join as an outside Member: they see this project like any Member and nothing else in Kainow.');
+  assert.equal(OUTSIDE_INVITE_NOTICE.body, 'They will join as an external partner: they see this project like any Member and nothing else in Kainow.');
   const roles = ['member', 'deputy_pm', 'sponsor'] as const;
   assert.deepEqual(rolesFor(roles, { outside: true, allowed: true }), ['member']);
   assert.deepEqual(rolesFor(roles, { outside: false, allowed: true }), ['member', 'deputy_pm', 'sponsor']);

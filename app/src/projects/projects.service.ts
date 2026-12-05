@@ -251,7 +251,7 @@ export class ProjectsService {
 
   /** Later projects are created by eligible existing users; eligibility is checked again now (V1.0 D01). */
   async assertMayCreate(user: AuthUser): Promise<void> {
-    if (user.outside) throw new ForbiddenException('Outside members cannot create projects.');
+    if (user.outside) throw new ForbiddenException('External partners cannot create projects.');
     if (user.role !== 'enterprise_administrator' && !(await this.org.isEligible(user.email))) {
       throw new ForbiddenException('Your email domain is no longer eligible; ask an Administrator.');
     }

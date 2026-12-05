@@ -118,7 +118,7 @@ describe('sign-in settings over HTTP', { skip: SKIP_NO_DB }, () => {
     assert.equal((await rows(`SELECT microsoft_secret_ciphertext FROM sign_in_settings`))[0].microsoft_secret_ciphertext, null);
   });
 
-  test('Allow outside members On is refused until Google or Microsoft-with-others is set up', async () => {
+  test('Allow external partners On is refused until Google or Microsoft-with-others is set up', async () => {
     const on = () => admin.request('PUT', '/admin/outside-members', { allowed: true, reason: 'Partners join projects' });
     let r = await on();
     assert.equal(r.status, 409);
@@ -140,7 +140,7 @@ describe('sign-in settings over HTTP', { skip: SKIP_NO_DB }, () => {
     assert.equal((await admin.request('PUT', '/admin/outside-members', { allowed: true, reason })).status, 409);
   });
 
-  test('removing the last outsider-capable connection is refused while outside members are allowed', async () => {
+  test('removing the last outsider-capable connection is refused while external partners are allowed', async () => {
     await setUpMicrosoft(true);
     await setUpGoogle();
     assert.equal((await admin.request('PUT', '/admin/outside-members', { allowed: true, reason })).status, 200);

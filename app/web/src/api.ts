@@ -189,7 +189,7 @@ export interface User {
   email: string;
   displayName: string;
   role: string;
-  /** True for an outside member (an account made for an address outside the approved domains). */
+  /** True for an external partner (an account made for an address outside the approved domains). */
   outside?: boolean;
 }
 
@@ -445,7 +445,7 @@ export interface Transition {
 }
 
 export interface Project {
-  /** At least one outside member is Scheduled or Active, or an invitation to one is open (spec 4.6). */
+  /** At least one external partner is Scheduled or Active, or an invitation to one is open (spec 4.6). */
   includesOutsideMembers?: boolean;
   /** Where it was copied from (D140): named only to someone who may open the original. */
   copiedFrom?: { id: string; name: string } | { hidden: true } | null;

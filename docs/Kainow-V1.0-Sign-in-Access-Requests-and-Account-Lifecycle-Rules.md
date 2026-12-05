@@ -22,7 +22,7 @@ It resolves three earlier open matters:
 - Passwordless sign-in only, using an approved method that verifies control of the invited email address.
 - Do not create or store a Kainow account password.
 - Eligibility requires the approved organisational domain rules and explicit invitation. Domain matching alone does not create access.
-- Invitations to the organisation's own people remain limited to the approved domains. **Outside members (D147, D148):** while "Allow outside members" (C123) is On, a Project Manager, Owner or Sponsor may invite any address as an outside Member. Outside members may hold only the Member role. The account's outside mark, set when the account is made, decides which rules apply, not the domain list (§2.4).
+- Invitations to the organisation's own people remain limited to the approved domains. **External partners (D147, D148):** while "Allow external partners" (C123) is On, a Project Manager, Owner or Sponsor may invite any address as an external partner. External partners may hold only the Member role. The account's outside mark, set when the account is made, decides which rules apply, not the domain list (§2.4).
 - The Enterprise Administrator determines organisational eligibility and permitted exceptions within that boundary.
 - Sign-in links/codes are single-use and have configurable validity.
 - Account recovery must not introduce a password or silently bypass eligibility.
@@ -34,7 +34,7 @@ Disabling passwordless sign-in for an individual suspends their ability to acces
 | Person | Signs in with | Kainow checks |
 | --- | --- | --- |
 | From the organisation | Microsoft, the organisation's own tenant only | the sign-in comes from the organisation's tenant, and the account is linked (§2.2) |
-| Outside member | Microsoft (any work, school or personal account) or Google | the account is linked to this Kainow account (§2.2) |
+| External partner | Microsoft (any work, school or personal account) or Google | the account is linked to this Kainow account (§2.2) |
 | First Administrator, during setup | the emailed six-digit code from the setup invitation | as before (D68, D71) |
 | Administrator recovery | the emailed code from the recovery link | as before (O07) |
 
@@ -45,7 +45,7 @@ Disabling passwordless sign-in for an individual suspends their ability to acces
 - A sign-in is bound to the browser that started it. Finishing it in another browser fails. Starting a sign-in in two tabs at once makes the first tab's sign-in expire: use one tab.
 - Provider sign-in does not accept setup or recovery links; those stay on emailed codes.
 - **Everyday emailed codes (C124)** are On by default, so an installation keeps working until Microsoft sign-in is set up. An Enterprise Administrator turns them Off on the Sign-in settings page, with a reason. Turning them Off is refused unless Microsoft sign-in is set up and the Administrator signed in to this session with Microsoft. While Off, a code is sent only to a person with an open setup invitation or recovery link; everyone else gets the same answer and no code. A code sent just before the switch stays usable until it expires (at most ten minutes).
-- **Outside members never sign in with an emailed code**, whether everyday codes are On or Off. For this reason "Allow outside members" can be turned On only once Google, or Microsoft accepting other organisations, is set up.
+- **External partners never sign in with an emailed code**, whether everyday codes are On or Off. For this reason "Allow external partners" can be turned On only once Google, or Microsoft accepting other organisations, is set up.
 
 ### 2.2 Matching and linking (D150)
 
@@ -62,13 +62,13 @@ Disabling passwordless sign-in for an individual suspends their ability to acces
 - For everyone, each sign-in records whether the provider reported a second check. People see "Phone check: confirmed at last sign-in" or "Phone check: not reported". "Not reported" means the provider did not say, not that there is no phone check.
 - Kainow never refuses a sign-in because the phone check was not reported.
 - The phone check is shown on a project's People tab only to its Project Manager, Deputies, Owner and Sponsors, and to Enterprise Administrators (also on the Administrators and people page).
-- Outside members are asked once, at first sign-in, to turn on 2-step verification in their Microsoft or Google account.
+- External partners are asked once, at first sign-in, to turn on 2-step verification in their Microsoft or Google account.
 
 ### 2.4 The outside mark
 
 - Every account is either from the organisation or outside. An account made for an invitation is outside when its address's domain is not approved at that moment.
 - The mark is fixed afterwards: an existing account's mark decides, not the domain. Adding or removing an approved domain changes no existing account.
-- Only an Enterprise Administrator changes it, with a reason. Changing a person to outside is refused while they hold an Administrator role, a security reviewer or storage Administrator designation, or any project role or grant outside members cannot hold, including one that has expired but was not revoked. Changing a person to "from the organisation" needs an address on an approved domain.
+- Only an Enterprise Administrator changes it, with a reason. Changing a person to outside is refused while they hold an Administrator role, a security reviewer or storage Administrator designation, or any project role or grant external partners cannot hold, including one that has expired but was not revoked. Changing a person to "from the organisation" needs an address on an approved domain.
 - Changing the mark unlinks every provider account and ends the person's sessions and pending codes.
 
 ## 3. Separate account, membership and grant states
@@ -222,8 +222,8 @@ The last-Administrator safeguard applies to product administrative actions. This
 
 - The Enterprise Administrator manages system-wide sign-in/session settings and permitted delegation through System Settings.
 - Configure approved passwordless methods, sign-in-link/code validity, inactivity limits and maximum-session durations centrally.
-- **Sign-in settings page** (Settings hub, Work rules group, Enterprise Administrators only; C124, C125): the Microsoft connection (tenant ID, application ID, client secret, "Accepts other organisations", Off by default) and the Google connection (client ID, client secret), each with a Test; and everyday emailed codes. Secrets are encrypted with the protected key, never shown again and replaceable. Removing the Microsoft connection is refused while everyday codes are Off; removing the last connection that accepts outside members is refused while "Allow outside members" is On.
-- **Access settings page:** "Allow outside members" (C123), Off by default. Before it is turned Off, the page shows how many outside members and open outside invitations there are.
+- **Sign-in settings page** (Settings hub, Work rules group, Enterprise Administrators only; C124, C125): the Microsoft connection (tenant ID, application ID, client secret, "Accepts other organisations", Off by default) and the Google connection (client ID, client secret), each with a Test; and everyday emailed codes. Secrets are encrypted with the protected key, never shown again and replaceable. Removing the Microsoft connection is refused while everyday codes are Off; removing the last connection that accepts external partners is refused while "Allow external partners" is On.
+- **Access settings page:** "Allow external partners" (C123), Off by default. Before it is turned Off, the page shows how many external partners and open outside invitations there are.
 - Registering Kainow with Microsoft and Google is described in INSTALL.md, "Sign-in with Microsoft and Google".
 - Project Managers, Owners and Sponsors manage only explicitly delegated project settings within their role authority.
 - There is no separate User Settings page; this does not remove the accepted sign-out actions.
@@ -239,7 +239,7 @@ This document supersedes any earlier interpretation that:
 - Revoked membership can be restored simply by changing its status or date.
 - Re-enabling an account automatically restores every project membership.
 - An On Hold membership always needs a new invitation before eligible authorised restoration.
-- Invitations are always limited to the same organisation (superseded for outside members by D147).
+- Invitations are always limited to the same organisation (superseded for external partners by D147).
 - Emailed codes are the only sign-in method (refined by D149: Microsoft or Google for everyday sign-in; emailed codes for setup and recovery, and for everyday sign-in only while C124 is On).
 
 Earlier historical records remain preserved. These clarifications do not authorise unrelated changes to existing appointments.

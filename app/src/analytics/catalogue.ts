@@ -49,7 +49,7 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
     ['user.created_for_task', 'An account was made when a task was assigned to a new address.'],
     ['user.disabled', 'An Administrator disabled an account.'],
     ['user.enabled', 'An Administrator enabled an account again.'],
-    ['person.outside_changed', 'A person was marked, or no longer marked, as an outside member, with a reason; their sign-ins ended and any linked accounts were unlinked.'],
+    ['person.outside_changed', 'A person was marked, or no longer marked, as an external partner, with a reason; their sign-ins ended and any linked accounts were unlinked.'],
     ['person.identity_unlinked', 'An Administrator unlinked a person’s Microsoft or Google account, with a reason; their sign-ins ended.'],
     ['person.department_changed', 'A person’s department was set, changed or cleared, by themselves or an Administrator.'],
     ['setup.invitation_issued', 'The setup invitation for the first Administrator was issued.'],

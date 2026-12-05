@@ -14,7 +14,7 @@ export function invitationEmail(projectName: string, role: string, link: string,
   };
 }
 
-/** Which providers an outside member can use, as the organisation has set them up (spec 6.6). */
+/** Which providers an external partner can use, as the organisation has set them up (spec 6.6). */
 export interface OutsideProviders {
   google: boolean;
   /** Microsoft set up and accepting accounts from other organisations. */

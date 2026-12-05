@@ -8,7 +8,7 @@ test('the approvals line counts approvals and names who gave them', () => {
   // An outside approver carries the mark in text (D147 known issue (i), fixed).
   assert.equal(
     approvalsLine({ requiredApprovals: 3, approvals: [{ name: 'Ann', outside: false, outsideDomain: null }, { name: 'Jane Tan', outside: true, outsideDomain: 'partnerco.example' }] }),
-    'Approvals 2 of 3: Ann, Jane Tan · Outside · partnerco.example',
+    'Approvals 2 of 3: Ann, Jane Tan · External Partner · partnerco.example',
   );
   assert.equal(approvalsLine({ requiredApprovals: 2, approvals: [] }), 'Approvals 0 of 2');
 });

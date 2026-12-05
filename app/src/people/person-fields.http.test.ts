@@ -44,7 +44,7 @@ describe('people in project responses carry the outside mark', { skip: SKIP_NO_D
     await t?.close();
   });
 
-  test("the project's people list marks the outside member with partnerco.example", async () => {
+  test("the project's people list marks the external partner with partnerco.example", async () => {
     const p = await project();
     const by = (id: string) => p.memberships.find((m: { userId: string }) => m.userId === id);
     assert.deepEqual({ outside: by(outId).outside, outsideDomain: by(outId).outsideDomain }, MARK);
@@ -122,7 +122,7 @@ describe('people in project responses carry the outside mark', { skip: SKIP_NO_D
       assert.equal(row(await project(), outId).secondCheck, 'confirmed', 'PM');
       assert.equal(row(await project(await t.signIn('admin@example.org')), outId).secondCheck, 'confirmed', 'Enterprise Administrator');
       assert.equal(row(await project(await t.signIn('ada@example.org')), outId).secondCheck, null, 'plain Member');
-      assert.equal(row(await project(out), outId).secondCheck, null, 'the outside member');
+      assert.equal(row(await project(out), outId).secondCheck, null, 'the external partner');
     });
   });
 

@@ -189,7 +189,7 @@ export class HomeService {
    * status but archived Closed, and a parent through its sub-projects only, so the two agree over the same projects.
    */
   private async organisation(user: AuthUser, today: string): Promise<{ source: OrgSource; units: OrgUnit[]; trend: OrgTrend | null } | null> {
-    // An outside member sees nothing organisation-wide (spec 4.4), whatever role or grant the account carries.
+    // An external partner sees nothing organisation-wide (spec 4.4), whatever role or grant the account carries.
     if (user.outside) return null;
     if (user.role !== 'enterprise_administrator') {
       const units = await this.leadership.cardsForHome(user);

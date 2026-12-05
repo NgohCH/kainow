@@ -133,7 +133,7 @@ describe('findings and restoring from hold', { skip: SKIP_NO_DB }, () => {
     assert.equal(notHeld.body.message, 'This membership is not On Hold.');
   });
 
-  test("restoring an outside member's held membership works with the switch Off", async () => {
+  test("restoring an external partner's held membership works with the switch Off", async () => {
     const outsider = await seedUser(t.pool, 'lee@partnerco.example');
     await t.pool.query(`UPDATE users SET outside = true WHERE id = $1`, [outsider]);
     const a = await seedProject(t.pool, { status: 'active', members: [{ userId: ids.pm, role: 'pm' }, { userId: outsider, role: 'member' }] });

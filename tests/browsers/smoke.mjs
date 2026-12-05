@@ -25,7 +25,7 @@ const REVIEW_PROJECTS = (process.env.KAINOW_REVIEW_PROJECTS ?? 'Load Project 06,
 const DATABASE_URL = process.env.DATABASE_URL;
 const STEP_TIMEOUT = 15_000;
 // The API runs with KAINOW_DEV_OIDC_ISSUER (tests/fake-oidc-serve.mjs): the run sets up Microsoft (the organisation's tenant)
-// and Google sign-in with dummy client IDs, allows outside members, and adds the outside-member steps.
+// and Google sign-in with dummy client IDs, allows external partners, and adds the external-partner steps.
 const FAKE_PROVIDER = Boolean(process.env.KAINOW_FAKE_PROVIDER);
 const WORKER_LOG = process.env.KAINOW_WORKER_LOG;
 const ORG_TENANT = '11111111-2222-3333-4444-555555555555';
@@ -637,7 +637,7 @@ const STEPS = [
     await batch.getByRole('button', { name: 'Approve all' }).first().click();
     await page.getByRole('status').filter({ hasText: 'applied' }).waitFor();
   }],
-  // Outside members and sign-in with Microsoft or Google (D147 to D151), through the fake OpenID provider: the Administrator
+  // External partners and sign-in with Microsoft or Google (D147 to D151), through the fake OpenID provider: the Administrator
   // signs in with Microsoft, invites an outside address (the form says it is outside and offers Member only), and the outside
   // member accepts through Google and sees their project and nothing else.
   ['Sign in with Microsoft through the fake provider', async (page) => {
@@ -648,7 +648,7 @@ const STEPS = [
     await approveAtFakeProvider(page, [`${EMAIL.split('@')[0]}-oid`, EMAIL, ORG_TENANT, 'pwd,mfa', ''].join('|'));
     await page.getByRole('heading', { name: /^Good (morning|afternoon|evening)/, level: 1 }).waitFor();
   }],
-  ['Invite an outside member', async (page, run) => {
+  ['Invite an external partner', async (page, run) => {
     if (!FAKE_PROVIDER) throw new NotChecked('KAINOW_FAKE_PROVIDER is not set');
     run.outside = `smoke.${run.browser}.${run.size}.${Date.now().toString(36)}` + '@partnerco.example';
     await openProject(page, WORK_PROJECT);
@@ -662,7 +662,7 @@ const STEPS = [
     await form.getByRole('button', { name: 'Send invitation' }).click();
     await page.getByRole('status').filter({ hasText: `Invitation sent to ${run.outside}` }).waitFor();
   }],
-  ['Accept as the outside member', async (page, run) => {
+  ['Accept as the external partner', async (page, run) => {
     if (!FAKE_PROVIDER) throw new NotChecked('KAINOW_FAKE_PROVIDER is not set');
     const token = await invitationToken(run.outside);
     await signOut(page);
@@ -675,7 +675,7 @@ const STEPS = [
     await page.getByRole('button', { name: 'Accept', exact: true }).click();
     await page.getByRole('heading', { name: WORK_PROJECT, level: 1 }).waitFor();
   }],
-  ['The outside member sees only their project', async (page) => {
+  ['The external partner sees only their project', async (page) => {
     if (!FAKE_PROVIDER) throw new NotChecked('KAINOW_FAKE_PROVIDER is not set');
     // The first-sign-in notice, once.
     await page.getByText('2-step verification').waitFor();
@@ -686,11 +686,11 @@ const STEPS = [
     await page.locator('main').getByRole('link', { name: new RegExp('^' + escape(WORK_PROJECT)) }).first().waitFor();
     // Every project named on the page links to it: exactly one, theirs.
     const listed = await page.locator('main a').evaluateAll((links) => [...new Set(links.map((a) => a.getAttribute('href')).filter((h) => /^#\/projects\/[0-9a-f-]{36}$/.test(h ?? '')))]);
-    if (listed.length !== 1) throw new Error(`the outside member's Projects links ${listed.length} projects, not 1`);
-    if (await page.locator('main').getByRole('button', { name: 'New project' }).count()) throw new Error('an outside member is offered New project');
+    if (listed.length !== 1) throw new Error(`the external partner's Projects links ${listed.length} projects, not 1`);
+    if (await page.locator('main').getByRole('button', { name: 'New project' }).count()) throw new Error('an external partner is offered New project');
     // Below 900 px the side menu is closed behind its Menu button: its words are read all the same.
     const menu = await page.locator('nav.side-menu').textContent();
-    if (/Organisation|Administration|Analytics|Settings|Leadership/.test(menu)) throw new Error(`the outside member's side menu offers more than their work: ${menu}`);
+    if (/Organisation|Administration|Analytics|Settings|Leadership/.test(menu)) throw new Error(`the external partner's side menu offers more than their work: ${menu}`);
     await openProject(page, WORK_PROJECT);
     await projectTab(page, 'Work');
     await page.getByRole('heading', { name: 'Tasks', level: 2 }).waitFor();
@@ -909,7 +909,7 @@ rmSync(shotsRoot, { recursive: true, force: true });
 /**
  * With KAINOW_FAKE_PROVIDER, the Administrator (signed in through the API with an emailed code) sets up Microsoft, for the
  * organisation's tenant, and Google, with dummy client IDs and secrets (the protected key must be loaded), and allows
- * outside members. Saving the same values again on a later run changes nothing that matters.
+ * external partners. Saving the same values again on a later run changes nothing that matters.
  */
 async function setUpSignIn() {
   let code = null;
@@ -938,7 +938,7 @@ async function setUpSignIn() {
   await call('PUT', '/admin/sign-in/google/secret', { clientSecret: 'dummy-google-secret-for-the-smoke-run', reason });
   if (!(await call('GET', '/admin/sign-in')).outsideMembersAllowed) await call('PUT', '/admin/outside-members', { allowed: true, reason });
   await call('POST', '/auth/logout', {}).catch(() => undefined);
-  console.log('Sign-in set up: Microsoft (organisation tenant) and Google through the fake provider; outside members allowed.');
+  console.log('Sign-in set up: Microsoft (organisation tenant) and Google through the fake provider; external partners allowed.');
 }
 if (FAKE_PROVIDER) await setUpSignIn();
 

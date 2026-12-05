@@ -147,7 +147,7 @@ describe('AI questions', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(again.body.items.map((i: { id: string }) => i.id), [second.body.id, v.id]);
   });
 
-  test('an outside member is labelled: who asked, and the author of a message the answer drew on (D147 known issue (i), fixed)', async () => {
+  test('an external partner is labelled: who asked, and the author of a message the answer drew on (D147 known issue (i), fixed)', async () => {
     ids.out = await seedUser(t.pool, 'out@partnerco.example');
     await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'member', '2026-11-01')`, [uuidv7(), project, ids.out]);
     const out = await t.signIn('out@partnerco.example'); // signed in first: an outside account gets no emailed code
@@ -159,7 +159,7 @@ describe('AI questions', { skip: SKIP_NO_DB }, () => {
     const r = await ask(out, 'When does the pump room gate code change?');
     assert.equal(r.status, 201, JSON.stringify(r.body));
     assert.deepEqual(r.body.askedBy, { id: ids.out, displayName: 'out', outside: true, outsideDomain: 'partnerco.example' });
-    assert.equal(r.body.askedByLabel, 'Asked by out · Outside · partnerco.example');
+    assert.equal(r.body.askedByLabel, 'Asked by out · External Partner · partnerco.example');
     const message = r.body.sources.find((s: { location: string | null }) => s.location?.includes('Message'));
     assert.ok(message, JSON.stringify(r.body.sources));
     assert.deepEqual(message.author, { id: ids.out, displayName: 'out', outside: true, outsideDomain: 'partnerco.example' });

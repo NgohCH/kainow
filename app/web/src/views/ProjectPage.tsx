@@ -1010,7 +1010,7 @@ function People({ project, act }: { project: Project; act: Act }) {
     { key: 'state', header: 'State', cell: () => <StatusLabel meaning="off" word="Revoked" /> },
   ];
   const invitationColumns: Column<InvitationRow>[] = [
-    { key: 'email', header: 'Email', sortValue: (i) => i.email.toLowerCase(), cell: (i) => (i.outside ? <span>{i.email}<span className="meta work-parent">Outside · {i.outsideDomain}</span></span> : i.email) },
+    { key: 'email', header: 'Email', sortValue: (i) => i.email.toLowerCase(), cell: (i) => (i.outside ? <span>{i.email}<span className="meta work-parent">External Partner · {i.outsideDomain}</span></span> : i.email) },
     { key: 'role', header: 'Role', sortValue: (i) => roleLabel(i.role), cell: (i) => (i.kind === 'handover' ? 'Project Manager (handover)' : roleLabel(i.role)) },
     {
       key: 'status',
@@ -1207,7 +1207,7 @@ function InviteForm({ project, roles, act }: { project: Project; roles: ProjectR
       </div>
       <OutsideInviteNotice check={asked} />
       <button className="primary">Send invitation</button>
-      <p className="meta">The person signs in, then accepts. An outside Member signs in with a Microsoft or Google account that uses this email address.{asked?.outside && asked.allowed ? '' : ' Unless outside members are allowed, only addresses in an eligible organisation domain can be invited.'}</p>
+      <p className="meta">The person signs in, then accepts. An external partner signs in with a Microsoft or Google account that uses this email address.{asked?.outside && asked.allowed ? '' : ' Unless external partners are allowed, only addresses in an eligible organisation domain can be invited.'}</p>
     </form>
   );
 }

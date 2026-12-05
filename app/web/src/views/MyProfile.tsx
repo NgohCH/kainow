@@ -24,7 +24,7 @@ export function MyProfile({ prefs, ready, failed, onPrefs, orgColour, outside = 
   failed: boolean;
   onPrefs: (next: Prefs) => Promise<void>;
   orgColour: string | null;
-  /** An outside member has no department (spec 4.2): none is shown or offered. */
+  /** An external partner has no department (spec 4.2): none is shown or offered. */
   outside?: boolean;
 }) {
   const [profile, setProfile] = useState<Profile | null>(null);

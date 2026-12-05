@@ -23,7 +23,7 @@ export type LinkDecision = 'link' | 'needs_proof' | 'staff_use_microsoft' | 'acc
 const sameTenant = (a: string | null | undefined, b: string | null | undefined): boolean => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
 /**
- * Spec 6.1 and 7. Organisation people use Microsoft from the organisation's tenant only. Outside members use Google with
+ * Spec 6.1 and 7. Organisation people use Microsoft from the organisation's tenant only. External partners use Google with
  * a verified address, or Microsoft from any other tenant (or a personal account) after a one-time emailed proof; never
  * the organisation's own tenant. A provider account already linked to the Kainow account proved itself when it linked.
  */

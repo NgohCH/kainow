@@ -73,7 +73,7 @@ const LABELS: Record<ChangeKind, string> = {
 
 export const kindLabel = (kind: ChangeKind): string => LABELS[kind] ?? kind;
 
-/** "Approvals 1 of 2: Ann" (no names yet: "Approvals 0 of 2"); an outside approver reads "Jane Tan · Outside · domain". */
+/** "Approvals 1 of 2: Ann" (no names yet: "Approvals 0 of 2"); an outside approver reads "Jane Tan · External Partner · domain". */
 export function approvalsLine(view: { requiredApprovals: number; approvals: Array<{ name: string } & PersonMark> }): string {
   const have = view.approvals.length;
   const names = view.approvals.map((a) => personLabel({ displayName: a.name, outside: a.outside, outsideDomain: a.outsideDomain })).join(', ');

@@ -93,7 +93,7 @@ describe('leadership summary', { skip: SKIP_NO_DB }, () => {
 
   test("the Project Manager's name carries the outside mark beside it (D147 known issue (i), fixed)", async () => {
     assert.equal((await grant({ kind: 'departments', departmentIds: [deptA] })).status, 201);
-    // Not reachable through the screens (an outside member is never appointed PM); set here to show the mark is sent.
+    // Not reachable through the screens (an external partner is never appointed PM); set here to show the mark is sent.
     await t.pool.query(`UPDATE users SET outside = true WHERE id = $1`, [pmId]);
     const a = (await cards()).find((c) => c.id === pa) as Card;
     assert.deepEqual([a.projectManager, a.projectManagerOutside, a.projectManagerOutsideDomain], ['pm', true, 'example.org']);

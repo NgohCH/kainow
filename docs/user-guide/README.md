@@ -65,11 +65,11 @@ When Kainow says no, look in [Rules you will meet](rules-you-will-meet.md). For 
 - [Rules you will meet](rules-you-will-meet.md)
 - [Glossary](glossary.md)
 
-## Signing in and outside members
+## Signing in and external partners
 
 - People from the organisation sign in with the organisation's Microsoft account; emailed codes are for setup, Administrator recovery, and everyday use only until an Administrator turns them Off. See [Signing in, invitations and your account](02-signing-in.md).
-- **Outside members**, people from other organisations, can be invited to a project as Members while the Administrator allows it. They sign in with Microsoft or Google and see only their own projects. See [People and roles](15-people-and-roles.md#outside-members).
-- Enterprise Administrators set this up on the **Sign-in** settings page. See [For Enterprise Administrators](24-administrators.md#sign-in-and-outside-members).
+- **External partners**, people from other organisations, can be invited to a project as Members while the Administrator allows it. They sign in with Microsoft or Google and see only their own projects. See [People and roles](15-people-and-roles.md#external-partners).
+- Enterprise Administrators set this up on the **Sign-in** settings page. See [For Enterprise Administrators](24-administrators.md#sign-in-and-external-partners).
 
 ## Keeping this guide current
 

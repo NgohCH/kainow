@@ -162,7 +162,7 @@ function AccessForm({ data, onSaved }: { data: Loaded; onSaved: () => void }) {
   );
 }
 
-/** The organisation switch for outside members (spec 5.1). Turning it Off shows who is affected first. */
+/** The organisation switch for external partners (spec 5.1). Turning it Off shows who is affected first. */
 function OutsideForm({ allowed, onSaved }: { allowed: boolean; onSaved: () => void }) {
   const [next, setNext] = useState(allowed);
   const [reason, setReason] = useState('');
@@ -201,17 +201,17 @@ function OutsideForm({ allowed, onSaved }: { allowed: boolean; onSaved: () => vo
     }
   }
   return (
-    <form className="stack" onSubmit={(e) => void save(e)} aria-label="Outside members">
+    <form className="stack" onSubmit={(e) => void save(e)} aria-label="External partners">
       <label className="check">
         <input type="checkbox" checked={next} onChange={(e) => setNext(e.target.checked)} />
-        Allow outside members
+        Allow external partners
       </label>
       <p className="hint">Turning this On needs Google sign-in, or Microsoft sign-in for other organisations, to be set up first.</p>
       {turningOff && (
         <section aria-labelledby="outside-preview" aria-live="polite">
           <h4 id="outside-preview">What turning it Off does</h4>
           {previewError && <p role="alert" className="error">{previewError}</p>}
-          {!previewError && !preview && <p className="loading">Counting outside members</p>}
+          {!previewError && !preview && <p className="loading">Counting external partners</p>}
           {preview && <p>{switchOffSummary(preview)} Their project leaders can remove them if they wish; nothing is removed automatically.</p>}
         </section>
       )}
@@ -276,7 +276,7 @@ export function AccessSettings() {
         ))}
         <StatTile label="Analytics export" value={onOff(s.analyticsExportAllowed)} />
         <StatTile label="Project exports" value={onOff(!!s.projectExportsAllowed)} />
-        {outside !== null && <StatTile label="Outside members" value={outside ? 'Allowed' : 'Not allowed'} />}
+        {outside !== null && <StatTile label="External partners" value={outside ? 'Allowed' : 'Not allowed'} />}
       </div>
       <DataTable caption="Change history" columns={HISTORY_COLUMNS} rows={data.changes} rowKey={(c) => c.id} empty="No changes yet." />
     </>
@@ -315,11 +315,11 @@ export function AccessSettings() {
             ? [
                 {
                   key: 'outside',
-                  title: 'Outside members',
+                  title: 'External partners',
                   opener: 'Details',
                   current: outsideError ? (
                     <>
-                      <p role="alert" className="error">The Outside members setting could not be loaded: {outsideError}</p>
+                      <p role="alert" className="error">The External partners setting could not be loaded: {outsideError}</p>
                       <button type="button" onClick={load}>Retry</button>
                     </>
                   ) : (
@@ -331,10 +331,10 @@ export function AccessSettings() {
             : [
                 {
                   key: 'outside',
-                  title: 'Outside members',
+                  title: 'External partners',
                   current: (
                     <p>
-                      Outside members are <strong>{outside ? 'allowed' : 'not allowed'}</strong>. {outside ? 'People at addresses outside your approved domains can be invited to a project.' : 'An invitation to an address outside your approved domains is refused.'} Sign-in for them is set up on the <a href="#/settings/sign-in">Sign-in page</a>.
+                      External partners are <strong>{outside ? 'allowed' : 'not allowed'}</strong>. {outside ? 'People at addresses outside your approved domains can be invited to a project.' : 'An invitation to an address outside your approved domains is refused.'} Sign-in for them is set up on the <a href="#/settings/sign-in">Sign-in page</a>.
                     </p>
                   ),
                   form: (close: () => void) => (

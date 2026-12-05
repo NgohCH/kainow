@@ -175,7 +175,7 @@ export class UsersService {
   }
 
   /**
-   * Changes a person's mark (spec 4.1), with a reason. To outside: refused while they hold anything an outside member
+   * Changes a person's mark (spec 4.1), with a reason. To outside: refused while they hold anything an external partner
    * cannot (the refusal names it). To the organisation: their address must be on an approved domain. A change
    * unlinks every provider account and ends their sessions and pending codes. Setting the mark already held changes nothing.
    */
@@ -194,7 +194,7 @@ export class UsersService {
       if (target.outside !== outside) {
         if (outside) {
           const held = await outsideBlockers(client, id);
-          if (held.length) throw new ConflictException(`This person holds roles that outside members cannot hold: ${held.join(', ')}.`);
+          if (held.length) throw new ConflictException(`This person holds roles that external partners cannot hold: ${held.join(', ')}.`);
         } else if (!(await isOrganisationAddress(client, target.email))) {
           throw new ConflictException("This person's email address is not on one of the organisation's approved domains.");
         }

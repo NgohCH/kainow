@@ -136,7 +136,7 @@ export class SubProjectsService {
         if (!row || row.role !== 'deputy_pm' || row.fromParent !== null || membershipState(row, parent.today) !== 'active') {
           throw new ConflictException(LEAD_NOT_LOCAL_DEPUTY);
         }
-        // A Deputy who is outside (from before the rule) cannot lead; an outside member holds only Member (spec 4.2).
+        // A Deputy who is outside (from before the rule) cannot lead; an external partner holds only Member (spec 4.2).
         await assertNotOutside(c, row.userId);
         lead = { membershipId: row.id, userId: row.userId };
       }

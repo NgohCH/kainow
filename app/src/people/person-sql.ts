@@ -28,14 +28,14 @@ export const rowMark = (r: Record<string, any>, prefix = ''): PersonMark => ({
 
 /**
  * A name inside a sentence the server writes ("Approved by <name> on <date>"), carrying the mark as the page shows it:
- * "Jane Tan · Outside · partnerco.example"; a person from the organisation is the name alone.
+ * "Jane Tan · External Partner · partnerco.example"; a person from the organisation is the name alone.
  */
 export const markedName = (name: string, m: PersonMark): string =>
-  m.outside ? (m.outsideDomain ? `${name} · Outside · ${m.outsideDomain}` : `${name} · Outside`) : name;
+  m.outside ? (m.outsideDomain ? `${name} · External Partner · ${m.outsideDomain}` : `${name} · External Partner`) : name;
 
 /** markedName in SQL, for a users row aliased `alias`: a label the server builds inside a query. */
 export const markedNameSql = (alias: string): string =>
-  `CASE WHEN ${alias}.outside THEN ${alias}.display_name || ' · Outside · ' || split_part(${alias}.email,'@',2) ELSE ${alias}.display_name END`;
+  `CASE WHEN ${alias}.outside THEN ${alias}.display_name || ' · External Partner · ' || split_part(${alias}.email,'@',2) ELSE ${alias}.display_name END`;
 
 /** The latest provider sign-in's phone check, for a users row aliased `alias` (null when the person never signed in through a provider). */
 export const secondCheckSql = (alias: string): string =>
@@ -77,7 +77,7 @@ export async function addressMarks(db: Db, emails: string[]): Promise<Map<string
 }
 
 /**
- * Whether the project has an outside member whose membership is Scheduled or Active, or an open invitation to an outside
+ * Whether the project has an external partner whose membership is Scheduled or Active, or an open invitation to an outside
  * address (spec 4.6). `rows` are the project's memberships as the access context loads them.
  */
 export async function includesOutsideMembers(db: Db, projectId: string, rows: MembershipRecord[], today: string, now: Date, marks?: Map<string, PersonMark>): Promise<boolean> {

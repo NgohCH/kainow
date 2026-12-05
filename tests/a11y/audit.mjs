@@ -257,7 +257,7 @@ async function ownWindow(theirCookie, width) {
 {
   const [wide, narrow] = [await ownWindow(cookie, 1200), await ownWindow(cookie, 375)];
   // KAINOW_SUB_PROJECTS_ONLY=1: only the sub-projects walk; KAINOW_GANTT_ONLY=1: only the Gantt walk; KAINOW_HOME_ONLY=1: only
-  // the Home dashboard walk; KAINOW_OUTSIDE_ONLY=1: only the outside-members walk (quick checks while working on their screens).
+  // the Home dashboard walk; KAINOW_OUTSIDE_ONLY=1: only the external-partners walk (quick checks while working on their screens).
   const only = process.env.KAINOW_SUB_PROJECTS_ONLY ? 'sub-projects' : process.env.KAINOW_GANTT_ONLY ? 'gantt' : process.env.KAINOW_HOME_ONLY ? 'home' : process.env.KAINOW_OUTSIDE_ONLY ? 'outside' : null;
   if (!only) await walkthrough({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, expectRefusal, user, memberId, department });
   // Sub-project 11a.3 (D144): a parent, its sub-projects, shared items and announcements, while one approval is enough.
@@ -267,7 +267,7 @@ async function ownWindow(theirCookie, width) {
   // Sub-project 11a.5 (D146): Home as a dashboard for a team member, a lead and the Administrator, arranging (by keyboard
   // too) and the lists its numbers open.
   if (!only || only === 'home') await homeDashboardWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, user, department });
-  // Outside members and sign-in with Microsoft or Google (D147 to D151), through the fake OpenID provider. From here on the
+  // External partners and sign-in with Microsoft or Google (D147 to D151), through the fake OpenID provider. From here on the
   // sign-in page offers Microsoft and Google first.
   if (!only || only === 'outside') await outsideWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, newWindow, user, memberId, readLog });
   await wide.close();
@@ -618,7 +618,7 @@ for (const [theme, width] of [['wide', 1200], ['narrow', 375]]) {
   let page = await open(ctx, [...SIGNED_OUT, [401, /^\/auth\/verify$/]]);
   await page.goto(base + '/', { waitUntil: 'networkidle0' });
   await check(`${theme}: sign-in`, page);
-  // Since the outside-members walk the page offers Microsoft and Google first; the emailed code is the third choice.
+  // Since the external-partners walk the page offers Microsoft and Google first; the emailed code is the third choice.
   if (await clickButton(page, 'Sign in with an emailed code')) {
     await wait(300);
     await check(`${theme}: sign-in, emailed code chosen`, page);

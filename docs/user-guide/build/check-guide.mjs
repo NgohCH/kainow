@@ -13,7 +13,7 @@ const exists = (p) => access(p).then(() => true, () => false);
 
 function hostAllowed(host) {
   host = host.toLowerCase();
-  // The reserved .example top-level domain is never anyone's (outside members' dummy domains, such as partnerco.example).
+  // The reserved .example top-level domain is never anyone's (external partners' dummy domains, such as partnerco.example).
   return host.endsWith('.example') || ALLOWED_HOSTS.some((h) => host === h || host.endsWith('.' + h));
 }
 

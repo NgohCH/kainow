@@ -1038,7 +1038,7 @@ To stop Kainow reaching a site, remove the site permission of step 3 (or delete 
 
 ## Sign-in with Microsoft and Google
 
-Staff sign in with your organisation's Microsoft account (Microsoft Entra ID), so your organisation's own Microsoft rules, including its phone check (multi-factor authentication), apply to Kainow. Outside members (people from other organisations, if you allow them) sign in with a Microsoft or Google account that uses the address they were invited on. Emailed six-digit codes stay for the first Administrator's setup and for Administrator recovery. Kainow asks Microsoft and Google only for the person's name and address; it never asks for mail, files or directory access through sign-in, and it stores no Microsoft or Google tokens.
+Staff sign in with your organisation's Microsoft account (Microsoft Entra ID), so your organisation's own Microsoft rules, including its phone check (multi-factor authentication), apply to Kainow. External partners (people from other organisations, if you allow them) sign in with a Microsoft or Google account that uses the address they were invited on. Emailed six-digit codes stay for the first Administrator's setup and for Administrator recovery. Kainow asks Microsoft and Google only for the person's name and address; it never asks for mail, files or directory access through sign-in, and it stores no Microsoft or Google tokens.
 
 `APP_URL` in `.env` must be the address people use to reach Kainow (over HTTPS for real use): both redirect addresses below are built from it, and Microsoft and Google send people back only to the exact address you register. The examples use `https://kainow.example.org`; use your own.
 
@@ -1048,23 +1048,23 @@ You need a Microsoft Entra administrator.
 
 1. **Register an application.** In the Microsoft Entra admin centre choose **App registrations**, then **New registration**. Give it a name such as "Kainow sign-in". We recommend a **separate registration** from the email sender and the storage connection, so each keeps only the permissions it needs.
 2. **Choose who may use it.**
-   - **Single tenant** ("Accounts in this organizational directory only"): staff only. Many organisations' policies require this. Outside members then sign in with Google.
-   - **Multitenant and personal accounts** ("Accounts in any organizational directory and personal Microsoft accounts"): staff and outside members alike may use the Microsoft button. Kainow still lets staff in only through your own tenant. Turn on **Accepts other organisations** in Kainow (step 4 below) only with this choice.
+   - **Single tenant** ("Accounts in this organizational directory only"): staff only. Many organisations' policies require this. External partners then sign in with Google.
+   - **Multitenant and personal accounts** ("Accounts in any organizational directory and personal Microsoft accounts"): staff and external partners alike may use the Microsoft button. Kainow still lets staff in only through your own tenant. Turn on **Accepts other organisations** in Kainow (step 4 below) only with this choice.
 3. **Set the redirect address.** Under **Redirect URI** choose the **Web** platform and enter `<APP_URL>/api/auth/oidc/microsoft/callback`, for example `https://kainow.example.org/api/auth/oidc/microsoft/callback`. Kainow's Sign-in settings page shows the exact address to copy.
 4. **Note the IDs and make a secret.** On the overview page note the **Directory (tenant) ID** and the **Application (client) ID**. Under **Certificates & secrets** make a **New client secret** and copy its **Value** at once (it is shown only once). Note when it expires, and replace it in Kainow before then.
 5. **Permissions.** Kainow needs only the default delegated permissions `openid`, `email` and `profile` (Microsoft Graph). Add nothing else.
 6. **Require the phone check for Kainow.** Under **Protection**, **Conditional Access**, make a policy that applies to all users (or the staff who use Kainow), with **Target resources** set to this Kainow application, and under **Grant** choose **Require multifactor authentication**. Turn it on. Microsoft then asks for the phone check on every sign-in the policy covers, before Kainow sees anything. If your tenant has no Conditional Access licence, Microsoft's **security defaults** also require it, for every application. Kainow records whether Microsoft reported the check, but never enforces it itself.
 
-### 2. Make a Google OAuth client (for outside members)
+### 2. Make a Google OAuth client (for external partners)
 
-Needed only if outside members should sign in with Google, which they must if your Microsoft registration is single tenant.
+Needed only if external partners should sign in with Google, which they must if your Microsoft registration is single tenant.
 
-1. In the Google Cloud console, make or choose a project for Kainow. Under **APIs & Services**, **OAuth consent screen**, set the app name, a support address and the user type **External** (outside members are not in your organisation). Kainow needs only the scopes `openid`, `email` and `profile`.
+1. In the Google Cloud console, make or choose a project for Kainow. Under **APIs & Services**, **OAuth consent screen**, set the app name, a support address and the user type **External** (external partners are not in your organisation). Kainow needs only the scopes `openid`, `email` and `profile`.
 2. Under **Credentials** choose **Create credentials**, **OAuth client ID**, application type **Web application**.
 3. Under **Authorised redirect URIs** add `<APP_URL>/api/auth/oidc/google/callback`, for example `https://kainow.example.org/api/auth/oidc/google/callback`.
 4. Copy the **Client ID** and the **Client secret**.
 
-Outside members' own phone check belongs to their Google or Microsoft account. Kainow asks them once to turn on 2-step verification and shows, where the provider says, "Phone check: confirmed at last sign-in" or "Phone check: not reported".
+External partners' own phone check belongs to their Google or Microsoft account. Kainow asks them once to turn on 2-step verification and shows, where the provider says, "Phone check: confirmed at last sign-in" or "Phone check: not reported".
 
 ### 3. Enter them in Kainow
 
@@ -1085,9 +1085,9 @@ After the update, everyday sign-in with emailed codes stays **On**, so nobody is
 
 If a later change to the tenant or application ID is mistyped, staff cannot sign in. Recover with the emailed recovery link (see "Recovery custodian") and correct it.
 
-### 5. Allow outside members (optional)
+### 5. Allow external partners (optional)
 
-Under **Settings**, **Access**, the **Outside members** box turns on **Allow outside members**, with a reason. Kainow refuses until Google, or Microsoft with **Accepts other organisations**, is set up, because outside members never sign in with an emailed code. While it is on, a project's Project Manager, Owner or Sponsor may invite any address as an outside Member. Outside members see only their own projects.
+Under **Settings**, **Access**, the **External partners** box turns on **Allow external partners**, with a reason. Kainow refuses until Google, or Microsoft with **Accepts other organisations**, is set up, because external partners never sign in with an emailed code. While it is on, a project's Project Manager, Owner or Sponsor may invite any address as an external partner. External partners see only their own projects.
 
 ### Web server logs
 

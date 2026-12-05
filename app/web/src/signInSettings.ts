@@ -1,4 +1,4 @@
-/** Pure helpers of the Sign-in settings page, the Outside members box and the people page additions (spec 4.1, 5.1, 6.4 to 6.6). */
+/** Pure helpers of the Sign-in settings page, the External partners box and the people page additions (spec 4.1, 5.1, 6.4 to 6.6). */
 import { formatWhen, plural } from './format.ts';
 import { providerUrl } from './signIn.ts';
 
@@ -24,9 +24,9 @@ export function connectionState(c: { tenantId?: string | null; clientId: string 
   return c.failing ? 'Failing' : 'Set up';
 }
 
-/** What the Outside members box shows before the switch is turned Off (spec 5.1). */
+/** What the External partners box shows before the switch is turned Off (spec 5.1). */
 export function switchOffSummary(p: { activeOrScheduled: number; openInvitations: number }): string {
-  const members = p.activeOrScheduled === 1 ? '1 outside member keeps their place' : `${p.activeOrScheduled} outside members keep their place`;
+  const members = p.activeOrScheduled === 1 ? '1 external partner keeps their place' : `${p.activeOrScheduled} external partners keep their place`;
   const invitations = p.openInvitations === 1 ? '1 open invitation will stop working' : `${plural(p.openInvitations, 'open invitation')} will stop working`;
   return `${members}; ${invitations}.`;
 }

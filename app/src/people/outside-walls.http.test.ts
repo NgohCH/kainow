@@ -6,9 +6,9 @@ import { seedDepartment, seedProject, seedUser } from '../testing/projects';
 import { ProjectsService } from '../projects/projects.service';
 import { allowExampleDomain, markParent } from '../testing/sub-projects';
 
-const NOT_FOR_OUTSIDE = 'Outside members cannot use this.';
+const NOT_FOR_OUTSIDE = 'External partners cannot use this.';
 
-describe('outside members: the walls on organisation-wide routes', { skip: SKIP_NO_DB }, () => {
+describe('external partners: the walls on organisation-wide routes', { skip: SKIP_NO_DB }, () => {
   let t: TestApp;
   let out: Client;
   let projectP: string;
@@ -132,7 +132,7 @@ describe('assertMayCreate', () => {
     const service = new ProjectsService(null as never, null as never, null as never, null as never, null as never, null as never, null as never);
     await assert.rejects(
       service.assertMayCreate({ id: 'u', email: 'out@partnerco.example', role: 'member', outside: true } as never),
-      (e: any) => e.getStatus() === 403 && e.message === 'Outside members cannot create projects.',
+      (e: any) => e.getStatus() === 403 && e.message === 'External partners cannot create projects.',
     );
   });
 });
