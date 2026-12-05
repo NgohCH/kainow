@@ -49,6 +49,8 @@ export interface RequestView {
   mayWithdraw: boolean;
   why: string | null;
   batchId: string | null;
+  /** The one line naming the request's batch (a many-task change, an import), or null (D162). */
+  batchLabel?: string | null;
   /** A reschedule's reason, worded by the server for this reader (11a.4); its cause in the terms is data only. */
   rescheduleReason?: string;
 }

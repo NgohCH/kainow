@@ -43,6 +43,8 @@ import { Assignee, type Person, who } from './AuthoriseForm.tsx';
 import { ModeLabel } from './ProjectCalendar.tsx';
 import { type RequestView } from '../changes.ts';
 import { ChangeRequestPanel, useRequests } from './ChangeRequest.tsx';
+import { ChangeSelected } from './ChangeSelected.tsx';
+import { LIMIT_TEXT, MAX_BULK, SELECT_ALL_LABEL, type BatchResult, approveSummary, changeSelectedLabel, groupWaiting, isOpenTask, selectAllOpen, stillPicked, toggle } from '../bulkChange.ts';
 import { ExportControls } from './ProjectOutputs.tsx';
 import { useOutputPolicy } from './ProjectOutputSettings.tsx';
 import { useFocusItem } from './useFocusItem.ts';
@@ -185,6 +187,11 @@ export function Work({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Selected | null>(null);
   const [panelTyped, setPanelTyped] = useState(false);
+  // Many-task changes (D162): the ticked tasks of the list view, and the form that changes them.
+  const [picked, setPicked] = useState<string[]>([]);
+  const [changing, setChanging] = useState(false);
+  useReturnFocus(changing ? 'bulk-change' : null);
+  const mayBulk = status === 'active' && roles.some((r) => r === 'pm' || r === 'deputy_pm');
   // Goes up when a change made outside the panel needs the panel (and with it the board) read again.
   const [panelReload, setPanelReload] = useState(0);
   const panelOpen = useRef(false);
@@ -350,7 +357,32 @@ export function Work({
   const titles = new Map(records.tasks.map((t) => [t.id, t.title]));
   const offBoard = offBoardText(split.offBoard.length);
 
+  const listed = filterTasks(records.tasks, taskFilter, today);
+  const ticked = stillPicked(picked, listed);
+  const atLimit = ticked.length >= MAX_BULK;
+  const openListed = listed.filter(isOpenTask);
+  const allTicked = openListed.length > 0 && openListed.every((t) => ticked.includes(t.id));
+  const pickColumn: Column<TaskView> = {
+    key: 'pick',
+    header: 'Select',
+    cell: (t) =>
+      isOpenTask(t) ? (
+        <input type="checkbox" aria-label={`Select ${t.title}`} checked={ticked.includes(t.id)} disabled={atLimit && !ticked.includes(t.id)} onChange={() => setPicked(toggle(ticked, t.id))} />
+      ) : null,
+  };
+  async function approveAll(batchId: string) {
+    setError(null);
+    try {
+      const r = await api.post<{ results: BatchResult[] }>(`/changes/batch/${batchId}/approve`);
+      const named = r.results.map((x) => ({ ...x, title: x.title ?? titles.get(x.taskId) }));
+      changed(approveSummary(named));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'That did not work. Try again.');
+    }
+  }
+
   const taskColumns: Column<TaskView>[] = [
+    ...(mayBulk && view === 'list' ? [pickColumn] : []),
     {
       key: 'task',
       header: 'Task',
@@ -441,7 +473,22 @@ export function Work({
         {waiting.length === 0 ? (
           <p className="meta">Nothing is waiting for authorisation.</p>
         ) : (
-          waiting.map((r) => <ChangeRequestPanel key={`${r.id}:${r.version}`} request={r} work={work} onChanged={changed} projectId={projectId} />)
+          groupWaiting(waiting).map((g) =>
+            g.batchId && g.heading ? (
+              <section key={g.batchId} className="box" aria-labelledby={`batch-${g.batchId}`}>
+                <div className="settings-box-head">
+                  <h3 id={`batch-${g.batchId}`} className="box-title">{g.heading} ({g.requests.length})</h3>
+                  {g.mayApprove && <button type="button" className="approve" onClick={() => void approveAll(g.batchId as string)}>Approve all</button>}
+                </div>
+                <details>
+                  <summary>Show the {g.requests.length === 1 ? 'change' : `${g.requests.length} changes`}</summary>
+                  {g.requests.map((r) => <ChangeRequestPanel key={`${r.id}:${r.version}`} request={r} work={work} onChanged={changed} projectId={projectId} level={5} />)}
+                </details>
+              </section>
+            ) : (
+              g.requests.map((r) => <ChangeRequestPanel key={`${r.id}:${r.version}`} request={r} work={work} onChanged={changed} projectId={projectId} />)
+            ),
+          )
         )}
       </section>
       <section aria-labelledby="tasks-heading" className="box">
@@ -477,7 +524,35 @@ export function Work({
         {records.tasks.length === 0 ? (
           <p className="empty">No tasks yet. Authorise an action on the review screen to create one.</p>
         ) : view === 'list' ? (
-          <DataTable caption="Tasks, each subtask under its parent task" columns={taskColumns} rows={filterTasks(records.tasks, taskFilter, today)} rowKey={(t) => t.id} rowId={itemId} empty={taskFilter === 'all' ? 'No tasks yet.' : 'No task matches this filter.'} />
+          <>
+            {mayBulk && (
+              <div className="table-filters work-bulk">
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={allTicked}
+                    disabled={openListed.length === 0}
+                    onChange={() => setPicked(allTicked ? [] : selectAllOpen(listed))}
+                  />{' '}
+                  {SELECT_ALL_LABEL}
+                </label>
+                {ticked.length > 0 && (
+                  <button type="button" className="primary" data-opener="bulk-change" onClick={() => setChanging(true)}>{changeSelectedLabel(ticked.length)}</button>
+                )}
+                {atLimit && <span className="hint" role="status">{LIMIT_TEXT}</span>}
+              </div>
+            )}
+            {mayBulk && changing && ticked.length > 0 && (
+              <ChangeSelected
+                projectId={projectId}
+                tasks={ticked.map((id) => ({ id, title: titles.get(id) ?? 'A task' }))}
+                people={people}
+                onClose={() => setChanging(false)}
+                onSent={(m) => { setChanging(false); setPicked([]); changed(m); }}
+              />
+            )}
+            <DataTable caption="Tasks, each subtask under its parent task" columns={taskColumns} rows={listed} rowKey={(t) => t.id} rowId={itemId} empty={taskFilter === 'all' ? 'No tasks yet.' : 'No task matches this filter.'} />
+          </>
         ) : (
           <div className={`work-board${selected ? ' has-panel' : ''}`}>
             <div className="work-board-main">

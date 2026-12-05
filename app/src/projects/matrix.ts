@@ -22,6 +22,7 @@ export type ProjectAction =
   | 'project.stages'
   | 'note.import'
   | 'task.import'
+  | 'task.bulk_change'
   | 'extraction.run'
   | 'proposal.edit'
   | 'meeting_date.set'
@@ -82,6 +83,7 @@ const OPEN: readonly ProjectStatus[] = ['draft', 'planned', 'active'];
 const NOT_PARTICIPANT = 'You are not a participant in this project.';
 const IMPORT = 'Only the Project Manager, a Deputy, the Owner or a Sponsor can add notes or run extraction, and not while the project is Deferred or Closed.';
 export const EVIDENCE = "Only the task's assignee, the Project Manager, a Deputy, the Owner or a Sponsor can add or remove evidence, and only while the project is Active.";
+const TASK_BULK_CHANGE = 'Only the Project Manager or a Deputy can change many tasks at once, and only while the project is Active.';
 const TASK_IMPORT = 'Only the Project Manager or a Deputy can import tasks, and not while the project is Deferred or Closed.';
 const EDIT_PROPOSALS = 'Only the Project Manager, Owner or a Sponsor can edit proposals, and not while the project is Deferred or Closed.';
 
@@ -125,6 +127,7 @@ export const PROJECT_MATRIX: Readonly<Record<ProjectAction, MatrixRow>> = {
   },
   'note.import': { roles: ['pm', 'deputy_pm', 'owner', 'sponsor'], states: OPEN, refusal: IMPORT },
   'task.import': { roles: ['pm', 'deputy_pm'], states: OPEN, refusal: TASK_IMPORT },
+  'task.bulk_change': { roles: ['pm', 'deputy_pm'], states: ['active'], refusal: TASK_BULK_CHANGE },
   'extraction.run': { roles: ['pm', 'deputy_pm', 'owner', 'sponsor'], states: OPEN, refusal: IMPORT },
   'proposal.edit': { roles: ['pm', 'owner', 'sponsor'], states: OPEN, refusal: EDIT_PROPOSALS },
   'meeting_date.set': { roles: ['pm', 'owner', 'sponsor'], states: OPEN, refusal: EDIT_PROPOSALS },

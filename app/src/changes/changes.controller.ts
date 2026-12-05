@@ -3,6 +3,7 @@ import { AnySignedInUser } from '../auth/access';
 import { UUID } from '../common/uuid7';
 import type { HttpRequest } from '../auth/auth.guard';
 import type { AuthUser } from '../auth/tokens';
+import { BulkChangeService } from './bulk-change.service';
 import { ChangesService } from './changes.service';
 import { DeadlineService } from './deadline.service';
 import { FlagsService } from './flags.service';
@@ -26,6 +27,7 @@ export class ChangesController {
     private readonly changes: ChangesService,
     private readonly flags: FlagsService,
     private readonly deadline: DeadlineService,
+    private readonly bulk: BulkChangeService,
   ) {}
 
   /** { kind, targetKind, targetId, terms, reason?, batchId?, approve? } — `approve: true` also approves it, for an Owner or Sponsor. */
@@ -68,6 +70,22 @@ export class ChangesController {
   @AnySignedInUser()
   async list(@Param('id') id: string, @Query('status') status: string | undefined, @Req() req: HttpRequest) {
     return { requests: await this.changes.list(who(req), id, status) };
+  }
+
+  /** { taskIds, change, reason? } — what each chosen task would do; nothing is written (D162). */
+  @Post('projects/:id/bulk-changes/check')
+  @AnySignedInUser()
+  @HttpCode(200)
+  bulkCheck(@Param('id') id: string, @Body() b: unknown, @Req() req: HttpRequest) {
+    return this.bulk.check(who(req), id, body(b));
+  }
+
+  /** { taskIds, change, reason } — one request per task, in one batch approved with one action (D162). */
+  @Post('projects/:id/bulk-changes')
+  @AnySignedInUser()
+  @HttpCode(201)
+  bulkSend(@Param('id') id: string, @Body() b: unknown, @Req() req: HttpRequest) {
+    return this.bulk.send(who(req), id, body(b));
   }
 
   /** The marked tasks of a Deferred, Closed or Active project, for the Project Manager or a Deputy. */

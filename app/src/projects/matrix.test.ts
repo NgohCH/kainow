@@ -21,6 +21,7 @@ test('the matrix holds exactly the agreed rows', () => {
     'project.stages': ['pm,owner,sponsor', 'draft,planned,active'],
     'note.import': ['pm,deputy_pm,owner,sponsor', 'draft,planned,active'],
     'task.import': ['pm,deputy_pm', 'draft,planned,active'],
+    'task.bulk_change': ['pm,deputy_pm', 'active'],
     'extraction.run': ['pm,deputy_pm,owner,sponsor', 'draft,planned,active'],
     'proposal.edit': ['pm,owner,sponsor', 'draft,planned,active'],
     'meeting_date.set': ['pm,owner,sponsor', 'draft,planned,active'],

@@ -346,18 +346,45 @@ export class PersonalDashboardService {
       const key = `${r.projectId}:${r.kind}`;
       if (!blocks.has(key)) blocks.set(key, await this.changes.handlerBlock(this.pool, byId.get(r.projectId) as ProjectContext, r.kind));
     }
-    return rows
-      .filter((r) =>
-        changeMayApprove(byId.get(r.projectId) as ProjectContext, r, (given.get(r.id) ?? []).map((a) => a.approverId), user.id, blocks.get(`${r.projectId}:${r.kind}`) ?? null),
-      )
-      .map((r) => ({
+    const mayApprove = rows.filter((r) =>
+      changeMayApprove(byId.get(r.projectId) as ProjectContext, r, (given.get(r.id) ?? []).map((a) => a.approverId), user.id, blocks.get(`${r.projectId}:${r.kind}`) ?? null),
+    );
+    // Requests sharing a labelled batch (a many-task change) are one item, linking to the project's work list.
+    const batchIds = [...new Set(mayApprove.map((r) => r.batchId).filter((b): b is string => !!b))];
+    const labelled = new Map<string, { label: string; reason: string | null }>(
+      batchIds.length === 0
+        ? []
+        : (await this.pool.query(`SELECT id, label, reason FROM change_batches WHERE id = ANY($1::uuid[]) AND kind = 'bulk'`, [batchIds])).rows.map((b) => [b.id, { label: b.label, reason: b.reason }]),
+    );
+    const seen = new Set<string>();
+    const items: NeedsYouItem[] = [];
+    for (const r of mayApprove) {
+      const batch = r.batchId ? labelled.get(r.batchId) : undefined;
+      if (r.batchId && batch) {
+        if (seen.has(r.batchId)) continue;
+        seen.add(r.batchId);
+        const inBatch = mayApprove.filter((x) => x.batchId === r.batchId);
+        items.push({
+          kind: 'approval' as const,
+          projectId: r.projectId,
+          projectName: nameOf(r.projectId),
+          label: batch.reason ? `${batch.label} · ${batch.reason}` : batch.label,
+          count: inBatch.length,
+          since: iso(inBatch[0].submittedAt),
+          link: `#/projects/${r.projectId}/work`,
+        });
+        continue;
+      }
+      items.push({
         kind: 'approval' as const,
         projectId: r.projectId,
         projectName: nameOf(r.projectId),
         label: KIND_LABEL[r.kind] ?? r.kind,
         since: iso(r.submittedAt),
         link: approvalLink({ ...r, hasCause: r.hasCause === true }),
-      }));
+      });
+    }
+    return items;
   }
 
   /** Submissions waiting for review where the viewer may publish (the `minutes.publish` check publishing uses). */
