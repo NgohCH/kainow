@@ -49,6 +49,22 @@ export const OUTCOME_LABEL: Record<ClosureOutcome, string> = { delivered: 'Deliv
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+/** 'It expires in 7 days.' (1 gives '1 day'). */
+export function expiryText(days: number): string {
+  return `It expires in ${days} ${days === 1 ? 'day' : 'days'}.`;
+}
+
+/** Whole days between when an invitation was issued and when it expires, from the server's two timestamps. */
+export function validDays(issuedAt: string, expiresAt: string): number {
+  return Math.max(1, Math.round((new Date(expiresAt).getTime() - new Date(issuedAt).getTime()) / 86_400_000));
+}
+
+/** " It expires in 7 days." from a send or resend reply (the invitation's two timestamps), or nothing when the reply has none. */
+export function sentExpiry(reply: unknown): string {
+  const i = (reply as { invitation?: { issuedAt?: string; expiresAt?: string } } | null)?.invitation;
+  return i?.issuedAt && i.expiresAt ? ` ${expiryText(validDays(i.issuedAt, i.expiresAt))}` : '';
+}
+
 /** 'Expires 16 Nov 2026, 2:30 pm' in UTC+8. */
 export function formatExpiry(iso: string): string {
   const t = new Date(new Date(iso).getTime() + 8 * 3600 * 1000);

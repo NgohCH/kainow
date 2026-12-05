@@ -977,7 +977,7 @@ function RiskDetails({ projectId, r, people, act, canClear, mayDelete, onChanged
                 </select>
               </label>
               <label>
-                Review date <input type="date" value={reviewOn} onChange={(e) => setReviewOn(e.target.value)} />
+                Review date{open === 'accept' ? ' (required)' : ''} <input type="date" required={open === 'accept'} value={reviewOn} onChange={(e) => setReviewOn(e.target.value)} />
               </label>
             </>
           )}

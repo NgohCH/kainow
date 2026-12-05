@@ -101,3 +101,12 @@ test('membership, grant and invitation states each have a meaning, never colour 
   assert.equal(INVITATION_MEANING.accepted, 'ok');
   assert.equal(INVITATION_MEANING.expired, 'attention');
 });
+
+test('expiryText says days, and 1 day in the singular', async () => {
+  const { expiryText, validDays, sentExpiry } = await import('./projects.ts');
+  assert.equal(expiryText(7), 'It expires in 7 days.');
+  assert.equal(expiryText(1), 'It expires in 1 day.');
+  assert.equal(validDays('2026-12-01T00:00:00.000Z', '2026-12-08T00:00:00.000Z'), 7);
+  assert.equal(sentExpiry({ invitation: { issuedAt: '2026-12-01T00:00:00.000Z', expiresAt: '2026-12-02T00:00:00.000Z' } }), ' It expires in 1 day.');
+  assert.equal(sentExpiry({}), '');
+});

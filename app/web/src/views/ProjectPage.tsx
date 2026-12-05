@@ -10,6 +10,7 @@ import {
   type TransitionOption,
   canManage,
   formatExpiry,
+  sentExpiry,
   manageableRoles,
   INVITATION_MEANING,
   MEMBERSHIP_MEANING,
@@ -1168,7 +1169,7 @@ function InviteForm({ project, roles, act }: { project: Project; roles: ProjectR
     e.preventDefault();
     const ok = await act(
       () => api.post(`/projects/${project.id}/invitations`, { email, displayName: displayName || null, role: chosenRole, startsOn, expiresOn: expiresOn || null }),
-      (r) => ((r as { delivered?: boolean }).delivered === false ? 'The email was not sent. Send again.' : `Invitation sent to ${email}. It expires in seven days.`),
+      (r) => ((r as { delivered?: boolean }).delivered === false ? 'The email was not sent. Send again.' : `Invitation sent to ${email}.${sentExpiry(r)}`),
     );
     if (ok) {
       setEmail('');
