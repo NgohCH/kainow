@@ -127,6 +127,10 @@ If Microsoft or Google stops answering, every Enterprise Administrator gets an u
 - **Change** switches a person between the organisation and external partner, with a reason. It signs them out and unlinks their Microsoft and Google accounts; they sign in again under the new rules. A person who holds a role external partners cannot hold is refused, and a person moved to the organisation needs an address on one of its email domains.
 - **Unlink** removes one linked Microsoft or Google account, with a reason, for example when the person has lost access to it. It signs them out; their next sign-in links again under the usual rules.
 
+## The contract register
+
+**Contract register** is a box on the **Access settings** page, with an On/Off control and a reason. It is Off at first, and while it is Off every contract page answers as if it did not exist and no reminders are sent. Once it is On, choose **Set up categories and groups** to name the contract categories (any may be marked **Financial**), make contract access groups, and give each group **Handle** or **Read** on chosen categories. You manage the structure only; you see no contract unless a group you belong to gives you a right. The reminder days and the other numbers are in the same box. See [Contracts](26-contracts.md#for-enterprise-administrators-setting-it-up).
+
 ## Analytics
 
 **Analytics** in the side menu shows counts and project names across the organisation: "Records are listed in a drill-down only in projects where you are a participant." So a drill-down lists records only from projects where you also hold a role; elsewhere you see the counts only.
@@ -193,7 +197,7 @@ A reviewer with a grant may also **Release unchanged** when the text was not a s
 > **Kainow says:** "Set up Microsoft sign-in first, and sign in with Microsoft yourself, before turning everyday emailed codes Off."
 
 > **Kainow says:** "This person holds roles that external partners cannot hold: …."\
-> **Why:** a person who holds a role other than Member, a grant or a designation cannot be changed to an external partner until it ends.
+> **Why:** a person who holds a role other than Member, a grant or a designation cannot be changed to an external partner until it ends. Contract roles count too: owner or PIC of a contract, PIC of an open obligation, or membership of a contract access group (see [Contracts](26-contracts.md)).
 
 > **Kainow says:** "This person's email address is not on one of the organisation's approved domains."\
 > **Why:** only a person at one of the organisation's email domains can be changed to from the organisation.
@@ -205,4 +209,4 @@ A reviewer with a grant may also **Release unchanged** when the text was not a s
 
 ## Related
 
-[Your first week as an Enterprise Administrator](quick-start-administrator.md) · [Leadership, Audit and Oversight access](23-leadership-audit-oversight.md) · [Rules you will meet](rules-you-will-meet.md)
+[Your first week as an Enterprise Administrator](quick-start-administrator.md) · [Contracts](26-contracts.md) · [Leadership, Audit and Oversight access](23-leadership-audit-oversight.md) · [Rules you will meet](rules-you-will-meet.md)

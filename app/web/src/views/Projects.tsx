@@ -7,6 +7,7 @@ import { behindCell, behindLine, behindQuery, type ProjectsFilter, parseRoute, p
 import { FilterChip } from '../ui/FilterChip.tsx';
 import { bannerText } from '../golive.ts';
 import { useGoLiveSummary } from './goLiveSummary.ts';
+import { ContractStep, useContractStep } from './ContractStep.tsx';
 import { NewProjectLessons } from './NewProjectLessons.tsx';
 import { OUTCOME_LABEL, STATUS_LABEL, type ProjectStatus, accessLabel, roleLabel, showNewProject } from '../projects.ts';
 import { Box } from '../ui/Box.tsx';
@@ -344,6 +345,8 @@ function NewProject({ onCreated }: { onCreated: (p: Project) => void }) {
   const [isParent, setIsParent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const contract = useContractStep();
+  const [madeId, setMadeId] = useState<string | null>(null);
 
   useEffect(() => {
     api.get<{ departments: Department[] }>('/departments').then((r) => setDepartments(r.departments), () => setDepartments([]));
@@ -370,9 +373,15 @@ function NewProject({ onCreated }: { onCreated: (p: Project) => void }) {
         plannedEnd: plannedEnd || null,
         ...(templateId ? { stageTemplateId: templateId } : {}),
         ...(isParent ? { isParent: true } : {}),
+        ...(isParent ? {} : contract.body),
       });
       projectsChanged();
-      onCreated(r.project);
+      const warning = isParent ? null : await contract.after(r.project.id);
+      if (warning) {
+        // The project exists; stay here so it is not created twice, and say what did not happen.
+        setMadeId(r.project.id);
+        setError(warning);
+      } else onCreated(r.project);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'The project was not created. Try again.');
     } finally {
@@ -450,10 +459,12 @@ function NewProject({ onCreated }: { onCreated: (p: Project) => void }) {
             For work that repeats the same checklist across many teams, such as programmes or branches. The work happens in its sub-projects; it shares its leadership and items with each. This cannot be changed later.
           </p>
         </div>
+        {!isParent && <ContractStep step={contract} />}
         {departments.length === 0 && <p className="warn">No departments yet. An administrator adds them under Departments.</p>}
         {error && <p role="alert" className="error">{error}</p>}
+        {madeId && <p><a href={`#/projects/${madeId}`}>Open the new project</a></p>}
         {!isParent && <p><strong>Importing tasks.</strong> {IMPORT_NOTICE_NEW}</p>}
-        <button className="primary" disabled={busy}>Create project</button>
+        <button className="primary" disabled={busy || madeId !== null}>Create project</button>
         <p className="meta">
           {isParent
             ? 'You become its Project Manager. It starts as a Draft; appoint an Owner or Sponsor before making it Planned, then create its sub-projects.'

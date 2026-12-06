@@ -20,6 +20,7 @@ Below it, under **Settings**, one box per group:
 4. **Automatic analysis**
 5. **Outputs**
 6. **Finance**: shown only to the Project Manager, Deputies, the Owner, Sponsors and the Administrator.
+7. **Contract management**: shown only while the organisation's contract register is On.
 
 Each box summarises its values. Choose **Change…** to edit it, or **Details…** when you may only look; **Close** folds it again. A read-only box says why, for example "The Administrator has not allowed projects to change this setting."
 
@@ -33,6 +34,7 @@ Each box summarises its values. Choose **Change…** to edit it, or **Details…
 | **Automatic analysis** | Project Manager, Owner, Sponsor | Draft, Planned or Active | Yes; **off** by default |
 | **Outputs** | Project Manager, Owner, Sponsor; and the Administrator | Draft, Planned or Active | Yes, for each of three parts; all **on** by default |
 | **Finance** | Project Manager, Owner, Sponsor; and the Administrator | Draft, Planned or Active | Yes; **on** by default |
+| **Contract management** | Project Manager, Deputy | Draft, Planned or Active | Only that the contract register is On; **Not required** by default |
 
 A Deputy, a Member, and Audit and Oversight holders can read these boxes but change none of them. A Deputy also sees the Finance box, read-only.
 
@@ -100,6 +102,10 @@ The output destination, the file formats the project accepts and makes, and who 
 ## Finance
 
 Financial tracking, the reporting currency, the warning thresholds and who may read the figures. See [Resources and budget](16-resources-and-budget.md).
+
+## Contract management
+
+Whether the project has a **Contract** section: **Not required** (the default) or **Required**. Change it with a **Reason**. While it is Required, the project's Overview shows the contract it delivers, or is a prerequisite for, with its essentials. Setting it back to Not required hides the section and keeps any link. See [Contracts](26-contracts.md#a-projects-contract).
 
 ## The Administrator's switches
 

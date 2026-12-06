@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
+import { contractNo } from '../contracts/rules';
 
 export const OUTSIDE_MEMBERS_ONLY_MEMBERS = 'External partners can only be Members.';
 /** Why an admission was refused, so callers can tell the two refusals apart without reading messages. */
@@ -59,9 +60,37 @@ export async function admissionCheck(db: Pool | PoolClient, email: string, role:
 const ROLE_NAMES: Record<string, string> = { pm: 'Project Manager', deputy_pm: 'Deputy Project Manager', owner: 'Owner', sponsor: 'Sponsor' };
 
 /**
+ * The contract roles an external partner cannot hold (D167, D168): owner or PIC of a contract that is not Closed or
+ * Withdrawn, or PIC of one of its open obligations ("owner and PIC of contract C-0142", by number only), and membership
+ * of a contract access group ("member of contract access group Legal"). Counted whether the register is On or Off,
+ * because turning it On would give the access back.
+ */
+async function contractBlockers(db: Pool | PoolClient, userId: string): Promise<string[]> {
+  const out: string[] = [];
+  const contracts = await db.query<{ number: number; owner: boolean; pic: boolean }>(
+    `SELECT k.number, k.owner_id = $1 AS owner,
+            (k.pic_id = $1 OR EXISTS (SELECT 1 FROM contract_obligations o WHERE o.contract_id = k.id AND o.status = 'open' AND o.pic_id = $1)) AS pic
+       FROM contracts k
+      WHERE k.status NOT IN ('closed', 'withdrawn')
+        AND (k.owner_id = $1 OR k.pic_id = $1 OR EXISTS (SELECT 1 FROM contract_obligations o WHERE o.contract_id = k.id AND o.status = 'open' AND o.pic_id = $1))
+      ORDER BY k.number`,
+    [userId],
+  );
+  for (const k of contracts.rows) out.push(`${k.owner && k.pic ? 'owner and PIC' : k.owner ? 'owner' : 'PIC'} of contract ${contractNo(k.number)}`);
+  const groups = await db.query<{ name: string }>(
+    `SELECT g.name FROM contract_group_members m JOIN contract_groups g ON g.id = m.group_id
+      WHERE m.user_id = $1 AND m.removed_at IS NULL ORDER BY lower(g.name), g.id`,
+    [userId],
+  );
+  for (const g of groups.rows) out.push(`member of contract access group ${g.name}`);
+  return out;
+}
+
+/**
  * What a person holds now that an external partner cannot (spec 4.1, 4.2), named for the refusal of a change to outside:
  * "Enterprise Administrator", "security reviewer", "storage Administrator", "resource catalogue maintainer",
- * "Deputy Project Manager in Apollo", "Audit grant in Apollo", "leadership grant". Anything not revoked counts, an
+ * "Deputy Project Manager in Apollo", "Audit grant in Apollo", "leadership grant", "PIC of contract C-0142",
+ * "member of contract access group Legal". Anything not revoked counts, an
  * expired role or grant too, because a later date would revive it. Projects are named because only an Enterprise Administrator changes the mark.
  */
 export async function outsideBlockers(db: Pool | PoolClient, userId: string): Promise<string[]> {
@@ -88,5 +117,6 @@ export async function outsideBlockers(db: Pool | PoolClient, userId: string): Pr
   for (const g of grants.rows) out.push(`${g.kind === 'audit' ? 'Audit' : 'Oversight'} grant in ${g.name}`);
   const lead = await db.query(`SELECT 1 FROM leadership_grants WHERE user_id = $1 AND revoked_at IS NULL`, [userId]);
   if (lead.rowCount) out.push('leadership grant');
+  out.push(...(await contractBlockers(db, userId)));
   return out;
 }

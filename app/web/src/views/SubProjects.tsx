@@ -11,6 +11,7 @@ import {
   SORT_FIELDS, SORT_LABEL, type SortDir, type SortField, type SubProjectFigures, type ViewState,
   gridAddress, leadText, parseGridQuery, progressShown, viewQuery,
 } from '../ui/parentGrid.ts';
+import { ContractStep, useContractStep } from './ContractStep.tsx';
 import { ExportControls } from './ProjectOutputs.tsx';
 import { useOutputPolicy } from './ProjectOutputSettings.tsx';
 
@@ -157,9 +158,9 @@ export function SubProjects({ project }: { project: Project }) {
       {creating && (
         <NewSubProject
           parentId={project.id}
-          onCreated={(name) => {
+          onCreated={(name, warning) => {
             setCreating(false);
-            setNotice(`"${name}" was created as a Draft. It is listed below: open it to invite its people.`);
+            setNotice(`"${name}" was created as a Draft. It is listed below: open it to invite its people.${warning ? ` ${warning}` : ''}`);
             projectsChanged();
             load();
           }}
@@ -195,18 +196,20 @@ export function SubProjects({ project }: { project: Project }) {
 }
 
 /** A new sub-project: its name (unique among this parent's, ignoring case) and, optionally, its own purpose. */
-function NewSubProject({ parentId, onCreated }: { parentId: string; onCreated: (name: string) => void }) {
+function NewSubProject({ parentId, onCreated }: { parentId: string; onCreated: (name: string, warning?: string) => void }) {
   const [name, setName] = useState('');
   const [purpose, setPurpose] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const contract = useContractStep(parentId);
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      await api.post<{ id: string }>(`/projects/${parentId}/sub-projects`, { name, ...(purpose.trim() ? { purpose } : {}) });
-      onCreated(name.trim());
+      const r = await api.post<{ id: string }>(`/projects/${parentId}/sub-projects`, { name, ...(purpose.trim() ? { purpose } : {}), ...contract.body });
+      const warning = await contract.after(r.id);
+      onCreated(name.trim(), warning ?? undefined);
     } catch (err) {
       setError(errText(err, 'The sub-project was not created. Try again.'));
     } finally {
@@ -226,6 +229,7 @@ function NewSubProject({ parentId, onCreated }: { parentId: string; onCreated: (
           <textarea rows={2} maxLength={4000} value={purpose} onChange={(e) => setPurpose(e.target.value)} />
           <span className="hint">Left empty, it takes the parent&apos;s purpose.</span>
         </label>
+        <ContractStep step={contract} />
         {error && <p role="alert" className="error">{error}</p>}
         <button className="primary" disabled={busy}>Create sub-project</button>
         <p className="meta">

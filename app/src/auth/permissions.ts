@@ -14,6 +14,7 @@ export const ACTIONS = [
   'resources.settings.manage',
   'operations.view',
   'operations.manage',
+  'contracts.manage',
 ] as const;
 
 export type Action = (typeof ACTIONS)[number];

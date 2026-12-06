@@ -1,0 +1,545 @@
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { ApiError, api } from '../api.ts';
+import {
+  type ContractForm, type FullPage, type Named, type PageObligation, type RepeatForm, NO_REPEAT, OBLIGATION_TYPES, WITH_AMOUNT,
+  AMOUNT_BOTH, changedFields, contractBody, mergeNamed, noticeProblem, pairProblem, reasonNeeded, reasonProblem, repeatBody, repeatForm, todayText,
+  longDay,
+} from '../contracts.ts';
+
+/** The server's own words on a refusal (400, 403, 409, 404); a plain line for anything else. */
+export const errText = (e: unknown): string => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
+
+/** The people, categories, departments and currencies the pickers offer (`GET /contracts/lookups`). */
+export interface Lookups {
+  categories: Named[];
+  people: Named[];
+  departments: Named[];
+  currencies: string[];
+}
+export const NO_LOOKUPS: Lookups = { categories: [], people: [], departments: [], currencies: [] };
+
+/**
+ * The pickers' lists, from the one lookups route: the categories this person handles, the organisation's active people,
+ * the central departments and the enabled currencies. What the page already shows (the contract's own category, owner and
+ * PIC, this person) stays in the lists even if the route has not answered or no longer names them.
+ */
+export function useLookups(seen: { categories: Named[]; people: Named[] }, me: { id: string; name: string } | null): Lookups {
+  const [extra, setExtra] = useState<Lookups>(NO_LOOKUPS);
+  useEffect(() => {
+    let stale = false;
+    api.get<Partial<Lookups>>('/contracts/lookups').then(
+      (r) => !stale && setExtra({ categories: r.categories ?? [], people: r.people ?? [], departments: r.departments ?? [], currencies: r.currencies ?? [] }),
+      () => undefined,
+    );
+    return () => {
+      stale = true;
+    };
+  }, []);
+  return {
+    categories: mergeNamed(seen.categories, extra.categories),
+    people: mergeNamed(seen.people, extra.people, me ? [{ id: me.id, name: me.name }] : []),
+    departments: extra.departments,
+    currencies: extra.currencies,
+  };
+}
+
+/**
+ * An inline form: its fields, an optional reason, a submit button and Cancel. Errors stay inside it in words. When it
+ * closes, the page moves focus to its status line (`onDone` and `onCancel`).
+ */
+export function InlineForm({ label, submitText, reasonLabel, reasonRequired = true, run, onDone, onCancel, children }: {
+  label: string;
+  submitText: string;
+  /** Left out: no reason box. */
+  reasonLabel?: string;
+  reasonRequired?: boolean;
+  /** Sends the change; returns the words for the status line. */
+  run: (reason: string) => Promise<string>;
+  onDone: (notice: string) => void;
+  onCancel: () => void;
+  children?: ReactNode;
+}) {
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const first = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    first.current?.querySelector<HTMLElement>('input:not([type=hidden]):not([disabled]), select, textarea')?.focus();
+  }, []);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (reasonLabel && (reasonRequired || reason.trim() !== '')) {
+      const p = reasonProblem(reason);
+      if (p) return setError(p);
+    }
+    setBusy(true);
+    try {
+      onDone(await run(reason.trim()));
+    } catch (err) {
+      setError(errText(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <form ref={first} className="stack" aria-label={label} onSubmit={(e) => void submit(e)}>
+      {children}
+      {reasonLabel && (
+        <label>
+          {reasonLabel}
+          <textarea required={reasonRequired} rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </label>
+      )}
+      {error && <p role="alert" className="error">{error}</p>}
+      <div className="inline-form">
+        <button className="primary" disabled={busy}>{submitText}</button>
+        <button type="button" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+function PersonSelect({ label, value, onChange, people }: { label: string; value: string; onChange: (v: string) => void; people: Named[] }) {
+  return (
+    <label>
+      {label}
+      <select required value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Choose a person</option>
+        {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+    </label>
+  );
+}
+
+function MoneyFields({ amount, currency, currencies, onAmount, onCurrency, amountLabel, optionalHint }: {
+  currencies: string[]; amount: string; currency: string; onAmount: (v: string) => void; onCurrency: (v: string) => void; amountLabel: string; optionalHint?: string;
+}) {
+  const choices = currencies.includes(currency) || !currency ? currencies : [currency, ...currencies];
+  return (
+    <div className="inline-form">
+      <label>
+        {amountLabel}
+        <input inputMode="decimal" value={amount} onChange={(e) => onAmount(e.target.value)} />
+      </label>
+      <label>
+        Currency
+        <select value={currency} onChange={(e) => onCurrency(e.target.value)}>
+          <option value="">None</option>
+          {choices.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </label>
+      {optionalHint && <span className="hint">{optionalHint}</span>}
+    </div>
+  );
+}
+
+const EMPTY_FORM = (me: string): ContractForm => ({
+  reference: '', title: '', categoryId: '', counterparty: '', departmentId: '', ownerId: me, picId: me, termKind: 'fixed', startOn: '', endOn: '', reviewOn: '',
+  renewal: 'none', noticeDays: '', conditional: false, valueAmount: '', valueCurrency: '', documentRef: '', notes: '',
+});
+
+/** The form of a stored contract. */
+export function formFromPage(c: FullPage): ContractForm {
+  return {
+    reference: c.reference ?? '', title: c.title, categoryId: c.category.id, counterparty: c.counterparty, departmentId: c.department?.id ?? '', ownerId: c.owner.id,
+    picId: c.pic.id, termKind: c.termKind, startOn: c.startOn, endOn: c.endOn ?? '', reviewOn: c.reviewOn ?? '', renewal: c.renewal ?? 'none',
+    noticeDays: c.noticeDays === null ? '' : String(c.noticeDays), conditional: c.conditional, valueAmount: c.value?.amount ?? '', valueCurrency: c.value?.currency ?? '',
+    documentRef: c.documentRef ?? '', notes: c.notes ?? '',
+  };
+}
+
+/**
+ * A new contract (it starts as a Draft) or the edit of one. It never sends the signed date: signing is "Mark signed".
+ * Changing the owner, PIC, dates or value after the Draft asks for a reason.
+ */
+export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCancel }: {
+  page?: FullPage;
+  /** The categories this person handles (new contract: the choice). */
+  categoryIds: string[];
+  lookups: Lookups;
+  meId: string;
+  onDone: (notice: string, id: string) => void;
+  onCancel: () => void;
+}) {
+  const [f, setF] = useState<ContractForm>(page ? formFromPage(page) : EMPTY_FORM(meId));
+  const set = <K extends keyof ContractForm>(k: K, v: ContractForm[K]) => setF((x) => ({ ...x, [k]: v }));
+  const text = (k: 'reference' | 'title' | 'counterparty' | 'startOn' | 'endOn' | 'reviewOn' | 'noticeDays' | 'documentRef' | 'notes') => ({
+    value: f[k],
+    onChange: (e: { target: { value: string } }) => set(k, e.target.value),
+  });
+  const categories = page ? lookups.categories : lookups.categories.filter((c) => categoryIds.includes(c.id));
+  const body = contractBody(f);
+  const changed = page ? changedFields(contractBody(formFromPage(page)), body) : [];
+  const needsReason = page ? reasonNeeded(changed, page.status) : false;
+  const fixed = f.termKind === 'fixed';
+  return (
+    <InlineForm
+      label={page ? `Edit ${page.number}` : 'Add a contract'}
+      submitText={page ? 'Save changes' : 'Add contract'}
+      reasonLabel={needsReason ? 'Reason for the change' : undefined}
+      run={async (reason) => {
+        const problem = pairProblem(f.valueAmount, f.valueCurrency) ?? noticeProblem(fixed ? f.noticeDays : '');
+        if (problem) throw new ApiError(problem, 400);
+        if (page) {
+          if (changed.length === 0) throw new ApiError('Nothing to change.', 400);
+          await api.patch(`/contracts/${page.id}`, needsReason ? { ...body, reason } : body);
+          onDone('Changes saved.', page.id);
+          return 'Changes saved.';
+        }
+        const r = await api.post<{ id: string; number: string }>('/contracts', body);
+        onDone(`${r.number} added as a draft.`, r.id);
+        return `${r.number} added as a draft.`;
+      }}
+      onDone={() => undefined}
+      onCancel={onCancel}
+    >
+      <label>
+        Title
+        <input required maxLength={200} {...text('title')} />
+      </label>
+      <label>
+        Category
+        <select required value={f.categoryId} onChange={(e) => set('categoryId', e.target.value)}>
+          <option value="">Choose a category</option>
+          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {page && !categories.some((c) => c.id === page.category.id) && <option value={page.category.id}>{page.category.name}</option>}
+        </select>
+      </label>
+      <label>
+        Counterparty
+        <input required maxLength={200} {...text('counterparty')} />
+      </label>
+      <label>
+        Reference (optional)
+        <input maxLength={100} {...text('reference')} />
+        <span className="hint">The organisation's own number for the contract. It must be different on every contract.</span>
+      </label>
+      <label>
+        Department (optional)
+        <select value={f.departmentId} onChange={(e) => set('departmentId', e.target.value)}>
+          <option value="">None</option>
+          {lookups.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+        </select>
+      </label>
+      <PersonSelect label="Owner" value={f.ownerId} onChange={(v) => set('ownerId', v)} people={lookups.people} />
+      <PersonSelect label="PIC (follows it up day to day)" value={f.picId} onChange={(v) => set('picId', v)} people={lookups.people} />
+      <label>
+        Term
+        <select value={f.termKind} onChange={(e) => set('termKind', e.target.value as ContractForm['termKind'])}>
+          <option value="fixed">Fixed period</option>
+          <option value="open">Open-ended</option>
+          <option value="one_off">One-off</option>
+        </select>
+      </label>
+      <label>
+        {f.termKind === 'one_off' ? 'Date' : 'Start date'}
+        <input required type="date" {...text('startOn')} />
+      </label>
+      {fixed && (
+        <>
+          <label>
+            End date
+            <input required type="date" {...text('endOn')} />
+          </label>
+          <label>
+            Renewal
+            <select value={f.renewal} onChange={(e) => set('renewal', e.target.value)}>
+              <option value="none">Does not renew</option>
+              <option value="auto">Renews automatically</option>
+              <option value="decision">Renewal by decision</option>
+            </select>
+          </label>
+          <label>
+            Notice period in days (optional)
+            <input inputMode="numeric" {...text('noticeDays')} />
+            <span className="hint">Kainow shows the notice deadline: the end date less this many days.</span>
+          </label>
+        </>
+      )}
+      {f.termKind === 'open' && (
+        <label>
+          Review date (recommended)
+          <input type="date" {...text('reviewOn')} />
+        </label>
+      )}
+      <label className="check">
+        <input type="checkbox" checked={f.conditional} onChange={(e) => set('conditional', e.target.checked)} />
+        Conditional: it waits in Pending conditions until its conditions are done or waived
+      </label>
+      <MoneyFields currencies={lookups.currencies} amountLabel="Value (optional)" amount={f.valueAmount} currency={f.valueCurrency} onAmount={(v) => set('valueAmount', v)} onCurrency={(v) => set('valueCurrency', v)} optionalHint="Give both the value and its currency, or neither." />
+      <label>
+        Document reference (optional)
+        <input maxLength={300} {...text('documentRef')} />
+        <span className="hint">Where the signed copy is kept, for example "Legal vault, LV-2026-031". Kainow never stores the file.</span>
+      </label>
+      <label>
+        Notes (optional)
+        <textarea rows={3} maxLength={2000} {...text('notes')} />
+      </label>
+    </InlineForm>
+  );
+}
+
+/** Mark signed: needs the signing date. */
+export function SignForm({ page, onDone, onCancel }: { page: FullPage; onDone: (n: string) => void; onCancel: () => void }) {
+  const [signedOn, setSignedOn] = useState('');
+  return (
+    <InlineForm
+      label={`Mark ${page.number} signed`}
+      submitText="Mark signed"
+      run={async () => {
+        const r = await api.post<{ status: string }>(`/contracts/${page.id}/sign`, { signedOn });
+        return r.status === 'pending_conditions' ? 'Marked signed. It is waiting for its conditions.' : 'Marked signed. It is now active.';
+      }}
+      onDone={onDone}
+      onCancel={onCancel}
+    >
+      <label>
+        Signed on
+        <input required type="date" max={todayText()} value={signedOn} onChange={(e) => setSignedOn(e.target.value)} />
+      </label>
+      {page.conditional && <p className="hint">A conditional contract needs its conditions added before it can be marked signed.</p>}
+    </InlineForm>
+  );
+}
+
+export function RenewForm({ page, currencies, onDone, onCancel }: { page: FullPage; currencies: string[]; onDone: (n: string) => void; onCancel: () => void }) {
+  const [endOn, setEndOn] = useState('');
+  const [amount, setAmount] = useState('');
+  const [currency, setCurrency] = useState('');
+  const [documentRef, setDocumentRef] = useState('');
+  return (
+    <InlineForm
+      label={`Renew ${page.number}`}
+      submitText="Renew"
+      reasonLabel="Reason for the renewal"
+      run={async (reason) => {
+        const problem = pairProblem(amount, currency);
+        if (problem) throw new ApiError(problem, 400);
+        const money = amount.replace(/,/g, '').trim() !== '' && currency !== '';
+        await api.post(`/contracts/${page.id}/renew`, {
+          endOn,
+          reason,
+          ...(money ? { valueAmount: amount.replace(/,/g, '').trim(), valueCurrency: currency } : {}),
+          ...(documentRef.trim() ? { documentRef: documentRef.trim() } : {}),
+        });
+        return 'Renewed. The new term is in the term history.';
+      }}
+      onDone={onDone}
+      onCancel={onCancel}
+    >
+      <label>
+        New end date
+        <input required type="date" value={endOn} onChange={(e) => setEndOn(e.target.value)} />
+        <span className="hint">Now ends on {page.endOn ? longDay(page.endOn) : 'no set date'}.</span>
+      </label>
+      <MoneyFields currencies={currencies} amountLabel="New value (optional)" amount={amount} currency={currency} onAmount={setAmount} onCurrency={setCurrency} optionalHint="Leave empty to keep the current value." />
+      <label>
+        New document reference (optional)
+        <input maxLength={300} value={documentRef} onChange={(e) => setDocumentRef(e.target.value)} />
+      </label>
+    </InlineForm>
+  );
+}
+
+const END_WORDS = {
+  terminate: { submit: 'Terminate', done: 'Terminated.', reason: 'Reason for ending it early' },
+  close: { submit: 'Close', done: 'Closed.', reason: 'Reason for closing it' },
+  withdraw: { submit: 'Withdraw', done: 'Withdrawn.', reason: 'Reason for withdrawing it' },
+} as const;
+
+/** Terminate, Close or Withdraw: a reason, and for Close an optional closing note. */
+export function EndForm({ page, kind, onDone, onCancel }: { page: FullPage; kind: keyof typeof END_WORDS; onDone: (n: string) => void; onCancel: () => void }) {
+  const w = END_WORDS[kind];
+  const [note, setNote] = useState('');
+  return (
+    <InlineForm
+      label={`${w.submit} ${page.number}`}
+      submitText={w.submit}
+      reasonLabel={w.reason}
+      run={async (reason) => {
+        await api.post(`/contracts/${page.id}/${kind}`, kind === 'close' && note.trim() ? { reason, closingNote: note.trim() } : { reason });
+        return w.done;
+      }}
+      onDone={onDone}
+      onCancel={onCancel}
+    >
+      {kind === 'close' && (
+        <label>
+          Closing note (optional)
+          <textarea rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
+        </label>
+      )}
+    </InlineForm>
+  );
+}
+
+/** Add or edit an obligation. The type of a renewal decision made by Kainow can't change. */
+export function ObligationEditor({ page, obligation, people, currencies, onDone, onCancel }: {
+  page: FullPage;
+  currencies: string[];
+  obligation?: PageObligation;
+  people: Named[];
+  onDone: (n: string) => void;
+  onCancel: () => void;
+}) {
+  const [type, setType] = useState(obligation?.type ?? 'payment');
+  const [title, setTitle] = useState(obligation?.title ?? '');
+  const [dueOn, setDueOn] = useState(obligation?.dueOn ?? '');
+  const [picId, setPicId] = useState(obligation?.pic.id ?? page.pic.id);
+  const [amount, setAmount] = useState(obligation?.amount ?? '');
+  const [currency, setCurrency] = useState(obligation?.currency ?? '');
+  const [repeat, setRepeat] = useState<RepeatForm>(obligation ? repeatForm(obligation.repeat) : NO_REPEAT);
+  const withAmount = WITH_AMOUNT.has(type);
+  const choices = people.some((p) => p.id === picId) ? people : [...people, obligation?.pic ?? page.pic];
+  const types = obligation?.auto ? OBLIGATION_TYPES : OBLIGATION_TYPES.filter((t) => t.value !== 'renewal_decision' || obligation?.type === 'renewal_decision');
+  return (
+    <InlineForm
+      label={obligation ? `Edit obligation ${obligation.title}` : 'Add an obligation'}
+      submitText={obligation ? 'Save changes' : 'Add obligation'}
+      run={async () => {
+        const problem = withAmount ? pairProblem(amount, currency, AMOUNT_BOTH) : null;
+        if (problem) throw new ApiError(problem, 400);
+        const money = withAmount && amount.replace(/,/g, '').trim() !== '' && currency !== '';
+        const body = {
+          type,
+          title: title.trim(),
+          dueOn,
+          picId,
+          amount: money ? amount.replace(/,/g, '').trim() : null,
+          currency: money ? currency : null,
+          repeat: type === 'condition' ? null : repeatBody(repeat),
+        };
+        if (obligation) await api.patch(`/contracts/${page.id}/obligations/${obligation.id}`, body);
+        else await api.post(`/contracts/${page.id}/obligations`, body);
+        return obligation ? 'Obligation saved.' : 'Obligation added.';
+      }}
+      onDone={onDone}
+      onCancel={onCancel}
+    >
+      <label>
+        Type
+        <select value={type} disabled={obligation?.auto === true} onChange={(e) => setType(e.target.value)}>
+          {types.map((t) => <option key={t.value} value={t.value}>{t.text}</option>)}
+        </select>
+      </label>
+      <label>
+        Title
+        <input required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
+      </label>
+      <label>
+        Due date
+        <input required type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
+      </label>
+      <PersonSelect label="PIC" value={picId} onChange={setPicId} people={choices} />
+      {withAmount && <MoneyFields currencies={currencies} amountLabel="Amount (optional)" amount={amount} currency={currency} onAmount={setAmount} onCurrency={setCurrency} />}
+      {type !== 'condition' && (
+        <fieldset>
+          <legend>Repeats</legend>
+          <div className="inline-form">
+            <label>
+              How often
+              <select value={repeat.every} onChange={(e) => setRepeat({ ...repeat, every: e.target.value as RepeatForm['every'] })}>
+                <option value="">Does not repeat</option>
+                <option value="week">Every week</option>
+                <option value="month">Every month</option>
+                <option value="year">Every year</option>
+              </select>
+            </label>
+            {repeat.every === 'month' && (
+              <label>
+                On day
+                <select value={repeat.day} onChange={(e) => setRepeat({ ...repeat, day: e.target.value })}>
+                  {Array.from({ length: 28 }, (_, i) => <option key={i + 1} value={String(i + 1)}>{i + 1}</option>)}
+                  <option value="last">The last day</option>
+                </select>
+              </label>
+            )}
+            {repeat.every !== '' && (
+              <label>
+                Ends
+                <select value={repeat.end} onChange={(e) => setRepeat({ ...repeat, end: e.target.value as RepeatForm['end'] })}>
+                  <option value="never">Never</option>
+                  <option value="until">On a date</option>
+                  <option value="count">After a number of times</option>
+                </select>
+              </label>
+            )}
+            {repeat.every !== '' && repeat.end === 'until' && (
+              <label>
+                Last due date
+                <input required type="date" value={repeat.until} onChange={(e) => setRepeat({ ...repeat, until: e.target.value })} />
+              </label>
+            )}
+            {repeat.every !== '' && repeat.end === 'count' && (
+              <label>
+                Times (1 to 104)
+                <input required inputMode="numeric" value={repeat.count} onChange={(e) => setRepeat({ ...repeat, count: e.target.value })} />
+              </label>
+            )}
+          </div>
+        </fieldset>
+      )}
+    </InlineForm>
+  );
+}
+
+/** Mark done: the date it was done, and optionally a note and where the evidence is kept. */
+export function DoneForm({ page, obligation, currencies, onDone, onCancel }: { page: { id: string }; currencies: string[]; obligation: PageObligation; onDone: (n: string) => void; onCancel: () => void }) {
+  const [doneOn, setDoneOn] = useState('');
+  const [note, setNote] = useState('');
+  const [evidence, setEvidence] = useState('');
+  return (
+    <InlineForm
+      label={`Mark ${obligation.title} done`}
+      submitText="Mark done"
+      run={async () => {
+        await api.post(`/contracts/${page.id}/obligations/${obligation.id}/done`, {
+          doneOn,
+          ...(note.trim() ? { note: note.trim() } : {}),
+          ...(evidence.trim() ? { evidenceRef: evidence.trim() } : {}),
+        });
+        return `${obligation.title} marked done.`;
+      }}
+      onDone={onDone}
+      onCancel={onCancel}
+    >
+      <label>
+        Done on
+        <input required type="date" max={todayText()} value={doneOn} onChange={(e) => setDoneOn(e.target.value)} />
+      </label>
+      <label>
+        Note (optional)
+        <textarea rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+      <label>
+        Evidence reference (optional)
+        <input maxLength={300} value={evidence} onChange={(e) => setEvidence(e.target.value)} />
+      </label>
+    </InlineForm>
+  );
+}
+
+/** Waive or Cancel an obligation: a reason. */
+export function ObligationReasonForm({ page, obligation, kind, onDone, onCancel }: {
+  page: { id: string };
+  obligation: PageObligation;
+  kind: 'waive' | 'cancel';
+  onDone: (n: string) => void;
+  onCancel: () => void;
+}) {
+  const word = kind === 'waive' ? 'Waive' : 'Confirm cancel';
+  return (
+    <InlineForm
+      label={`${kind === 'waive' ? 'Waive' : 'Cancel'} ${obligation.title}`}
+      submitText={word}
+      reasonLabel={kind === 'waive' ? 'Reason for waiving it' : 'Reason for cancelling it'}
+      run={async (reason) => {
+        await api.post(`/contracts/${page.id}/obligations/${obligation.id}/${kind}`, { reason });
+        return kind === 'waive' ? `${obligation.title} waived.` : `${obligation.title} cancelled.`;
+      }}
+      onDone={onDone}
+      onCancel={onCancel}
+    />
+  );
+}

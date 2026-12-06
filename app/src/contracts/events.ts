@@ -1,0 +1,121 @@
+/**
+ * Contract history and the Kainow-made Renewal decision (D167, design §9, §13), shared by the contracts service and
+ * the daily job. Plain functions inside the caller's transaction.
+ */
+import type { Pool, PoolClient } from 'pg';
+import { uuidv7 } from '../common/uuid7';
+import { todayUtc8 } from '../projects/membership';
+import { renewalDecisionDue } from './rules';
+
+export interface ContractEvent {
+  contractId: string;
+  obligationId?: string | null;
+  kind: string;
+  actorId: string | null;
+  reason?: string | null;
+  detail?: unknown;
+}
+
+/** One row of the contract's append-only history. */
+export async function writeContractEvent(c: PoolClient, at: Date, e: ContractEvent): Promise<void> {
+  await c.query(
+    `INSERT INTO contract_events (id, contract_id, obligation_id, kind, actor_id, at, reason, detail) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [uuidv7(at.getTime()), e.contractId, e.obligationId ?? null, e.kind, e.actorId, at, e.reason ?? null, e.detail === undefined ? null : JSON.stringify(e.detail)],
+  );
+}
+
+export interface RenewalDecisionSource {
+  id: string;
+  termKind: string;
+  renewal: string | null;
+  noticeDays: number | null;
+  endOn: string | null;
+  picId: string;
+}
+
+/**
+ * The Kainow-made Renewal decision (design §9), for a fixed period renewed by decision or with a notice period. Used
+ * at signing, at a renewal and at an automatic renewal (the daily job).
+ */
+export async function makeRenewalDecision(c: PoolClient, at: Date, row: RenewalDecisionSource, termNo: number): Promise<void> {
+  if (row.termKind !== 'fixed' || row.endOn === null || !(row.renewal === 'decision' || row.noticeDays !== null)) return;
+  const id = uuidv7(at.getTime());
+  // A due date already past (signed or renewed late) is due today.
+  const due = renewalDecisionDue(row.endOn, row.noticeDays);
+  const today = todayUtc8(at);
+  const dueOn = due < today ? today : due;
+  await c.query(
+    `INSERT INTO contract_obligations (id, contract_id, type, title, due_on, pic_id, series_id, occurrence_no, auto, term_no, status, created_by, created_at)
+     VALUES ($1, $2, 'renewal_decision', 'Renewal decision', $3, $4, $1, 1, true, $5, 'open', NULL, $6)`,
+    [id, row.id, dueOn, row.picId, termNo, at],
+  );
+  await writeContractEvent(c, at, { contractId: row.id, obligationId: id, kind: 'obligation_added', actorId: null, detail: { type: 'renewal_decision', dueOn, auto: true, termNo } });
+}
+
+/**
+ * After an edit of a signed contract's dates or renewal terms: the open Kainow-made Renewal decision follows them. It
+ * moves to the new due date (today when that is already past), or is cancelled when the contract no longer needs one;
+ * a contract that needs one and has none for its current term (none open, done or waived) gets one. Each change is
+ * recorded with the editor as actor.
+ */
+export async function followRenewalDecision(
+  c: PoolClient,
+  at: Date,
+  row: RenewalDecisionSource & { status: string; termNo: number },
+  actorId: string,
+  reason: string | null,
+): Promise<void> {
+  if (row.status !== 'active' && row.status !== 'pending_conditions') return;
+  const needed = row.termKind === 'fixed' && row.endOn !== null && (row.renewal === 'decision' || row.noticeDays !== null);
+  const open = (
+    await c.query<{ id: string; dueOn: string }>(
+      `SELECT id, due_on::text AS "dueOn" FROM contract_obligations WHERE contract_id = $1 AND auto AND status = 'open' ORDER BY due_on, id`,
+      [row.id],
+    )
+  ).rows;
+  if (!needed) {
+    for (const o of open) {
+      await c.query(`UPDATE contract_obligations SET status = 'cancelled', reason = $2, closed_by = $3, closed_at = $4 WHERE id = $1`, [
+        o.id, 'No longer needed after the contract was edited', actorId, at,
+      ]);
+      await writeContractEvent(c, at, { contractId: row.id, obligationId: o.id, kind: 'obligation_cancelled', actorId, reason: 'No longer needed after the contract was edited' });
+    }
+    return;
+  }
+  const due = renewalDecisionDue(row.endOn as string, row.noticeDays);
+  const today = todayUtc8(at);
+  const dueOn = due < today ? today : due;
+  if (open.length === 0) {
+    const had = (
+      await c.query(`SELECT 1 FROM contract_obligations WHERE contract_id = $1 AND auto AND term_no = $2 AND status <> 'cancelled' LIMIT 1`, [row.id, row.termNo])
+    ).rows.length;
+    if (had === 0) await makeRenewalDecision(c, at, row, row.termNo);
+    return;
+  }
+  for (const o of open) {
+    if (o.dueOn === dueOn) continue;
+    await c.query(`UPDATE contract_obligations SET due_on = $2 WHERE id = $1`, [o.id, dueOn]);
+    await writeContractEvent(c, at, {
+      contractId: row.id,
+      obligationId: o.id,
+      kind: 'obligation_edited',
+      actorId,
+      reason,
+      detail: { previous: { dueOn: o.dueOn }, next: { dueOn }, auto: true },
+    });
+  }
+}
+
+/**
+ * The start of the contract's current term: `contracts.start_on` for term 1, otherwise the start of its term row.
+ * Automatic renewal uses `renewedEnd(currentTermStart, contracts.end_on)`.
+ */
+export async function currentTermStart(c: Pool | PoolClient, contractId: string): Promise<string | null> {
+  const r = (await c.query<{ start: string }>(
+    `SELECT CASE WHEN k.term_no = 1 THEN k.start_on::text ELSE coalesce(t.start_on::text, k.start_on::text) END AS start
+       FROM contracts k LEFT JOIN contract_terms t ON t.contract_id = k.id AND t.term_no = k.term_no
+      WHERE k.id = $1`,
+    [contractId],
+  )).rows[0];
+  return r?.start ?? null;
+}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, type Project, api } from '../api.ts';
 import { type ProjectAnalysisView, explanationSentence, getProjectAnalysis, inheritanceLines, projectReadOnlyMessage } from '../analysisSettings.ts';
+import type { ProjectContractView } from '../contracts.ts';
 import type { FinanceSettingsView } from '../finance.ts';
 import { plural } from '../format.ts';
 import { EXPORT_ROLE_LABEL, effectiveSourceLabel, formatLabel } from '../outputs.ts';
@@ -13,6 +14,7 @@ import { ProjectAnalysisSettings } from './AnalysisSettings.tsx';
 import { Holidays } from './Holidays.tsx';
 import { type Group, NOT_ALLOWED, NOT_EDITOR, NotificationSettingsForm, type ProjectView, SOURCE_TEXT, dayList, digestText } from './NotificationSettings.tsx';
 import { useRefreshCalendar } from './ProjectCalendar.tsx';
+import { InlineForm } from './ContractForms.tsx';
 import { ProjectFinanceSettings } from './ProjectFinanceSettings.tsx';
 import { StagesEditor, StagesSummary, stagesEditable } from './ProjectStages.tsx';
 import { ProjectOutputSettings, useOutputPolicy, who as outputWho } from './ProjectOutputSettings.tsx';
@@ -55,6 +57,9 @@ export function ProjectSettings({ project, reload, showFinance = false }: { proj
   const [holidays, setHolidays] = useState<{ own: number; organisation: number } | null>(null);
   const [analysis, setAnalysis] = useState<ProjectAnalysisView | null>(null);
   const [finance, setFinance] = useState<FinanceSettingsView | null>(null);
+  // Contract management exists only while the register is On (404 otherwise, and for external partners): then no row.
+  const [contract, setContract] = useState<ProjectContractView | null>(null);
+  const [contractNotice, setContractNotice] = useState('');
   const [error, setError] = useState<string | null>(null);
   const { policy: outputs, reload: reloadOutputs } = useOutputPolicy(projectId);
   const refreshCalendar = useRefreshCalendar();
@@ -67,6 +72,7 @@ export function ProjectSettings({ project, reload, showFinance = false }: { proj
     );
     getProjectAnalysis(projectId).then(setAnalysis, () => setAnalysis(null));
     // Finance settings are shown to the managing roles only; anyone else is answered 403 or 404 and sees no finance row.
+    api.get<ProjectContractView>(`/projects/${projectId}/contract`).then(setContract, () => setContract(null));
     if (showFinance) api.get<FinanceSettingsView>(`/projects/${projectId}/settings/finance`).then(setFinance, () => setFinance(null));
   }, [projectId, showFinance]);
   useEffect(load, [load]);
@@ -145,6 +151,10 @@ export function ProjectSettings({ project, reload, showFinance = false }: { proj
     );
   }
 
+  if (contract) {
+    rows.push({ key: 'contract', setting: 'Contract management', value: contract.required ? 'Required' : 'Not required', source: 'Set for this project', who: contract.mayEdit ? YOURS : 'The Project Manager or a Deputy changes it.' });
+  }
+
   const loading = !notices && !error;
   const glance = (
     <>
@@ -221,5 +231,60 @@ export function ProjectSettings({ project, reload, showFinance = false }: { proj
     });
   }
 
+  if (contract) {
+    items.push({
+      key: 'contract',
+      title: 'Contract management',
+      opener: contract.mayEdit ? undefined : 'Details',
+      current: (
+        <>
+          <p>Contract management: {contract.required ? 'Required' : 'Not required'}. {contract.required ? 'The project shows a Contract section on its Overview.' : 'The Contract section is hidden. A link already made is kept.'}</p>
+          {contractNotice && <p role="status" tabIndex={-1}>{contractNotice}</p>}
+        </>
+      ),
+      form: (close) =>
+        contract.mayEdit ? (
+          <ContractSettingForm
+            required={contract.required}
+            projectId={projectId}
+            onDone={(n) => {
+              setContractNotice(n);
+              close();
+              load();
+            }}
+            onCancel={close}
+          />
+        ) : (
+          <p className="meta">Only the Project Manager or a Deputy changes this, and only while the project is open.</p>
+        ),
+    });
+  }
+
   return <SettingsPage glance={glance} settings={items} />;
+}
+
+/** Not required or Required for this project, with the reason the history keeps. */
+function ContractSettingForm({ required, projectId, onDone, onCancel }: { required: boolean; projectId: string; onDone: (n: string) => void; onCancel: () => void }) {
+  const [value, setValue] = useState(required ? 'required' : 'not_required');
+  return (
+    <InlineForm
+      label="Contract management"
+      submitText="Save"
+      reasonLabel="Reason for the change"
+      run={async (reason) => {
+        await api.put(`/projects/${projectId}/contract/settings`, { required: value === 'required', reason });
+        return `Contract management is now ${value === 'required' ? 'Required' : 'Not required'}.`;
+      }}
+      onDone={onDone}
+      onCancel={onCancel}
+    >
+      <label>
+        Contract management
+        <select value={value} onChange={(e) => setValue(e.target.value)}>
+          <option value="not_required">Not required</option>
+          <option value="required">Required</option>
+        </select>
+      </label>
+    </InlineForm>
+  );
 }

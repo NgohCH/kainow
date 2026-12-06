@@ -35,6 +35,8 @@ export interface MenuContext {
   maintainer: boolean;
   reviewer: boolean;
   reviewCount: number;
+  /** The contract register is On and this person may see it (GET /contracts/me `show`). */
+  hasContracts?: boolean;
   /** An external partner sees Work and their projects only (spec 4.4), whatever else the context says. */
   outside?: boolean;
   /** The person's current projects (menuProjects); left out, or none, and the group is not shown. */
@@ -95,6 +97,7 @@ export function sideMenuGroups(ctx: MenuContext): MenuGroup[] {
       heading: 'Organisation',
       items: pick([
         ctx.hasGrant && { href: '#/leadership', text: 'Leadership' },
+        ctx.hasContracts === true && { href: '#/contracts', text: 'Contracts' },
         ctx.isAdmin && { href: '#/admin/analytics', text: 'Analytics' },
         { href: '#/my-ai-usage', text: 'My AI use' },
         (ctx.isAdmin || ctx.maintainer) && { href: '#/resource-catalogue', text: 'Resource catalogue' },
@@ -123,11 +126,11 @@ export const SETTINGS_GROUPS: { heading: string; items: { href: string; text: st
 /** Settings pages whose own menu item is Settings (Operations and Security review have their own items). */
 const SETTINGS_PAGES = new Set([
   'settings', 'organisation', 'people', 'departments', 'domains', 'leadership-grants', 'approvals', 'notifications-settings',
-  'access-settings', 'task-settings', 'resources-admin', 'report-types', 'stage-templates', 'ai', 'ai/usage', 'deliveries', 'storage', 'go-live',
+  'access-settings', 'contract-admin', 'task-settings', 'resources-admin', 'report-types', 'stage-templates', 'ai', 'ai/usage', 'deliveries', 'storage', 'go-live',
   'escalated-feedback', 'settings/sign-in',
 ]);
 
-const OWN_ITEMS = new Set(['my-tasks', 'reviews', 'projects', 'leadership', 'my-ai-usage', 'resource-catalogue', 'admin/operations', 'admin/analytics']);
+const OWN_ITEMS = new Set(['my-tasks', 'reviews', 'projects', 'leadership', 'my-ai-usage', 'resource-catalogue', 'contracts', 'admin/operations', 'admin/analytics']);
 
 /**
  * The menu item a page belongs to (its href), or '' when it belongs to none (notifications, search, My profile). A page of
@@ -140,6 +143,7 @@ export function currentMenuHref(hash: string, projectHrefs: readonly string[] = 
   if (SETTINGS_PAGES.has(path)) return '#/settings';
   if (OWN_ITEMS.has(path)) return `#/${path}`;
   const first = path.split('/')[0];
+  if (first === 'contracts') return '#/contracts';
   const own = first === 'projects' ? `#/projects/${path.split('/')[1] ?? ''}` : '';
   if (own && projectHrefs.includes(own)) return own;
   if (first === 'projects' || first === 'runs' || first === 'notes' || first === 'summaries') return '#/projects';

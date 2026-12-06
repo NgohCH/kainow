@@ -4,6 +4,7 @@ import { dayLabel } from '../dashboard.ts';
 import { formatWhen, plural } from '../format.ts';
 import { ACCESS_ROWS, type AccessBounds, type AccessValues, reasonProblem, settingsProblem } from '../leadership.ts';
 import { switchOffSummary } from '../signInSettings.ts';
+import { useContractRegisterItem } from './ContractRegisterBox.tsx';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { SettingsPage } from '../ui/SettingsPage.tsx';
@@ -240,6 +241,7 @@ export function AccessSettings() {
   const [outside, setOutside] = useState<boolean | null>(null);
   const [outsideError, setOutsideError] = useState<string | null>(null);
 
+  const contractItem = useContractRegisterItem((t) => setNotice(t));
   const load = useCallback(() => {
     api.get<Loaded>('/admin/access-settings').then(setData, (e) => setError(errText(e)));
     api.get<{ outsideMembersAllowed: boolean }>('/admin/sign-in').then(
@@ -311,6 +313,7 @@ export function AccessSettings() {
               />
             ),
           },
+          contractItem,
           ...(outside === null
             ? [
                 {

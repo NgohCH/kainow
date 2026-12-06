@@ -17,6 +17,7 @@ import { MilestoneField, NoStartForMilestone, PlannedStartField, StartsAfterFiel
 import { EstimateField } from './EstimateField.tsx';
 import { formatEstimate, readEstimateBox } from '../estimate.ts';
 import { todayUtc8 } from '../changes.ts';
+import type { ProposalPrefill } from '../contracts.ts';
 import { REPEATING_LIMITS, type Recurrence, type RecurrenceForm, describeRule, emptyRecurrence, readRecurrenceForm } from '../series.ts';
 import { RepeatsFields } from './RepeatingTasks.tsx';
 
@@ -65,6 +66,8 @@ export function HumanProposals({
   people,
   meId,
   focusId,
+  prefill,
+  onPrefillUsed,
 }: {
   projectId: string;
   canPropose: boolean;
@@ -72,6 +75,9 @@ export function HumanProposals({
   people: Person[];
   meId: string;
   focusId?: string;
+  /** "Propose as task" from the project's Contract section: opens the form with these first fields filled in. */
+  prefill?: ProposalPrefill | null;
+  onPrefillUsed?: () => void;
 }) {
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +87,13 @@ export function HumanProposals({
   const severalButton = useRef<HTMLButtonElement>(null);
   const [form, setForm] = useState({ kind: 'action' as Kind, text: '', description: '', owner: '', due: '', plannedStart: '', startsAfter: [] as string[], estimate: '' });
   const [hoursPerDay, setHoursPerDay] = useState(8);
+  useEffect(() => {
+    if (!prefill || !canPropose) return;
+    setForm((f) => ({ ...f, kind: 'action', text: prefill.text, due: prefill.due }));
+    setOpen(true);
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('form[aria-label="Propose something"] textarea')?.focus());
+    onPrefillUsed?.();
+  }, [prefill, canPropose, onPrefillUsed]);
   // Repeats (D163): off by default; on, the action becomes a repeating task.
   const [repeats, setRepeats] = useState(false);
   // "This is a milestone" (D159): off by default; a milestone has no planned start and does not repeat.

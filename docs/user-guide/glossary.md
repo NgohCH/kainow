@@ -24,6 +24,10 @@
 
 **Closed.** A project that has finished, with an outcome of **Delivered**, **Partially Delivered** or **Abandoned**. It is read-only. Only the Owner or a Sponsor can reopen it.
 
+**Contract.** An agreement the organisation holds, recorded in the contract register with its owner, its PIC, its dates and its obligations. Kainow keeps a reference to the signed document, never the file. See [Contracts](26-contracts.md).
+
+**Contract access group.** A group the Enterprise Administrator makes to give people a right on contracts: **Handle** or **Read**, on one category, all Financial categories or all categories. Only active people from the organisation may be members. See [Who sees what](26-contracts.md#who-sees-what).
+
 **Correct…** The button for fixing an AI proposal's type, wording, owner or due date before it is authorised. The AI's original is kept, and the proposal shows **Changed by a person**.
 
 **Critical path.** On the Gantt chart, the chain of tasks that sets the project's forecast finish. If one of them slips, the finish slips.
@@ -56,6 +60,8 @@
 
 **Gantt chart.** The Timeline view that draws each task as a bar from its planned start to its due date, with arrows between tasks that wait for one another.
 
+**Handler.** Someone who holds **Handle** on a contract's category, through a contract access group. A handler records, edits, renews, terminates and closes contracts and manages their obligations.
+
 **Held.** Hidden while a suspected password, key or other secret in it is checked. It is shown as "Credential removed — under review" once cleaned.
 
 **Import batch.** The tasks loaded from one spreadsheet, kept together as proposals for the Owner or a Sponsor to authorise with one action. A project's Project Manager and Deputies can import for 24 hours after it is created. See [Importing tasks](05-projects.md#importing-tasks).
@@ -73,6 +79,10 @@
 **Milestone.** A top-level task that marks a point in the project, such as a hand-over or a go-live. It has a due date, no planned start and no subtasks, and is always shown as **◆ Milestone**. An open milestone past its date shows **Missed**. See [Milestones](07-tasks-and-subtasks.md#milestones).
 
 **Needs you.** A list on Home, and a page of its own, of what is waiting on you: what is overdue, waiting for your review or decision, blocked, or due soon. Home shows the five most urgent. It can be moved on Home but never removed.
+
+**Notice deadline.** The last day to give notice before a contract ends: its end date minus its notice period. Kainow shows it and reminds the owner, the PIC and the handlers before it comes.
+
+**Obligation.** A dated action under a contract, such as a payment, stamp duty, a deliverable, a condition or a renewal decision. It has its own PIC and may repeat. See [Obligations](26-contracts.md#obligations).
 
 **On Hold.** A role that gives no access for now, because the person's account was disabled. Enabling the account does not lift the hold by itself: the role is restored on the People tab.
 

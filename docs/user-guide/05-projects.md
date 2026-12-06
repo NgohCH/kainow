@@ -40,6 +40,7 @@ When you are in no project: "You are not in any project yet. Create one, or acce
    - **Type of project**. It decides the project's list of stages. **General** is the default. The others offered as standard are Software development, Product sales, Research project, Syllabus development, Marketing campaign and Event, and your Administrator may add more. The form shows the stages of the type you choose.
    - **Planned end (optional)**.
    - **Parent of sub-projects**. Tick it only for work that repeats one checklist across many teams, such as programmes or branches. This cannot be changed later. See [Parent projects and sub-projects](20-sub-projects.md).
+   - **Contract management** and a **Contract** section (only when your organisation uses the contract register). Choose **Required** if the project delivers a contract, or must be finished before one is signed. A contract handler can pick the contract here. Anyone else enters its number or reference, which becomes a request that a handler confirms. The section stays hidden while it is **Not required**, the default. See [Contracts](26-contracts.md#a-projects-contract).
 3. Read the box **Importing tasks** above the button. It says:
    > **Importing tasks.** You can import tasks from a spreadsheet for 24 hours after you create this project. Imported tasks join the project's proposal and are approved together, in one batch, by the Owner or a Sponsor. After 24 hours, tasks are added only by proposing them one at a time.
 4. Choose **Create project**.

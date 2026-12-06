@@ -274,3 +274,24 @@ The Administrator rows are the action `ai.settings.manage`; the project rows are
 | Turn everyday emailed codes On or Off (C124) | Enterprise Administrator | Reason. Off is refused unless Microsoft sign-in is set up and the Administrator signed in to this session with Microsoft. |
 | Unlink a person's Microsoft or Google sign-in | Enterprise Administrator | Reason; ends that person's sessions; next sign-in links again (D150). |
 | See a person's phone check ("confirmed at last sign-in" or "not reported") | PM, Deputy PM, Owner, Sponsor of the project; Enterprise Administrator | Not shown to Members or external partners (D151). |
+
+## 12. The contract register (D167–D169, 6 December 2026)
+
+Everything here exists only while the register is On (C133). While it is Off every contract route answers 404, except the Enterprise Administrator's settings box.
+
+| Action | Default authority | Conditions / reference |
+| --- | --- | --- |
+| Turn the contract register On or Off (C133) | Enterprise Administrator | Reason; previous and new value recorded. Off hides and silences, and keeps all data. |
+| Create, rename, retire and restore contract categories; set or clear Financial (D168) | Enterprise Administrator | Reason recorded. A change to Financial takes effect at once for every group holding "all Financial categories". |
+| Create groups; change their members and rights (D168) | Enterprise Administrator | Reason; recorded with previous and new state. External partners refused: "External partners can't hold contract access." Disabled accounts stay listed as "Account disabled" and have no access. |
+| See a contract in full: value, amounts, notes, document reference, terms and history | Read or Handle holder of its category; holder of all Financial categories (Financial categories only); holder of all categories; the contract's owner and PIC | Checked on every request against current rows and an Active account. The Enterprise Administrator has none unless their own groups give it. External partners never. |
+| See a contract's summary (number, title, category, counterparty, relationship, status, dates, owner, PIC) | Anyone who may read a project that names it, except external partners; an obligation's PIC | Never the value, amounts, notes, document reference, terms history or other obligations. |
+| Create, edit, renew, terminate, close or withdraw a contract; mark it signed; manage obligations | Handle holder of its category | Reasons for owner, PIC, dates or value changes, and for terminating, closing and withdrawing; recorded with previous and new values. |
+| Mark an obligation Done | Handle holder; the contract's owner; the obligation's PIC | Date done and an optional note. |
+| Export the register to CSV | Read or Handle holders | Only the rows and columns they may see, under the filters; recorded as `contracts.exported`; allowed in protective mode. Not for someone who is only an owner or PIC. |
+| Link a contract to a project; unlink it | Handle holder of the contract's category (link); a handler or the project's Project Manager (unlink) | Reason to unlink; recorded on both. Linking sets the project's Contract management to Required, recorded with the handler as actor. |
+| Set a project's Contract management to Required or Not required | Project Manager or Deputy | Reason when changed on an existing project; recorded. Not while the register is Off. |
+| Request a link from a project by number or reference | Project Manager or Deputy | The answer never says whether the contract exists. A handler of the category confirms or declines. |
+| Confirm or decline a link request | Handle holder of the matched contract's category | Declining tells the requester. |
+| See a project's Contract section | Anyone who can read the project, except external partners | Summary only. |
+| Propose a contract's next obligation as a task | Project Manager | An ordinary task proposal, authorised in the usual way. |

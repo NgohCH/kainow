@@ -14,6 +14,7 @@ import { LEAD_BY_PARENT_PM, LEAD_NOT_LOCAL_DEPUTY, SHARED_AT_CREATION, syncLeade
 import { type Details, NAME_TAKEN, ProjectsService, SUB_PROJECT_NAME_INDEX } from './projects.service';
 import { forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
 import { assertNotOutside } from '../people/outside';
+import { initProjectContract } from '../contracts/project-contract';
 
 /** At most this many sub-projects under one parent (C118). */
 export const MAX_SUB_PROJECTS = 300;
@@ -89,6 +90,8 @@ export class SubProjectsService {
       // Its first memberships: the parent's leadership, shared as in every other sub-project (D144).
       await syncLeadership(c, parentId, user.id, SHARED_AT_CREATION, at);
       await writeCarriedSettings(c, id, await loadCarriedSettings(c, parentId), FROM_PARENT_REASON, user.id, at);
+      // "Contract management": as given, else the parent's (contract register §22.6); nothing while the register is Off.
+      await initProjectContract(c, id, parentId, input.contract, user.id, at);
       await c.query('COMMIT');
     } catch (err) {
       await c.query('ROLLBACK').catch(() => undefined);
