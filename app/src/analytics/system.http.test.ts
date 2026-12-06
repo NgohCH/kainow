@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { APP_ROLE } from '../db/app-role';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { uuidv7 } from '../common/uuid7';
 import { SKIP_NO_DB } from '../testing/db';
@@ -43,6 +44,8 @@ describe('analytics system problems panel', { skip: SKIP_NO_DB }, () => {
     await t.pool.query(
       `CREATE TABLE pgboss.job (name text NOT NULL, state text NOT NULL, created_on timestamptz NOT NULL DEFAULT now(), start_after timestamptz NOT NULL DEFAULT now(), completed_on timestamptz)`,
     );
+    // As in production (D170): the job queue's tables belong to kainow_app, which the app under test logs in as.
+    await t.pool.query(`ALTER TABLE pgboss.job OWNER TO ${APP_ROLE}`);
     createdJobTable = true;
   }
   const job = (name: string, state: string, o: { createdOn?: string; startAfter?: string; completedOn?: string | null } = {}) =>

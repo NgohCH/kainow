@@ -197,6 +197,7 @@ Then continue with step 1 below. **An installation made before the first release
      ```
      $b = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') })
      ```
+   - `KAINOW_APP_DB_PASSWORD`: the password of `kainow_app`, the limited database account that api and worker log in with (see "The database accounts" below). It must be letters and digits only, at least 24 characters, and different from `POSTGRES_PASSWORD`. Make it the same way as `POSTGRES_PASSWORD`.
    - `AUTH_SECRET`: at least 32 characters. On Mac or Linux: `openssl rand -base64 48`. In Windows PowerShell:
 
      ```
@@ -283,6 +284,38 @@ Notes added before projects existed (before 8 November 2026) stay in the databas
 The walkthrough changes (sub-project 11a.1) add migrations 0040 and 0041: new empty columns and one unique rule, applied when you run `docker compose up -d --build`. They need no new setting, key or service. "Due soon" counts can change after the update (up to seven working days ahead by each project's calendar).
 
 Cross-project search adds migration 0019, which creates the `pg_trgm` extension. That needs the CREATE privilege on the database; under the provided Compose setup the database user already has it. The migration also builds its search indexes while it runs, which can take a while on a large existing database, so expect `docker compose up -d --build` to wait for it.
+
+## The database accounts
+
+Kainow uses two PostgreSQL accounts (D170). This is a deployment requirement: do not run api or worker as the first account.
+
+| Account | Used by | What it may do | Its password |
+| --- | --- | --- | --- |
+| `kainow`, the bootstrap superuser | `db` (which sets PostgreSQL up), `migrate`, `ops` and `updater` | Everything. It owns Kainow's tables, changes the schema, takes and restores backups, makes the restore drill's own account and database, and recovers a failed update. | `POSTGRES_PASSWORD` |
+| `kainow_app`, the application account | `api` and `worker` | Read, add, change and remove rows. It owns no table, is not a superuser, and cannot create tables or schemas, so it cannot switch off the append-only rules. Those rules let a row change only while a reported credential is being cleaned, which is itself recorded, and never let a row be removed. On the audit trail it can only add and read entries, with no exception. It owns only the job queue's own schema, `pgboss`. | `KAINOW_APP_DB_PASSWORD` |
+
+**Why.** Anyone who holds the superuser's password controls the whole database, audit trail included: a superuser or a table's owner can switch off the triggers that keep the trail append-only. api is the part of Kainow that faces the network, so it never receives `POSTGRES_PASSWORD`. If api or worker were taken over, the attacker would hold only `kainow_app`, which cannot rewrite or erase history.
+
+**How it is set up.** `migrate` runs at every start, as the superuser. After the migrations it creates `kainow_app` if it is missing, sets its password from `KAINOW_APP_DB_PASSWORD`, and gives it its rights on every table, including tables a new release adds. There is nothing to run by hand. To change the password, change `KAINOW_APP_DB_PASSWORD` in `.env` and run `docker compose up -d`.
+
+**Requirements for the server operator:**
+
+1. Set `KAINOW_APP_DB_PASSWORD` in `.env`. Compose refuses to start api, worker or migrate without it.
+2. Keep `POSTGRES_PASSWORD` only in `.env` on this server, readable only by the account that runs Docker (`chmod 600 .env`). Never put it in `compose.override.yaml` for api or worker, or set their `DATABASE_URL` to the `kainow` account.
+3. Do not publish the `db` service's port. The provided `compose.yaml` gives `db` no `ports:`, so only the other containers reach it. If you must reach PostgreSQL from the server itself, use `docker compose exec db psql -U kainow -d kainow`.
+4. Do not grant `kainow_app` more rights, make it a superuser, or make it the owner of any table. `migrate` puts its rights back at the next start, but a superuser flag or a table it owns would stay.
+5. Treat anyone who can run `docker` on this server, or read `.env`, as holding the superuser. That includes the updater (see "Updates").
+
+**How to check.** The go-live checklist does not close until api is connected as a limited account. If it shows "Run api and worker on their own limited database account" under "Also needed before the checklist closes", api is connected as a superuser or as a table owner. You can also check by hand:
+
+```
+docker compose exec -T db psql -U kainow -d kainow -Atc "SELECT rolname, rolsuper FROM pg_roles WHERE rolname IN ('kainow', 'kainow_app')"
+docker compose exec -T db psql -U kainow -d kainow -Atc "SELECT DISTINCT usename FROM pg_stat_activity WHERE datname = 'kainow' AND backend_type = 'client backend'"
+```
+
+The first should show `kainow|t` and `kainow_app|f`. While api and worker run, the second should list `kainow_app`. It shows `kainow` only while `migrate`, `ops`, `updater` or your own `psql` session is connected.
+
+**Installations from before D170.** Add `KAINOW_APP_DB_PASSWORD` to `.env` before you install the release that brings it. The updater refuses that release until you do, and the Operations page names the missing setting. When updating by hand, `docker compose` stops with "Set KAINOW_APP_DB_PASSWORD in the .env file". After you add the line, the next start sets the account up and hands the job queue's schema over to it.
 
 ## Giving Kainow an HTTPS address
 

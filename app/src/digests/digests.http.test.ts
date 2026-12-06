@@ -58,7 +58,7 @@ describe('action-item digests over HTTP and the sweep', { skip: SKIP_NO_DB }, ()
     );
   const outbox = async () => (await t.pool.query(`SELECT * FROM email_outbox WHERE kind = 'digest' ORDER BY to_address`)).rows;
   const sweep = () =>
-    new Sweep({ pool: t.pool, clock: t.clock.now, appUrl: APP_URL, nudge: { nudge: async () => { nudges += 1; } }, log: { warn: () => undefined } });
+    new Sweep({ pool: t.appPool, clock: t.clock.now, appUrl: APP_URL, nudge: { nudge: async () => { nudges += 1; } }, log: { warn: () => undefined } });
   const schedule = async (frequency: 'daily' | 'weekly', time = '09:00', weekday: number | null = null) => {
     await t.pool.query(`UPDATE notification_settings SET projects_may_change_digest = true`);
     await t.pool.query(

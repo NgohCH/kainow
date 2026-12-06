@@ -70,7 +70,7 @@ describe('walls between sub-projects (D144)', { skip: SKIP_NO_DB }, () => {
   let f: SiblingFamily;
   let world: World;
 
-  const sweep = () => new Sweep({ pool: t.pool, clock: t.clock.now, appUrl: APP_URL, nudge: { nudge: async () => undefined }, log: { warn: () => undefined } });
+  const sweep = () => new Sweep({ pool: t.appPool, clock: t.clock.now, appUrl: APP_URL, nudge: { nudge: async () => undefined }, log: { warn: () => undefined } });
   const ctxOf = async (projectId: string, userId: string) =>
     t.app.get(ProjectAccess).load(projectId, { id: userId, email: 'x@example.org', displayName: 'x', role: 'member', outside: false });
 

@@ -821,7 +821,7 @@ describe('shared items and their copies (D144)', { skip: SKIP_NO_DB }, () => {
     // Reminders and escalations skip it, without failing: the sweep runs past its due date and says nothing about it.
     t.clock.ms = Date.UTC(2026, 10, 13, 1, 0);
     const warnings: string[] = [];
-    await new Sweep({ pool: t.pool, clock: t.clock.now, appUrl: 'https://kainow.example.org', nudge: { nudge: async () => undefined }, log: { warn: (m) => warnings.push(m) } }).run();
+    await new Sweep({ pool: t.appPool, clock: t.clock.now, appUrl: 'https://kainow.example.org', nudge: { nudge: async () => undefined }, log: { warn: (m) => warnings.push(m) } }).run();
     assert.deepEqual(warnings, []);
     assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM notification_triggers WHERE record_id = $1`, [copy.id])).rows[0].n, 0);
   });

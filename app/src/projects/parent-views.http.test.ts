@@ -305,7 +305,7 @@ describe('combined views on a parent (D144 spec §8)', { skip: SKIP_NO_DB }, () 
       );
     }
     t.clock.ms = at(10, 9, 1);
-    await new Sweep({ pool: t.pool, clock: t.clock.now, appUrl: APP_URL, nudge: { nudge: async () => undefined }, log: { warn: () => undefined } }).run();
+    await new Sweep({ pool: t.appPool, clock: t.clock.now, appUrl: APP_URL, nudge: { nudge: async () => undefined }, log: { warn: () => undefined } }).run();
     const digests = async (email: string) =>
       (await t.pool.query(`SELECT subject, text_body AS body FROM email_outbox WHERE kind = 'digest' AND to_address = $1 ORDER BY subject`, [email])).rows as Array<{ subject: string; body: string }>;
     for (const email of ['pm@example.org', 'own@example.org']) {
@@ -337,7 +337,7 @@ describe('combined views on a parent (D144 spec §8)', { skip: SKIP_NO_DB }, () 
     // A leader who is also an ordinary Member of a sub-project still gets that sub-project's digest.
     t.clock.ms = at(11, 9, 1);
     await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'member', '2026-11-01')`, [uuidv7(), f.a.id, f.ids.own]);
-    await new Sweep({ pool: t.pool, clock: t.clock.now, appUrl: APP_URL, nudge: { nudge: async () => undefined }, log: { warn: () => undefined } }).run();
+    await new Sweep({ pool: t.appPool, clock: t.clock.now, appUrl: APP_URL, nudge: { nudge: async () => undefined }, log: { warn: () => undefined } }).run();
     assert.deepEqual((await digests('own@example.org')).map((d) => d.subject), [`Action items: ${f.parent.name}`, `Action items: ${f.parent.name}`, `Action items: ${f.a.name}`]);
     assert.equal((await digests('pm@example.org')).length, 2);
   });

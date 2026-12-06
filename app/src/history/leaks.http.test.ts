@@ -184,7 +184,7 @@ describe('Deleted content never leaks to a Member or an Audit grant holder witho
     await t.close();
   });
 
-  const sweep = () => new Sweep({ pool: t.pool, clock: t.clock.now, appUrl: APP_URL, nudge: { nudge: async () => { nudges += 1; } }, log: { warn: () => undefined } });
+  const sweep = () => new Sweep({ pool: t.appPool, clock: t.clock.now, appUrl: APP_URL, nudge: { nudge: async () => { nudges += 1; } }, log: { warn: () => undefined } });
   const dispatch = async () => {
     const transport = new CaptureTransport();
     await new EmailDispatcher({ pool: t.pool, transport, from: 'Kainow <noreply@example.org>', clock: t.clock.now, log: { warn: () => undefined } }).dispatchDue();

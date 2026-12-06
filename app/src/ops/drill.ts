@@ -520,7 +520,8 @@ export async function restoreDump(
   options: { singleTransaction?: boolean; as?: PgLogin } = {},
 ): Promise<'ok' | 'crypto' | 'space_low' | 'timeout' | 'failed'> {
   // A real restore runs as one transaction, so a failure or a killed run leaves the target empty; the drill does not need to.
-  const args = ['--no-owner', '--exit-on-error', ...(options.singleTransaction ? ['--single-transaction'] : []), '-d', dbName];
+  // --no-acl: rights are not restored; the migrate step gives kainow_app its own at the next start (D170).
+  const args = ['--no-owner', '--no-acl', '--exit-on-error', ...(options.singleTransaction ? ['--single-transaction'] : []), '-d', dbName];
   const child = options.as ? deps.tools.restore(args, options.as) : deps.tools.restore(args);
   const exited = exitOf(child);
   child.stdout?.resume();

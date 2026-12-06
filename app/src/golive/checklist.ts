@@ -1,5 +1,6 @@
 // The go-live checklist (spec §4): the 14 steps, the automatic checks and the closing rule (tightened by review G01).
 import type { Pool, PoolClient } from 'pg';
+import { LIMITED_ACCOUNT_SQL } from '../db/app-role';
 import { uuidv7 } from '../common/uuid7';
 import { backupsStepHolds } from '../ops/drill-again';
 import { KEY_LOADED_EVERYWHERE_SQL } from '../quarantine/key-status';
@@ -70,6 +71,13 @@ export const CLOSING_REQUIREMENTS: ReadonlyArray<{ key: string; text: string; ex
       'Without it AI keys cannot be saved, quarantined originals cannot be cleaned or restored, and a restored backup cannot open them. Create the key, mount it on api and worker, restart both, and keep a recovery copy apart from the backups.',
     link: 'INSTALL.md, the section on Protected key',
   },
+  {
+    key: 'database_account',
+    text: 'Run api and worker on their own limited database account',
+    explanation:
+      'Kainow is connected as a database superuser or as the owner of its tables, which could rewrite or erase the audit trail. Set KAINOW_APP_DB_PASSWORD in .env and start Kainow again with the provided compose.yaml, so api and worker log in as kainow_app.',
+    link: 'INSTALL.md, the section on The database accounts',
+  },
 ];
 export const MSG = {
   autoStep: 'Kainow ticks this step itself.',
@@ -110,6 +118,8 @@ export async function conditions(db: Db, now: Date = new Date()): Promise<Record
       (EXISTS (SELECT 1 FROM storage_settings WHERE last_check_state = 'connected')
         AND EXISTS (SELECT 1 FROM storage_destinations WHERE purpose = 'source_area' AND status = 'approved')) AS storage,
       ${KEY_LOADED_EVERYWHERE_SQL} AS protected_key,
+      -- D170: checked on the connection asking, which is the application's own (api, or worker's sweep).
+      ${LIMITED_ACCOUNT_SQL} AS database_account,
       -- Step 14 (10b spec 10): the updater ran in the last 24 hours, in a folder on a release tag.
       EXISTS (SELECT 1 FROM updater_ticks WHERE at > $1 AND running_tag IS NOT NULL) AS updates`,
     [new Date(now.getTime() - UPDATER_TICK_WINDOW_MS)],

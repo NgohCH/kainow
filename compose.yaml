@@ -66,6 +66,8 @@ services:
     environment:
       <<: *kainow-env
       KAINOW_APPROVE_UPDATE: ${KAINOW_APPROVE_UPDATE:-}
+      # D170: the password migrate gives kainow_app, the login api and worker use.
+      KAINOW_APP_DB_PASSWORD: ${KAINOW_APP_DB_PASSWORD:?Set KAINOW_APP_DB_PASSWORD in the .env file (letters and digits, at least 24)}
     depends_on:
       db: { condition: service_healthy }
 
@@ -74,6 +76,9 @@ services:
     command: ["node", "dist/main.js"]
     environment:
       <<: *kainow-env
+      # D170: api and worker log in as kainow_app, a limited account that reads and writes rows but owns no table and is
+      # not a superuser. They never receive POSTGRES_PASSWORD. migrate sets kainow_app up at every start.
+      DATABASE_URL: postgres://kainow_app:${KAINOW_APP_DB_PASSWORD:?Set KAINOW_APP_DB_PASSWORD in the .env file (letters and digits, at least 24)}@db:5432/kainow
       PORT: "3000"
       AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in the .env file (at least 32 characters)}
       SMTP_URL: ${SMTP_URL:-}
@@ -113,6 +118,9 @@ services:
     command: ["node", "dist/worker/main.js"]
     environment:
       <<: *kainow-env
+      # D170: api and worker log in as kainow_app, a limited account that reads and writes rows but owns no table and is
+      # not a superuser. They never receive POSTGRES_PASSWORD. migrate sets kainow_app up at every start.
+      DATABASE_URL: postgres://kainow_app:${KAINOW_APP_DB_PASSWORD:?Set KAINOW_APP_DB_PASSWORD in the .env file (letters and digits, at least 24)}@db:5432/kainow
       AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in the .env file (at least 32 characters)}
       SMTP_URL: ${SMTP_URL:-}
       SMTP_FROM: ${SMTP_FROM:-}
