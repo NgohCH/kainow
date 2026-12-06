@@ -144,7 +144,7 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
   const goLive = useGoLiveSummary(isAdmin);
 
   useEffect(() => {
-    api.get<{ projects: ProjectSummary[]; all?: AdminProjectRow[]; mayCreateProject?: boolean }>('/projects').then(
+    api.get<{ projects: ProjectSummary[]; all?: AdminProjectRow[]; mayCreateProject?: boolean; hasBeenProjectManager?: boolean }>('/projects').then(
       (r) => {
         setProjects(r.projects);
         setAll(r.all ?? null);
