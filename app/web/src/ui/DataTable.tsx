@@ -2,7 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { sortRows, type SortDir } from './table.ts';
 
 /** `wide` marks a cell that holds forms or long text: on narrow screens its label sits above it instead of beside it. */
-export interface Column<T> { key: string; header: string; cell: (row: T) => ReactNode; sortValue?: (row: T) => string | number; wide?: boolean; /** Words shown under the heading, as visible text. */ note?: string }
+export interface Column<T> { key: string; header: string; cell: (row: T) => ReactNode; sortValue?: (row: T) => string | number; wide?: boolean; /** Words shown under the heading, as visible text. */ note?: string;
+  /** The column that names each row (its cells are row headers). Without one, the first column does. */ rowHeader?: boolean }
 
 /** Whether the element's content is wider than the element, kept up to date as either changes size. */
 function useOverflows() {
@@ -39,6 +40,7 @@ export function DataTable<T>({ caption, columns, rows, rowKey, rowId, empty, loa
   const toggle = (key: string) => setSort((s) => (s && s.key === key && s.dir === 'asc' ? { key, dir: 'desc' } : { key, dir: 'asc' }));
   const sortable = columns.filter((c) => c.sortValue);
   const uid = useId();
+  const headerAt = Math.max(0, columns.findIndex((c) => c.rowHeader));
   const [box, overflows] = useOverflows();
   return (
     <div className="data-table-wrap">
@@ -86,7 +88,7 @@ export function DataTable<T>({ caption, columns, rows, rowKey, rowId, empty, loa
           shown.map((row) => (
             <tr key={rowKey(row)} {...(rowId ? { id: rowId(row), tabIndex: -1 } : {})}>
               {columns.map((c, i) => (
-                i === 0
+                i === headerAt
                   ? <th key={c.key} scope="row" data-label={c.header} className={c.wide ? 'cell-wide' : undefined}>{c.cell(row)}</th>
                   : <td key={c.key} data-label={c.header} className={c.wide ? 'cell-wide' : undefined}>{c.cell(row)}</td>
               ))}

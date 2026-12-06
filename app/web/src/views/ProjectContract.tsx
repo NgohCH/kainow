@@ -6,6 +6,15 @@ import {
 } from '../contracts.ts';
 import { InlineForm, errText } from './ContractForms.tsx';
 
+/**
+ * A project's contract, or null while the register is Off (or for an external partner). The register is asked first,
+ * because the project's own address answers 404 then, and the browser would log that as an error on every project page.
+ */
+export async function loadProjectContract(projectId: string): Promise<ProjectContractView | null> {
+  const me = await api.get<{ enabled: boolean }>('/contracts/me');
+  return me.enabled === true ? api.get<ProjectContractView>(`/projects/${projectId}/contract`) : null;
+}
+
 type Form = 'request' | 'link' | 'unlink' | null;
 
 /**
@@ -30,7 +39,7 @@ export function ProjectContract({ projectId, canPropose, onPropose }: {
 
   const load = useCallback(() => {
     // 404 (the register is Off, or an external partner) and any other refusal: nothing is shown.
-    api.get<ProjectContractView>(`/projects/${projectId}/contract`).then(setView, () => setView(null));
+    loadProjectContract(projectId).then(setView, () => setView(null));
   }, [projectId]);
   useEffect(load, [load]);
   useEffect(() => {

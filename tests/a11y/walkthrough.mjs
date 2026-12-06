@@ -336,6 +336,9 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
   const close = async (outcome, reason) => {
     const form = 'form[aria-label="Close the project"]';
     await open(wide, `#/projects/${lifeId}/closing`);
+    // Lessons learned (D165) come first: with none recorded, the Close form shows after "Continue without lessons".
+    await wide.waitForFunction((f) => document.querySelector(f) || [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === 'Continue without lessons'), { timeout: 8000 }, form);
+    if (!(await wide.$(form))) await press(wide, 'Continue without lessons');
     await fill(wide, outcome, true, form);
     await fill(wide, 'Reason', reason, form);
     await press(wide, 'Close', form);

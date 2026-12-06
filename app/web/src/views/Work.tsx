@@ -389,6 +389,7 @@ export function Work({
     {
       key: 'task',
       header: 'Task',
+      rowHeader: true,
       sortValue: (t) => t.title.toLowerCase(),
       cell: (t) => (
         <span className={`work-title depth-${t.depth}`}>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, type Project, api } from '../api.ts';
 import { type ProjectAnalysisView, explanationSentence, getProjectAnalysis, inheritanceLines, projectReadOnlyMessage } from '../analysisSettings.ts';
 import type { ProjectContractView } from '../contracts.ts';
+import { loadProjectContract } from './ProjectContract.tsx';
 import type { FinanceSettingsView } from '../finance.ts';
 import { plural } from '../format.ts';
 import { EXPORT_ROLE_LABEL, effectiveSourceLabel, formatLabel } from '../outputs.ts';
@@ -72,7 +73,7 @@ export function ProjectSettings({ project, reload, showFinance = false }: { proj
     );
     getProjectAnalysis(projectId).then(setAnalysis, () => setAnalysis(null));
     // Finance settings are shown to the managing roles only; anyone else is answered 403 or 404 and sees no finance row.
-    api.get<ProjectContractView>(`/projects/${projectId}/contract`).then(setContract, () => setContract(null));
+    loadProjectContract(projectId).then(setContract, () => setContract(null));
     if (showFinance) api.get<FinanceSettingsView>(`/projects/${projectId}/settings/finance`).then(setFinance, () => setFinance(null));
   }, [projectId, showFinance]);
   useEffect(load, [load]);
