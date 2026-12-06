@@ -16,7 +16,7 @@ import { type StorageLevel, levelFor } from './levels';
 import { type MonitorView, monitorView } from './monitor';
 import { PROTECTIVE_BANNER, UPDATE_BANNER } from './protective';
 import { type OpsSettings, loadOpsSettings } from './settings';
-import { type BackupStatus, INTERRUPTED_AFTER_MS, type RunRow, backupStatus } from './status';
+import { type BackupStatus, INTERRUPTED_AFTER_MS, type RunRow, backupStatus, firstBackupDue, registeredAt } from './status';
 import { latestCheck, newestAvailable } from '../updater/release-check';
 import { OPEN_STATES, type UpdateState } from '../updater/states';
 
@@ -98,6 +98,8 @@ export interface OperationsView {
     folderLabel: string | null;
     keyId: string | null;
     drillAgain: string | null;
+    /** D171: only while no backup has ever succeeded: when the first one is due and where the 14 days stand. */
+    firstDue: { phase: 'quiet' | 'reminding' | 'overdue'; dueBy: Date | null; daysLeft: number | null } | null;
     /** The last 30 runs, started_at DESC, id DESC. */
     runs: BackupRunView[];
   };
@@ -300,6 +302,7 @@ export class OperationsService {
       folderLabel: safeFolderLabel(labelled?.folder_label ?? null),
       keyId: keyed?.key_id ?? null,
       drillAgain: again ? DRILL_AGAIN_TEXT[again] : null,
+      firstDue: status === 'none' ? (({ phase, dueBy, daysLeft }) => ({ phase, dueBy, daysLeft }))(firstBackupDue(await registeredAt(this.pool), now)) : null,
       runs,
     };
   }
@@ -420,16 +423,24 @@ export class OperationsService {
     const [backup, storage] = await Promise.all([this.backupSummary(now), this.storage(now, settings)]);
     const worst = storage.locations.reduce<StorageLevel>((w, l) => (SEVERITY[l.level] > SEVERITY[w] ? l.level : w), 'normal');
     const parts: string[] = [];
+    // D171: a new installation's first 14 days, before the server's scheduled jobs have ever run, carry no band.
+    const inGrace = firstBackupDue(await registeredAt(this.pool), now).phase !== 'overdue';
     if (backup.status !== 'healthy') {
       const last = backup.lastSuccess?.finishedAt ?? backup.lastSuccess?.startedAt;
       const lastText = last ? ` Last successful backup ${shortTime(last)}.` : '';
-      if (backup.status === 'none') parts.push('Backups: no backup has been made yet.');
+      // D171: no band in a new installation's first 14 days (the Operations page and the day-10 reminders say when it is due).
+      if (backup.status === 'none') {
+        if (!inGrace) parts.push('Backups: no backup has been made yet.');
+      }
       else if (backup.status === 'target_exceeded') parts.push(`Backups: 24-hour recovery target exceeded.${lastText}`);
       else parts.push(`Backups: the last backup failed.${lastText}`);
     }
     if (worst === 'critical') parts.push('Storage: a disk is at its critical level.');
     else if (worst === 'warning') parts.push('Storage: a disk is at its warning level.');
-    else if (worst === 'unknown') parts.push('Storage: no recent reading for a disk.');
+    else if (worst === 'unknown') {
+      const everRead = ((await this.pool.query('SELECT 1 FROM storage_readings LIMIT 1')).rowCount ?? 0) > 0;
+      if (everRead || !inGrace) parts.push('Storage: no recent reading for a disk.');
+    }
     return { protective, ...update, admin: { backups: backup.status, storage: worst, text: parts.join(' '), link: OPERATIONS_LINK } };
   }
 }

@@ -185,6 +185,38 @@ describe('operations API', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual((await member.request('GET', '/operations/banner')).body, { protective: false, scheduled: null });
   });
 
+  test('D171 banner and Operations page: no backup in the first 14 days is a due date, not a warning band', async () => {
+    const registered = async (daysAgo: number) =>
+      t.pool.query(
+        `INSERT INTO organisation (id, name, registered_at, updated_at) VALUES (1, 'Example Organisation', $1, $1)
+         ON CONFLICT (id) DO UPDATE SET registered_at = $1`,
+        [hoursAgo(daysAgo * 24)],
+      );
+    await registered(3);
+    let a = await admin.request('GET', '/operations/banner');
+    assert.equal(a.body.admin.backups, 'none');
+    assert.equal(a.body.admin.text, '', 'no band in the first 14 days, for backups or for disks never read yet');
+    let ops = await admin.request('GET', '/admin/operations');
+    assert.equal(ops.body.backups.firstDue.phase, 'quiet');
+    assert.equal(ops.body.backups.firstDue.daysLeft, 11);
+    await registered(11);
+    assert.equal((await admin.request('GET', '/operations/banner')).body.admin.text, '', 'reminders, but still no band');
+    ops = await admin.request('GET', '/admin/operations');
+    assert.equal(ops.body.backups.firstDue.phase, 'reminding');
+    await registered(15);
+    a = await admin.request('GET', '/operations/banner');
+    assert.equal(a.body.admin.text, 'Backups: no backup has been made yet. Storage: no recent reading for a disk.');
+    ops = await admin.request('GET', '/admin/operations');
+    assert.equal(ops.body.backups.firstDue.phase, 'overdue');
+    await run({ startedAt: hoursAgo(2) });
+    ops = await admin.request('GET', '/admin/operations');
+    assert.equal(ops.body.backups.firstDue, null, 'gone once a backup exists');
+    // Within the 14 days, a disk that has been read before and has gone quiet is shown at once.
+    await registered(2);
+    await reading('database_disk', 50, hoursAgo(2));
+    assert.equal((await admin.request('GET', '/operations/banner')).body.admin.text, 'Storage: no recent reading for a disk.');
+  });
+
   test('banner: an administrator with healthy backups and normal storage has empty text; critical storage shows', async () => {
     await run({ startedAt: hoursAgo(3) });
     await reading('database_disk', 50);
