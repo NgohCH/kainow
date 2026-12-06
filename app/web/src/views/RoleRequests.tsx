@@ -1,4 +1,4 @@
-import { type FormEvent, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { api, type Project, type RoleRequestView } from '../api.ts';
 import { formatWhen } from '../format.ts';
 import { canManage, type ProjectRole } from '../projects.ts';
@@ -13,7 +13,14 @@ const ROLE_WORD = { owner: 'Owner', sponsor: 'Sponsor' } as const;
 export function RoleRequests({ project, act, onInvite, meId }: { project: Project; act: Act; onInvite?: (p: InvitePrefill) => void; meId?: string }) {
   const requests = project.roleRequests ?? [];
   const isPm = project.myRoles.includes('pm');
-  const listHeading = useRef<HTMLHeadingElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  // Set when a request is raised: the count then. The project reloads afterwards, so focus waits for the new request to arrive.
+  const raisedAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (raisedAt.current === null || requests.length <= raisedAt.current) return;
+    raisedAt.current = null;
+    (list.current?.lastElementChild as HTMLElement | null)?.focus();
+  }, [requests.length]);
   return (
     <section aria-labelledby="owner-sponsor-heading" className="box">
       <h2 id="owner-sponsor-heading" className="box-title">Owner and Sponsor</h2>
@@ -27,8 +34,8 @@ export function RoleRequests({ project, act, onInvite, meId }: { project: Projec
       <p className="meta">{ROLE_BOTH}</p>
       {requests.length > 0 && (
         <>
-          <h3 ref={listHeading} tabIndex={-1} className="box-title">Requests for an Owner or Sponsor</h3>
-          <ul className="plain stack">
+          <h3 className="box-title">Requests for an Owner or Sponsor</h3>
+          <ul ref={list} className="plain stack">
             {requests.map((r) => (
               <RequestItem
                 key={r.id}
@@ -42,7 +49,7 @@ export function RoleRequests({ project, act, onInvite, meId }: { project: Projec
           </ul>
         </>
       )}
-      <AskForRole project={project} act={act} onRaised={() => listHeading.current?.focus()} />
+      <AskForRole project={project} act={act} onRaised={() => { raisedAt.current = requests.length; }} />
     </section>
   );
 }
@@ -50,7 +57,7 @@ export function RoleRequests({ project, act, onInvite, meId }: { project: Projec
 function RequestItem({ r, act, canInvite, canWithdraw, onInvite }: { r: RoleRequestView; act: Act; canInvite: boolean; canWithdraw: boolean; onInvite?: (p: InvitePrefill) => void }) {
   const who = [r.suggestedName, r.suggestedEmail].filter(Boolean).join(', ');
   return (
-    <li className="stack">
+    <li className="stack" tabIndex={-1}>
       <p>
         <strong>{ROLE_WORD[r.role]}</strong> requested by {r.requestedBy.displayName}, {formatWhen(r.createdAt)}. {requestStateText(r.role, r.state)}.
       </p>
@@ -59,7 +66,7 @@ function RequestItem({ r, act, canInvite, canWithdraw, onInvite }: { r: RoleRequ
       <div className="row">
         {canInvite && r.state === 'waiting' && onInvite && (
           <button type="button" className="primary" onClick={() => onInvite({ email: r.suggestedEmail ?? '', displayName: r.suggestedName ?? '', role: r.role })}>
-            Invite them
+            Invite them<span className="visually-hidden"> as {ROLE_WORD[r.role]}</span>
           </button>
         )}
         {canWithdraw && (
