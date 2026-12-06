@@ -95,7 +95,7 @@ After **Finish setup**, the Overview opens with a line such as "Setup finished. 
 ### Skipping, leaving and coming back
 
 - On step 1, **Skip the guide and use the plain form** opens the Projects page with the plain form ready.
-- On steps 2 to 4, **Continue** goes to the next step and **Back** to the one before. **Finish later** goes to the project's Overview and leaves the guide waiting for you. **Hide setup for this project** closes the guide for good. Nothing you have already saved is undone either way.
+- On steps 2 and 3, **Continue** goes to the next step; on steps 3 and 4, **Back** goes to the one before; on step 4, **Finish setup** closes the guide. **Finish later** goes to the project's Overview and leaves the guide waiting for you. **Hide setup for this project** closes the guide for good. Nothing you have already saved is undone either way.
 - While the project is a Draft that you created through the guide, and you have neither finished nor hidden its setup, its Overview shows the box **Set up this project**. **Continue setup** takes you to the first step not yet done: step 2 if you have sent no invitation or request, otherwise step 3 if no proposal is waiting, otherwise step 4. **Hide** closes the guide; the notice reads "The setup guide is hidden for this project. Nothing you saved in it was undone."
 - A project you created with the plain form never shows the box. The guide's page keeps working for the project's Project Manager while the project is Draft, Planned or Active.
 

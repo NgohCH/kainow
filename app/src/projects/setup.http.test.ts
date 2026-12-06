@@ -78,3 +78,25 @@ describe('project setup state (D172)', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(rows.rows[0].detail, { how: 'hidden' });
   });
 });
+
+describe("the organisation's first project is not guided (D172)", { skip: SKIP_NO_DB }, () => {
+  let t: TestApp;
+  beforeEach(async () => {
+    t = await startTestApp();
+  });
+  afterEach(async () => {
+    await t?.close();
+  });
+
+  test('an Administrator creating the first project through the guide is refused; the plain form works', async () => {
+    const admin = await seedUser(t.pool, 'admin@example.org', 'enterprise_administrator');
+    await allowExampleDomain(t.pool, admin);
+    const dept = await seedDepartment(t.pool, 'Registry');
+    const a = await t.signIn('admin@example.org');
+    const body = { name: 'First works', purpose: 'Build it', owningDepartmentId: dept };
+    const guided = await a.request('POST', '/projects', { ...body, guided: true });
+    assert.deepEqual([guided.status, guided.body.message], [400, "The organisation's first project is set up from the plain form."]);
+    const plain = await a.request('POST', '/projects', body);
+    assert.equal(plain.status, 201, JSON.stringify(plain.body));
+  });
+});

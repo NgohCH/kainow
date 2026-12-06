@@ -7,7 +7,7 @@ import { projectsChanged } from '../ui/menu.ts';
 import type { StageTemplate } from '../ui/stages.ts';
 import { StageList } from './StageTemplates.tsx';
 
-export function NewProjectForm({ onCreated, guided = false }: { onCreated: (p: Project) => void; guided?: boolean }) {
+export function NewProjectForm({ onCreated, guided = false, offerGuide = true }: { onCreated: (p: Project) => void; guided?: boolean; /** False for the organisation's first project, which is set up from this form (D172). */ offerGuide?: boolean }) {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [name, setName] = useState('');
   const [purpose, setPurpose] = useState('');
@@ -156,7 +156,7 @@ export function NewProjectForm({ onCreated, guided = false }: { onCreated: (p: P
             ? 'You become its Project Manager. It starts as a Draft; appoint an Owner or Sponsor before making it Planned, then create its sub-projects.'
             : 'You become its Project Manager. It starts as a Draft; appoint an Owner or Sponsor and a Member before making it Planned.'}
         </p>
-        {!guided && (
+        {!guided && offerGuide && (
           <p className="meta">
             New to running a Kainow project? <a href="#/projects/new/setup">Use the setup guide</a>.
           </p>

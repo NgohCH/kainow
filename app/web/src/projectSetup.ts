@@ -57,10 +57,21 @@ export function requestStateText(role: 'owner' | 'sponsor', state: 'waiting' | '
  * Manager or Deputy asks, only on a project that has an Owner and Sponsor of its own (not a sub-project), and only while
  * invitations are open. An Administrator invites instead of asking.
  */
-export function askableRoles(o: { roles: ProjectRole[]; isAdmin: boolean; status: ProjectStatus; isSubProject: boolean }): ('owner' | 'sponsor')[] {
+export function askableRoles(o: {
+  roles: ProjectRole[];
+  isAdmin: boolean;
+  status: ProjectStatus;
+  isSubProject: boolean;
+  /** The project already has an Owner (active, scheduled or On Hold) or an Owner invitation is waiting: no Owner is asked for. */
+  hasOwner?: boolean;
+  /** The roles that already have an open request (waiting or invited): not asked for twice. */
+  requested?: ('owner' | 'sponsor')[];
+}): ('owner' | 'sponsor')[] {
   if (o.isSubProject || o.isAdmin || !o.roles.some((r) => r === 'pm' || r === 'deputy_pm')) return [];
   const ask: ('owner' | 'sponsor')[] = [];
   for (const r of ['owner', 'sponsor'] as const) {
+    if (r === 'owner' && o.hasOwner) continue;
+    if (o.requested?.includes(r)) continue;
     if (['draft', 'planned', 'active'].includes(o.status) && !canManage(r, o.roles, o.isAdmin, o.status, 'invitation')) ask.push(r);
   }
   return ask;

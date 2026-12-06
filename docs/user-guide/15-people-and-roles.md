@@ -138,7 +138,7 @@ Kainow says "Your request for Owner is waiting." (or "…for Sponsor…"). The r
 
 ### What a request shows
 
-Open requests are listed in the **Owner and Sponsor** box, for everyone who can read the People tab, with who asked and when, the suggestion and the note. Each is in one of these states:
+Open requests are listed in the **Owner and Sponsor** box, for the Administrators, the Project Manager, Deputies, the Owner and Sponsors (Members see the explanation of Owner and Sponsor, but not the requests), with who asked and when, the suggestion and the note. Each is in one of these states:
 
 | What the box says | What it means |
 | --- | --- |

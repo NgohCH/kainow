@@ -77,6 +77,14 @@ test('askableRoles: someone who is also Owner asks only for the Owner-less role 
   assert.deepEqual(askableRoles({ roles: ['pm', 'owner'], isAdmin: false, status: 'planned', isSubProject: false }), ['owner']);
 });
 
+test('askableRoles: no Owner when one is held or invited, and no role already requested', () => {
+  const base = { roles: ['pm'] as ('pm')[], isAdmin: false, status: 'draft' as const, isSubProject: false };
+  assert.deepEqual(askableRoles({ ...base, hasOwner: true }), ['sponsor']);
+  assert.deepEqual(askableRoles({ ...base, requested: ['owner'] }), ['sponsor']);
+  assert.deepEqual(askableRoles({ ...base, requested: ['sponsor'] }), ['owner']);
+  assert.deepEqual(askableRoles({ ...base, hasOwner: true, requested: ['sponsor'] }), []);
+});
+
 test('askableRoles: nothing for an Administrator, a Member, a sub-project, or a closed or deferred project', () => {
   assert.deepEqual(askableRoles({ roles: ['pm'], isAdmin: true, status: 'draft', isSubProject: false }), []);
   assert.deepEqual(askableRoles({ roles: ['member'], isAdmin: false, status: 'draft', isSubProject: false }), []);

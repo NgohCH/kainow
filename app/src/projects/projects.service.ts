@@ -228,6 +228,7 @@ export class ProjectsService {
     try {
       await client.query('BEGIN');
       const first = await this.beginCreation(client, user);
+      if (guided && first) throw new BadRequestException("The organisation's first project is set up from the plain form.");
       const d = await this.cleanDetails(client, input);
       const templateId = await this.chooseTemplate(client, input.stageTemplateId);
       // The project keeps its own copy of the template's stages (spec 14): later template edits never reach it.

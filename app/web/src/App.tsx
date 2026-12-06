@@ -81,8 +81,10 @@ function useHash(): string {
   return hash;
 }
 
-export function go(path: string): void {
-  window.location.hash = path;
+export function go(path: string, opts?: { replace?: boolean }): void {
+  // `replace` swaps the current history entry (still a same-page hash change, so the page re-renders): Back skips it.
+  if (opts?.replace) window.location.replace(window.location.href.split('#')[0] + path);
+  else window.location.hash = path;
 }
 
 /** The providers' own marks, on a plain button as their branding rules ask. Decorative: the words beside them name the provider. */

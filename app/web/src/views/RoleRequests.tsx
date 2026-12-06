@@ -87,7 +87,11 @@ function RequestItem({ r, act, canInvite, canWithdraw, onInvite }: { r: RoleRequ
 /** The form a Project Manager or Deputy uses to ask the Administrators (or the Owner) for an Owner or Sponsor. Nothing when they cannot. */
 export function AskForRole({ project, act, onRaised, level = 2 }: { project: Project; act: Act; onRaised?: () => void; level?: 2 | 3 }) {
   const Sub = level === 3 ? 'h4' : 'h3';
-  const roles = askableRoles({ roles: project.myRoles, isAdmin: project.isAdmin, status: project.status, isSubProject: !!project.parent });
+  const hasOwner =
+    project.memberships.some((m) => m.role === 'owner' && ['active', 'scheduled', 'on_hold'].includes(m.state)) ||
+    project.invitations.some((i) => i.role === 'owner' && i.status === 'invited' && Date.parse(i.expiresAt) > Date.now());
+  const requested = (project.roleRequests ?? []).filter((q) => q.state === 'waiting' || q.state === 'invited').map((q) => q.role);
+  const roles = askableRoles({ roles: project.myRoles, isAdmin: project.isAdmin, status: project.status, isSubProject: !!project.parent, hasOwner, requested });
   const [role, setRole] = useState<'owner' | 'sponsor'>(roles[0] ?? 'owner');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');

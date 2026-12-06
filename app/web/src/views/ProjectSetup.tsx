@@ -64,7 +64,7 @@ function NewProjectStep({ outside }: { outside: boolean }) {
   }
   return (
     <Shell project={null} step={1} error={null} notice={null}>
-      <NewProjectForm guided onCreated={(p) => go(setupHref(p.id, 2))} />
+      <NewProjectForm guided onCreated={(p) => go(setupHref(p.id, 2), { replace: true })} />
       <p><a href="#/projects?new=plain">Skip the guide and use the plain form</a></p>
     </Shell>
   );
