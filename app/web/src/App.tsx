@@ -42,6 +42,9 @@ import { Leadership } from './views/Leadership.tsx';
 import { LeadershipGrants } from './views/LeadershipGrants.tsx';
 import { AccessSettings } from './views/AccessSettings.tsx';
 import { ContractAdmin } from './views/ContractAdmin.tsx';
+import { ContractPage } from './views/ContractPage.tsx';
+import { Contracts } from './views/Contracts.tsx';
+import type { ContractsMe } from './contracts.ts';
 import { TaskSettings } from './views/TaskSettings.tsx';
 import { SignInSettings } from './views/SignInSettings.tsx';
 import { Analytics } from './views/Analytics.tsx';
@@ -430,6 +433,20 @@ export function App() {
     };
   }, [member, path === '#/leadership']);
 
+  // "Contracts" shows only while the register is On and this person may see it (GET /contracts/me).
+  const [contractsMe, setContractsMe] = useState<ContractsMe | null>(null);
+  const [contractsRead, setContractsRead] = useState(false);
+  const onContractsPage = path === '#/contracts' || path.startsWith('#/contracts/');
+  useEffect(() => {
+    if (!member) return setContractsMe(null);
+    setContractsRead(false);
+    let stale = false;
+    api.get<ContractsMe>('/contracts/me').then((r) => !stale && setContractsMe(r), () => !stale && setContractsMe(null)).finally(() => !stale && setContractsRead(true));
+    return () => {
+      stale = true;
+    };
+  }, [member, onContractsPage]);
+
   // "Resource catalogue" shows for the Administrator and for people the Administrator named as catalogue maintainers.
   const [maintainer, setMaintainer] = useState(false);
   const [maintainerRead, setMaintainerRead] = useState(false);
@@ -613,6 +630,7 @@ export function App() {
   const duplicating = parseDuplicateHash(hash);
   const deletedItem = /^#\/projects\/([0-9a-f-]{36})\/deleted\/([a-z]+)\/([0-9a-f-]{36})$/i.exec(hash);
   const quarantineCase = /^#\/quarantine\/cases\/([0-9a-f-]{36})(?:\/copies)?$/i.exec(hash);
+  const contractContract = /^#\/contracts\/([0-9a-f-]{36})$/i.exec(path);
   const securityPage = /^#\/security\/(cases|grants)$/.test(hash);
   const summary = /^#\/summaries\/([0-9a-f-]{36})$/i.exec(hash);
   const thread = parseThreadHash(hash);
@@ -647,6 +665,8 @@ export function App() {
   else if (isAdmin && /^#\/settings\/sign-in(\?.*)?$/.test(hash)) page = <SignInSettings hash={hash} />;
   else if (isAdmin && hash === '#/settings') page = <SettingsHub reviewer={reviewer} />;
   else if (path === '#/leadership' && hasGrant) page = <Leadership hash={hash} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onChange={savePrefs} />;
+  else if (path === '#/contracts' && contractsMe?.show) page = <Contracts hash={hash} me={contractsMe} meId={user.id} meName={user.displayName} />;
+  else if (contractContract && contractsMe?.enabled && user.outside !== true) page = <ContractPage key={contractContract[1]} contractId={contractContract[1]} meId={user.id} me={contractsMe} />;
   else if (quarantineCase) page = <CasePage key={quarantineCase[1]} caseId={quarantineCase[1]} />;
   else if (securityPage) page = <SecurityReviewPage />;
   else if (hash === '#/notifications') page = <Notifications />;
@@ -669,7 +689,7 @@ export function App() {
   else {
     // Any other address is a page this person cannot open, or one that does not exist (D166 item 17); Home says so,
     // except while the answer that would open Leadership or the resource catalogue is still on its way.
-    const deciding = (path === '#/leadership' && !grantRead) || (hash === '#/resource-catalogue' && !maintainerRead);
+    const deciding = (path === '#/leadership' && !grantRead) || (onContractsPage && !contractsRead) || (hash === '#/resource-catalogue' && !maintainerRead);
     page = <Home hash={hash} userName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onChange={savePrefs} refused={!isHomeAddress(path) && !deciding} />;
   }
 
@@ -690,7 +710,7 @@ export function App() {
       hash={hash}
       branding={branding}
       userName={user.displayName}
-      access={{ isAdmin, hasGrant, maintainer, reviewer, outside: user.outside === true }}
+      access={{ isAdmin, hasGrant, hasContracts: contractsMe?.show === true, maintainer, reviewer, outside: user.outside === true }}
       onSignOut={signOut}
       onSignOutEverywhere={signOutEverywhere}
     >

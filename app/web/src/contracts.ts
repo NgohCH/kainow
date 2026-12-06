@@ -131,3 +131,401 @@ export function historyLine(e: Pick<ContractAdminEvent, 'kind' | 'previous' | 'n
       return 'Change';
   }
 }
+
+// ---- The report and the contract page (Task 9) ----
+
+export interface Named {
+  id: string;
+  name: string;
+}
+export interface NextAction {
+  title: string;
+  dueOn: string;
+  overdueDays: number;
+}
+export interface ContractMoney {
+  amount: string;
+  currency: string;
+}
+/** A row of the report; `value` and `department` only on full rows. */
+export interface ReportRow {
+  id: string;
+  number: string;
+  title: string;
+  category: Named;
+  counterparty: string;
+  owner: Named;
+  pic: Named;
+  department?: Named | null;
+  nextAction: NextAction | null;
+  endOn: string | null;
+  noticeDeadline: string | null;
+  status: string;
+  expiring: boolean;
+  startsLater: boolean;
+  access: 'full' | 'summary';
+  value?: ContractMoney | null;
+}
+export interface ReportList {
+  counts: { open: number; expiring: number; overdue: number; pending: number };
+  rows: ReportRow[];
+  categories: Named[];
+  people: Named[];
+  departments: Named[];
+  expiringDays: number;
+}
+export interface ContractsMe {
+  enabled: boolean;
+  show: boolean;
+  mayExport: boolean;
+  handles: string[];
+}
+export interface PageObligation {
+  id: string;
+  type: string;
+  title: string;
+  dueOn: string;
+  pic: Named;
+  amount?: string | null;
+  currency?: string | null;
+  repeat: { rule: unknown; end?: unknown } | null;
+  status: 'open' | 'done' | 'waived' | 'cancelled';
+  auto: boolean;
+  doneOn: string | null;
+  note: string | null;
+  evidenceRef: string | null;
+  reason: string | null;
+  mayMarkDone: boolean;
+}
+export interface PageTerm {
+  termNo: number;
+  kind: string;
+  startOn: string;
+  endOn: string | null;
+  value: ContractMoney | null;
+  documentRef: string | null;
+  actor: string | null;
+  at: string;
+  reason: string | null;
+}
+export interface PageEvent {
+  id: string;
+  kind: string;
+  at: string;
+  actor: string | null;
+  reason: string | null;
+  detail: Record<string, unknown> | null;
+}
+export interface PageLinkedProject {
+  projectId: string;
+  name: string;
+  relation: string | null;
+}
+export interface PageLinkRequest {
+  id: string;
+  projectId: string;
+  projectName: string;
+  reference: string;
+  relation: string | null;
+  requestedBy: string;
+  requestedAt: string;
+}
+export interface SummaryPage {
+  access: 'summary';
+  id: string;
+  number: string;
+  title: string;
+  category: Named;
+  counterparty: string;
+  status: string;
+  startOn: string;
+  endOn: string | null;
+  owner: Named;
+  pic: Named;
+  obligations: PageObligation[];
+}
+export interface FullPage {
+  access: 'full';
+  id: string;
+  number: string;
+  reference: string | null;
+  title: string;
+  category: Named & { financial: boolean };
+  counterparty: string;
+  department: Named | null;
+  owner: Named;
+  pic: Named;
+  termKind: 'fixed' | 'open' | 'one_off';
+  startOn: string;
+  endOn: string | null;
+  reviewOn: string | null;
+  signedOn: string | null;
+  renewal: 'none' | 'auto' | 'decision' | null;
+  noticeDays: number | null;
+  noticeDeadline: string | null;
+  conditional: boolean;
+  value: ContractMoney | null;
+  documentRef: string | null;
+  notes: string | null;
+  status: string;
+  statusReason: string | null;
+  closingNote: string | null;
+  termNo: number;
+  expiring: boolean;
+  startsLater: boolean;
+  level: ContractLevel;
+  mayHandle: boolean;
+  terms: PageTerm[];
+  obligations: PageObligation[];
+  projects: PageLinkedProject[];
+  linkRequests: PageLinkRequest[];
+  events: PageEvent[];
+}
+export type ContractPageData = SummaryPage | FullPage;
+
+export type ReportView = 'all' | 'expiring' | 'overdue' | 'pending' | 'closed';
+export const REPORT_VIEWS: readonly ReportView[] = ['all', 'expiring', 'overdue', 'pending', 'closed'];
+export const REPORT_STATUSES = ['open', 'all', 'draft', 'pending_conditions', 'active', 'expired', 'terminated', 'closed', 'withdrawn'] as const;
+export interface ContractFilters {
+  view: ReportView;
+  status: string;
+  category: string;
+  owner: string;
+  pic: string;
+  department: string;
+  q: string;
+}
+export const NO_FILTERS: ContractFilters = { view: 'all', status: 'open', category: '', owner: '', pic: '', department: '', q: '' };
+const FILTER_KEYS = ['view', 'status', 'category', 'owner', 'pic', 'department', 'q'] as const;
+const ID_OK = /^[0-9a-f-]{36}$/i;
+
+/** The filters in an address (`#/contracts?view=expiring`); anything not understood is left out. */
+export function filtersFromHash(hash: string): ContractFilters {
+  const at = hash.indexOf('?');
+  const q = new URLSearchParams(at < 0 ? '' : hash.slice(at + 1));
+  const view = q.get('view') ?? '';
+  const status = q.get('status') ?? '';
+  const id = (k: string) => (ID_OK.test(q.get(k) ?? '') ? (q.get(k) as string) : '');
+  return {
+    view: (REPORT_VIEWS as readonly string[]).includes(view) ? (view as ReportView) : 'all',
+    status: (REPORT_STATUSES as readonly string[]).includes(status) ? status : 'open',
+    category: id('category'),
+    owner: id('owner'),
+    pic: id('pic'),
+    department: id('department'),
+    q: (q.get('q') ?? '').slice(0, 200),
+  };
+}
+
+/** The query string for the server and the address: only what differs from the default is written. */
+export function queryFromFilters(f: ContractFilters): string {
+  const p = new URLSearchParams();
+  for (const k of FILTER_KEYS) if (f[k] !== NO_FILTERS[k]) p.set(k, f[k]);
+  return p.toString();
+}
+export function hashFromFilters(f: ContractFilters): string {
+  const q = queryFromFilters(f);
+  return q ? `#/contracts?${q}` : '#/contracts';
+}
+
+export const VIEW_BUTTONS = (expiringDays: number): { view: ReportView; text: string }[] => [
+  { view: 'all', text: 'All' },
+  { view: 'expiring', text: `Expiring in ${expiringDays} days` },
+  { view: 'overdue', text: 'Obligations overdue' },
+  { view: 'pending', text: 'Pending conditions' },
+  { view: 'closed', text: 'Closed' },
+];
+
+export const STATUS_LABEL: Record<string, string> = {
+  draft: 'Draft',
+  pending_conditions: 'Pending conditions',
+  active: 'Active',
+  expired: 'Expired',
+  terminated: 'Terminated',
+  closed: 'Closed',
+  withdrawn: 'Withdrawn',
+};
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const parts = (iso: string) => ({ y: iso.slice(0, 4), m: MONTHS[Number(iso.slice(5, 7)) - 1] ?? '', d: iso.slice(8, 10) });
+/** "02 Feb 27", as in the report. */
+export const shortDay = (iso: string): string => {
+  const { y, m, d } = parts(iso);
+  return `${d} ${m} ${y.slice(2)}`;
+};
+/** "2 Feb 2027". */
+export const longDay = (iso: string): string => {
+  const { y, m, d } = parts(iso);
+  return `${Number(d)} ${m} ${y}`;
+};
+
+export const startsText = (startOn: string): string => `Starts ${longDay(startOn)}`;
+
+/** "Stamp duty (overdue 3 d)". */
+export function nextActionText(row: { nextAction: NextAction | null }): string {
+  const n = row.nextAction;
+  if (!n) return 'None';
+  return n.overdueDays > 0 ? `${n.title} (overdue ${n.overdueDays} d)` : n.title;
+}
+
+/** "31 Mar 27 / 02 Feb 27": the end date and the notice deadline. */
+export function endsText(row: { endOn: string | null; noticeDeadline: string | null }): string {
+  if (!row.endOn) return 'None';
+  return row.noticeDeadline ? `${shortDay(row.endOn)} / ${shortDay(row.noticeDeadline)}` : shortDay(row.endOn);
+}
+
+/** The status as words: Expiring and "starts later" are said in text, never by colour. */
+export function statusText(row: { status: string; expiring: boolean; startsLater: boolean }, startOn?: string): string {
+  if (row.expiring) return 'Expiring';
+  const label = STATUS_LABEL[row.status] ?? row.status;
+  if (row.startsLater) return `${label}, ${startOn ? startsText(startOn).replace('Starts', 'starts') : 'not started yet'}`;
+  return label;
+}
+
+export const hasValueColumn = (rows: readonly { value?: unknown }[]): boolean => rows.some((r) => 'value' in r);
+export const valueText = (v: ContractMoney | null | undefined): string => (v ? `${v.currency} ${v.amount}` : 'Not provided');
+
+export function termText(c: { termKind: string; startOn: string; endOn: string | null; reviewOn: string | null }): string {
+  if (c.termKind === 'fixed') return `Fixed period, ${longDay(c.startOn)} to ${c.endOn ? longDay(c.endOn) : '?'}`;
+  if (c.termKind === 'open') return `Open-ended from ${longDay(c.startOn)}${c.reviewOn ? `, review on ${longDay(c.reviewOn)}` : ''}`;
+  return `One-off on ${longDay(c.startOn)}`;
+}
+
+export const RENEWAL_LABEL: Record<string, string> = { none: 'Does not renew', auto: 'Renews automatically', decision: 'Renewal by decision' };
+
+export const OBLIGATION_TYPES: { value: string; text: string }[] = [
+  { value: 'payment', text: 'Payment' },
+  { value: 'stamp_duty', text: 'Stamp duty' },
+  { value: 'deliverable', text: 'Deliverable' },
+  { value: 'condition', text: 'Condition' },
+  { value: 'review', text: 'Review' },
+  { value: 'renewal_decision', text: 'Renewal decision' },
+  { value: 'notice', text: 'Notice' },
+  { value: 'other', text: 'Other' },
+];
+export const typeLabel = (t: string): string => OBLIGATION_TYPES.find((o) => o.value === t)?.text ?? t;
+export const WITH_AMOUNT = new Set(['payment', 'stamp_duty']);
+export const OBLIGATION_STATUS_LABEL: Record<string, string> = { open: 'Open', done: 'Done', waived: 'Waived', cancelled: 'Cancelled' };
+
+/** What the contract form holds as typed. */
+export interface ContractForm {
+  reference: string;
+  title: string;
+  categoryId: string;
+  counterparty: string;
+  departmentId: string;
+  ownerId: string;
+  picId: string;
+  termKind: 'fixed' | 'open' | 'one_off';
+  startOn: string;
+  endOn: string;
+  reviewOn: string;
+  renewal: string;
+  noticeDays: string;
+  conditional: boolean;
+  valueAmount: string;
+  valueCurrency: string;
+  documentRef: string;
+  notes: string;
+}
+const orNull = (s: string): string | null => (s.trim() === '' ? null : s.trim());
+
+/** The request body for a contract. It never carries `signedOn`: signing is Mark signed. Fields that don't belong to the term are left empty. */
+export function contractBody(f: ContractForm): Record<string, unknown> {
+  const amount = f.valueAmount.replace(/,/g, '').trim();
+  const hasValue = amount !== '' && f.valueCurrency !== '';
+  const fixed = f.termKind === 'fixed';
+  const notice = f.noticeDays.trim();
+  return {
+    reference: orNull(f.reference),
+    title: f.title.trim(),
+    categoryId: f.categoryId,
+    counterparty: f.counterparty.trim(),
+    departmentId: f.departmentId || null,
+    ownerId: f.ownerId,
+    picId: f.picId,
+    termKind: f.termKind,
+    startOn: f.startOn,
+    endOn: fixed ? f.endOn : null,
+    reviewOn: f.termKind === 'open' ? orNull(f.reviewOn) : null,
+    renewal: fixed ? f.renewal : null,
+    noticeDays: fixed && notice !== '' ? Number(notice) : null,
+    conditional: f.conditional,
+    valueAmount: hasValue ? amount : null,
+    valueCurrency: hasValue ? f.valueCurrency : null,
+    documentRef: orNull(f.documentRef),
+    notes: orNull(f.notes),
+  };
+}
+
+const NEEDS_REASON = new Set(['ownerId', 'picId', 'startOn', 'endOn', 'reviewOn', 'signedOn', 'valueAmount', 'valueCurrency']);
+/** Whether changing these fields needs a reason: owner, PIC, dates or value, once the contract has left Draft. */
+export const reasonNeeded = (changed: readonly string[], status: string): boolean => status !== 'draft' && changed.some((k) => NEEDS_REASON.has(k));
+
+/** The names of the fields that differ, for the reason rule. */
+export function changedFields(before: Record<string, unknown>, after: Record<string, unknown>): string[] {
+  return Object.keys(after).filter((k) => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null));
+}
+
+const EVENT_TEXT: Record<string, string> = {
+  created: 'Contract created',
+  edited: 'Contract edited',
+  signed: 'Marked signed',
+  renewed: 'Renewed',
+  auto_renewed: 'Renewed automatically',
+  terminated: 'Terminated',
+  closed: 'Closed',
+  withdrawn: 'Withdrawn',
+  expired: 'Expired',
+  activated: 'Conditions met, now active',
+  obligation_added: 'Obligation added',
+  obligation_edited: 'Obligation edited',
+  obligation_done: 'Obligation marked done',
+  obligation_waived: 'Obligation waived',
+  obligation_cancelled: 'Obligation cancelled',
+  obligation_repeated: 'Next repeat created',
+};
+export const eventText = (kind: string): string => EVENT_TEXT[kind] ?? kind.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
+/** What the repeat boxes hold as typed. */
+export interface RepeatForm {
+  every: '' | 'week' | 'month' | 'year';
+  day: string;
+  end: 'never' | 'until' | 'count';
+  until: string;
+  count: string;
+}
+export const NO_REPEAT: RepeatForm = { every: '', day: '1', end: 'never', until: '', count: '' };
+
+/** The repeat for the request body, or null for none (the same shape the server reads). */
+export function repeatBody(f: RepeatForm): Record<string, unknown> | null {
+  if (f.every === '') return null;
+  const rule = f.every === 'month' ? { every: 'month', day: f.day === 'last' ? 'last' : Number(f.day) } : { every: f.every };
+  if (f.end === 'until') return { rule, end: { until: f.until } };
+  if (f.end === 'count') return { rule, end: { count: Number(f.count) } };
+  return { rule };
+}
+
+/** A stored repeat back into the boxes. */
+export function repeatForm(r: unknown): RepeatForm {
+  const o = r && typeof r === 'object' ? (r as { rule?: { every?: string; day?: number | string }; end?: { until?: string; count?: number } }) : null;
+  if (!o?.rule?.every) return { ...NO_REPEAT };
+  return {
+    every: o.rule.every as RepeatForm['every'],
+    day: o.rule.every === 'month' ? String(o.rule.day ?? 1) : '1',
+    end: o.end?.until ? 'until' : o.end?.count ? 'count' : 'never',
+    until: o.end?.until ?? '',
+    count: o.end?.count ? String(o.end.count) : '',
+  };
+}
+
+/** "Every month on the 15th, until 31 Dec 2027". */
+export function repeatText(r: unknown): string {
+  const f = repeatForm(r);
+  if (f.every === '') return 'Does not repeat';
+  const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th'}`;
+  const every = f.every === 'week' ? 'Every week' : f.every === 'year' ? 'Every year' : f.day === 'last' ? 'Every month on the last day' : `Every month on the ${ord(Number(f.day))}`;
+  if (f.end === 'until') return `${every}, until ${longDay(f.until)}`;
+  if (f.end === 'count') return `${every}, ${f.count} times`;
+  return every;
+}

@@ -48,3 +48,110 @@ test('history lines say what changed', () => {
     'Settings changed: Register',
   );
 });
+
+import {
+  OBLIGATION_TYPES, VIEW_BUTTONS, contractBody, endsText, filtersFromHash, hashFromFilters, hasValueColumn, nextActionText, queryFromFilters,
+  reasonNeeded, startsText, statusText, termText, valueText,
+} from './contracts.ts';
+
+test('filters live in the address and come back from it', () => {
+  assert.deepEqual(filtersFromHash('#/contracts'), { view: 'all', status: 'open', category: '', owner: '', pic: '', department: '', q: '' });
+  const f = filtersFromHash('#/contracts?view=expiring&category=0190aaaa-0000-7000-8000-000000000001&q=cloud%20erp&status=all&bogus=1');
+  assert.deepEqual(f, { view: 'expiring', status: 'all', category: '0190aaaa-0000-7000-8000-000000000001', owner: '', pic: '', department: '', q: 'cloud erp' });
+  assert.equal(hashFromFilters(f), '#/contracts?view=expiring&status=all&category=0190aaaa-0000-7000-8000-000000000001&q=cloud+erp');
+  assert.equal(hashFromFilters(filtersFromHash('#/contracts')), '#/contracts');
+  assert.equal(filtersFromHash('#/contracts?view=nonsense&status=nonsense').view, 'all');
+  assert.equal(filtersFromHash('#/contracts?view=nonsense&status=nonsense').status, 'open');
+  assert.equal(queryFromFilters(f), 'view=expiring&status=all&category=0190aaaa-0000-7000-8000-000000000001&q=cloud+erp');
+});
+
+test('the next action says when it is overdue', () => {
+  assert.equal(nextActionText({ nextAction: { title: 'Stamp duty', dueOn: '2026-12-02', overdueDays: 3 } }), 'Stamp duty (overdue 3 d)');
+  assert.equal(nextActionText({ nextAction: { title: 'Annual review', dueOn: '2027-01-15', overdueDays: 0 } }), 'Annual review');
+  assert.equal(nextActionText({ nextAction: null }), 'None');
+});
+
+test('ends and notice, start and status read as words', () => {
+  assert.equal(endsText({ endOn: '2027-03-31', noticeDeadline: '2027-02-02' }), '31 Mar 27 / 02 Feb 27');
+  assert.equal(endsText({ endOn: '2027-03-31', noticeDeadline: null }), '31 Mar 27');
+  assert.equal(endsText({ endOn: null, noticeDeadline: null }), 'None');
+  assert.equal(startsText('2027-03-01'), 'Starts 1 Mar 2027');
+  assert.equal(statusText({ status: 'active', expiring: true, startsLater: false }), 'Expiring');
+  assert.equal(statusText({ status: 'active', expiring: false, startsLater: true }, '2027-03-01'), 'Active, starts 1 Mar 2027');
+  assert.equal(statusText({ status: 'active', expiring: false, startsLater: true }), 'Active, not started yet');
+  assert.equal(statusText({ status: 'pending_conditions', expiring: false, startsLater: false }), 'Pending conditions');
+});
+
+test('the view buttons use the expiring setting', () => {
+  assert.deepEqual(VIEW_BUTTONS(90).map((b) => b.text), ['All', 'Expiring in 90 days', 'Obligations overdue', 'Pending conditions', 'Closed']);
+  assert.equal(VIEW_BUTTONS(30)[1].text, 'Expiring in 30 days');
+});
+
+test('the Value column shows only when a row carries a value key', () => {
+  assert.equal(hasValueColumn([{}, {}]), false);
+  assert.equal(hasValueColumn([{}, { value: null }]), true);
+  assert.equal(valueText({ amount: '1200.00', currency: 'MYR' }), 'MYR 1200.00');
+  assert.equal(valueText(null), 'Not provided');
+});
+
+test('the term in words', () => {
+  assert.equal(termText({ termKind: 'fixed', startOn: '2026-04-01', endOn: '2027-03-31', reviewOn: null }), 'Fixed period, 1 Apr 2026 to 31 Mar 2027');
+  assert.equal(termText({ termKind: 'open', startOn: '2026-04-01', endOn: null, reviewOn: '2027-04-01' }), 'Open-ended from 1 Apr 2026, review on 1 Apr 2027');
+  assert.equal(termText({ termKind: 'open', startOn: '2026-04-01', endOn: null, reviewOn: null }), 'Open-ended from 1 Apr 2026');
+  assert.equal(termText({ termKind: 'one_off', startOn: '2026-04-01', endOn: null, reviewOn: null }), 'One-off on 1 Apr 2026');
+});
+
+const form = {
+  reference: ' R-1 ', title: ' Cloud ERP ', categoryId: 'cat', counterparty: 'Vendor A', departmentId: '', ownerId: 'o', picId: 'p', termKind: 'fixed' as const,
+  startOn: '2026-04-01', endOn: '2027-03-31', reviewOn: '', renewal: 'decision', noticeDays: '56', conditional: false, valueAmount: '1,200.50', valueCurrency: 'MYR',
+  documentRef: '', notes: '',
+};
+
+test('the contract form becomes the request body, never carrying signedOn', () => {
+  const b = contractBody(form);
+  assert.equal('signedOn' in b, false);
+  assert.deepEqual(b, {
+    reference: 'R-1', title: 'Cloud ERP', categoryId: 'cat', counterparty: 'Vendor A', departmentId: null, ownerId: 'o', picId: 'p', termKind: 'fixed',
+    startOn: '2026-04-01', endOn: '2027-03-31', reviewOn: null, renewal: 'decision', noticeDays: 56, conditional: false, valueAmount: '1200.50',
+    valueCurrency: 'MYR', documentRef: null, notes: null,
+  });
+  const open = contractBody({ ...form, termKind: 'open', endOn: '2030-01-01', renewal: 'auto', noticeDays: '9', reviewOn: '2027-04-01' });
+  assert.equal(open.endOn, null);
+  assert.equal(open.renewal, null);
+  assert.equal(open.noticeDays, null);
+  assert.equal(open.reviewOn, '2027-04-01');
+  const noValue = contractBody({ ...form, valueAmount: ' ', valueCurrency: 'MYR' });
+  assert.equal(noValue.valueAmount, null);
+  assert.equal(noValue.valueCurrency, null);
+});
+
+test('only the changed fields need a reason, and only after the draft', () => {
+  assert.deepEqual(reasonNeeded(['title', 'notes'], 'active'), false);
+  assert.equal(reasonNeeded(['title', 'ownerId'], 'active'), true);
+  assert.equal(reasonNeeded(['endOn'], 'pending_conditions'), true);
+  assert.equal(reasonNeeded(['ownerId', 'valueAmount'], 'draft'), false);
+});
+
+test('obligation types are the design list', () => {
+  assert.deepEqual(OBLIGATION_TYPES.map((t) => t.text), ['Payment', 'Stamp duty', 'Deliverable', 'Condition', 'Review', 'Renewal decision', 'Notice', 'Other']);
+});
+
+import { NO_REPEAT, repeatBody, repeatForm, repeatText } from './contracts.ts';
+
+test('a repeat goes to the server in its shape and comes back into the boxes', () => {
+  assert.equal(repeatBody(NO_REPEAT), null);
+  assert.deepEqual(repeatBody({ every: 'week', day: '1', end: 'never', until: '', count: '' }), { rule: { every: 'week' } });
+  assert.deepEqual(repeatBody({ every: 'month', day: '15', end: 'count', until: '', count: '12' }), { rule: { every: 'month', day: 15 }, end: { count: 12 } });
+  assert.deepEqual(repeatBody({ every: 'month', day: 'last', end: 'until', until: '2027-12-31', count: '' }), { rule: { every: 'month', day: 'last' }, end: { until: '2027-12-31' } });
+  const stored = { rule: { every: 'month', day: 15 }, end: { until: '2027-12-31' } };
+  assert.deepEqual(repeatBody(repeatForm(stored)), stored);
+  assert.deepEqual(repeatForm(null), NO_REPEAT);
+});
+
+test('a repeat in words', () => {
+  assert.equal(repeatText(null), 'Does not repeat');
+  assert.equal(repeatText({ rule: { every: 'month', day: 22 }, end: { until: '2027-12-31' } }), 'Every month on the 22nd, until 31 Dec 2027');
+  assert.equal(repeatText({ rule: { every: 'month', day: 'last' } }), 'Every month on the last day');
+  assert.equal(repeatText({ rule: { every: 'year' }, end: { count: 3 } }), 'Every year, 3 times');
+  assert.equal(repeatText({ rule: { every: 'week' } }), 'Every week');
+});
