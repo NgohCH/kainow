@@ -157,7 +157,7 @@ If Microsoft or Google stops answering, every Enterprise Administrator gets an u
 - **Updates**: **Check now** looks for a newer signed release. **Approve update** schedules it for at least 15 minutes ahead (and at most 30 days), with an **Expected length** (default 30 minutes) and a reason. Everyone is emailed. The update takes its own backup first and stops if that fails. You can **Change time** or **Cancel the update** until it starts.
 - **Backup and storage settings**: backup retention (7–365 days), the warning and critical levels, the safe floor, and how long diagnostic readings are kept.
 
-A warning band across the top of your pages ("Backups: …", "Storage: …", **Open Operations**) appears when a backup has failed or is overdue, or a disk is filling up.
+A warning band across the top of your pages ("Backups: …", "Storage: …", **Open Operations**) appears when a backup has failed or is overdue, or a disk is filling up. A new installation has **14 days** from **Finish setup** for its first backup: nothing warns for the first 10 days, and **Operations** shows the date it is due. From day 10 each Administrator gets one reminder a day, by email and in Kainow, with the days left. From day 14 a missing backup brings an urgent notice and the warning band. A disk that has never been read is not shown in the band during those 14 days either.
 
 > **Kainow says:** "Updates are refused until a backup succeeds. See Backups above."
 

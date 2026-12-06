@@ -1,7 +1,15 @@
 // The Operations page (V1.0 sub-project 10a, spec 10): words and shapes for what the server sends. Pure; no paths, keys or
 // connection strings ever reach this file (the server sends none).
 
+import { formatDay } from './format.ts';
+
 export type BackupStatus = 'healthy' | 'last_failed' | 'target_exceeded' | 'none';
+/** D171: while no backup has ever succeeded, where a new installation stands in its 14 days. */
+export interface FirstBackupDue {
+  phase: 'quiet' | 'reminding' | 'overdue';
+  dueBy: string | null;
+  daysLeft: number | null;
+}
 export type StorageLevel = 'normal' | 'warning' | 'critical' | 'unknown';
 export type StorageLocation = 'database_disk' | 'backup_disk' | 'source_area';
 export type DrillOutcome = 'running' | 'passed' | 'passed_over_target' | 'failed';
@@ -190,6 +198,7 @@ export interface OperationsView {
     folderLabel: string | null;
     keyId: string | null;
     drillAgain: string | null;
+    firstDue?: FirstBackupDue | null;
     runs: BackupRun[];
   };
   drills: { last: Drill | null; earlier: Drill[]; kept: { name: string; drillId: string }[]; stray: string[] };
@@ -260,6 +269,19 @@ export function backupStatusWords(status: BackupStatus): 'Healthy' | 'Last backu
     default:
       return 'No backup yet';
   }
+}
+
+/** True in a new installation's first 14 days with no backup yet: a warning, not yet a failure (D171). */
+export const inFirstBackupGrace = (status: BackupStatus, due: FirstBackupDue | null | undefined): boolean =>
+  status === 'none' && !!due && due.phase !== 'overdue';
+
+/** The line under "No backup yet": when the first backup is due, or that it is overdue. Null when it does not apply. */
+export function firstBackupDueText(status: BackupStatus, due: FirstBackupDue | null | undefined): string | null {
+  if (status !== 'none' || !due) return null;
+  if (!due.dueBy) return 'Set up daily backups (INSTALL.md, Backups). The 14 days start when the organisation is registered.';
+  if (due.phase === 'overdue') return `The first backup was due by ${formatDay(due.dueBy)}. Set up daily backups now (INSTALL.md, Backups).`;
+  const left = due.daysLeft === 1 ? '1 day' : `${due.daysLeft} days`;
+  return `Set up daily backups by ${formatDay(due.dueBy)} (${left} left). Updates stay refused until a backup succeeds.`;
 }
 
 export function levelWords(level: StorageLevel): string {

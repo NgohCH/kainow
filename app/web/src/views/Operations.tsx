@@ -35,6 +35,9 @@ import {
   type StorageLocation,
   type StorageRow,
   backupStatusWords,
+  type FirstBackupDue,
+  firstBackupDueText,
+  inFirstBackupGrace,
   checkNameWords,
   checkResultWords,
   drillFailureLines,
@@ -62,7 +65,8 @@ const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did n
 type Tone = 'good' | 'warn' | 'bad' | 'none';
 const TONE_MEANING: Record<Tone, Meaning> = { good: 'ok', warn: 'attention', bad: 'failing', none: 'off' };
 const levelTone = (l: StorageLevel): Tone => (l === 'normal' ? 'good' : l === 'warning' ? 'warn' : l === 'critical' ? 'bad' : 'none');
-const backupTone = (s: OperationsView['backups']['status']): Tone => (s === 'healthy' ? 'good' : s === 'last_failed' ? 'warn' : 'bad');
+const backupTone = (s: OperationsView['backups']['status'], due?: FirstBackupDue | null): Tone =>
+  s === 'healthy' ? 'good' : s === 'last_failed' || inFirstBackupGrace(s, due) ? 'warn' : 'bad';
 
 function Word({ tone, children }: { tone: Tone; children: string }) {
   return <StatusLabel meaning={TONE_MEANING[tone]} word={children} />;
@@ -71,16 +75,16 @@ function Word({ tone, children }: { tone: Tone; children: string }) {
 const when = (iso: string | null) => (iso ? formatWhen(iso) : 'Never');
 
 /** Last backup, last restore drill, the disks, protective mode and updates: a figure, a state label and a time each. Shared with the analytics panel. */
-export function StatusStrip({ status }: { status: Pick<OperationsView, 'storage' | 'protective'> & { backups: Pick<OperationsView['backups'], 'status' | 'lastSuccess' | 'lastAttempt'>; lastDrill: Drill | null; updates?: UpdatesSummary } }) {
+export function StatusStrip({ status }: { status: Pick<OperationsView, 'storage' | 'protective'> & { backups: Pick<OperationsView['backups'], 'status' | 'lastSuccess' | 'lastAttempt' | 'firstDue'>; lastDrill: Drill | null; updates?: UpdatesSummary } }) {
   const drill = status.lastDrill;
   const drillTone: Tone = !drill ? 'none' : drill.outcome === 'passed' ? 'good' : drill.outcome === 'failed' ? 'bad' : 'warn';
   const items: Array<{ label: string; tone: Tone; word: string; value: string; note?: string }> = [
     {
       label: 'Last backup',
-      tone: backupTone(status.backups.status),
+      tone: backupTone(status.backups.status, status.backups.firstDue),
       word: backupStatusWords(status.backups.status),
       value: status.backups.lastSuccess ? when(status.backups.lastSuccess.finishedAt ?? status.backups.lastSuccess.startedAt) : 'None yet',
-      note: status.backups.lastSuccess ? 'Last success' : 'No successful backup',
+      note: status.backups.lastSuccess ? 'Last success' : (firstBackupDueText(status.backups.status, status.backups.firstDue) ?? 'No successful backup'),
     },
     {
       label: 'Last restore drill',
@@ -810,9 +814,10 @@ export function Operations() {
       {error && <p role="alert" className="error">{error}</p>}
       <StatusStrip status={{ backups: data.backups, lastDrill: data.drills.last, storage: data.storage, protective: data.protective, updates: data.updates }} />
 
-      <Box title="Backups" headingLevel={3} meaning={TONE_MEANING[backupTone(data.backups.status)]}>
+      <Box title="Backups" headingLevel={3} meaning={TONE_MEANING[backupTone(data.backups.status, data.backups.firstDue)]}>
         <div className="stack">
-          <p><Word tone={backupTone(data.backups.status)}>{backupStatusWords(data.backups.status)}</Word></p>
+          <p><Word tone={backupTone(data.backups.status, data.backups.firstDue)}>{backupStatusWords(data.backups.status)}</Word></p>
+          {firstBackupDueText(data.backups.status, data.backups.firstDue) && <p>{firstBackupDueText(data.backups.status, data.backups.firstDue)}</p>}
           <ul className="plain">
             <li>Last success: {data.backups.lastSuccess ? `${when(data.backups.lastSuccess.finishedAt ?? data.backups.lastSuccess.startedAt)}, ${KIND_WORDS[data.backups.lastSuccess.kind].toLowerCase()}, backup size (encrypted) ${formatBytes(data.backups.lastSuccess.databaseEncryptedBytes)}, ${data.backups.lastSuccess.filesTotal ?? 0} source files` : 'None yet'}</li>
             <li>Last attempt: {data.backups.lastAttempt ? `${when(data.backups.lastAttempt.startedAt)}, ${runOutcomeWords(data.backups.lastAttempt).toLowerCase()}` : 'None yet'}</li>
