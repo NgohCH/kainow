@@ -22,11 +22,13 @@ function keysOf(v: unknown, out = new Set<string>()): Set<string> {
   }
   return out;
 }
+/** Titles of other people's obligations: an obligation PIC's summary must never show them. */
+const OTHERS_TITLES = ['Supplier audit hold', 'Fit-out deposit'];
 function assertNoSecrets(v: unknown, where: string) {
   const keys = keysOf(v);
   for (const k of SECRET_KEYS) assert.ok(!keys.has(k), `${where}: has the key "${k}"`);
   const text = JSON.stringify(v);
-  for (const secret of ['120000', '5000', 'LV-2026-031', 'Price agreed', 'Corp vault', 'Lease notes']) assert.ok(!text.includes(secret), `${where}: shows "${secret}"`);
+  for (const secret of ['120000', '5000', 'LV-2026-031', 'Price agreed', 'Corp vault', 'Lease notes', ...OTHERS_TITLES]) assert.ok(!text.includes(secret), `${where}: shows "${secret}"`);
 }
 
 /** The data rows of a CSV export (after the `#` lines and the header), split on commas (the fixture has none in cells). */
@@ -114,6 +116,8 @@ describe('contract visibility matrix: list, page and CSV (D167, D168)', { skip: 
       documentRef: 'Legal vault, LV-2026-031', department: ids.dept, reference: 'LV-2026-031',
     });
     ids.sPayment = await obligation(contract.S, { type: 'payment', title: 'Licence fee', dueOn: '2026-11-06', pic: ids.obpic, amount: ['5000.00', 'MYR'] });
+    // An earlier, overdue obligation of someone else: the obligation PIC's row must still show only their own.
+    ids.sAudit = await obligation(contract.S, { type: 'other', title: 'Supplier audit hold', dueOn: '2026-11-01', pic: ids.pic });
     ids.sDecision = await obligation(contract.S, { type: 'renewal_decision', title: 'Renewal decision', dueOn: '2027-01-01', pic: ids.pic });
     // M: MOA, the handler's own.
     contract.M = await insert({
@@ -126,6 +130,7 @@ describe('contract visibility matrix: list, page and CSV (D167, D168)', { skip: 
       title: 'Office lease', category: ids.corporate, counterparty: 'Landlord B', owner: ids.allholder, pic: ids.allholder, status: 'pending_conditions',
       startOn: '2026-12-01', endOn: '2029-11-30', noticeDays: 90, value: ['36000.00', 'MYR'], notes: 'Lease notes', documentRef: 'Corp vault 7',
     });
+    ids.kDeposit = await obligation(contract.K, { type: 'other', title: 'Fit-out deposit', dueOn: '2026-11-03', pic: ids.allholder });
     ids.kDuty = await obligation(contract.K, { type: 'stamp_duty', title: 'Stamp duty', dueOn: '2026-12-02', pic: ids.cfo, amount: ['5000.00', 'MYR'] });
     // X: Software, closed.
     contract.X = await insert({
@@ -248,8 +253,11 @@ describe('contract visibility matrix: list, page and CSV (D167, D168)', { skip: 
     assert.deepEqual(s.value, { amount: '120000.00', currency: 'MYR' });
     assert.equal(s.noticeDeadline, '2027-01-01');
     assert.equal(s.expiring, true);
-    assert.deepEqual(s.nextAction, { title: 'Licence fee', dueOn: '2026-11-06', overdueDays: 3 });
-    assert.deepEqual(cfo.counts, { open: 2, expiring: 1, overdue: 1, pending: 1 });
+    assert.deepEqual(s.nextAction, { title: 'Supplier audit hold', dueOn: '2026-11-01', overdueDays: 8 }, 'a full row: the earliest open obligation');
+    assert.deepEqual(cfo.counts, { open: 2, expiring: 1, overdue: 2, pending: 1 }, "S's two overdue obligations; none of K's, which the cfo sees only as a summary");
+    const cfoCsv = (await csv('cfo')).text;
+    assert.ok(!cfoCsv.includes('Fit-out deposit'), "the CSV's summary row shows only the cfo's own obligation");
+    assert.equal(csvOf(cfoCsv).rows[1][6], 'Stamp duty');
 
     const ob = await list('obpic');
     assertNoSecrets(ob, 'obligation PIC list');
@@ -274,16 +282,16 @@ describe('contract visibility matrix: list, page and CSV (D167, D168)', { skip: 
     assert.equal(fp.notes, 'Price agreed after review');
     assert.equal(fp.documentRef, 'Legal vault, LV-2026-031');
     assert.equal(fp.terms.length, 1);
-    assert.deepEqual(fp.obligations.map((o: { id: string }) => o.id), [ids.sPayment, ids.sDecision]);
-    assert.deepEqual(fp.obligations.map((o: { mayMarkDone: boolean }) => o.mayMarkDone), [false, false], 'a Read holder marks nothing done');
+    assert.deepEqual(fp.obligations.map((o: { id: string }) => o.id), [ids.sAudit, ids.sPayment, ids.sDecision]);
+    assert.deepEqual(fp.obligations.map((o: { mayMarkDone: boolean }) => o.mayMarkDone), [false, false, false], 'a Read holder marks nothing done');
     assert.deepEqual(fp.projects, [{ projectId: ids.project, name: 'Kestrel upgrade', relation: 'delivers' }]);
     assert.equal(fp.events[0].actor, 'handler');
     assert.equal(fp.mayHandle, false);
     assert.deepEqual(fp.linkRequests, []);
     const ownerPage = (await page('owner', 'S')).body;
-    assert.deepEqual(ownerPage.obligations.map((o: { mayMarkDone: boolean }) => o.mayMarkDone), [true, true], 'the owner may mark any done');
+    assert.deepEqual(ownerPage.obligations.map((o: { mayMarkDone: boolean }) => o.mayMarkDone), [true, true, true], 'the owner may mark any done');
     const picPage = (await page('pic', 'S')).body;
-    assert.deepEqual(picPage.obligations.map((o: { mayMarkDone: boolean }) => o.mayMarkDone), [false, true], 'the PIC marks only their own');
+    assert.deepEqual(picPage.obligations.map((o: { mayMarkDone: boolean }) => o.mayMarkDone), [true, false, true], 'the PIC marks only their own');
     // Open link requests go to handlers only.
     const handlerPage = (await page('handler', 'M')).body;
     assert.equal(handlerPage.mayHandle, true);
@@ -295,7 +303,8 @@ describe('contract visibility matrix: list, page and CSV (D167, D168)', { skip: 
   test('filters: views, category, people, department and search; department never matches a summary row', async () => {
     const { S, M, K } = contract;
     assert.deepEqual(await listed('reader', '?view=expiring'), [full(S)]);
-    assert.deepEqual(await listed('reader', '?view=overdue'), [full(S)]);
+    assert.deepEqual(await listed('reader', '?view=overdue'), [full(S), full(K)]);
+    assert.deepEqual(await listed('cfo', '?view=overdue'), [full(S)], "K's overdue deposit is not the cfo's: their summary row is not overdue");
     assert.deepEqual(await listed('reader', '?view=pending'), [full(K)]);
     assert.deepEqual(await listed('reader', `?category=${ids.moa}`), [full(M)]);
     assert.deepEqual(await listed('reader', `?owner=${ids.allholder}`), [full(K)]);
@@ -328,6 +337,17 @@ describe('contract visibility matrix: list, page and CSV (D167, D168)', { skip: 
     // The PIC of a done obligation only is not shown it.
     await t.pool.query(`UPDATE contract_obligations SET status = 'done', done_on = '2026-11-08' WHERE id = $1`, [ids.sPayment]);
     assert.equal((await me('obpic')).show, false);
+    // An open, overdue obligation on a closed contract: not shown in the menu, and not marked overdue.
+    const late = uuidv7();
+    await t.pool.query(
+      `INSERT INTO contract_obligations (id, contract_id, type, title, due_on, pic_id, series_id, created_at) VALUES ($1, $2, 'other', 'Archive handover', '2026-11-02', $3, $1, now())`,
+      [late, contract.X, ids.obpic],
+    );
+    assert.equal((await me('obpic')).show, false);
+    const closed = await list('obpic', '?view=closed');
+    assert.deepEqual(closed.rows.map((x) => x.id), [contract.X]);
+    assert.deepEqual(closed.rows[0].nextAction, { title: 'Archive handover', dueOn: '2026-11-02', overdueDays: 0 });
+    assert.equal(closed.counts.overdue, 0);
   });
 
   test('financial scope: unmarking a category takes it from a Financial holder at once, everywhere', async () => {
@@ -351,11 +371,14 @@ describe('contract visibility matrix: list, page and CSV (D167, D168)', { skip: 
     assert.equal((await csv('reader')).status, 403);
 
     assert.equal(await access('allholder', 'S'), 'full');
+    const exportsBefore = (await t.pool.query(`SELECT count(*)::int AS n FROM audit_events WHERE action = 'contracts.exported'`)).rows[0].n;
     await t.pool.query(`UPDATE users SET status = 'disabled' WHERE id = $1`, [ids.allholder]);
     for (const path of [`/contracts/${contract.S}`, `/contracts/${contract.K}`, '/contracts', '/contracts/export.csv']) {
       const status = (await c.allholder.request('GET', path)).status;
       assert.ok(status === 401 || status === 404, `${path}: ${status}`);
     }
+    const exportsAfter = (await t.pool.query(`SELECT count(*)::int AS n FROM audit_events WHERE action = 'contracts.exported'`)).rows[0].n;
+    assert.equal(exportsAfter, exportsBefore, "a disabled account's export request records nothing");
   });
 
   test('register Off: 404 on the list, the page and the CSV; the menu flag answers Off', async () => {

@@ -194,7 +194,8 @@ export class ContractReportService {
 
   /**
    * The menu flag (design §11). Answers while Off (`enabled: false`); all false for an external partner. `show` for
-   * anyone holding a right, the owner or PIC of a contract not closed or withdrawn, or the PIC of an open obligation.
+   * anyone holding a right, the owner or PIC of a contract not closed or withdrawn, or the PIC of an open obligation on
+   * such a contract.
    */
   async me(user: AuthUser): Promise<ContractsMe> {
     const off: ContractsMe = { enabled: false, show: false, mayExport: false, handles: [] };
@@ -206,7 +207,8 @@ export class ContractReportService {
     if (!show) {
       const { rows } = await this.pool.query(
         `SELECT EXISTS (SELECT 1 FROM contracts WHERE (owner_id = $1 OR pic_id = $1) AND status NOT IN ('closed', 'withdrawn'))
-             OR EXISTS (SELECT 1 FROM contract_obligations WHERE pic_id = $1 AND status = 'open') AS show`,
+             OR EXISTS (SELECT 1 FROM contract_obligations o JOIN contracts c ON c.id = o.contract_id
+                         WHERE o.pic_id = $1 AND o.status = 'open' AND c.status NOT IN ('closed', 'withdrawn')) AS show`,
         [user.id],
       );
       show = rows[0].show === true;
@@ -249,7 +251,11 @@ export class ContractReportService {
         counterparty: r.counterparty,
         owner: { id: r.ownerId, name: r.ownerName },
         pic: { id: r.picId, name: r.picName },
-        nextAction: r.nextTitle !== null && r.nextDue !== null ? { title: r.nextTitle, dueOn: r.nextDue, overdueDays: Math.max(0, daysBetween(r.nextDue, today)) } : null,
+        // Overdue only on a contract still followed up (OPEN_FOR_REMINDERS), as in the counts and the Overdue view.
+        nextAction:
+          r.nextTitle !== null && r.nextDue !== null
+            ? { title: r.nextTitle, dueOn: r.nextDue, overdueDays: REMINDED.has(r.status) ? Math.max(0, daysBetween(r.nextDue, today)) : 0 }
+            : null,
         endOn: r.endOn,
         noticeDeadline: deadline,
         status: r.status,
@@ -348,11 +354,10 @@ export class ContractReportService {
   /**
    * The contract page (design §11, §22.1). Full: every field, terms, obligations (open first, then by due), linked
    * projects, open link requests (handlers only), history with names, and what the viewer may do. Summary: the summary
-   * and the viewer's own obligations only, without amounts. Otherwise 404.
+   * and the viewer's own obligations only, without amounts. Otherwise 404. The controller has checked that `id` is a UUID.
    */
   async page(user: AuthUser, id: string): Promise<Record<string, unknown>> {
     const { viewer, expiringDays } = await this.reader(user);
-    if (!isUuid(id)) throw new NotFoundException(NOT_FOUND);
     const c = (await this.pool.query(
       `SELECT c.id, c.number, c.reference, c.title, c.category_id AS "categoryId", cat.name AS "categoryName", cat.financial, c.counterparty,
               c.department_id AS "departmentId", d.name AS "departmentName", c.owner_id AS "ownerId", ow.display_name AS "ownerName",

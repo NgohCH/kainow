@@ -158,6 +158,8 @@ CREATE TABLE contract_obligations (
 CREATE UNIQUE INDEX contract_obligations_open_series ON contract_obligations (series_id) WHERE status = 'open';
 CREATE INDEX contract_obligations_contract ON contract_obligations (contract_id, status, due_on);
 CREATE INDEX contract_obligations_pic ON contract_obligations (pic_id) WHERE status = 'open';
+-- Every obligation of a PIC, any status: who sees a contract's summary (report page, contract page).
+CREATE INDEX contract_obligations_pic_contract ON contract_obligations (pic_id, contract_id);
 CREATE INDEX contract_obligations_due ON contract_obligations (due_on) WHERE status = 'open';
 
 -- A project's contract setting, its history, its links and requests to link.
