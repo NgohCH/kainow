@@ -197,7 +197,7 @@ A reviewer with a grant may also **Release unchanged** when the text was not a s
 > **Kainow says:** "Set up Microsoft sign-in first, and sign in with Microsoft yourself, before turning everyday emailed codes Off."
 
 > **Kainow says:** "This person holds roles that external partners cannot hold: …."\
-> **Why:** a person who holds a role other than Member, a grant or a designation cannot be changed to an external partner until it ends.
+> **Why:** a person who holds a role other than Member, a grant or a designation cannot be changed to an external partner until it ends. Contract roles count too: owner or PIC of a contract, PIC of an open obligation, or membership of a contract access group (see [Contracts](26-contracts.md)).
 
 > **Kainow says:** "This person's email address is not on one of the organisation's approved domains."\
 > **Why:** only a person at one of the organisation's email domains can be changed to from the organisation.

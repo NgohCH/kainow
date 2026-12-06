@@ -53,6 +53,60 @@ export async function makeRenewalDecision(c: PoolClient, at: Date, row: RenewalD
 }
 
 /**
+ * After an edit of a signed contract's dates or renewal terms: the open Kainow-made Renewal decision follows them. It
+ * moves to the new due date (today when that is already past), or is cancelled when the contract no longer needs one;
+ * a contract that needs one and has none for its current term (none open, done or waived) gets one. Each change is
+ * recorded with the editor as actor.
+ */
+export async function followRenewalDecision(
+  c: PoolClient,
+  at: Date,
+  row: RenewalDecisionSource & { status: string; termNo: number },
+  actorId: string,
+  reason: string | null,
+): Promise<void> {
+  if (row.status !== 'active' && row.status !== 'pending_conditions') return;
+  const needed = row.termKind === 'fixed' && row.endOn !== null && (row.renewal === 'decision' || row.noticeDays !== null);
+  const open = (
+    await c.query<{ id: string; dueOn: string }>(
+      `SELECT id, due_on::text AS "dueOn" FROM contract_obligations WHERE contract_id = $1 AND auto AND status = 'open' ORDER BY due_on, id`,
+      [row.id],
+    )
+  ).rows;
+  if (!needed) {
+    for (const o of open) {
+      await c.query(`UPDATE contract_obligations SET status = 'cancelled', reason = $2, closed_by = $3, closed_at = $4 WHERE id = $1`, [
+        o.id, 'No longer needed after the contract was edited', actorId, at,
+      ]);
+      await writeContractEvent(c, at, { contractId: row.id, obligationId: o.id, kind: 'obligation_cancelled', actorId, reason: 'No longer needed after the contract was edited' });
+    }
+    return;
+  }
+  const due = renewalDecisionDue(row.endOn as string, row.noticeDays);
+  const today = todayUtc8(at);
+  const dueOn = due < today ? today : due;
+  if (open.length === 0) {
+    const had = (
+      await c.query(`SELECT 1 FROM contract_obligations WHERE contract_id = $1 AND auto AND term_no = $2 AND status <> 'cancelled' LIMIT 1`, [row.id, row.termNo])
+    ).rows.length;
+    if (had === 0) await makeRenewalDecision(c, at, row, row.termNo);
+    return;
+  }
+  for (const o of open) {
+    if (o.dueOn === dueOn) continue;
+    await c.query(`UPDATE contract_obligations SET due_on = $2 WHERE id = $1`, [o.id, dueOn]);
+    await writeContractEvent(c, at, {
+      contractId: row.id,
+      obligationId: o.id,
+      kind: 'obligation_edited',
+      actorId,
+      reason,
+      detail: { previous: { dueOn: o.dueOn }, next: { dueOn }, auto: true },
+    });
+  }
+}
+
+/**
  * The start of the contract's current term: `contracts.start_on` for term 1, otherwise the start of its term row.
  * Automatic renewal uses `renewedEnd(currentTermStart, contracts.end_on)`.
  */

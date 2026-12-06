@@ -10,7 +10,8 @@
  *
  * Each contract (its status change and notices) runs under its own savepoint, so one broken contract is skipped and
  * reported to the Administrators without stopping the rest. Each reminder has a key in `contract_notice_keys` and goes
- * at most once, on the first run on or after its day. One more than 7 days late is skipped, and one with nobody left
+ * at most once, on the first run on or after its day. Every key holds the date it counts to (due date, notice deadline
+ * or end date), so a date moved by an edit starts its reminders afresh. One more than 7 days late is skipped, and one with nobody left
  * to tell is not sent (both recorded as not sent); overdue and expired notices always go. Days are calendar
  * days. The wording carries only the number, title, obligation title and dates (never value, amount, counterparty,
  * notes or document reference).
@@ -201,7 +202,7 @@ async function statusChange(run: Run, k: ContractRow, pending: Pending): Promise
   await writeContractEvent(c, now, { contractId: k.id, kind: 'expired', actorId: null, detail: { previous: k.status, next: 'expired', endOn } });
   // As at termination: the Renewal decision goes; the other obligations stay owed.
   await cancelRenewalDecision(run, k, 'The contract expired');
-  await run.send(`c:${k.id}:expired:${k.termNo}`, [k.ownerId, k.picId, ...(await run.handlers(k.categoryId))], k, {
+  await run.send(`c:${k.id}:expired:${k.termNo}:${endOn}`, [k.ownerId, k.picId, ...(await run.handlers(k.categoryId))], k, {
     kind: 'contract_reminder',
     urgent: false,
     summary: `${contractNo(k.number)} ${k.title}: ended on ${dayWords(endOn)}, now Expired`,
@@ -223,9 +224,9 @@ async function obligations(run: Run, k: ContractRow, pending: Pending): Promise<
     const head = `${contractNo(k.number)} ${k.title}: ${ob.title}`;
     const left = daysBetween(today, ob.dueOn);
     if (left >= 1) {
-      const n = await run.advance(settings.obligationDays, left, (m) => `ob:${ob.id}:due:${m}`);
+      const n = await run.advance(settings.obligationDays, left, (m) => `ob:${ob.id}:due:${ob.dueOn}:${m}`);
       if (n !== null) {
-        await run.send(`ob:${ob.id}:due:${n}`, [ob.picId, k.ownerId], k, {
+        await run.send(`ob:${ob.id}:due:${ob.dueOn}:${n}`, [ob.picId, k.ownerId], k, {
           kind: 'contract_reminder',
           urgent: false,
           summary: `${head} due in ${days(left)} (${dayWords(ob.dueOn)})`,
@@ -237,13 +238,13 @@ async function obligations(run: Run, k: ContractRow, pending: Pending): Promise<
     const over = -left;
     if (over < 1) continue;
     const notice = { kind: 'contract_overdue' as const, urgent: true, summary: `${head} overdue by ${days(over)} (due ${dayWords(ob.dueOn)})`, obligationId: ob.id };
-    const told = await run.send(`ob:${ob.id}:overdue:${Math.floor((over - 1) / OVERDUE_CYCLE)}`, [ob.picId, k.ownerId], k, notice, pending);
+    const told = await run.send(`ob:${ob.id}:overdue:${ob.dueOn}:${Math.floor((over - 1) / OVERDUE_CYCLE)}`, [ob.picId, k.ownerId], k, notice, pending);
     // Handlers: from the C137th day overdue, then every 7 days, on their own cycle.
     if (over >= settings.overdueHandlerDays) {
       const cycle = Math.floor((over - settings.overdueHandlerDays) / OVERDUE_CYCLE);
       // A handler who is also the PIC or owner and was told just now is not told twice.
       const handlers = (await run.handlers(k.categoryId)).filter((h) => !told.includes(h));
-      await run.send(`ob:${ob.id}:overdue:${cycle}:h`, handlers, k, notice, pending);
+      await run.send(`ob:${ob.id}:overdue:${ob.dueOn}:${cycle}:h`, handlers, k, notice, pending);
     }
   }
 }
@@ -256,9 +257,9 @@ async function contractDates(run: Run, k: ContractRow, pending: Pending): Promis
   const deadline = noticeDeadline(k.endOn, k.noticeDays);
   if (deadline !== null) {
     const left = daysBetween(today, deadline);
-    const n = await run.advance(settings.noticeDays, left, (m) => `c:${k.id}:notice:${k.termNo}:${m}`);
+    const n = await run.advance(settings.noticeDays, left, (m) => `c:${k.id}:notice:${k.termNo}:${deadline}:${m}`);
     if (n !== null) {
-      await run.send(`c:${k.id}:notice:${k.termNo}:${n}`, [k.ownerId, k.picId, ...(await run.handlers(k.categoryId))], k, {
+      await run.send(`c:${k.id}:notice:${k.termNo}:${deadline}:${n}`, [k.ownerId, k.picId, ...(await run.handlers(k.categoryId))], k, {
         kind: 'contract_reminder',
         urgent: false,
         summary: `${head}: notice deadline in ${days(left)} (${dayWords(deadline)})`,
@@ -269,9 +270,9 @@ async function contractDates(run: Run, k: ContractRow, pending: Pending): Promis
   const left = daysBetween(today, k.endOn);
   const auto = k.renewal === 'auto';
   const what = auto ? 'autorenew' : 'expiry';
-  const n = await run.advance(settings.noticeDays, left, (m) => `c:${k.id}:${what}:${k.termNo}:${m}`);
+  const n = await run.advance(settings.noticeDays, left, (m) => `c:${k.id}:${what}:${k.termNo}:${k.endOn}:${m}`);
   if (n === null) return;
-  await run.send(`c:${k.id}:${what}:${k.termNo}:${n}`, auto ? [k.ownerId, k.picId] : [k.ownerId, k.picId, ...(await run.handlers(k.categoryId))], k, {
+  await run.send(`c:${k.id}:${what}:${k.termNo}:${k.endOn}:${n}`, auto ? [k.ownerId, k.picId] : [k.ownerId, k.picId, ...(await run.handlers(k.categoryId))], k, {
     kind: 'contract_reminder',
     urgent: false,
     summary: auto ? `${head}: renews automatically in ${days(left)} (${dayWords(k.endOn)})` : `${head}: ends in ${days(left)} (${dayWords(k.endOn)})`,

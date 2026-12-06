@@ -49,7 +49,7 @@ The page has five views:
 | **Expiring in 90 days** | Active contracts whose end date or notice deadline is within the expiring window (90 days unless the Administrator changed it) |
 | **Obligations overdue** | Contracts with an open obligation past its due date |
 | **Pending conditions** | Signed contracts still waiting for their conditions |
-| **Closed** | Closed contracts |
+| **Closed** | Closed and withdrawn contracts |
 
 Below the views you can filter by **Category**, **Status**, **Owner**, **PIC** and **Department**, and **Search**.
 
@@ -106,7 +106,7 @@ An obligation is **Open**, **Done** (with the date done, and an optional note an
 - Handlers add, change and cancel obligations. A handler, the contract's owner or the obligation's PIC can mark one **Done**.
 - When a repeating obligation is marked Done or Waived, the next one is made with the next due date. Only one is open at a time.
 - **Stamp duty** is an ordinary obligation that the handler adds with its due date. Kainow does not work out duty or legal deadlines. Those are set by law and change, so handlers enter the dates.
-- For a fixed-period contract with **Renewal by decision**, or with a notice period, Kainow adds a **Renewal decision** obligation itself. It is due on the notice deadline, or 30 days before the end date if there is no notice period. A handler may change its date.
+- For a fixed-period contract with **Renewal by decision**, or with a notice period, Kainow adds a **Renewal decision** obligation itself. It is due on the notice deadline, or 30 days before the end date if there is no notice period. A handler may change its date. If a handler changes the end date or the notice period while it is open, it moves to the new notice deadline; if the contract no longer needs a renewal decision, it is cancelled.
 
 ## Renewing, terminating and closing
 
@@ -143,9 +143,13 @@ The wording carries only the contract number, title, obligation title and dates,
 
 **Only open items are reminded.** Contracts that are **Pending conditions**, **Active**, **Expired** or **Terminated** are reminded, because obligations stay owed after an end. **Draft**, **Closed** and **Withdrawn** contracts never are. An email still waiting to go is dropped if the register has been switched Off, you are no longer Active, or none of its items is still open and visible to you.
 
+**Changed dates.** Reminders follow the dates as they are now. If a handler moves an obligation's due date, or a contract's end date or notice period, the reminders start again from the new date, even if some were already sent for the old one.
+
 **Missed days.** Each reminder goes out on the first daily run on or after its day, and once only. If a run is more than 7 days late, only the overdue and expired notices go out, not the earlier warnings. Nothing runs while the register is Off or Kainow is in protective read-only mode. When the register is switched On again, the next run sends at most one current notice for each open item. There is no backlog.
 
 **Nobody left in charge.** If someone is disabled while they are the owner or PIC of an open contract, or the PIC of an open obligation, the handlers of each affected category get one notice, "C-0142 needs a new PIC". If a category has no active handler, the Enterprise Administrators get it. Each day Kainow also looks for categories with open contracts and no active handler, and tells the Administrators once per episode. A disabled person stays listed in their group, marked "Account disabled", but has no access.
+
+An Enterprise Administrator cannot mark someone as an external partner while they are the owner or PIC of a contract that is not Closed or Withdrawn, the PIC of an open obligation, or a member of a contract access group. Kainow names each one, for example "PIC of contract C-0142" or "member of contract access group Legal". Ask a handler to name a new owner or PIC, and remove them from the group, first.
 
 ## A project's contract
 

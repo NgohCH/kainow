@@ -131,6 +131,11 @@ describe('contracts, terms and obligations (D167)', { skip: SKIP_NO_DB }, () => 
     assert.equal((await partner.request('POST', '/contracts', draft())).status, 404);
     await admin.request('PATCH', `${ADMIN}/categories/${ids.corporate}`, { status: 'retired', reason: 'Old' });
     await bad({ categoryId: ids.corporate }, 400);
+    // Handle is checked before the category (403 before 400): a retired category the handler can't handle is a 403.
+    await admin.request('PATCH', `${ADMIN}/categories/${ids.moa}`, { status: 'retired', reason: 'Old' });
+    await bad({ categoryId: ids.moa }, 403, HANDLER_ONLY);
+    await bad({ categoryId: 'not-a-uuid' }, 403, HANDLER_ONLY);
+    await bad({ categoryId: undefined }, 400, 'Choose an active category.');
   });
 
   test('edit: a draft changes freely; after signing, owner, PIC, dates and value need a reason and are recorded', async () => {
@@ -163,6 +168,38 @@ describe('contracts, terms and obligations (D167)', { skip: SKIP_NO_DB }, () => 
     assert.equal((await handler.request('PATCH', `/contracts/${c.id}`, { categoryId: ids.moa })).status, 403);
     assert.equal((await handler.request('PATCH', `/contracts/${c.id}`, { categoryId: ids.corporate })).status, 200);
     assert.equal((await handler.request('PATCH', `/contracts/${c.id}`, { categoryId: ids.software })).status, 200);
+    // 403 before 400: a retired category the handler can't handle is refused as not theirs; one they handle as retired.
+    await admin.request('PATCH', `${ADMIN}/categories/${ids.moa}`, { status: 'retired', reason: 'Old' });
+    const moved = await handler.request('PATCH', `/contracts/${c.id}`, { categoryId: ids.moa });
+    assert.deepEqual([moved.status, moved.body.message], [403, HANDLER_ONLY]);
+    await admin.request('PATCH', `${ADMIN}/categories/${ids.corporate}`, { status: 'retired', reason: 'Old' });
+    assert.equal((await handler.request('PATCH', `/contracts/${c.id}`, { categoryId: ids.corporate })).status, 400);
+  });
+
+  test('edit: the open Renewal decision follows a new end date or notice period, and goes when no longer needed', async () => {
+    const c = await create();
+    assert.equal((await handler.request('POST', `/contracts/${c.id}/sign`, { signedOn: '2026-03-20' })).status, 200);
+    const decisions = async () => (await obligations(c.id)).filter((o) => o.type === 'renewal_decision').map((o) => ({ due_on: o.due_on, status: o.status }));
+    assert.deepEqual(await decisions(), [{ due_on: '2027-02-02', status: 'open' }]);
+
+    const later = await handler.request('PATCH', `/contracts/${c.id}`, { endOn: '2027-06-30', reason: 'Extended by letter' });
+    assert.equal(later.status, 200, JSON.stringify(later.body));
+    assert.deepEqual(await decisions(), [{ due_on: '2027-05-04', status: 'open' }], 'the notice deadline of the new end date');
+    const moved = (await events(c.id)).filter((e) => e.kind === 'obligation_edited');
+    assert.equal(moved.length, 1);
+    assert.deepEqual(moved[0].detail, { previous: { dueOn: '2027-02-02' }, next: { dueOn: '2027-05-04' }, auto: true });
+    assert.equal(moved[0].reason, 'Extended by letter');
+    assert.equal(moved[0].actor_id, ids.handler);
+
+    assert.equal((await handler.request('PATCH', `/contracts/${c.id}`, { noticeDays: null })).status, 200);
+    assert.deepEqual(await decisions(), [{ due_on: '2027-05-31', status: 'open' }], '30 days before the end without a notice period');
+
+    assert.equal((await handler.request('PATCH', `/contracts/${c.id}`, { renewal: 'none' })).status, 200);
+    assert.deepEqual(await decisions(), [{ due_on: '2027-05-31', status: 'cancelled' }], 'no renewal to decide any more');
+    assert.equal((await handler.request('PATCH', `/contracts/${c.id}`, { renewal: 'decision' })).status, 200);
+    assert.deepEqual(await decisions(), [{ due_on: '2027-05-31', status: 'cancelled' }, { due_on: '2027-05-31', status: 'open' }], 'needed again: a new one');
+    assert.equal((await handler.request('PATCH', `/contracts/${c.id}`, { title: 'Cloud ERP licence (renamed)' })).status, 200);
+    assert.equal((await decisions()).filter((d) => d.status === 'open').length, 1, 'other edits leave it alone');
   });
 
   test('sign: active with the Kainow renewal decision; conditional waits; a past one-off makes none', async () => {

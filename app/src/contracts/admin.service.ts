@@ -268,7 +268,7 @@ export class ContractAdminService {
     return this.change(user, b.reason, async (client, at, reason) => {
       await this.lockGroup(client, groupId);
       const userId = typeof b.userId === 'string' ? b.userId : '';
-      const person = isUuid(userId) ? (await client.query(`SELECT id, status, outside FROM users WHERE id = $1`, [userId])).rows[0] : undefined;
+      const person = isUuid(userId) ? (await client.query(`SELECT id, status, outside FROM users WHERE id = $1 FOR SHARE`, [userId])).rows[0] : undefined;
       if (!person) throw new BadRequestException('Choose a person from the organisation.');
       if (person.outside) throw new BadRequestException("External partners can't hold contract access.");
       if (person.status !== 'active') throw new BadRequestException('Only active users from the organisation can hold contract access.');

@@ -34,7 +34,7 @@ Each box summarises its values. Choose **Change…** to edit it, or **Details…
 | **Automatic analysis** | Project Manager, Owner, Sponsor | Draft, Planned or Active | Yes; **off** by default |
 | **Outputs** | Project Manager, Owner, Sponsor; and the Administrator | Draft, Planned or Active | Yes, for each of three parts; all **on** by default |
 | **Finance** | Project Manager, Owner, Sponsor; and the Administrator | Draft, Planned or Active | Yes; **on** by default |
-| **Contract management** | Project Manager, Deputy | Any project state | Only that the contract register is On; **Not required** by default |
+| **Contract management** | Project Manager, Deputy | Draft, Planned or Active | Only that the contract register is On; **Not required** by default |
 
 A Deputy, a Member, and Audit and Oversight holders can read these boxes but change none of them. A Deputy also sees the Finance box, read-only.
 

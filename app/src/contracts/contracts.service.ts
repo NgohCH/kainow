@@ -16,7 +16,7 @@ import { todayUtc8 } from '../projects/membership';
 import { loadResourceSettings } from '../resources/settings.service';
 import { handles, loadViewer, type Viewer, visibilityFor, type Visibility } from './access';
 import { isUuid } from './admin.service';
-import { type ContractEvent, makeRenewalDecision, type RenewalDecisionSource, writeContractEvent } from './events';
+import { type ContractEvent, followRenewalDecision, makeRenewalDecision, type RenewalDecisionSource, writeContractEvent } from './events';
 
 export { currentTermStart } from './events';
 import { writeContractNotice } from './notices';
@@ -40,6 +40,8 @@ const TYPES = ['payment', 'stamp_duty', 'deliverable', 'condition', 'review', 'r
 const WITH_AMOUNT = new Set(['payment', 'stamp_duty']);
 /** Fields whose change after Draft needs a reason (design §8). */
 const NEEDS_REASON = new Set(['ownerId', 'picId', 'startOn', 'endOn', 'reviewOn', 'signedOn', 'valueAmount', 'valueCurrency']);
+/** Fields that decide the Kainow-made Renewal decision and its due date. */
+const RENEWAL_DECISION_FIELDS = new Set(['termKind', 'endOn', 'renewal', 'noticeDays']);
 
 /** The editable fields of a contract, as the API names them. */
 export interface ContractFields {
@@ -288,7 +290,8 @@ export class ContractsService {
   }
 
   private async activePerson(c: PoolClient, userId: string, message: string) {
-    const u = (await c.query<{ status: string; outside: boolean }>(`SELECT status, outside FROM users WHERE id = $1`, [userId])).rows[0];
+    // A share lock, so a change of the person's mark to outside (which looks for contract roles) can't cross this.
+    const u = (await c.query<{ status: string; outside: boolean }>(`SELECT status, outside FROM users WHERE id = $1 FOR SHARE`, [userId])).rows[0];
     if (!u || u.status !== 'active' || u.outside) throw new BadRequestException(message);
   }
 
@@ -348,9 +351,10 @@ export class ContractsService {
       const viewer = await loadViewer(c, user.id);
       if (!viewer.active || viewer.outside) throw new NotFoundException(NOT_FOUND);
       if (![...viewer.levels.values()].includes('handle')) throw new ForbiddenException(HANDLER_ONLY);
-      if (!isUuid(b.categoryId)) throw new BadRequestException('Choose an active category.');
+      // Handle on the named category is checked before the category itself (403 before 400); none named is a 400.
+      if (b.categoryId === undefined || b.categoryId === null || b.categoryId === '') throw new BadRequestException('Choose an active category.');
+      if (!isUuid(b.categoryId) || !handles(viewer, b.categoryId)) throw new ForbiddenException(HANDLER_ONLY);
       await this.activeCategory(c, b.categoryId);
-      if (!handles(viewer, b.categoryId)) throw new ForbiddenException(HANDLER_ONLY);
       const f = readContract(b, {});
       await this.activePerson(c, f.ownerId, OWNER);
       await this.activePerson(c, f.picId, PIC);
@@ -394,8 +398,8 @@ export class ContractsService {
       if (fields.length === 0) throw new BadRequestException('Nothing to change.');
       // Moving to another category needs Handle on both.
       if (fields.includes('categoryId')) {
-        await this.activeCategory(c, next.categoryId);
         if (!handles(viewer, next.categoryId)) throw new ForbiddenException(HANDLER_ONLY);
+        await this.activeCategory(c, next.categoryId);
       }
       const signed = row.status !== 'draft';
       const reason = signed && fields.some((k) => NEEDS_REASON.has(k))
@@ -423,6 +427,10 @@ export class ContractsService {
       if (signed) {
         const pick = (o: ContractFields) => Object.fromEntries(fields.map((k) => [k, o[k]]));
         await this.event(c, at, { contractId: id, kind: 'edited', actorId: user.id, reason, detail: { previous: pick(base), next: pick(next) } });
+        // The Kainow-made Renewal decision follows the new end date and notice period.
+        if (fields.some((k) => RENEWAL_DECISION_FIELDS.has(k))) {
+          await followRenewalDecision(c, at, { ...next, id, status: row.status, termNo: row.termNo }, user.id, reason);
+        }
       }
       return { id };
     });

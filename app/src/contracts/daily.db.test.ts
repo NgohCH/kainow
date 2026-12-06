@@ -159,7 +159,7 @@ describe('contract daily reminders (database)', { skip: SKIP_NO_DB }, () => {
       `${c.no} Cloud ERP licence: Stamp duty due in 7 days (31 Dec 2026)`,
       `${c.no} Cloud ERP licence: Stamp duty due in 1 day (31 Dec 2026)`,
     ]);
-    assert.deepEqual(await keys(), { [`ob:${ob}:due:1`]: true, [`ob:${ob}:due:30`]: true, [`ob:${ob}:due:7`]: true });
+    assert.deepEqual(await keys(), { [`ob:${ob}:due:2026-12-31:1`]: true, [`ob:${ob}:due:2026-12-31:30`]: true, [`ob:${ob}:due:2026-12-31:7`]: true });
   });
 
   test('obligation overdue: the day after, then every 7 days, urgent; handlers from the C137th day, then every 7 days on their own cycle', async () => {
@@ -186,7 +186,7 @@ describe('contract daily reminders (database)', { skip: SKIP_NO_DB }, () => {
     await run('2026-12-15'); // 14 days: 7 days after the handlers were first told
     assert.deepEqual((await summariesFor(handler))[1], `${c.no} Cloud ERP licence: Stamp duty overdue by 14 days (due 1 Dec 2026)`);
     assert.equal((await summariesFor(owner)).length, 2, 'the owner is on the 1-day cycle: told on days 1 and 8, next on day 15');
-    assert.deepEqual(Object.keys(await keys()), [`ob:${ob}:overdue:0`, `ob:${ob}:overdue:0:h`, `ob:${ob}:overdue:1`, `ob:${ob}:overdue:1:h`]);
+    assert.deepEqual(Object.keys(await keys()), [`ob:${ob}:overdue:2026-12-01:0`, `ob:${ob}:overdue:2026-12-01:0:h`, `ob:${ob}:overdue:2026-12-01:1`, `ob:${ob}:overdue:2026-12-01:1:h`]);
     assert.deepEqual(await summariesFor(reader), [], 'Read holders are not told');
   });
 
@@ -209,9 +209,9 @@ describe('contract daily reminders (database)', { skip: SKIP_NO_DB }, () => {
       `${decision.no} Office lease: ends in 90 days (3 Mar 2027)`,
     ], 'handlers are not told of an automatic renewal coming');
     const k = await keys();
-    assert.equal(k[`c:${decision.id}:notice:1:90`], true);
-    assert.equal(k[`c:${decision.id}:expiry:1:90`], true);
-    assert.equal(k[`c:${auto.id}:autorenew:1:90`], true);
+    assert.equal(k[`c:${decision.id}:notice:1:2027-02-01:90`], true);
+    assert.equal(k[`c:${decision.id}:expiry:1:2027-03-03:90`], true);
+    assert.equal(k[`c:${auto.id}:autorenew:1:2027-03-03:90`], true);
   });
 
   test('the day after the end date: a non-renewing contract becomes Expired; an automatic one gets a new term', async () => {
@@ -236,7 +236,7 @@ describe('contract daily reminders (database)', { skip: SKIP_NO_DB }, () => {
     for (const u of [owner, pic, handler]) {
       assert.ok((await summariesFor(u)).includes(`${lapsing.no} Courier service: ended on 1 Dec 2026, now Expired`), u);
     }
-    assert.equal((await keys())[`c:${lapsing.id}:expired:1`], true);
+    assert.equal((await keys())[`c:${lapsing.id}:expired:1:2026-12-01`], true);
 
     const a = (await pool.query(`SELECT status, term_no, end_on::text AS end_on FROM contracts WHERE id = $1`, [auto.id])).rows[0];
     assert.deepEqual(a, { status: 'active', term_no: 2, end_on: '2027-12-01' });
@@ -266,8 +266,8 @@ describe('contract daily reminders (database)', { skip: SKIP_NO_DB }, () => {
     ]);
     assert.ok((await summariesFor(owner)).includes(`${lapsing.no} Courier service: ended on 5 Dec 2026, now Expired`));
     const k = await keys();
-    assert.equal(k[`ob:${soon}:due:30`], false, 'the 30-day reminder, 22 days late, is skipped');
-    assert.equal(k[`ob:${lapsed}:overdue:1`], true);
+    assert.equal(k[`ob:${soon}:due:2026-12-25:30`], false, 'the 30-day reminder, 22 days late, is skipped');
+    assert.equal(k[`ob:${lapsed}:overdue:2026-12-08:1`], true);
     // The 7-day reminder of the later obligation still goes on its day.
     await run('2026-12-18');
     assert.ok((await summariesFor(obPic)).includes(`${later.no} Cleaning: Inspection due in 7 days (25 Dec 2026)`));
@@ -278,7 +278,63 @@ describe('contract daily reminders (database)', { skip: SKIP_NO_DB }, () => {
     const ob = await addObligation(c.id, '2026-12-31');
     await run('2026-12-06'); // the 30-day reminder was due on 1 December: 5 days late
     assert.deepEqual(await summariesFor(obPic), [`${c.no} Cloud ERP licence: Stamp duty due in 25 days (31 Dec 2026)`]);
-    assert.equal((await keys())[`ob:${ob}:due:30`], true);
+    assert.equal((await keys())[`ob:${ob}:due:2026-12-31:30`], true);
+  });
+
+  test('due date moved after a reminder fired: the reminders start again at the new date', async () => {
+    const c = await addContract();
+    const ob = await addObligation(c.id, '2026-12-31');
+    await run('2026-12-01'); // the 30-day reminder
+    assert.deepEqual(await summariesFor(obPic), [`${c.no} Cloud ERP licence: Stamp duty due in 30 days (31 Dec 2026)`]);
+    // A handler moves the due date five months later (as the obligation edit does).
+    await pool.query(`UPDATE contract_obligations SET due_on = '2027-05-31' WHERE id = $1`, [ob]);
+    await run('2026-12-24'); // was the old 7-day day: nothing now
+    await run('2027-05-01'); // 30 days before the new date
+    await run('2027-05-24'); // 7 days
+    await run('2027-05-30'); // 1 day
+    await run('2027-06-01'); // overdue by 1 day
+    assert.deepEqual(await summariesFor(obPic), [
+      `${c.no} Cloud ERP licence: Stamp duty due in 30 days (31 Dec 2026)`,
+      `${c.no} Cloud ERP licence: Stamp duty due in 30 days (31 May 2027)`,
+      `${c.no} Cloud ERP licence: Stamp duty due in 7 days (31 May 2027)`,
+      `${c.no} Cloud ERP licence: Stamp duty due in 1 day (31 May 2027)`,
+      `${c.no} Cloud ERP licence: Stamp duty overdue by 1 day (due 31 May 2027)`,
+    ]);
+  });
+
+  test('overdue, then the due date moved later and passed again: the first overdue notice goes again', async () => {
+    const c = await addContract();
+    const ob = await addObligation(c.id, '2026-12-01');
+    await run('2026-12-02');
+    await pool.query(`UPDATE contract_obligations SET due_on = '2026-12-10' WHERE id = $1`, [ob]);
+    await run('2026-12-03'); // 7 days before the new date: the 7-day reminder
+    await run('2026-12-11');
+    assert.deepEqual(await summariesFor(obPic), [
+      `${c.no} Cloud ERP licence: Stamp duty overdue by 1 day (due 1 Dec 2026)`,
+      `${c.no} Cloud ERP licence: Stamp duty due in 7 days (10 Dec 2026)`,
+      `${c.no} Cloud ERP licence: Stamp duty overdue by 1 day (due 10 Dec 2026)`,
+    ]);
+  });
+
+  test("an active contract's end date moved after its reminders fired: notice and expiry reminders start again", async () => {
+    const c = await addContract({ title: 'Office lease', endOn: '2027-03-03', noticeDays: 30, renewal: 'decision' });
+    await run('2026-11-03'); // 90 days before the notice deadline (1 Feb 2027)
+    await run('2026-12-03'); // 90 days before the end (3 Mar 2027)
+    // The end date moves six months later (as the contract edit does): notice deadline 1 Aug 2027, end 31 Aug 2027.
+    await pool.query(`UPDATE contracts SET end_on = '2027-08-31' WHERE id = $1`, [c.id]);
+    await run('2027-01-02'); // was the old 30-day notice day: nothing now
+    await run('2027-05-03'); // 90 days before 1 Aug 2027
+    await run('2027-06-02'); // 90 days before 31 Aug 2027
+    assert.deepEqual(await summariesFor(owner), [
+      `${c.no} Office lease: notice deadline in 90 days (1 Feb 2027)`,
+      `${c.no} Office lease: ends in 90 days (3 Mar 2027)`,
+      `${c.no} Office lease: notice deadline in 90 days (1 Aug 2027)`,
+      `${c.no} Office lease: ends in 90 days (31 Aug 2027)`,
+    ]);
+    // A changed notice period moves the deadline too.
+    await pool.query(`UPDATE contracts SET notice_days = 14 WHERE id = $1`, [c.id]);
+    await run('2027-07-18'); // 30 days before 17 Aug 2027
+    assert.ok((await summariesFor(owner)).includes(`${c.no} Office lease: notice deadline in 30 days (17 Aug 2027)`));
   });
 
   test('draft, closed and withdrawn contracts never fire', async () => {
@@ -309,10 +365,10 @@ describe('contract daily reminders (database)', { skip: SKIP_NO_DB }, () => {
       `${c.no} Cloud ERP licence: Report due in 2 days (5 Dec 2026)`,
     ]);
     const k = await keys();
-    assert.equal(k[`ob:${overdue}:overdue:3`], true);
-    assert.equal(k[`ob:${coming}:due:7`], true);
-    assert.equal(k[`ob:${coming}:due:30`], false);
-    assert.equal(k[`ob:${coming}:due:1`], undefined);
+    assert.equal(k[`ob:${overdue}:overdue:2026-11-10:3`], true);
+    assert.equal(k[`ob:${coming}:due:2026-12-05:7`], true);
+    assert.equal(k[`ob:${coming}:due:2026-12-05:30`], false);
+    assert.equal(k[`ob:${coming}:due:2026-12-05:1`], undefined);
   });
 
   test('one "Contracts" email per person per run; no notice or email carries the value, amount, counterparty, notes or document reference', async () => {
@@ -363,7 +419,7 @@ describe('contract daily reminders (database)', { skip: SKIP_NO_DB }, () => {
     await pool.query(`UPDATE users SET status = 'disabled' WHERE id = ANY($1::uuid[])`, [[owner, pic]]);
     await run('2026-12-01');
     assert.deepEqual(await notices(), []);
-    assert.equal((await keys())[`c:${auto.id}:autorenew:1:90`], false);
+    assert.equal((await keys())[`c:${auto.id}:autorenew:1:2027-03-01:90`], false);
   });
 
   test('a contract that fails is skipped and the Administrators are told its number; the others still go', async () => {
