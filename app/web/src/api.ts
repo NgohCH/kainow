@@ -533,7 +533,7 @@ export interface RoleRequestView {
   suggestedName: string | null;
   suggestedEmail: string | null;
   note: string | null;
-  requestedBy: { displayName: string };
+  requestedBy: { id: string; displayName: string };
   createdAt: string;
   state: 'waiting' | 'invited';
 }

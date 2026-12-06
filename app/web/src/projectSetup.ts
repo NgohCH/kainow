@@ -1,5 +1,5 @@
 /** Helpers for the project setup guide (D172). Pure: no fetching, no React. */
-import type { ProjectRole } from './projects.ts';
+import { canManage, type ProjectRole, type ProjectStatus } from './projects.ts';
 
 export type SetupStep = 1 | 2 | 3 | 4;
 
@@ -50,4 +50,18 @@ export function requestStateText(role: 'owner' | 'sponsor', state: 'waiting' | '
   return role === 'owner'
     ? 'Waiting for an Enterprise Administrator to invite someone'
     : 'Waiting for an Enterprise Administrator or the Owner to invite someone';
+}
+
+/**
+ * The roles the "Ask for an Owner or Sponsor" form offers: those the person cannot invite for themselves. Only a Project
+ * Manager or Deputy asks, only on a project that has an Owner and Sponsor of its own (not a sub-project), and only while
+ * invitations are open. An Administrator invites instead of asking.
+ */
+export function askableRoles(o: { roles: ProjectRole[]; isAdmin: boolean; status: ProjectStatus; isSubProject: boolean }): ('owner' | 'sponsor')[] {
+  if (o.isSubProject || o.isAdmin || !o.roles.some((r) => r === 'pm' || r === 'deputy_pm')) return [];
+  const ask: ('owner' | 'sponsor')[] = [];
+  for (const r of ['owner', 'sponsor'] as const) {
+    if (['draft', 'planned', 'active'].includes(o.status) && !canManage(r, o.roles, o.isAdmin, o.status, 'invitation')) ask.push(r);
+  }
+  return ask;
 }

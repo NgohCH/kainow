@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { beforePlanned, opensGuide, parseSetupHash, requestStateText, resumeStep, ROLE_BOTH, ROLE_EXPLAINED } from './projectSetup.ts';
+import { askableRoles, beforePlanned, opensGuide, parseSetupHash, requestStateText, resumeStep, ROLE_BOTH, ROLE_EXPLAINED } from './projectSetup.ts';
 
 const ID = '3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e';
 
@@ -66,4 +66,21 @@ test('requestStateText', () => {
   assert.equal(requestStateText('sponsor', 'waiting'), 'Waiting for an Enterprise Administrator or the Owner to invite someone');
   assert.equal(requestStateText('owner', 'invited'), 'Invitation sent, waiting for them to accept');
   assert.equal(requestStateText('sponsor', 'invited'), 'Invitation sent, waiting for them to accept');
+});
+
+test('askableRoles: a PM or Deputy asks for both the Owner and the Sponsor', () => {
+  assert.deepEqual(askableRoles({ roles: ['pm'], isAdmin: false, status: 'draft', isSubProject: false }), ['owner', 'sponsor']);
+  assert.deepEqual(askableRoles({ roles: ['deputy_pm'], isAdmin: false, status: 'active', isSubProject: false }), ['owner', 'sponsor']);
+});
+
+test('askableRoles: someone who is also Owner asks only for the Owner-less role they cannot invite', () => {
+  assert.deepEqual(askableRoles({ roles: ['pm', 'owner'], isAdmin: false, status: 'planned', isSubProject: false }), ['owner']);
+});
+
+test('askableRoles: nothing for an Administrator, a Member, a sub-project, or a closed or deferred project', () => {
+  assert.deepEqual(askableRoles({ roles: ['pm'], isAdmin: true, status: 'draft', isSubProject: false }), []);
+  assert.deepEqual(askableRoles({ roles: ['member'], isAdmin: false, status: 'draft', isSubProject: false }), []);
+  assert.deepEqual(askableRoles({ roles: ['pm'], isAdmin: false, status: 'draft', isSubProject: true }), []);
+  assert.deepEqual(askableRoles({ roles: ['pm'], isAdmin: false, status: 'closed', isSubProject: false }), []);
+  assert.deepEqual(askableRoles({ roles: ['pm'], isAdmin: false, status: 'deferred', isSubProject: false }), []);
 });

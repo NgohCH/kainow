@@ -1,0 +1,125 @@
+import { type FormEvent, useRef, useState } from 'react';
+import { api, type Project, type RoleRequestView } from '../api.ts';
+import { formatWhen } from '../format.ts';
+import { canManage, type ProjectRole } from '../projects.ts';
+import { ROLE_BOTH, ROLE_EXPLAINED, askableRoles, requestStateText } from '../projectSetup.ts';
+import type { Act } from './ProjectAccessPanels.tsx';
+
+export type InvitePrefill = { email: string; displayName: string; role: ProjectRole };
+
+const ROLE_WORD = { owner: 'Owner', sponsor: 'Sponsor' } as const;
+
+/** Owner and Sponsor explained, the open requests for either, and (for a PM or Deputy who cannot invite them) the ask form. */
+export function RoleRequests({ project, act, onInvite, meId }: { project: Project; act: Act; onInvite?: (p: InvitePrefill) => void; meId?: string }) {
+  const requests = project.roleRequests ?? [];
+  const isPm = project.myRoles.includes('pm');
+  const listHeading = useRef<HTMLHeadingElement>(null);
+  return (
+    <section aria-labelledby="owner-sponsor-heading" className="box">
+      <h2 id="owner-sponsor-heading" className="box-title">Owner and Sponsor</h2>
+      <ul className="plain stack">
+        {ROLE_EXPLAINED.map((e) => (
+          <li key={e.role}>
+            <strong>{e.word}</strong> {e.text}
+          </li>
+        ))}
+      </ul>
+      <p className="meta">{ROLE_BOTH}</p>
+      {requests.length > 0 && (
+        <>
+          <h3 ref={listHeading} tabIndex={-1} className="box-title">Requests for an Owner or Sponsor</h3>
+          <ul className="plain stack">
+            {requests.map((r) => (
+              <RequestItem
+                key={r.id}
+                r={r}
+                act={act}
+                canInvite={!!onInvite && canManage(r.role, project.myRoles, project.isAdmin, project.status, 'invitation')}
+                canWithdraw={isPm || (!!meId && r.requestedBy.id === meId)}
+                onInvite={onInvite}
+              />
+            ))}
+          </ul>
+        </>
+      )}
+      <AskForRole project={project} act={act} onRaised={() => listHeading.current?.focus()} />
+    </section>
+  );
+}
+
+function RequestItem({ r, act, canInvite, canWithdraw, onInvite }: { r: RoleRequestView; act: Act; canInvite: boolean; canWithdraw: boolean; onInvite?: (p: InvitePrefill) => void }) {
+  const who = [r.suggestedName, r.suggestedEmail].filter(Boolean).join(', ');
+  return (
+    <li className="stack">
+      <p>
+        <strong>{ROLE_WORD[r.role]}</strong> requested by {r.requestedBy.displayName}, {formatWhen(r.createdAt)}. {requestStateText(r.role, r.state)}.
+      </p>
+      {who && <p className="meta">Suggested: {who}</p>}
+      {r.note && <p className="meta">Note: {r.note}</p>}
+      <div className="row">
+        {canInvite && r.state === 'waiting' && onInvite && (
+          <button type="button" className="primary" onClick={() => onInvite({ email: r.suggestedEmail ?? '', displayName: r.suggestedName ?? '', role: r.role })}>
+            Invite them
+          </button>
+        )}
+        {canWithdraw && (
+          <button type="button" aria-label={`Withdraw the request for ${ROLE_WORD[r.role]}`} onClick={() => void act(() => api.post(`/role-requests/${r.id}/withdraw`, {}), 'Request withdrawn.')}>
+            Withdraw
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** The form a Project Manager or Deputy uses to ask the Administrators (or the Owner) for an Owner or Sponsor. Nothing when they cannot. */
+export function AskForRole({ project, act, onRaised }: { project: Project; act: Act; onRaised?: () => void }) {
+  const roles = askableRoles({ roles: project.myRoles, isAdmin: project.isAdmin, status: project.status, isSubProject: !!project.parent });
+  const [role, setRole] = useState<'owner' | 'sponsor'>(roles[0] ?? 'owner');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [note, setNote] = useState('');
+  if (roles.length === 0) return null;
+  const chosen = roles.includes(role) ? role : roles[0];
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const ok = await act(
+      () => api.post(`/projects/${project.id}/role-requests`, { role: chosen, suggestedName: name || undefined, suggestedEmail: email || undefined, note: note || undefined }),
+      `Your request for ${ROLE_WORD[chosen]} is waiting.`,
+    );
+    if (ok) {
+      setName('');
+      setEmail('');
+      setNote('');
+      onRaised?.();
+    }
+  }
+  return (
+    <form className="stack" onSubmit={submit} aria-label="Ask for an Owner or Sponsor">
+      <h3 className="box-title">Ask for an Owner or Sponsor</h3>
+      <div className="grid-2">
+        <label>
+          Role
+          <select value={chosen} onChange={(e) => setRole(e.target.value as 'owner' | 'sponsor')}>
+            {roles.map((r) => (
+              <option key={r} value={r}>{ROLE_WORD[r]}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Suggested person's name (optional)
+          <input value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label>
+          Their work email (optional)
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <label>
+          Note (optional)
+          <input value={note} onChange={(e) => setNote(e.target.value)} />
+        </label>
+      </div>
+      <button className="primary">Ask for {ROLE_WORD[chosen]}</button>
+    </form>
+  );
+}

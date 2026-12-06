@@ -39,7 +39,8 @@ describe('role requests (D172)', { skip: SKIP_NO_DB }, () => {
   test('a Deputy raises an Owner request: the project team sees it, a Member does not, a second is refused', async () => {
     const r = await ask('deputy', { role: 'owner', suggestedName: ' Jane Tan ', suggestedEmail: ' Jane@Example.org ', note: 'She sponsors the budget' });
     assert.equal(r.status, 201);
-    assert.deepEqual([r.body.request.role, r.body.request.state, r.body.request.suggestedEmail, r.body.request.suggestedName, r.body.request.requestedBy], ['owner', 'waiting', 'jane@example.org', 'Jane Tan', { displayName: 'deputy' }]);
+    assert.deepEqual([r.body.request.role, r.body.request.state, r.body.request.suggestedEmail, r.body.request.suggestedName, r.body.request.requestedBy.displayName], ['owner', 'waiting', 'jane@example.org', 'Jane Tan', 'deputy']);
+    assert.equal(r.body.request.requestedBy.id, ids.deputy);
     const seen = await open('pm');
     assert.equal(seen?.length, 1);
     assert.deepEqual([seen?.[0].state, seen?.[0].suggestedEmail], ['waiting', 'jane@example.org']);

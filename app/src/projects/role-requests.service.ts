@@ -45,7 +45,7 @@ export interface RoleRequestView {
   suggestedName: string | null;
   suggestedEmail: string | null;
   note: string | null;
-  requestedBy: { displayName: string };
+  requestedBy: { id: string; displayName: string };
   createdAt: Date;
   state: 'waiting' | 'invited';
 }
@@ -56,7 +56,7 @@ export async function loadOpenRoleRequests(db: Db, projectId: string, now: Date)
     await db.query(
       `SELECT * FROM (
          SELECT r.id, r.role, r.suggested_name AS "suggestedName", r.suggested_email AS "suggestedEmail", r.note,
-                json_build_object('displayName', u.display_name) AS "requestedBy", r.created_at AS "createdAt", ${roleRequestStateSql('r', '$2')} AS state
+                json_build_object('id', u.id, 'displayName', u.display_name) AS "requestedBy", r.created_at AS "createdAt", ${roleRequestStateSql('r', '$2')} AS state
            FROM project_role_requests r JOIN users u ON u.id = r.requested_by WHERE r.project_id = $1
        ) x WHERE x.state IN ('waiting', 'invited') ORDER BY x."createdAt", x.id`,
       [projectId, now],

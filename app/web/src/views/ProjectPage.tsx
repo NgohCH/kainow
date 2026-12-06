@@ -82,6 +82,7 @@ import { type MilestoneSummary, overviewMilestoneLines } from '../milestones.ts'
 import { PEOPLE_EFFORT_NOTE, formatDays, overviewEffortLine } from '../estimate.ts';
 import { PersonName } from '../ui/PersonName.tsx';
 import { rolesFor, secondCheckText, type PersonMark } from '../person.ts';
+import { RoleRequests, type InvitePrefill } from './RoleRequests.tsx';
 import { OutsideInviteNotice, useAddressCheck } from '../ui/OutsideInviteNotice.tsx';
 
 /** What the address shows: a tab's key (`resources/report` sits under Resources), `run`, one run's review under Proposals, or `task`, one task's page under Work. */
@@ -376,7 +377,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
       {view === 'resources/report' && <ResourcesReport projectId={project.id} />}
       {view === 'closing' && <Closing project={project} act={act} />}
       {view === 'deadline-review' && <DeadlineReview project={project} />}
-      {view === 'people' && <People project={project} act={act} />}
+      {view === 'people' && <People project={project} act={act} meId={meId} />}
       {view === 'discussion' && contentAllowed && !isParent && (
         <Discussion
           projectId={project.id}
@@ -1005,7 +1006,8 @@ function EditDetails({ project, act, onDone }: { project: Project; act: Act; onD
 const INVITATION_STATE_WORD: Record<InvitationRow['status'], string> = { invited: 'Waiting', accepted: 'Accepted', declined: 'Declined', revoked: 'Withdrawn', expired: 'Expired' };
 
 /** The project's People tab (spec 7.6): who holds which role, hand-over, Audit and Oversight access, and invitations. */
-function People({ project, act }: { project: Project; act: Act }) {
+function People({ project, act, meId }: { project: Project; act: Act; meId: string }) {
+  const [prefill, setPrefill] = useState<InvitePrefill | undefined>(undefined);
   // A parent has no Members; a sub-project's Owner, Sponsor and Project Manager come from its parent (D144).
   const invitable = manageableRoles(project.myRoles, project.isAdmin, project.status).filter((r) =>
     project.isParent ? r !== 'member' : project.parent ? r === 'deputy_pm' || r === 'member' : true,
@@ -1147,13 +1149,14 @@ function People({ project, act }: { project: Project; act: Act }) {
         )}
       </section>
 
+      <RoleRequests project={project} act={act} meId={meId} onInvite={invitable.length > 0 ? (p) => setPrefill({ ...p }) : undefined} />
       <HandoverForm project={project} act={act} />
       <GrantsSection project={project} act={act} />
 
       {invitable.length > 0 && (
         <section aria-labelledby="invite-heading" className="box">
           <h2 id="invite-heading" className="box-title">Invite someone</h2>
-          <InviteForm project={project} roles={invitable} act={act} />
+          <InviteForm project={project} roles={invitable} act={act} prefill={prefill} />
         </section>
       )}
       <section aria-labelledby="invitations-heading" className="box">
@@ -1223,7 +1226,9 @@ function MemberActions({ m, project, act }: { m: Membership; project: Project; a
   );
 }
 
-function InviteForm({ project, roles, act }: { project: Project; roles: ProjectRole[]; act: Act }) {
+/** `prefill` (a new object each time) fills the form from a role request and moves focus to its first field. */
+export function InviteForm({ project, roles, act, prefill }: { project: Project; roles: ProjectRole[]; act: Act; prefill?: InvitePrefill }) {
+  const emailField = useRef<HTMLInputElement>(null);
   const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -1232,6 +1237,15 @@ function InviteForm({ project, roles, act }: { project: Project; roles: ProjectR
   const [expiresOn, setExpiresOn] = useState('');
   // Whether the typed address is outside the organisation (spec 5.2), asked of the server once it looks like an address.
   const asked = useAddressCheck(project.id, email);
+  useEffect(() => {
+    if (!prefill) return;
+    setEmail(prefill.email);
+    setDisplayName(prefill.displayName);
+    if (roles.includes(prefill.role)) setRole(prefill.role);
+    emailField.current?.focus();
+    // Only a new prefill acts; the roles on offer are read as they are then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefill]);
   const offered = rolesFor(roles, asked);
   const chosenRole = offered.includes(role) ? role : (offered[0] ?? role);
   async function submit(e: FormEvent) {
@@ -1250,7 +1264,7 @@ function InviteForm({ project, roles, act }: { project: Project; roles: ProjectR
       <div className="grid-2">
         <label>
           Work email
-          <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input ref={emailField} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
         <label>
           Name (optional)
