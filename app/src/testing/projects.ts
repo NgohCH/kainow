@@ -38,7 +38,7 @@ export async function seedProject(
   const id = uuidv7();
   const status = opts.status ?? 'draft';
   const templateId = opts.stageTemplateId ?? GENERAL_TEMPLATE_ID;
-  const departmentId = opts.departmentId ?? (await seedDepartment(pool, `Dept ${id.slice(-6)}`));
+  const departmentId = opts.departmentId ?? (await seedDepartment(pool, `Dept ${id}`));
   const by = opts.members[0]?.userId ?? (await pool.query(`SELECT id FROM users ORDER BY id LIMIT 1`)).rows[0].id;
   // Migration tests seed on a schema from before 0037 (no stage templates): there a project starts in Initiation.
   if ((await pool.query(`SELECT to_regclass('public.stage_template_stages') IS NULL AS before`)).rows[0].before) {
