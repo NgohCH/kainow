@@ -7,6 +7,7 @@ import { writeAudit } from '../audit/audit';
 import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
 import { openRecordDelegation } from '../history/delegation';
 import { assertClosureReady, finaliseClosure, openDelegation } from '../changes/closure';
+import { initProjectContract } from '../contracts/project-contract';
 import { UUID, uuidv7 } from '../common/uuid7';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { PG_POOL } from '../db/database.module';
@@ -230,6 +231,8 @@ export class ProjectsService {
         await client.query<{ name: string; substages: string[] }>(`SELECT name, substages FROM stage_template_stages WHERE template_id = $1 ORDER BY position, id`, [templateId])
       ).rows;
       id = await this.insertNew(client, user, at, { details: d, stages, stageTemplateId: templateId, first, isParent });
+      // Its "Contract management" setting (contract register D169); nothing while the register is Off.
+      await initProjectContract(client, id, null, input.contract, user.id, at);
       await client.query('COMMIT');
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);

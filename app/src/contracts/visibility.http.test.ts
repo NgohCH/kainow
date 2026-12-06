@@ -248,6 +248,7 @@ describe('contract visibility matrix: list, page and CSV (D167, D168)', { skip: 
     assertNoSecrets(k, 'cfo summary row');
     assert.ok(!('department' in k), 'the department is left out of a summary row');
     assert.equal(k.counterparty, 'Landlord B', 'the counterparty is part of the summary (§22.1)');
+    assert.equal(k.startOn, '2026-12-01', 'the start date is part of the summary (§22.1)');
     assert.deepEqual(k.nextAction, { title: 'Stamp duty', dueOn: '2026-12-02', overdueDays: 0 });
     const s = cfo.rows.find((r) => r.id === contract.S) as Record<string, unknown>;
     assert.deepEqual(s.value, { amount: '120000.00', currency: 'MYR' });

@@ -70,6 +70,7 @@ test('the matrix holds exactly the agreed rows', () => {
     'finance.record': ['pm,deputy_pm', 'draft,planned,active'],
     'finance.propose': ['pm,deputy_pm,owner,sponsor', 'draft,planned,active'],
     'finance.settings': ['pm,owner,sponsor', 'draft,planned,active'],
+    'contract.settings': ['pm,deputy_pm', 'draft,planned,active'],
   });
   assert.equal(PROJECT_MATRIX['proposal.review'].refusal, 'Only the Owner or a Sponsor can approve or reject proposals, and only while the project is Planned or Active.');
   assert.equal(PROJECT_MATRIX['task.import'].refusal, 'Only the Project Manager or a Deputy can import tasks, and not while the project is Deferred or Closed.');

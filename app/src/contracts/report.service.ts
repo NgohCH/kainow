@@ -69,6 +69,8 @@ export interface ReportRow {
   pic: Named;
   department?: Named | null;
   nextAction: NextAction | null;
+  /** The start date: part of the summary (§22.1), so on summary rows too. */
+  startOn: string;
   endOn: string | null;
   noticeDeadline: string | null;
   status: string;
@@ -256,6 +258,7 @@ export class ContractReportService {
           r.nextTitle !== null && r.nextDue !== null
             ? { title: r.nextTitle, dueOn: r.nextDue, overdueDays: REMINDED.has(r.status) ? Math.max(0, daysBetween(r.nextDue, today)) : 0 }
             : null,
+        startOn: r.startOn,
         endOn: r.endOn,
         noticeDeadline: deadline,
         status: r.status,
