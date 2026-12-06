@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api } from '../api.ts';
 import {
   type ContractPageData, type ContractsMe, type FullPage, type PageObligation, OBLIGATION_STATUS_LABEL, RENEWAL_LABEL, STATUS_LABEL,
-  eventText, longDay, repeatText, startsText, statusText, termText, typeLabel, valueText,
+  eventText, longDay, repeatText, statusText, termText, typeLabel, valueText,
 } from '../contracts.ts';
 import { formatWhen } from '../format.ts';
 import { type Column, DataTable } from '../ui/DataTable.tsx';
@@ -25,7 +25,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** `#/contracts/<id>`: every field, the actions this person may take, obligations (open first), terms, links and history. */
-export function ContractPage({ contractId, meId, me }: { contractId: string; meId: string; me: ContractsMe }) {
+export function ContractPage({ contractId, meId, meName, me }: { contractId: string; meId: string; meName: string; me: ContractsMe }) {
   const [data, setData] = useState<ContractPageData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [gone, setGone] = useState(false);
@@ -52,8 +52,8 @@ export function ContractPage({ contractId, meId, me }: { contractId: string; meI
     if (focusStatus > 0) status.current?.focus();
   }, [focusStatus]);
 
-  const lookups = useLookups({ categories: data?.access === 'full' ? [data.category] : [], people: data ? [data.owner, data.pic] : [] }, { id: meId, name: '' });
-  const people = lookups.people.filter((p) => p.name !== '');
+  const lookups = useLookups({ categories: data?.access === 'full' ? [data.category] : [], people: data ? [data.owner, data.pic] : [] }, { id: meId, name: meName });
+  const people = lookups.people;
 
   if (gone) return <><PageHeader crumbs={[{ text: 'Contracts', href: '#/contracts' }]} title="Contract not found" /><p>There is no contract here that you may see.</p></>;
   if (error) return <><PageHeader crumbs={[{ text: 'Contracts', href: '#/contracts' }]} title="Contract" /><p role="alert" className="error">{error}</p></>;
@@ -145,7 +145,7 @@ export function ContractPage({ contractId, meId, me }: { contractId: string; meI
       <section className="box" aria-labelledby="ct-fields">
         <h2 id="ct-fields" className="box-title">Details</h2>
         <dl className="facts">
-          <Row label="Status">{statusWords}{c.status === 'active' && c.startsLater ? ` (${startsText(c.startOn)})` : ''}</Row>
+          <Row label="Status">{statusWords}</Row>
           {c.statusReason && <Row label="Reason">{c.statusReason}</Row>}
           {c.closingNote && <Row label="Closing note">{c.closingNote}</Row>}
           <Row label="Category">{c.category.name}{c.category.financial ? ' (Financial)' : ''}</Row>
@@ -272,7 +272,7 @@ function Obligations({ page, contractId, obligations, open, setOpen, people, onD
           <div className="inline-form">
             {o.mayMarkDone && button('done', 'Mark done', o)}
             {mayHandle && button('waive', 'Waive', o)}
-            {mayHandle && button('cancel', 'Cancel', o)}
+            {mayHandle && button('cancel', 'Cancel obligation', o)}
             {mayHandle && button('edit-obligation', 'Edit', o)}
           </div>
         ),

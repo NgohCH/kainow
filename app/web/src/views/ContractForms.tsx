@@ -2,7 +2,8 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'rea
 import { ApiError, api } from '../api.ts';
 import {
   type ContractForm, type FullPage, type Named, type PageObligation, type RepeatForm, NO_REPEAT, OBLIGATION_TYPES, WITH_AMOUNT,
-  changedFields, contractBody, reasonNeeded, reasonProblem, repeatBody, repeatForm,
+  AMOUNT_BOTH, changedFields, contractBody, mergeNamed, noticeProblem, pairProblem, reasonNeeded, reasonProblem, repeatBody, repeatForm, todayText,
+  longDay,
 } from '../contracts.ts';
 import { CURRENCIES } from '../finance.ts';
 
@@ -17,8 +18,6 @@ export interface Lookups {
 }
 export const NO_LOOKUPS: Lookups = { categories: [], people: [], departments: [] };
 
-const byName = (a: Named, b: Named) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.id.localeCompare(b.id);
-const merge = (...lists: Named[][]): Named[] => [...new Map(lists.flat().map((n) => [n.id, n])).values()].sort(byName);
 
 /**
  * The pickers' lists. Departments come from the central list. People and categories come from what this person can
@@ -46,8 +45,8 @@ export function useLookups(seen: { categories: Named[]; people: Named[] }, me: {
     };
   }, []);
   return {
-    categories: merge(seen.categories, extra.categories),
-    people: merge(seen.people, extra.people, me ? [{ id: me.id, name: me.name }] : []),
+    categories: mergeNamed(seen.categories, extra.categories),
+    people: mergeNamed(seen.people, extra.people, me ? [{ id: me.id, name: me.name }] : []),
     departments: extra.departments,
   };
 }
@@ -186,6 +185,8 @@ export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCan
       submitText={page ? 'Save changes' : 'Add contract'}
       reasonLabel={needsReason ? 'Reason for the change' : undefined}
       run={async (reason) => {
+        const problem = pairProblem(f.valueAmount, f.valueCurrency) ?? noticeProblem(fixed ? f.noticeDays : '');
+        if (problem) throw new ApiError(problem, 400);
         if (page) {
           if (changed.length === 0) throw new ApiError('Nothing to change.', 400);
           await api.patch(`/contracts/${page.id}`, needsReason ? { ...body, reason } : body);
@@ -302,7 +303,7 @@ export function SignForm({ page, onDone, onCancel }: { page: FullPage; onDone: (
     >
       <label>
         Signed on
-        <input required type="date" value={signedOn} onChange={(e) => setSignedOn(e.target.value)} />
+        <input required type="date" max={todayText()} value={signedOn} onChange={(e) => setSignedOn(e.target.value)} />
       </label>
       {page.conditional && <p className="hint">A conditional contract needs its conditions added before it can be marked signed.</p>}
     </InlineForm>
@@ -320,6 +321,8 @@ export function RenewForm({ page, onDone, onCancel }: { page: FullPage; onDone: 
       submitText="Renew"
       reasonLabel="Reason for the renewal"
       run={async (reason) => {
+        const problem = pairProblem(amount, currency);
+        if (problem) throw new ApiError(problem, 400);
         const money = amount.replace(/,/g, '').trim() !== '' && currency !== '';
         await api.post(`/contracts/${page.id}/renew`, {
           endOn,
@@ -335,7 +338,7 @@ export function RenewForm({ page, onDone, onCancel }: { page: FullPage; onDone: 
       <label>
         New end date
         <input required type="date" value={endOn} onChange={(e) => setEndOn(e.target.value)} />
-        <span className="hint">Now ends on {page.endOn}.</span>
+        <span className="hint">Now ends on {page.endOn ? longDay(page.endOn) : 'no set date'}.</span>
       </label>
       <MoneyFields amountLabel="New value (optional)" amount={amount} currency={currency} onAmount={setAmount} onCurrency={setCurrency} optionalHint="Leave empty to keep the current value." />
       <label>
@@ -401,6 +404,8 @@ export function ObligationEditor({ page, obligation, people, onDone, onCancel }:
       label={obligation ? `Edit obligation ${obligation.title}` : 'Add an obligation'}
       submitText={obligation ? 'Save changes' : 'Add obligation'}
       run={async () => {
+        const problem = withAmount ? pairProblem(amount, currency, AMOUNT_BOTH) : null;
+        if (problem) throw new ApiError(problem, 400);
         const money = withAmount && amount.replace(/,/g, '').trim() !== '' && currency !== '';
         const body = {
           type,
@@ -507,7 +512,7 @@ export function DoneForm({ page, obligation, onDone, onCancel }: { page: { id: s
     >
       <label>
         Done on
-        <input required type="date" value={doneOn} onChange={(e) => setDoneOn(e.target.value)} />
+        <input required type="date" max={todayText()} value={doneOn} onChange={(e) => setDoneOn(e.target.value)} />
       </label>
       <label>
         Note (optional)
@@ -529,7 +534,7 @@ export function ObligationReasonForm({ page, obligation, kind, onDone, onCancel 
   onDone: (n: string) => void;
   onCancel: () => void;
 }) {
-  const word = kind === 'waive' ? 'Waive' : 'Cancel obligation';
+  const word = kind === 'waive' ? 'Waive' : 'Confirm cancel';
   return (
     <InlineForm
       label={`${kind === 'waive' ? 'Waive' : 'Cancel'} ${obligation.title}`}

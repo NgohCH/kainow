@@ -120,9 +120,12 @@ test('the contract form becomes the request body, never carrying signedOn', () =
   assert.equal(open.renewal, null);
   assert.equal(open.noticeDays, null);
   assert.equal(open.reviewOn, '2027-04-01');
-  const noValue = contractBody({ ...form, valueAmount: ' ', valueCurrency: 'MYR' });
-  assert.equal(noValue.valueAmount, null);
-  assert.equal(noValue.valueCurrency, null);
+  const half = contractBody({ ...form, valueAmount: ' ', valueCurrency: 'MYR' });
+  assert.equal(half.valueAmount, null);
+  assert.equal(half.valueCurrency, 'MYR'); // not dropped: the form refuses it first
+  const neither = contractBody({ ...form, valueAmount: '', valueCurrency: '' });
+  assert.equal(neither.valueAmount, null);
+  assert.equal(neither.valueCurrency, null);
 });
 
 test('only the changed fields need a reason, and only after the draft', () => {
@@ -154,4 +157,36 @@ test('a repeat in words', () => {
   assert.equal(repeatText({ rule: { every: 'month', day: 'last' } }), 'Every month on the last day');
   assert.equal(repeatText({ rule: { every: 'year' }, end: { count: 3 } }), 'Every year, 3 times');
   assert.equal(repeatText({ rule: { every: 'week' } }), 'Every week');
+});
+
+import { AMOUNT_BOTH, NOTICE_PROBLEM, VALUE_BOTH, mergeNamed, noticeProblem, pairProblem, todayText } from './contracts.ts';
+
+test('a half-filled value is refused in words', () => {
+  assert.equal(pairProblem('100', ''), VALUE_BOTH);
+  assert.equal(pairProblem('', 'MYR'), VALUE_BOTH);
+  assert.equal(pairProblem(' ', 'MYR'), VALUE_BOTH);
+  assert.equal(pairProblem('1,200', 'MYR'), null);
+  assert.equal(pairProblem('', ''), null);
+  assert.equal(pairProblem('5', '', AMOUNT_BOTH), AMOUNT_BOTH);
+});
+
+test('the notice period must be a whole number from 1 to 3,650', () => {
+  for (const ok of ['', ' ', '1', '3650', '56']) assert.equal(noticeProblem(ok), null, ok);
+  for (const bad of ['0', '3651', 'abc', '1.5', '-2', '5 days']) assert.equal(noticeProblem(bad), NOTICE_PROBLEM, bad);
+});
+
+test('the signed-in person stays in the people list under their real name', () => {
+  const merged = mergeNamed([{ id: 'a', name: 'Ada' }], [{ id: 'me', name: '' }], [{ id: 'me', name: 'Cy' }]);
+  assert.deepEqual(merged.map((p) => p.name), ['Ada', 'Cy']);
+  assert.deepEqual(mergeNamed([{ id: 'me', name: 'Cy' }], [{ id: 'me', name: 'Other' }]), [{ id: 'me', name: 'Cy' }]);
+});
+
+test('the status says the start date once, from the row when it has one', () => {
+  assert.equal(statusText({ status: 'active', expiring: false, startsLater: true, startOn: '2027-03-01' }), 'Active, starts 1 Mar 2027');
+  assert.equal(statusText({ status: 'active', expiring: false, startsLater: false, startOn: '2027-03-01' }), 'Active');
+});
+
+test('today is the UTC+8 day', () => {
+  assert.equal(todayText(Date.parse('2026-12-06T17:00:00Z')), '2026-12-07');
+  assert.equal(todayText(Date.parse('2026-12-06T15:59:00Z')), '2026-12-06');
 });

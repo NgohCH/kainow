@@ -83,7 +83,7 @@ export function Contracts({ hash, me, meId = '', meName = '' }: { hash: string; 
     { key: 'due', header: 'Due', cell: (r) => (r.nextAction ? shortDay(r.nextAction.dueOn) : 'None'), sortValue: (r) => r.nextAction?.dueOn ?? '9999-12-31' },
     { key: 'ends', header: 'Ends / notice', cell: (r) => endsText(r), sortValue: (r) => r.endOn ?? '9999-12-31' },
     { key: 'status', header: 'Status', cell: (r) => statusText(r), sortValue: (r) => statusText(r) },
-    ...(showValue ? [{ key: 'value', header: 'Value', cell: (r: ReportRow) => (r.access === 'full' ? valueText(r.value) : '') }] : []),
+    ...(showValue ? [{ key: 'value', header: 'Value', cell: (r: ReportRow) => (r.access === 'full' ? valueText(r.value) : 'Not shown') }] : []),
   ];
 
   const expiringDays = data?.expiringDays ?? 90;

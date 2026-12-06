@@ -163,6 +163,8 @@ export interface ReportRow {
   status: string;
   expiring: boolean;
   startsLater: boolean;
+  /** Sent by the server when it can; the status text then names the start date. */
+  startOn?: string;
   access: 'full' | 'summary';
   value?: ContractMoney | null;
 }
@@ -375,10 +377,11 @@ export function endsText(row: { endOn: string | null; noticeDeadline: string | n
 }
 
 /** The status as words: Expiring and "starts later" are said in text, never by colour. */
-export function statusText(row: { status: string; expiring: boolean; startsLater: boolean }, startOn?: string): string {
+export function statusText(row: { status: string; expiring: boolean; startsLater: boolean; startOn?: string }, startOn?: string): string {
   if (row.expiring) return 'Expiring';
   const label = STATUS_LABEL[row.status] ?? row.status;
-  if (row.startsLater) return `${label}, ${startOn ? startsText(startOn).replace('Starts', 'starts') : 'not started yet'}`;
+  const start = row.startOn ?? startOn;
+  if (row.startsLater) return `${label}, ${start ? startsText(start).replace('Starts', 'starts') : 'not started yet'}`;
   return label;
 }
 
@@ -433,7 +436,7 @@ const orNull = (s: string): string | null => (s.trim() === '' ? null : s.trim())
 /** The request body for a contract. It never carries `signedOn`: signing is Mark signed. Fields that don't belong to the term are left empty. */
 export function contractBody(f: ContractForm): Record<string, unknown> {
   const amount = f.valueAmount.replace(/,/g, '').trim();
-  const hasValue = amount !== '' && f.valueCurrency !== '';
+  // A half-filled value is sent as typed, so it is never dropped quietly; the form checks it first (valueProblem).
   const fixed = f.termKind === 'fixed';
   const notice = f.noticeDays.trim();
   return {
@@ -451,8 +454,8 @@ export function contractBody(f: ContractForm): Record<string, unknown> {
     renewal: fixed ? f.renewal : null,
     noticeDays: fixed && notice !== '' ? Number(notice) : null,
     conditional: f.conditional,
-    valueAmount: hasValue ? amount : null,
-    valueCurrency: hasValue ? f.valueCurrency : null,
+    valueAmount: amount === '' ? null : amount,
+    valueCurrency: f.valueCurrency === '' ? null : f.valueCurrency,
     documentRef: orNull(f.documentRef),
     notes: orNull(f.notes),
   };
@@ -528,4 +531,30 @@ export function repeatText(r: unknown): string {
   if (f.end === 'until') return `${every}, until ${longDay(f.until)}`;
   if (f.end === 'count') return `${every}, ${f.count} times`;
   return every;
+}
+
+export const VALUE_BOTH = 'Give both the value and its currency, or neither.';
+export const AMOUNT_BOTH = 'Give both the amount and its currency, or neither.';
+/** A half-filled amount and currency: the words to show, else null. */
+export function pairProblem(amount: string, currency: string, message = VALUE_BOTH): string | null {
+  return (amount.replace(/,/g, '').trim() === '') !== (currency === '') ? message : null;
+}
+export const NOTICE_PROBLEM = 'The notice period must be 1 to 3,650 days.';
+/** The notice period as typed: empty is fine, otherwise a whole number from 1 to 3,650. */
+export function noticeProblem(text: string): string | null {
+  const t = text.trim();
+  if (t === '') return null;
+  return /^\d+$/.test(t) && Number(t) >= 1 && Number(t) <= 3650 ? null : NOTICE_PROBLEM;
+}
+/** Today in UTC+8, for the latest date a signing or completion may have. */
+export const todayText = (now: number = Date.now()): string => new Date(now + 8 * 3_600_000).toISOString().slice(0, 10);
+
+/** Lists of people merged by id; the first non-empty name wins. */
+export function mergeNamed(...lists: Named[][]): Named[] {
+  const m = new Map<string, Named>();
+  for (const n of lists.flat()) {
+    const had = m.get(n.id);
+    if (!had || (had.name === '' && n.name !== '')) m.set(n.id, n);
+  }
+  return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.id.localeCompare(b.id));
 }
