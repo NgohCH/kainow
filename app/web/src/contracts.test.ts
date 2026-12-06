@@ -190,3 +190,57 @@ test('today is the UTC+8 day', () => {
   assert.equal(todayText(Date.parse('2026-12-06T17:00:00Z')), '2026-12-07');
   assert.equal(todayText(Date.parse('2026-12-06T15:59:00Z')), '2026-12-06');
 });
+
+import { newLinkFor, newProjectContractBody, proposalPrefill, readSectionOpen, referenceProblem, relationLabel, requestText, sectionKey, sectionOpen, subProjectDefault, writeSectionOpen } from './contracts.ts';
+
+test('the Contract section is open unless it was left closed', () => {
+  assert.equal(sectionOpen(null), true);
+  assert.equal(sectionOpen(undefined), true);
+  assert.equal(sectionOpen('open'), true);
+  assert.equal(sectionOpen('rubbish'), true);
+  assert.equal(sectionOpen('closed'), false);
+  assert.equal(sectionKey('p1'), 'kainow.contractSection.p1');
+});
+
+test('the remembered state is kept per project and survives unreadable storage', () => {
+  const data = new Map<string, string>();
+  const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+  assert.equal(readSectionOpen('a', store), true);
+  writeSectionOpen('a', false, store);
+  assert.equal(readSectionOpen('a', store), false);
+  assert.equal(readSectionOpen('b', store), true);
+  writeSectionOpen('a', true, store);
+  assert.equal(readSectionOpen('a', store), true);
+  const broken = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
+  assert.equal(readSectionOpen('a', broken), true);
+  assert.doesNotThrow(() => writeSectionOpen('a', false, broken));
+  assert.equal(readSectionOpen('a', null), true);
+});
+
+test('link request words and relationship labels', () => {
+  assert.equal(requestText({ notFoundYet: false }), 'Link requested');
+  assert.equal(requestText({ notFoundYet: true }), 'Not found yet: check the reference with your contract team');
+  assert.equal(relationLabel('delivers'), 'Delivers this contract');
+  assert.equal(relationLabel('prerequisite'), 'Prerequisite for this contract');
+  assert.equal(referenceProblem('  '), 'Enter the contract number or reference (up to 100 characters).');
+  assert.equal(referenceProblem('x'.repeat(101)) !== null, true);
+  assert.equal(referenceProblem('C-0142'), null);
+});
+
+test('Propose as task is filled from the next obligation', () => {
+  assert.deepEqual(proposalPrefill({ title: 'Give notice', dueOn: '2027-02-02' }), { text: 'Give notice', due: '2027-02-02' });
+  assert.equal(proposalPrefill(null), null);
+});
+
+test('the New project step', () => {
+  assert.deepEqual(newProjectContractBody(true, true), { contract: { required: true } });
+  assert.deepEqual(newProjectContractBody(true, false), { contract: { required: false } });
+  assert.deepEqual(newProjectContractBody(false, true), {});
+  assert.equal(subProjectDefault({ required: true }), true);
+  assert.equal(subProjectDefault(null), false);
+  assert.deepEqual(newLinkFor(false, true, 'k', '', 'delivers'), { kind: 'none' });
+  assert.deepEqual(newLinkFor(true, true, 'k', 'ignored', 'delivers'), { kind: 'link', contractId: 'k', relation: 'delivers' });
+  assert.deepEqual(newLinkFor(true, true, '', '', 'delivers'), { kind: 'none' });
+  assert.deepEqual(newLinkFor(true, false, '', ' C-0142 ', 'prerequisite'), { kind: 'request', reference: 'C-0142', relation: 'prerequisite' });
+  assert.deepEqual(newLinkFor(true, false, '', ' ', 'prerequisite'), { kind: 'none' });
+});

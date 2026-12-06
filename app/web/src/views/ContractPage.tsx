@@ -202,7 +202,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
         )}
       </section>
 
-      <ContractLinks projects={c.projects} />
+      <ContractLinks contractId={c.id} projects={c.projects} requests={c.linkRequests} canHandle={canHandle && !ended} onDone={closeForm} onCancel={cancelForm} />
 
       <section className="box" aria-labelledby="ct-history">
         <h2 id="ct-history" className="box-title">History</h2>

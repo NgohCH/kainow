@@ -68,6 +68,8 @@ import type { Prefs } from '../prefs.ts';
 import { DeletionDelegationPanel } from './DeleteRestore.tsx';
 import { DeletionsList, ProjectEventsList } from './HistoryList.tsx';
 import { LessonsSection } from './Lessons.tsx';
+import { ProjectContract } from './ProjectContract.tsx';
+import type { ProposalPrefill } from '../contracts.ts';
 import { CopiesAwaitingList, HeldForReviewList } from './HeldReview.tsx';
 import { type Act, ArchivePanel, DepartmentMove, GrantsSection, HandoverForm, HoldActions } from './ProjectAccessPanels.tsx';
 import { Announcements } from './Announcements.tsx';
@@ -105,6 +107,8 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
   const [notice, setNotice] = useState<string | null>(null);
   // Goes up each time "Add notes" is chosen in the header: the Notes tab opens its form.
   const [addNotes, setAddNotes] = useState(0);
+  // "Propose as task" on the Contract section opens the Proposals tab's form with these first fields filled in.
+  const [proposePrefill, setProposePrefill] = useState<ProposalPrefill | null>(null);
 
   const load = useCallback(() => {
     api.get<{ project: Project | ChildMemberParent }>(`/projects/${projectId}`).then(
@@ -322,7 +326,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
         <p className="warn">{copiedWait} <a href={`${base}/proposals`}>Proposals</a>. {PROPOSALS_START}</p>
       )}
       {view === 'overview' && isParent && contentAllowed && <ParentOverview projectId={project.id} />}
-      {view === 'overview' && <Overview project={project} act={act} contentAllowed={contentAllowed} />}
+      {view === 'overview' && <Overview project={project} act={act} contentAllowed={contentAllowed} onPropose={(p) => { setProposePrefill(p); window.location.hash = `#/projects/${project.id}/proposals`; }} />}
       {view === 'grid' && isParent && contentAllowed && <ParentGrid projectId={project.id} />}
       {view === 'sub-projects' && isParent && contentAllowed && <SubProjects project={project} />}
       {view === 'shared-items' && isParent && contentAllowed && <SharedItems project={project} />}
@@ -391,6 +395,8 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           people={people}
           meId={meId}
           focusId={itemId}
+          prefill={proposePrefill}
+          onPrefillUsed={() => setProposePrefill(null)}
         />
       )}
       {view === 'run' && runId && <Review key={runId} runId={runId} focusId={itemId} meId={meId} />}
@@ -490,7 +496,7 @@ export function RunInProject({ runId, itemId, meId, prefs, prefsReady, prefsFail
   return <ProjectPage key={projectId} projectId={projectId} tab="run" runId={runId} itemId={itemId} meId={meId} prefs={prefs} prefsReady={prefsReady} prefsFailed={prefsFailed} onPrefs={onPrefs} />;
 }
 
-function Overview({ project, act, contentAllowed }: { project: Project; act: Act; contentAllowed: boolean }) {
+function Overview({ project, act, contentAllowed, onPropose }: { project: Project; act: Act; contentAllowed: boolean; onPropose: (p: ProposalPrefill) => void }) {
   const options = transitionsFor(project.status, project.myRoles, project.isAdmin);
   const [chosen, setChosen] = useState<TransitionOption | null>(null);
   const canEdit = project.myRoles.some((r) => r === 'pm' || r === 'owner' || r === 'sponsor') && ['draft', 'planned', 'active'].includes(project.status);
@@ -646,6 +652,15 @@ function Overview({ project, act, contentAllowed }: { project: Project; act: Act
       )}
 
       {contentAllowed && project.status !== 'draft' && <LessonsSection project={project} />}
+
+      {contentAllowed && !project.isParent && (
+        <ProjectContract
+          projectId={project.id}
+          roles={project.myRoles}
+          canPropose={(project.myRoles.includes('pm') || project.myRoles.includes('deputy_pm')) && !proposalsStopped(project.status)}
+          onPropose={onPropose}
+        />
+      )}
 
       <DeletionDelegationPanel project={project} act={act} />
 

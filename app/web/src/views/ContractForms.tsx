@@ -5,39 +5,30 @@ import {
   AMOUNT_BOTH, changedFields, contractBody, mergeNamed, noticeProblem, pairProblem, reasonNeeded, reasonProblem, repeatBody, repeatForm, todayText,
   longDay,
 } from '../contracts.ts';
-import { CURRENCIES } from '../finance.ts';
 
 /** The server's own words on a refusal (400, 403, 409, 404); a plain line for anything else. */
 export const errText = (e: unknown): string => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
-/** The people, categories and departments the pickers offer. */
+/** The people, categories, departments and currencies the pickers offer (`GET /contracts/lookups`). */
 export interface Lookups {
   categories: Named[];
   people: Named[];
   departments: Named[];
+  currencies: string[];
 }
-export const NO_LOOKUPS: Lookups = { categories: [], people: [], departments: [] };
-
+export const NO_LOOKUPS: Lookups = { categories: [], people: [], departments: [], currencies: [] };
 
 /**
- * The pickers' lists. Departments come from the central list. People and categories come from what this person can
- * already see (the report), plus the whole lists when the account may read them (an Administrator).
+ * The pickers' lists, from the one lookups route: the categories this person handles, the organisation's active people,
+ * the central departments and the enabled currencies. What the page already shows (the contract's own category, owner and
+ * PIC, this person) stays in the lists even if the route has not answered or no longer names them.
  */
 export function useLookups(seen: { categories: Named[]; people: Named[] }, me: { id: string; name: string } | null): Lookups {
   const [extra, setExtra] = useState<Lookups>(NO_LOOKUPS);
   useEffect(() => {
     let stale = false;
-    const set = (patch: Partial<Lookups>) => !stale && setExtra((x) => ({ ...x, ...patch }));
-    api.get<{ departments: Array<{ id: string; name: string; status?: string }> }>('/departments').then(
-      (r) => set({ departments: r.departments.filter((d) => d.status === undefined || d.status === 'active').map((d) => ({ id: d.id, name: d.name })) }),
-      () => undefined,
-    );
-    api.get<{ users: Array<{ id: string; displayName: string; status: string; outside?: boolean }> }>('/users').then(
-      (r) => set({ people: r.users.filter((u) => u.status === 'active' && !u.outside).map((u) => ({ id: u.id, name: u.displayName })) }),
-      () => undefined, // only an Administrator may read the whole list
-    );
-    api.get<{ categories: Array<{ id: string; name: string; status: string }> }>('/admin/contracts').then(
-      (r) => set({ categories: r.categories.filter((c) => c.status === 'active').map((c) => ({ id: c.id, name: c.name })) }),
+    api.get<Partial<Lookups>>('/contracts/lookups').then(
+      (r) => !stale && setExtra({ categories: r.categories ?? [], people: r.people ?? [], departments: r.departments ?? [], currencies: r.currencies ?? [] }),
       () => undefined,
     );
     return () => {
@@ -48,7 +39,21 @@ export function useLookups(seen: { categories: Named[]; people: Named[] }, me: {
     categories: mergeNamed(seen.categories, extra.categories),
     people: mergeNamed(seen.people, extra.people, me ? [{ id: me.id, name: me.name }] : []),
     departments: extra.departments,
+    currencies: extra.currencies,
   };
+}
+
+/** The enabled currencies for a money field; the one already chosen stays offered even if it is no longer enabled. */
+function useCurrencies(current: string): string[] {
+  const [list, setList] = useState<string[]>([]);
+  useEffect(() => {
+    let stale = false;
+    api.get<{ currencies?: string[] }>('/contracts/lookups').then((r) => !stale && setList(r.currencies ?? []), () => undefined);
+    return () => {
+      stale = true;
+    };
+  }, []);
+  return current && !list.includes(current) ? [current, ...list] : list;
 }
 
 /**
@@ -122,6 +127,7 @@ function PersonSelect({ label, value, onChange, people }: { label: string; value
 function MoneyFields({ amount, currency, onAmount, onCurrency, amountLabel, optionalHint }: {
   amount: string; currency: string; onAmount: (v: string) => void; onCurrency: (v: string) => void; amountLabel: string; optionalHint?: string;
 }) {
+  const currencies = useCurrencies(currency);
   return (
     <div className="inline-form">
       <label>
@@ -132,7 +138,7 @@ function MoneyFields({ amount, currency, onAmount, onCurrency, amountLabel, opti
         Currency
         <select value={currency} onChange={(e) => onCurrency(e.target.value)}>
           <option value="">None</option>
-          {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          {currencies.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </label>
       {optionalHint && <span className="hint">{optionalHint}</span>}

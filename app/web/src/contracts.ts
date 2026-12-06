@@ -558,3 +558,118 @@ export function mergeNamed(...lists: Named[][]): Named[] {
   }
   return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.id.localeCompare(b.id));
 }
+
+// ---- A project's contract (D169): the Contract section, its setting and its links ----
+
+export type ProjectRelation = 'delivers' | 'prerequisite';
+export const RELATION_CHOICES: { value: ProjectRelation; text: string }[] = [
+  { value: 'delivers', text: 'Delivers this contract' },
+  { value: 'prerequisite', text: 'Prerequisite for this contract' },
+];
+export const relationLabel = (r: string | null | undefined): string => RELATION_CHOICES.find((c) => c.value === r)?.text ?? 'Not set';
+
+export interface ProjectContractSummary {
+  id: string;
+  number: string;
+  title: string;
+  category: Named;
+  counterparty: string;
+  relation: ProjectRelation;
+  status: string;
+  startOn: string;
+  endOn: string | null;
+  owner: Named;
+  pic: Named;
+  nextObligation: { title: string; dueOn: string } | null;
+  canOpen: boolean;
+}
+export interface ProjectContractRequest {
+  id: string;
+  reference: string;
+  relation: ProjectRelation;
+  requestedAt: string;
+  notFoundYet: boolean;
+}
+export interface ProjectContractView {
+  required: boolean;
+  mayEdit: boolean;
+  section: null | { inherited: boolean; relation: ProjectRelation; contract: ProjectContractSummary };
+  request: ProjectContractRequest | null;
+}
+
+/** The choices of `GET /contracts/lookups`. */
+export interface ContractLookups {
+  categories: Named[];
+  people: Named[];
+  departments: Named[];
+  currencies: string[];
+}
+
+/** The key under which this person remembers whether the Contract section is open on a project. */
+export const sectionKey = (projectId: string): string => `kainow.contractSection.${projectId}`;
+/** Open unless the stored word says it was closed (nothing stored, or anything unreadable, is open). */
+export const sectionOpen = (stored: string | null | undefined): boolean => stored !== 'closed';
+
+interface KeyValueStore {
+  getItem(k: string): string | null;
+  setItem(k: string, v: string): void;
+}
+const browserStore = (): KeyValueStore | null => {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+};
+export function readSectionOpen(projectId: string, store: KeyValueStore | null = browserStore()): boolean {
+  try {
+    return sectionOpen(store?.getItem(sectionKey(projectId)));
+  } catch {
+    return true;
+  }
+}
+export function writeSectionOpen(projectId: string, open: boolean, store: KeyValueStore | null = browserStore()): void {
+  try {
+    store?.setItem(sectionKey(projectId), open ? 'open' : 'closed');
+  } catch {
+    // Storage may be full or blocked; the choice then lasts only until the page is left.
+  }
+}
+
+/** What an open link request reads as (design §22.5): the same words whether or not the reference matched, until 30 days pass. */
+export const requestText = (r: Pick<ProjectContractRequest, 'notFoundYet'>): string =>
+  r.notFoundYet ? 'Not found yet: check the reference with your contract team' : 'Link requested';
+
+export const REFERENCE_MESSAGE = 'Enter the contract number or reference (up to 100 characters).';
+export function referenceProblem(text: string): string | null {
+  const t = text.trim();
+  return t === '' || t.length > 100 ? REFERENCE_MESSAGE : null;
+}
+
+/** The task proposal's first fields from the next obligation: its title and its due date. */
+export interface ProposalPrefill {
+  text: string;
+  due: string;
+}
+export const proposalPrefill = (next: { title: string; dueOn: string } | null | undefined): ProposalPrefill | null =>
+  next ? { text: next.title, due: next.dueOn } : null;
+
+/** The Contract part of a new project's body; nothing while the register is Off. */
+export function newProjectContractBody(enabled: boolean, required: boolean): { contract: { required: boolean } } | Record<string, never> {
+  return enabled ? { contract: { required } } : {};
+}
+
+/** The parent's choice as the starting point for a sub-project (Not required when it could not be read). */
+export const subProjectDefault = (parent: { required?: boolean } | null | undefined): boolean => parent?.required === true;
+
+/** What follows creating a project that is Required: a handler's chosen contract is linked; a typed reference is requested. */
+export type NewLink =
+  | { kind: 'none' }
+  | { kind: 'link'; contractId: string; relation: ProjectRelation }
+  | { kind: 'request'; reference: string; relation: ProjectRelation };
+export function newLinkFor(required: boolean, handler: boolean, contractId: string, reference: string, relation: ProjectRelation): NewLink {
+  if (!required) return { kind: 'none' };
+  if (handler && contractId) return { kind: 'link', contractId, relation };
+  if (!handler && reference.trim() !== '') return { kind: 'request', reference: reference.trim(), relation };
+  return { kind: 'none' };
+}
