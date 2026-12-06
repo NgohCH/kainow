@@ -170,7 +170,7 @@ test('the menu list refreshes when a project is created, duplicated or changes s
   const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
   assert.equal(PROJECTS_CHANGED, 'projects-changed');
   assert.match(read('./AppShell.tsx'), /addEventListener\(PROJECTS_CHANGED/);
-  for (const f of ['../views/Projects.tsx', '../views/DuplicateProject.tsx', '../views/ProjectPage.tsx']) assert.match(read(f), /projectsChanged\(\)/, f);
+  for (const f of ['../views/NewProjectForm.tsx', '../views/DuplicateProject.tsx', '../views/ProjectPage.tsx']) assert.match(read(f), /projectsChanged\(\)/, f);
 });
 
 test("an external partner's menu has Work and their projects only", () => {
