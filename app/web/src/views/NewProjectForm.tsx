@@ -7,7 +7,7 @@ import { projectsChanged } from '../ui/menu.ts';
 import type { StageTemplate } from '../ui/stages.ts';
 import { StageList } from './StageTemplates.tsx';
 
-export function NewProjectForm({ onCreated, guided = false, offerGuide = true }: { onCreated: (p: Project) => void; guided?: boolean; /** False for the organisation's first project, which is set up from this form (D172). */ offerGuide?: boolean }) {
+export function NewProjectForm({ onCreated, guided = false, offerGuide = true, focusName = false }: { onCreated: (p: Project) => void; guided?: boolean; /** False for the organisation's first project, which is set up from this form (D172). */ offerGuide?: boolean; /** Opened from the guide's "Skip the guide": focus goes to the form's first field (D172). */ focusName?: boolean }) {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [name, setName] = useState('');
   const [purpose, setPurpose] = useState('');
@@ -23,6 +23,10 @@ export function NewProjectForm({ onCreated, guided = false, offerGuide = true }:
   const [madeId, setMadeId] = useState<string | null>(null);
   // Focus goes to the outcome: a refusal (or the contract warning) is read out where it is shown.
   const alertLine = useRef<HTMLParagraphElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focusName) nameField.current?.focus();
+  }, [focusName]);
   useEffect(() => {
     if (error) alertLine.current?.focus();
   }, [error]);
@@ -74,7 +78,7 @@ export function NewProjectForm({ onCreated, guided = false, offerGuide = true }:
       <form className="stack" onSubmit={submit}>
         <label>
           Name
-          <input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
+          <input ref={nameField} required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label>
           Purpose

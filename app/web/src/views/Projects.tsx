@@ -228,7 +228,7 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
           <strong>{bannerText(goLive.done, goLive.total)}</strong> <a href="#/go-live">Open the go-live checklist</a>
         </p>
       )}
-      {creating && <NewProjectForm offerGuide={!(isAdmin && all !== null && all.length === 0)} onCreated={(p) => go(`#/projects/${p.id}`)} />}
+      {creating && <NewProjectForm focusName={parseRoute(hash).query.get('new') === 'plain'} offerGuide={!(isAdmin && all !== null && all.length === 0)} onCreated={(p) => go(`#/projects/${p.id}`)} />}
       {error && <p role="alert" className="error">{error}</p>}
       <FilterChip chip={projectsChip(filter)} />
       {filter.has ? <BehindThisNumber filter={filter} /> : (
