@@ -17,6 +17,7 @@ import { writeOutbox } from '../email/outbox';
 import { isCalendarDate } from '../extraction/due';
 import { loadProjectContexts } from '../dashboards/project-contexts';
 import { type ProjectContext, ProjectAccess, managesGrants, managesRoles, reachesOnlyAsChildMember } from './access.service';
+import { loadOpenRoleRequests } from './role-requests.service';
 import { forgetFanOutNudge, releaseWithNudge, liveCommonParts, receiveLiveItems } from '../shared-items/fan-out';
 import { loadArchiveState, loadArchiveStates } from './archive';
 import { type CopiedFrom, copiedFromViews } from './copied-from';
@@ -574,6 +575,8 @@ export class ProjectsService {
       missingAccountability: ctx.missingAccountability,
       missingRoles: ctx.missingRoles,
       onHold: managesRoles(ctx) && ctx.onHold,
+      // Open requests for an Owner or Sponsor (D172), for those who run the project and for Administrators.
+      ...(ctx.isAdmin || ctx.roles.some((r) => ['pm', 'deputy_pm', 'owner', 'sponsor'].includes(r)) ? { roleRequests: await loadOpenRoleRequests(this.pool, id, now) } : {}),
       access: ctx.roles.length === 0 && ctx.grantKinds.length > 0 ? ctx.grantKinds[0] : null,
       // The viewer's own Active grant includes Inspect Deleted Content: the project page shows its Deleted items list.
       inspectDeleted: ctx.inspectDeleted === true,
