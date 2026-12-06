@@ -1,7 +1,7 @@
 // Automated accessibility pass (axe-core in headless Chrome) over every screen. See README.md.
 // It signs in with a code read from the API log, so the API must run with LOG_SIGN_IN_CODES=true on a scratch database.
 import puppeteer from 'puppeteer-core';
-import { existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,10 +52,37 @@ function watch(page, expected = []) {
   });
   return page;
 }
+let shotCount = 0;
 async function check(name, page) {
   lastState = name;
   const seen = await page.evaluate(() => ({ h: [...document.querySelectorAll('h1,h2')].map((e) => e.textContent.trim()).slice(0, 3), buttons: document.querySelectorAll('button').length, inputs: document.querySelectorAll('input,textarea,select').length, len: document.body.innerText.length }));
   console.log('RENDERED', name, JSON.stringify(seen));
+  // KAINOW_SHOTS=<folder>: also save a full-page screenshot of every audited state (design reviews, before and after).
+  if (process.env.KAINOW_SHOTS) {
+    shotCount += 1;
+    const file = `${String(shotCount).padStart(3, '0')}-${name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 90)}.jpg`;
+    await page.screenshot({ path: join(process.env.KAINOW_SHOTS, file), fullPage: true, type: 'jpeg', quality: 70 });
+    // What each kind of element actually looks like on this state: the design audit counts the differences.
+    const styles = await page.evaluate(() => {
+      const kinds = { h1: 'h1', h2: 'h2', h3: 'h3', h4: 'h4', p: 'main p', label: 'main label', th: 'th', td: 'td', button: 'main button', link: 'main a', meta: '.meta', hint: '.hint', status: '.status-label', boxTitle: '.box-title', empty: '.empty' };
+      const out = {};
+      for (const [k, sel] of Object.entries(kinds)) {
+        const seen = {};
+        for (const e of document.querySelectorAll(sel)) {
+          if (!e.offsetParent && getComputedStyle(e).position !== 'fixed') continue;
+          const c = getComputedStyle(e);
+          const key = [c.fontFamily.split(',')[0].replace(/["']/g, ''), c.fontSize, c.fontWeight, c.color, k === 'button' ? `${c.paddingTop} ${c.paddingLeft} r${c.borderRadius} bg ${c.backgroundColor}` : k === 'th' || k === 'td' ? `${c.paddingTop} ${c.paddingLeft} bg ${c.backgroundColor}` : ''].join(' | ');
+          const cls = (typeof e.className === 'string' ? e.className : '').split(/\s+/).filter(Boolean).slice(0, 2).join('.');
+          seen[key] ??= { n: 0, cls: {} };
+          seen[key].n += 1;
+          seen[key].cls[cls] = (seen[key].cls[cls] ?? 0) + 1;
+        }
+        out[k] = seen;
+      }
+      return { theme: document.documentElement.dataset.theme, accent: document.documentElement.dataset.accent, width: innerWidth, hash: location.hash, out };
+    });
+    appendFileSync(join(process.env.KAINOW_SHOTS, 'styles.jsonl'), JSON.stringify({ name, file, ...styles }) + String.fromCharCode(10));
+  }
   await page.evaluate(axe);
   const r = await page.evaluate(() => axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } }));
   const violations = r.violations.map((x) => ({ id: x.id, impact: x.impact, help: x.help, nodes: x.nodes.map((n) => n.target.join(' ') + ' :: ' + (n.failureSummary || '').split('\n').slice(1, 3).join(' ')) }));
