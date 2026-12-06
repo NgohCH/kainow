@@ -1230,6 +1230,9 @@ export const NO_USER_TEXT: Readonly<Record<string, string>> = {
   'setup_invitations.prior_role': ENUM,
   'setup_invitations.prior_status': ENUM,
   'setup_invitations.token_hash': HASH,
+  // D173: the setup guide's two person-only confirmations.
+  'setup_guide_confirmations.key': ENUM,
+  'setup_guide_confirmations.note': 'setup guide note by an Administrator: organisation-level, no project scope (spec 7.4)',
   'shared_item_fanouts.change_kind': ENUM,
   'shared_item_fanouts.reason': ENUM,
   'shared_item_fanouts.state': ENUM,

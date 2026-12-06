@@ -68,6 +68,9 @@ import { ResourceCatalogue } from './views/ResourceCatalogue.tsx';
 import { DEFAULT_PREFS, applyAppearance, createPrefsSaver, type Prefs } from './prefs.ts';
 import { ABOUT_HREF } from './about.ts';
 import { About, AboutSignedOut } from './views/About.tsx';
+import { SetupGuide } from './views/SetupGuide.tsx';
+import { useGoLiveSummary } from './views/goLiveSummary.ts';
+import { GUIDE_HREF, showBackLink } from './setupGuide.ts';
 
 function useHash(): string {
   const [hash, setHash] = useState(window.location.hash || '#/');
@@ -412,6 +415,9 @@ export function App() {
   useEffect(() => applyAppearance(prefs, branding?.colour ?? null), [prefs, branding]);
   const savePrefs = saver.save;
 
+  // D173: while the go-live checklist is open, Administrators see the Setup guide in the side menu.
+  const goLiveOpen = useGoLiveSummary(!!member && user?.role === 'enterprise_administrator') !== null;
+
   // A designated security reviewer gets the Security review page; for anyone else the link stays hidden.
   const [reviewer, setReviewer] = useState(false);
   useEffect(() => {
@@ -616,7 +622,7 @@ export function App() {
           <Onboarding
             onFinished={() => {
               loadBranding();
-              go('#/');
+              go(GUIDE_HREF);
             }}
           />
         </div>
@@ -635,7 +641,7 @@ export function App() {
   const summary = /^#\/summaries\/([0-9a-f-]{36})$/i.exec(hash);
   const thread = parseThreadHash(hash);
   const searching = isSearchHash(hash);
-  const adminPage = /^#\/(people|ai|departments|domains|organisation|approvals|notifications-settings|deliveries|go-live|escalated-feedback|leadership-grants|access-settings|contract-admin|task-settings|storage|report-types|stage-templates|resources-admin|ai\/usage|admin\/analytics|admin\/analytics\/definitions|admin\/operations)$/.exec(path)?.[1];
+  const adminPage = /^#\/(people|ai|departments|domains|organisation|approvals|notifications-settings|deliveries|go-live|setup-guide|escalated-feedback|leadership-grants|access-settings|contract-admin|task-settings|storage|report-types|stage-templates|resources-admin|ai\/usage|admin\/analytics|admin\/analytics\/definitions|admin\/operations)$/.exec(path)?.[1];
 
   let page;
   if (invitation) page = <Invitation token={invitation[1]} user={user} onSignedIn={setUser} />;
@@ -649,6 +655,7 @@ export function App() {
   else if (isAdmin && adminPage === 'notifications-settings') page = <NotificationsSettings />;
   else if (isAdmin && adminPage === 'deliveries') page = <Deliveries />;
   else if (isAdmin && adminPage === 'go-live') page = <GoLive />;
+  else if (isAdmin && adminPage === 'setup-guide') page = <SetupGuide />;
   else if (isAdmin && adminPage === 'escalated-feedback') page = <EscalatedFeedback />;
   else if (isAdmin && adminPage === 'leadership-grants') page = <LeadershipGrants meId={user.id} />;
   else if (isAdmin && adminPage === 'access-settings') page = <AccessSettings />;
@@ -710,11 +717,14 @@ export function App() {
       hash={hash}
       branding={branding}
       userName={user.displayName}
-      access={{ isAdmin, hasGrant, hasContracts: contractsMe?.show === true, maintainer, reviewer, outside: user.outside === true }}
+      access={{ isAdmin, setupGuide: goLiveOpen, hasGrant, hasContracts: contractsMe?.show === true, maintainer, reviewer, outside: user.outside === true }}
       onSignOut={signOut}
       onSignOutEverywhere={signOutEverywhere}
     >
       {secondCheck && <SecondCheckNotice onDismiss={dismissNotice} />}
+      {isAdmin && showBackLink(hash) && (
+        <nav aria-label="Setup guide" className="guide-back"><a href={GUIDE_HREF}>Back to the setup guide</a></nav>
+      )}
       {noticeSeen === 'unsaved' && <p role="status" className="meta">{NOTICE_NOT_SAVED} <button type="button" className="quiet" onClick={() => setNoticeSeen('seen')}>Dismiss</button></p>}
       {page}
       {idleWarning}

@@ -605,6 +605,7 @@ mark { background: var(--marker-wash); color: inherit; font-weight: 700; padding
 
 /* Go-live checklist */
 .golive-banner { border: 1px solid var(--rule); border-left-width: 4px; border-radius: 4px; padding: 0.6rem 0.9rem; background: var(--surface); margin: 0.75rem 0; }
+.guide-back { margin: 0.75rem 0 0; }
 .golive-list { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: 0.75rem; }
 .golive-step { margin: 0; }
 .golive-step .box { margin: 0; }

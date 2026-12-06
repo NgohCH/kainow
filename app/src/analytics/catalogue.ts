@@ -65,6 +65,8 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
     ['organisation.logo_set', 'An organisation logo was uploaded.'],
     ['organisation.logo_removed', 'An organisation logo was removed.'],
     ['organisation.recovery_custodian_changed', 'The recovery custodian was changed.'],
+    ['setup_guide.confirmed', 'An Administrator confirmed a setup guide line only a person can know (the keys’ recovery copies, or HTTPS and the network signed off), with an optional note.'],
+    ['setup_guide.withdrawn', 'An Administrator withdrew a setup guide confirmation.'],
     ['domain.added', 'An eligible email domain was added.'],
     ['domain.removed', 'An eligible email domain was removed.'],
     ['department.added', 'A department was added.'],

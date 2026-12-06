@@ -25,9 +25,23 @@ An Administrator sets up and runs Kainow. An Administrator does **not** see insi
    - a wide logo, PNG or JPEG, 2 to 6 times as wide as high and at least 40 pixels high, used on the sign-in page, emails and reports;
    - a square logo, at least 64 × 64 pixels, used in the page header and the browser tab;
    - each up to 512 KB.
-5. **Finish setup**. Your organisation's name and logos then replace Kainow's, and everything opens.
+5. **Finish setup**. Your organisation's name and logos then replace Kainow's, everything opens, and Kainow takes you to the **Setup guide**.
 
 > **Kainow says:** "Add at least one email domain." / "Add at least one department." / "Give the organisation a name."
+
+## The Setup guide
+
+**Setup guide** (side menu, under Administration, and in the Settings hub under **Running Kainow**) walks you from **Finish setup** to go-live in four stages, the same as the pre-flight checklist (`PREFLIGHT.md`): **Install day: on the server**, **Within 14 days: backups and updates**, **In Kainow: you do these** and **Before go-live**. It shows how many of its 16 lines are done; Microsoft sign-in, logos and storage are optional and counted apart.
+
+Each line reads **Done**, **Not done**, **Skipped** (optional lines) or, for the two lines only a person can know, **You confirm** and then **Confirmed**, with a sentence on why it matters and one place to act:
+
+- **Server lines** (the limited database account, the protected key, the first backup, the daily schedule, a restore drill, the updater) name the section of `INSTALL.md`. Ask whoever installed Kainow; Kainow ticks each one itself when it can see it done. The daily schedule counts as done once a backup has succeeded in the last 24 hours and every disk has a recent reading.
+- **Lines done in Kainow** open the page where they are done, which then shows **Back to the setup guide**.
+- **Lines you mark done on the go-live checklist** (recovery custodian and recovery test, the sender mailbox, the test email, working weekdays and holidays) show the checklist's tick and link to it. The guide never ticks them separately, so the two never disagree.
+- **AI** is done once a model is approved and the spending limits are saved. It does not hold up go-live.
+- **Two lines you confirm here**: the recovery copies of the protected key and the backup key are with the recovery custodian, and HTTPS works at Kainow's address with the firewall and network signed off. Choose **Confirm** (with an optional note of up to 200 characters) or **Withdraw**. Each is recorded with who and when, and in the audit trail. They do not hold up go-live.
+
+Until the first backup succeeds, the top of the guide says when it is due and how many of the 14 days are left. Nothing needs saving or resuming: the guide is worked out afresh each time you open it. Once the go-live checklist closes, the guide says **Kainow is live** and leaves the side menu; the checklist is the record from then on.
 
 ## The go-live checklist
 
@@ -103,6 +117,7 @@ Choose a box to open its page. Each page starts with **At a glance**, then one b
 | --- | --- |
 | **Operations** | See below. |
 | **Go-live checklist** | See above. |
+| **Setup guide** | See above. Shown in the side menu until the go-live checklist closes. |
 | **Escalated feedback** | Feedback on AI output that Project Managers passed on to you, without any discussion text or AI output. |
 | **Security review** | Shown only if you are also a designated security reviewer. |
 

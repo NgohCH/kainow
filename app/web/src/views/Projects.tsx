@@ -227,7 +227,7 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
       />
       {goLive && (
         <p className="golive-banner">
-          <strong>{bannerText(goLive.done, goLive.total)}</strong> <a href="#/go-live">Open the go-live checklist</a>
+          <strong>{bannerText(goLive.done, goLive.total)}</strong> <a href="#/go-live">Open the go-live checklist</a> · <a href="#/setup-guide">Open the setup guide</a>
         </p>
       )}
       {creating && <NewProject onCreated={(p) => go(`#/projects/${p.id}`)} />}
