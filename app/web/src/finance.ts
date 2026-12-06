@@ -118,7 +118,7 @@ export function normaliseAmountInput(s: string): string {
 }
 
 /** "120000.00" gives "120,000.00" (a decimal string; never floating point). Anything that is not one is returned as is. */
-function grouped(amount: string): string {
+export function grouped(amount: string): string {
   const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(amount);
   if (!m) return amount;
   const whole = m[2].replace(/\B(?=(\d{3})+$)/g, ',');

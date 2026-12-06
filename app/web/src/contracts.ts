@@ -1,5 +1,7 @@
 /** Contract register (D167-D169): the types the server sends and the words the screens use. */
 
+import { grouped } from './finance.ts';
+
 export type ContractScope = 'category' | 'financial' | 'all';
 export type ContractLevel = 'handle' | 'read';
 
@@ -386,7 +388,10 @@ export function statusText(row: { status: string; expiring: boolean; startsLater
 }
 
 export const hasValueColumn = (rows: readonly { value?: unknown }[]): boolean => rows.some((r) => 'value' in r);
-export const valueText = (v: ContractMoney | null | undefined): string => (v ? `${v.currency} ${v.amount}` : 'Not provided');
+export const valueText = (v: ContractMoney | null | undefined): string => (v ? `${v.currency} ${grouped(v.amount)}` : 'Not provided');
+/** An obligation's amount, grouped like every other sum: "MYR 12,000.00", or "None". */
+export const amountText = (amount: string | null | undefined, currency: string | null | undefined): string =>
+  amount && currency ? `${currency} ${grouped(amount)}` : 'None';
 
 export function termText(c: { termKind: string; startOn: string; endOn: string | null; reviewOn: string | null }): string {
   if (c.termKind === 'fixed') return `Fixed period, ${longDay(c.startOn)} to ${c.endOn ? longDay(c.endOn) : '?'}`;

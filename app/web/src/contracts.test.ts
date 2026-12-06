@@ -51,7 +51,7 @@ test('history lines say what changed', () => {
 
 import {
   OBLIGATION_TYPES, VIEW_BUTTONS, contractBody, endsText, filtersFromHash, hashFromFilters, hasValueColumn, nextActionText, queryFromFilters,
-  reasonNeeded, startsText, statusText, termText, valueText,
+  amountText, reasonNeeded, startsText, statusText, termText, valueText,
 } from './contracts.ts';
 
 test('filters live in the address and come back from it', () => {
@@ -90,7 +90,11 @@ test('the view buttons use the expiring setting', () => {
 test('the Value column shows only when a row carries a value key', () => {
   assert.equal(hasValueColumn([{}, {}]), false);
   assert.equal(hasValueColumn([{}, { value: null }]), true);
-  assert.equal(valueText({ amount: '1200.00', currency: 'MYR' }), 'MYR 1200.00');
+  assert.equal(valueText({ amount: '1200.00', currency: 'MYR' }), 'MYR 1,200.00');
+  assert.equal(valueText({ amount: '48000', currency: 'SGD' }), 'SGD 48,000.00');
+  assert.equal(amountText('12000.00', 'MYR'), 'MYR 12,000.00');
+  assert.equal(amountText(null, 'MYR'), 'None');
+  assert.equal(amountText('5.00', null), 'None');
   assert.equal(valueText(null), 'Not provided');
 });
 
