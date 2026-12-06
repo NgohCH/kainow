@@ -106,7 +106,7 @@ An obligation is **Open**, **Done** (with the date done, and an optional note an
 - Handlers add, change and cancel obligations. A handler, the contract's owner or the obligation's PIC can mark one **Done**.
 - When a repeating obligation is marked Done or Waived, the next one is made with the next due date. Only one is open at a time.
 - **Stamp duty** is an ordinary obligation that the handler adds with its due date. Kainow does not work out duty or legal deadlines. Those are set by law and change, so handlers enter the dates.
-- For a fixed-period contract with **Renewal by decision**, or with a notice period, Kainow adds a **Renewal decision** obligation itself. It is due on the notice deadline, or 30 days before the end date if there is no notice period. A handler may change its date. If a handler changes the end date or the notice period while it is open, it moves to the new notice deadline; if the contract no longer needs a renewal decision, it is cancelled.
+- For a fixed-period contract with **Renewal by decision**, or with a notice period, Kainow adds a **Renewal decision** obligation itself. It is due on the notice deadline, or 30 days before the end date if there is no notice period. A handler may change its date. If a handler changes the end date, the notice period, the renewal type or the term type, an open decision moves to the newly worked-out date (the notice deadline, or 30 days before the end date); if the contract no longer needs a renewal decision, it is cancelled, and if it newly needs one, Kainow adds it.
 
 ## Renewing, terminating and closing
 
