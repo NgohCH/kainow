@@ -50,7 +50,7 @@ Each step reads **Not done**, **Done** or **Skipped**, with who did it and when.
 13. Connect storage and approve the source area *(optional)*.
 14. Schedule the updater *(ticked when the server's updater has run)*.
 
-The checklist also needs the **protected key** installed on the server. It closes by itself once everything needed is done; it is then a read-only record. A tick is taken back if its condition stops holding, for example if the second Administrator is disabled.
+The checklist also needs two things on the server that nobody ticks: the **protected key** installed, and api and worker running on their own **limited database account** (see [The database accounts](#the-database-accounts)). Until each holds, it is listed under **Also needed before the checklist closes**. The checklist closes by itself once everything needed is done; it is then a read-only record. A tick is taken back if its condition stops holding, for example if the second Administrator is disabled.
 
 ## The Settings hub
 
@@ -160,6 +160,26 @@ A warning band across the top of your pages ("Backups: …", "Storage: …", **O
 > **Kainow says:** "Updates are refused while Kainow is read-only."
 
 > **Kainow says:** "Kainow cannot resume normal use yet: some checks did not pass."
+
+## The database accounts
+
+Kainow's server uses two database accounts. Whoever runs the server sets them up (INSTALL.md, "The database accounts"). You don't manage them in Kainow, but you should know what they protect and how to tell they are right.
+
+- **The superuser, `kainow`,** owns the database. Only the server's own maintenance steps use it: applying updates, backups and restores, and the restore drill. Its password stays on the server.
+- **The application account, `kainow_app`,** is the one Kainow itself uses while people work. It can read and write records, but it cannot change the database's structure. It can also never alter or remove an entry in the audit trail.
+
+**Why it matters.** The audit trail and the other history records are append-only: Kainow adds entries and never rewrites them. Someone holding the superuser's password could switch that protection off. Because the part of Kainow that people reach over the network holds only the application account, a break-in there cannot rewrite or erase the record of who did what.
+
+**How to tell it is right.** The go-live checklist will not close while Kainow is connected as the superuser. If **Run api and worker on their own limited database account** appears under **Also needed before the checklist closes**, ask whoever runs the server to set `KAINOW_APP_DB_PASSWORD` and restart Kainow.
+
+**What to agree with whoever runs the server:**
+
+- The superuser's password (`POSTGRES_PASSWORD`) is known only to them, is kept only in the server's `.env` file, and is never handed to api or worker.
+- The database is not reachable from outside the server.
+- Anyone who can run Docker on the server, or read `.env`, is trusted like the superuser. Keep that group small, and remove people from it when they leave.
+- The application account is never given more rights than Kainow sets up for it.
+
+> **Kainow says (go-live checklist):** "Run api and worker on their own limited database account"
 
 ## Security review
 

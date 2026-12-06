@@ -512,7 +512,7 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
     const projects = (await t.pool.query(`SELECT count(*)::int AS n FROM projects`)).rows[0].n;
     const users = (await t.pool.query(`SELECT count(*)::int AS n FROM users`)).rows[0].n;
     const closeAt = new Date(Date.now() + 60_000);
-    await refreshChecklist(t.pool, closeAt);
+    await refreshChecklist(t.appPool, closeAt);
     assert.equal((await closedAt())?.getTime(), closeAt.getTime());
     assert.equal((await noticesFrom())?.getTime(), closeAt.getTime());
     assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM projects`)).rows[0].n, projects, 'projects stay');
@@ -522,15 +522,15 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
   test('a later refresh does not move the notice start', async () => {
     await readyToCloseAt(null);
     const closeAt = new Date(Date.now() + 60_000);
-    await refreshChecklist(t.pool, closeAt);
-    await refreshChecklist(t.pool, new Date(closeAt.getTime() + 3_600_000));
+    await refreshChecklist(t.appPool, closeAt);
+    await refreshChecklist(t.appPool, new Date(closeAt.getTime() + 3_600_000));
     assert.equal((await noticesFrom())?.getTime(), closeAt.getTime());
   });
 
   test("golive-init's earlier notice start is replaced by the close time", async () => {
     await readyToCloseAt(new Date('2026-01-01T00:00:00Z'));
     const closeAt = new Date(Date.now() + 60_000);
-    await refreshChecklist(t.pool, closeAt);
+    await refreshChecklist(t.appPool, closeAt);
     assert.equal((await noticesFrom())?.getTime(), closeAt.getTime());
   });
 
@@ -546,7 +546,7 @@ describe('go-live checklist', { skip: SKIP_NO_DB }, () => {
   test('a sweep run also ticks and closes', async () => {
     await reachClose();
     const warnings: string[] = [];
-    const sweep = new Sweep({ pool: t.pool, clock: t.clock.now, appUrl: 'https://kainow.example.org', nudge: { nudge: async () => undefined }, log: { warn: (m: string) => { warnings.push(m); } } });
+    const sweep = new Sweep({ pool: t.appPool, clock: t.clock.now, appUrl: 'https://kainow.example.org', nudge: { nudge: async () => undefined }, log: { warn: (m: string) => { warnings.push(m); } } });
     await sweep.run();
     assert.deepEqual(warnings, []);
     const closed = (await t.pool.query(`SELECT closed_at FROM golive_checklist`)).rows[0].closed_at;

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { APP_ROLE } from '../db/app-role';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { uuidv7 } from '../common/uuid7';
 import { SKIP_NO_DB } from '../testing/db';
@@ -128,6 +129,8 @@ describe('operations API', { skip: SKIP_NO_DB }, () => {
   test('health reads the queue table read-only', async () => {
     await t.pool.query(`CREATE SCHEMA IF NOT EXISTS pgboss`);
     await t.pool.query(`CREATE TABLE pgboss.job (name text NOT NULL, state text NOT NULL, created_on timestamptz NOT NULL DEFAULT now(), start_after timestamptz NOT NULL DEFAULT now(), completed_on timestamptz)`);
+    // As in production (D170): the job queue's tables belong to kainow_app, which the app under test logs in as.
+    await t.pool.query(`ALTER TABLE pgboss.job OWNER TO ${APP_ROLE}`);
     createdJobTable = true;
     const now = t.clock.now();
     await t.pool.query(`INSERT INTO pgboss.job (name, state, completed_on) VALUES ('email', 'created', NULL), ('email', 'active', NULL), ('email', 'failed', $1), ('email', 'failed', $2)`, [hoursAgo(1), hoursAgo(30)]);

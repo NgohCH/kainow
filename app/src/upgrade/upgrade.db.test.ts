@@ -67,7 +67,7 @@ test('the reference database upgrades to the current migrations and still works'
     const log = { warn: (m: string) => { warnings.push(m); } };
     const sent: string[] = [];
     const transport: MailTransport = { send: async (m) => { sent.push(m.to); return { messageId: null }; } };
-    await new Sweep({ pool: t.pool, clock: t.clock.now, appUrl: 'https://kainow.example.org', nudge: { nudge: async () => undefined }, log }).run();
+    await new Sweep({ pool: t.appPool, clock: t.clock.now, appUrl: 'https://kainow.example.org', nudge: { nudge: async () => undefined }, log }).run();
     await new EmailDispatcher({ pool: t.pool, transport, from: 'Kainow <noreply@example.org>', clock: t.clock.now, log }).dispatchDue();
     await new AnalysisTick({ pool: t.pool, clock: t.clock.now, queue: { enqueue: async () => undefined }, spend: new SpendService(t.pool, t.clock.now), key: null }).run();
     await runOpsSweep(t.pool, t.clock.now());

@@ -1,3 +1,4 @@
+import { Client } from 'pg';
 import { PgBoss } from 'pg-boss';
 
 /** Separate durable queues for AI, email and document work (architecture decision A11). */
@@ -32,12 +33,26 @@ export const BOSS_SCHEMA = 'pgboss';
  * limit (A05) and pre-execution permission/allowance rechecks (A11) are added with the
  * features that use these queues; the library's defaults are not product policy.
  */
+async function schemaExists(connectionString: string, schema: string): Promise<boolean> {
+  const c = new Client({ connectionString });
+  c.on('error', () => undefined);
+  await c.connect();
+  try {
+    return (await c.query('SELECT 1 FROM pg_namespace WHERE nspname = $1', [schema])).rowCount === 1;
+  } finally {
+    await c.end().catch(() => undefined);
+  }
+}
+
 export async function startQueues(
   connectionString: string,
   schema: string = BOSS_SCHEMA,
   options: { supervise?: boolean; schedule?: boolean } = {},
 ): Promise<PgBoss> {
-  const boss = new PgBoss({ connectionString, schema, ...options });
+  // D170: in production the migrate step makes this schema for kainow_app, which may not create schemas itself (pg-boss's
+  // CREATE SCHEMA IF NOT EXISTS is refused even when the schema is there). So pg-boss creates it only when it is missing.
+  const createSchema = !(await schemaExists(connectionString, schema));
+  const boss = new PgBoss({ connectionString, schema, createSchema, ...options });
   boss.on('error', (err: Error) => console.error('pg-boss error:', err.message));
   await boss.start();
   for (const name of Object.values(QUEUES)) {

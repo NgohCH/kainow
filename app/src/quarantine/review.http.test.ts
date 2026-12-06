@@ -336,7 +336,7 @@ describe('review, mark more and release', { skip: SKIP_NO_DB }, () => {
     await ok(ben.request('POST', `/records/tasks/${task}/start`, {}));
     // Reminders continue, with the cleaned title.
     t.clock.ms = at(9);
-    await new Sweep({ pool: t.pool, clock: t.clock.now, appUrl: 'https://kainow.example.org', nudge: { nudge: async () => undefined }, log: { warn: () => undefined } }).run();
+    await new Sweep({ pool: t.appPool, clock: t.clock.now, appUrl: 'https://kainow.example.org', nudge: { nudge: async () => undefined }, log: { warn: () => undefined } }).run();
     const reminders = (await t.pool.query(`SELECT summary FROM notifications WHERE user_id = $1 AND summary LIKE '%osprey%'`, [ids.ben])).rows;
     assert.ok(reminders.length > 0, 'a reminder about the cleaned task');
     for (const r of reminders) assert.ok(!r.summary.includes(SECRET));

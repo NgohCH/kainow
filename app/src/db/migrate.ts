@@ -24,7 +24,10 @@ export async function runMigrations(pool: Pool, dir: string): Promise<MigrationR
   const client = await pool.connect();
   try {
     await client.query('SELECT pg_advisory_lock($1)', [MIGRATION_LOCK_KEY]);
-    await client.query(
+    // Made only when missing: kainow_app (D170) may not create tables, even with IF NOT EXISTS, and golive-init runs
+    // this as kainow_app on a database the migrate step has already brought up to date.
+    const made = (await client.query<{ t: string | null }>(`SELECT to_regclass('schema_migrations')::text AS t`)).rows[0].t;
+    if (!made) await client.query(
       `CREATE TABLE IF NOT EXISTS schema_migrations (
          name       text PRIMARY KEY,
          checksum   text NOT NULL,
