@@ -19,6 +19,8 @@ If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) f
 
 You become its Project Manager. The project starts as a **Draft**.
 
+**New to running a project?** If you have never been a Project Manager, **New project** takes you into the **setup guide** instead: four steps (define the project, assign responsibility, first commitments and review) that save as you go and end with what is still missing before the project can be Planned. You can leave and come back from the project's Overview (**Continue setup**). See [The setup guide](05-projects.md#the-setup-guide).
+
 **Have a task list in a spreadsheet?** You and your Deputies have 24 hours after the project is created to import it. On the **Work** tab, choose **Import tasks**, download the template, fill it in, then **Check the file** and **Import the N ready rows** (the button names how many, such as **Import the 48 ready rows**). The Owner or a Sponsor approves the whole batch in one step. After 24 hours, tasks are proposed one at a time. See [Importing tasks](05-projects.md#importing-tasks).
 
 > **Kainow says:** "An Enterprise Administrator creates the first project."\
@@ -37,7 +39,7 @@ Before the project can leave Draft it needs:
 - at least one **Member** who is not you;
 - an **Owner** or at least one **Sponsor**.
 
-You may invite Members and Deputies; so may the Owner and the Sponsors. The Owner is appointed by an Enterprise Administrator; a Sponsor by an Administrator or the Owner. Ask them early.
+You may invite Members and Deputies; so may the Owner and the Sponsors. The Owner is appointed by an Enterprise Administrator; a Sponsor by an Administrator or the Owner. Ask them early: on the People tab, **Ask for an Owner or Sponsor** raises a request that shows under their **Needs you**. See [Asking for an Owner or Sponsor](15-people-and-roles.md#asking-for-an-owner-or-sponsor).
 
 > **Kainow says:** "That address is not in an eligible organisation domain."\
 > **Why:** only people at your organisation's email domains can be invited, unless an Enterprise Administrator allows external partners (see [People and roles](15-people-and-roles.md#external-partners)).\

@@ -10,7 +10,7 @@ If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) f
 
 Open **Reviews** in the side menu. The number beside it shows how many things wait. Each row names the project, what is waiting and since when, with **Open** to go to it. The same items appear in the **Review and decisions** column of the **Needs you** page (open it from the Needs you list on Home).
 
-You will find proposals to authorise (a person's proposal as "Authorise a proposal: …", an AI run's as one row such as "Review 3 proposals from Kick-off notes"), changes to approve or reject (each naming its task, and a batch of changes as one row), minutes to publish and other approvals. The most urgent items come first on Home.
+You will find proposals to authorise (a person's proposal as "Authorise a proposal: …", an AI run's as one row such as "Review 3 proposals from Kick-off notes"), changes to approve or reject (each naming its task, and a batch of changes as one row), minutes to publish and other approvals. The most urgent items come first on Home. As an Owner you may also see "Appoint a Sponsor", a Project Manager's request for a Sponsor: open it and use **Invite them** on the People tab (see [Asking for an Owner or Sponsor](15-people-and-roles.md#asking-for-an-owner-or-sponsor)).
 
 ## 2. Review AI proposals against their source
 

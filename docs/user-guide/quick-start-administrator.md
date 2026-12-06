@@ -66,6 +66,7 @@ Look at each **Work rules** box once, before people start:
 
 - Everyone except Administrators joins through a **project invitation**. Add Administrators under **Settings › Administrators**.
 - **Disable** an account there when someone leaves. They are signed out at once, their project roles go **On Hold**, and each Project Manager is asked to look into it. Nobody is ever deleted, so the history stays complete. The last active Administrator cannot be disabled.
+- When a Project Manager asks for an Owner or Sponsor, it shows under **Needs you** as "Appoint an Owner: suggested …"; open it and use **Invite them** on the People tab. See [When a Project Manager asks for an Owner](24-administrators.md#when-a-project-manager-asks-for-an-owner).
 - Only you can appoint a project's **Owner**, move a project to another **owning department**, and give **Leadership access**.
 
 ## 7. Watch Operations
