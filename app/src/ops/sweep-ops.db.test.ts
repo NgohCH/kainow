@@ -99,17 +99,60 @@ describe('the ops part of the sweep', { skip: SKIP_NO_DB }, () => {
     );
   };
 
-  test('no backup yet: quiet until the organisation was registered more than 24 hours ago', async () => {
-    await register(ago(23 * H));
-    await runOpsSweep(pool, NOW);
+  const D = 24 * H;
+  const at = (ms: number): Date => new Date(NOW.getTime() + ms);
+
+  test('D171: a new installation has 14 days for its first backup: quiet to day 10, one reminder a day, then urgent', async () => {
+    await register(NOW);
+    // Days 0 to 9: nothing, not even after 24 hours.
+    for (const day of [0, 1, 5, 9]) await runOpsSweep(pool, at(day * D + H));
+    assert.equal((await notices('backup_first_due')).length, 0);
     assert.equal((await notices('backup_target_exceeded')).length, 0);
-    await register(ago(24 * H));
+    // Day 10: one non-urgent reminder for each Administrator, with the date and days left; a second sweep that day adds none.
+    await runOpsSweep(pool, at(10 * D + H));
+    await runOpsSweep(pool, at(10 * D + 2 * H));
+    const day10 = await notices('backup_first_due');
+    assert.deepEqual(day10.map((r) => r.user_id).sort(), [a1, a2].sort());
+    assert.match(day10[0].summary, /^Backups: none made yet\. Set up daily backups by 5 Dec 2026 \(4 days left\)\.$/);
+    assert.equal((await pool.query(`SELECT count(*)::int AS n FROM notifications WHERE kind = 'backup_first_due' AND urgent`)).rows[0].n, 0, 'not urgent');
+    assert.equal((await pool.query(`SELECT count(*)::int AS n FROM email_outbox WHERE kind = 'backup_first_due'`)).rows[0].n, 2, 'and emailed');
+    // Days 11 to 13: one more each day.
+    for (const day of [11, 12, 13]) await runOpsSweep(pool, at(day * D + H));
+    assert.equal((await notices('backup_first_due')).length, 8);
+    assert.match((await notices('backup_first_due')).map((r) => r.summary).join('|'), /\(1 day left\)/);
+    assert.equal((await notices('backup_target_exceeded')).length, 0, 'still no urgent alert before day 14');
+    // Day 14: the urgent alert, once; the reminders stop.
+    await runOpsSweep(pool, at(14 * D));
+    await runOpsSweep(pool, at(15 * D));
+    const urgent = await notices('backup_target_exceeded');
+    assert.deepEqual(urgent.map((r) => r.user_id).sort(), [a1, a2].sort());
+    assert.match(urgent[0].summary, /no backup has been made in the 14 days since Kainow was set up/);
+    assert.equal((await notices('backup_first_due')).length, 8);
+    assert.equal(await openCount('backup_first_due'), 0);
+  });
+
+  test('D171: a backup that succeeds within the 14 days ends the reminders, and then the 24-hour target applies', async () => {
+    await register(NOW);
+    await runOpsSweep(pool, at(10 * D + H));
+    assert.equal(await openCount('backup_first_due'), 1);
+    await addRun('succeeded', at(11 * D), at(11 * D + 10 * MIN));
+    await runOpsSweep(pool, at(11 * D + H));
+    assert.equal(await openCount('backup_first_due'), 0);
+    assert.equal((await notices('backup_first_due')).length, 2, 'no reminder once a backup exists');
+    await runOpsSweep(pool, at(12 * D + H));
+    assert.equal((await notices('backup_target_exceeded')).length, 2, 'more than 24 hours since that backup: the usual alert');
+  });
+
+  test('D171: an installation registered long ago with no backup gets the urgent alert straight away', async () => {
+    await register(ago(30 * D));
     await runOpsSweep(pool, NOW);
-    assert.equal((await notices('backup_target_exceeded')).length, 0, 'exactly 24 hours is still quiet');
-    await register(ago(25 * H));
+    assert.equal((await notices('backup_target_exceeded')).length, 2);
+    assert.equal((await notices('backup_first_due')).length, 0);
+  });
+
+  test('no organisation registered yet: quiet', async () => {
     await runOpsSweep(pool, NOW);
-    await runOpsSweep(pool, new Date(NOW.getTime() + MIN));
-    assert.deepEqual((await notices('backup_target_exceeded')).map((r) => r.user_id).sort(), [a1, a2].sort());
+    assert.equal((await notices('backup_first_due')).length + (await notices('backup_target_exceeded')).length, 0);
   });
 
   test('interrupted runs and drills are marked failed once, with an audit event each', async () => {

@@ -257,3 +257,20 @@ test('monitoring lines: fixed order and words, attention only where the server s
   ]);
   assert.equal(monitorLines({ ...quiet, worker: { lastBeatAt: null, stale: true, workersBeating: 0 }, problems: ['worker_stale'] })[0].value, 'Stopped: no heartbeat yet');
 });
+
+import { firstBackupDueText, inFirstBackupGrace } from './operations.ts';
+
+test('D171: the first backup is due 14 days after registration; a warning until then', () => {
+  const due = { phase: 'reminding' as const, dueBy: '2026-12-15T02:00:00.000Z', daysLeft: 3 };
+  assert.equal(firstBackupDueText('none', due), 'Set up daily backups by 15 Dec 2026 (3 days left). Updates stay refused until a backup succeeds.');
+  assert.equal(firstBackupDueText('none', { ...due, daysLeft: 1 }), 'Set up daily backups by 15 Dec 2026 (1 day left). Updates stay refused until a backup succeeds.');
+  assert.equal(firstBackupDueText('none', { ...due, phase: 'overdue', daysLeft: 0 }), 'The first backup was due by 15 Dec 2026. Set up daily backups now (INSTALL.md, Backups).');
+  assert.match(firstBackupDueText('none', { phase: 'quiet', dueBy: null, daysLeft: null }) ?? '', /start when the organisation is registered/);
+  assert.equal(firstBackupDueText('healthy', due), null);
+  assert.equal(firstBackupDueText('none', null), null);
+  assert.equal(inFirstBackupGrace('none', due), true);
+  assert.equal(inFirstBackupGrace('none', { ...due, phase: 'quiet' }), true);
+  assert.equal(inFirstBackupGrace('none', { ...due, phase: 'overdue' }), false);
+  assert.equal(inFirstBackupGrace('none', null), false);
+  assert.equal(inFirstBackupGrace('target_exceeded', due), false);
+});

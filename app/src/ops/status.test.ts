@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { type RunRow, backupStatus } from './status';
+import { type RunRow, backupStatus, firstBackupDue } from './status';
 
 const NOW = new Date('2026-11-21T12:00:00Z');
 const H = 3_600_000;
@@ -61,5 +61,30 @@ describe('backupStatus', () => {
     const bad = run({ outcome: 'failed', finishedAt: ago(3 * H), startedAt: ago(3 * H + 1000) });
     const ok = run({ outcome: 'succeeded', finishedAt: ago(H), startedAt: ago(H + 1000) });
     assert.equal(backupStatus([bad, ok], NOW).status, 'healthy');
+  });
+});
+
+describe('D171 firstBackupDue', () => {
+  const D = 24 * H;
+  const reg = new Date('2026-12-01T02:00:00Z');
+  const on = (ms: number) => firstBackupDue(reg, new Date(reg.getTime() + ms));
+  test('not registered yet: quiet, no date', () => {
+    assert.deepEqual(firstBackupDue(null, NOW), { phase: 'quiet', dueBy: null, daysLeft: null, day: null });
+  });
+  test('quiet to day 10, reminding to day 14, overdue from day 14', () => {
+    assert.equal(on(0).phase, 'quiet');
+    assert.equal(on(0).daysLeft, 14);
+    assert.equal(on(10 * D - 1).phase, 'quiet');
+    assert.equal(on(10 * D).phase, 'reminding');
+    assert.equal(on(10 * D).daysLeft, 4);
+    assert.equal(on(10 * D).day, 10);
+    assert.equal(on(14 * D - 1).phase, 'reminding');
+    assert.equal(on(14 * D - 1).daysLeft, 1);
+    assert.equal(on(14 * D).phase, 'overdue');
+    assert.equal(on(14 * D).daysLeft, 0);
+    assert.equal(on(40 * D).daysLeft, 0);
+  });
+  test('the due date is 14 days after registration', () => {
+    assert.equal(on(0).dueBy?.toISOString(), '2026-12-15T02:00:00.000Z');
   });
 });

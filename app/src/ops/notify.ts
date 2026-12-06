@@ -8,7 +8,8 @@ export interface AdminNotice {
   summary: string;
   link: string | null;
   now: Date;
-  urgent: true;
+  /** Ops alerts are urgent; the first-backup reminders in the 14 days after installation are not (D171). */
+  urgent: boolean;
   /** An administrator who is not told (the one who did the thing, for example Resume). */
   except?: string;
 }

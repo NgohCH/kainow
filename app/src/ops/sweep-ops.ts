@@ -10,7 +10,7 @@ import { closeEpisode, openEpisode } from './alerts';
 import { OPS_FAILURES } from './common';
 import { notifyAdmins } from './notify';
 import { loadOpsSettings } from './settings';
-import { INTERRUPTED_AFTER_MS, type RunRow, TARGET_MS, backupStatus } from './status';
+import { FIRST_BACKUP_DUE_DAYS, INTERRUPTED_AFTER_MS, type RunRow, backupStatus, firstBackupDue, registeredAt } from './status';
 
 const LINK = '#/admin/operations';
 const MIN = 60_000;
@@ -122,24 +122,40 @@ async function loadRuns(pool: Pick<Pool, 'query'>): Promise<RunRow[]> {
   }));
 }
 
+const FIRST_DUE_KIND = 'backup_first_due';
+const dueDay = (d: Date): string =>
+  new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', year: 'numeric' }).format(d);
+
 async function checkBackupTarget(pool: Pool, now: Date): Promise<void> {
   await inTransaction(pool, async (c) => {
     const { status } = backupStatus(await loadRuns(c), now);
-    // No backup ever counts as the target exceeded once the organisation was registered more than 24 hours ago.
     let exceeded = status === 'target_exceeded';
+    let summary = 'Backups: the 24-hour recovery target is exceeded. There is no successful backup from the last 24 hours.';
     if (status === 'none') {
-      const reg = (await c.query('SELECT registered_at FROM organisation WHERE id = 1')).rows[0]?.registered_at as Date | null | undefined;
-      exceeded = !!reg && now.getTime() - reg.getTime() > TARGET_MS;
+      // D171: a new installation has 14 days for its first backup; reminders from day 10, the urgent alert from day 14.
+      const due = firstBackupDue(await registeredAt(c), now);
+      if (due.phase === 'overdue') {
+        exceeded = true;
+        summary = `Backups: no backup has been made in the ${FIRST_BACKUP_DUE_DAYS} days since Kainow was set up. Set up daily backups now (INSTALL.md, Backups).`;
+        await endFirstDueReminders(c, now);
+      } else if (due.phase === 'reminding' && due.dueBy && due.day !== null) {
+        // One reminder a day: each day since registration is its own episode, closed when a backup succeeds or the 14 days end.
+        if (await openEpisode(c, FIRST_DUE_KIND, `day-${due.day}`, now)) {
+          await notifyAdmins(c, {
+            kind: FIRST_DUE_KIND,
+            summary: `Backups: none made yet. Set up daily backups by ${dueDay(due.dueBy)} (${due.daysLeft === 1 ? '1 day' : `${due.daysLeft} days`} left).`,
+            link: LINK,
+            now,
+            urgent: false,
+          });
+        }
+      }
+    } else {
+      await endFirstDueReminders(c, now);
     }
     if (exceeded) {
       if (await openEpisode(c, 'backup_target_exceeded', null, now)) {
-        await notifyAdmins(c, {
-          kind: 'backup_target_exceeded',
-          summary: 'Backups: the 24-hour recovery target is exceeded. There is no successful backup from the last 24 hours.',
-          link: LINK,
-          now,
-          urgent: true,
-        });
+        await notifyAdmins(c, { kind: 'backup_target_exceeded', summary, link: LINK, now, urgent: true });
       }
     } else if (status === 'healthy' || status === 'last_failed') {
       if (await closeEpisode(c, 'backup_target_exceeded', null, now)) {
@@ -153,6 +169,10 @@ async function checkBackupTarget(pool: Pool, now: Date): Promise<void> {
       }
     }
   });
+}
+
+async function endFirstDueReminders(c: PoolClient, now: Date): Promise<void> {
+  await c.query(`UPDATE ops_alerts SET closed_at = $2 WHERE kind = $1 AND closed_at IS NULL`, [FIRST_DUE_KIND, now]);
 }
 
 async function checkStorageReadings(pool: Pool, now: Date): Promise<void> {

@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api } from '../api.ts';
 import {
   type ContractPageData, type ContractsMe, type FullPage, type PageObligation, OBLIGATION_STATUS_LABEL, RENEWAL_LABEL, STATUS_LABEL,
-  eventText, longDay, repeatText, statusText, termText, typeLabel, valueText,
+  amountText, eventText, longDay, repeatText, statusText, termText, typeLabel, valueText,
 } from '../contracts.ts';
 import { formatWhen } from '../format.ts';
 import { type Column, DataTable } from '../ui/DataTable.tsx';
@@ -250,7 +250,7 @@ function Obligations({ page, contractId, obligations, open, setOpen, people, cur
     { key: 'title', header: 'Obligation', cell: (o) => <>{o.title}{o.auto && <span className="meta"> (made by Kainow)</span>}</> },
     { key: 'due', header: 'Due', cell: (o) => longDay(o.dueOn), sortValue: (o) => o.dueOn },
     { key: 'pic', header: 'PIC', cell: (o) => o.pic.name },
-    ...(full ? [{ key: 'amount', header: 'Amount', cell: (o: PageObligation) => (o.amount && o.currency ? `${o.currency} ${o.amount}` : 'None') }] : []),
+    ...(full ? [{ key: 'amount', header: 'Amount', cell: (o: PageObligation) => amountText(o.amount, o.currency) }] : []),
     { key: 'repeat', header: 'Repeats', cell: (o) => repeatText(o.repeat) },
     {
       key: 'status',

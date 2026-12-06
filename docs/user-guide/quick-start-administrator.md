@@ -6,7 +6,7 @@ The Enterprise Administrator sets Kainow up for the organisation and keeps it ru
 
 Being an Administrator does **not** let you read inside projects. You can see a project's header and its People tab, and appoint some roles, but its notes, discussion and records are visible to you only if you also hold a role in it.
 
-If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) first. Installing the server is described in the installation guide (`INSTALL.md` in the Kainow repository); this page starts once it is installed.
+If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) first. Installing the server is described in the installation guide (`INSTALL.md` in the Kainow repository); this page starts once it is installed. Whoever installs Kainow works through the pre-flight checklist (`PREFLIGHT.md`, next to `INSTALL.md`) with you: it lists what must be ready on install day, what must be done within 14 days and what is needed before go-live.
 
 ## 1. Accept the setup link and register the organisation
 
@@ -21,6 +21,10 @@ Whoever installs Kainow sends the first Administrator a one-time **setup link** 
 Open **Settings**, then **Go-live checklist** (the Projects page also shows "Go-live: … steps done"). It has 14 steps. Kainow ticks most of them itself when they are done; a few you confirm with **Mark done**. Microsoft sign-in, logos and storage are optional and can be skipped. Step 2, **Set up Microsoft sign-in and turn off everyday emailed codes (optional)**, is done on **Settings › Sign-in**: enter the Microsoft details, run **Test Microsoft sign-in**, then turn everyday emailed codes Off (see [Sign-in and external partners](24-administrators.md#sign-in-and-external-partners)). Without Microsoft 365, skip it: everyone keeps signing in with an emailed code. To let people from other organisations join projects, set up Google (or Microsoft accepting other organisations) and turn on **Allow external partners** under **Access and records**.
 
 The checklist covers, among others: appointing a **second Administrator**, recording the **recovery custodian**, sending a **test email**, setting the **working weekdays and holidays**, completing a **test restore of a backup**, creating a real department, admitting real users and launching the first real project. It closes by itself when everything needed is done.
+
+Under **Also needed before the checklist closes** it lists what it cannot close without: the protected key installed on the server, and Kainow's own limited database account (see [The database accounts](24-administrators.md#the-database-accounts)). Both are done on the server by whoever installed Kainow.
+
+**Backups have 14 days.** Kainow gives a new installation 14 days from **Finish setup** to make its first successful backup. For the first 10 days nothing warns you; **Operations** shows the date it is due. From day 10 you get one reminder a day, by email and in Kainow. From day 14, if there is still no backup, you get an urgent notice and a warning band across your pages until one succeeds. Updates are refused until a backup succeeds, during the 14 days too.
 
 > **Kainow says:** "Only 1 active administrator. Add a second one now, and agree who holds recovery."\
 > **Why:** if the only Administrator is locked out, nobody can run Kainow. Keep at least two.\
@@ -73,7 +77,7 @@ Look at each **Work rules** box once, before people start:
 
 **Operations** (side menu) shows backups, restore drills, disk space and updates. Backups and drills are run on the server on a schedule; this page shows whether they worked.
 
-- A warning band appears across the top of your pages when a backup is missing or a disk is filling up.
+- A warning band appears across the top of your pages when a backup has failed or is overdue, or a disk is filling up. In the first 14 days after setup, a backup that has not been made yet is not overdue: see **Backups have 14 days** above.
 - If free disk space falls too low, Kainow switches to **protective read-only mode**: everyone can read, nothing can be changed. Only an Administrator can choose **Resume normal use**, and only once the checks pass.
 - Updates are installed only when an Administrator approves one exact release, with a start time at least 15 minutes ahead. Everyone is emailed beforehand.
 

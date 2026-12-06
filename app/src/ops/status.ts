@@ -63,3 +63,40 @@ export async function freshBackup(
   const r = rows[0];
   return r ? { ok: true, runId: r.id as string, finishedAt: r.finished_at as Date } : { ok: false };
 }
+
+/**
+ * D171: a new installation has 14 days from registering the organisation to make its first successful backup. Days 0–9
+ * are quiet; from day 10 the Administrators get one reminder a day; from day 14 a missing backup is the urgent "recovery
+ * target exceeded" alert and the warning band, as before. Once any backup has succeeded this no longer applies: the
+ * 24-hour target does. Updates stay refused until a backup succeeds, grace or not.
+ */
+export const FIRST_BACKUP_DUE_DAYS = 14;
+export const FIRST_BACKUP_REMIND_FROM_DAY = 10;
+const DAY = 24 * H;
+
+export type FirstBackupPhase = 'quiet' | 'reminding' | 'overdue';
+export interface FirstBackupDue {
+  phase: FirstBackupPhase;
+  /** When the first backup is due; null before the organisation is registered. */
+  dueBy: Date | null;
+  /** Whole days left, rounded up (0 once due); null before registration. */
+  daysLeft: number | null;
+  /** Days since registration, counted from 0 (null before registration): the reminder's once-a-day key. */
+  day: number | null;
+}
+
+/** Where a new installation with no successful backup stands in its 14 days. Not registered yet: quiet. */
+export function firstBackupDue(registeredAt: Date | null | undefined, now: Date): FirstBackupDue {
+  if (!registeredAt) return { phase: 'quiet', dueBy: null, daysLeft: null, day: null };
+  const since = t(now) - t(registeredAt);
+  const dueBy = new Date(t(registeredAt) + FIRST_BACKUP_DUE_DAYS * DAY);
+  const daysLeft = Math.max(0, Math.ceil((t(dueBy) - t(now)) / DAY));
+  const day = Math.max(0, Math.floor(since / DAY));
+  const phase: FirstBackupPhase = since >= FIRST_BACKUP_DUE_DAYS * DAY ? 'overdue' : since >= FIRST_BACKUP_REMIND_FROM_DAY * DAY ? 'reminding' : 'quiet';
+  return { phase, dueBy, daysLeft, day };
+}
+
+/** The organisation's registration time, which starts the 14 days. */
+export async function registeredAt(db: Pick<Pool, 'query'>): Promise<Date | null> {
+  return ((await db.query('SELECT registered_at FROM organisation WHERE id = 1')).rows[0]?.registered_at as Date | null | undefined) ?? null;
+}
