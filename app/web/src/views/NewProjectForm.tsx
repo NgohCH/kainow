@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { IMPORT_NOTICE_NEW } from '../imports.ts';
 import { ApiError, api, type Department, type Project } from '../api.ts';
 import { ContractStep, useContractStep } from './ContractStep.tsx';
@@ -21,6 +21,11 @@ export function NewProjectForm({ onCreated, guided = false }: { onCreated: (p: P
   const [busy, setBusy] = useState(false);
   const contract = useContractStep();
   const [madeId, setMadeId] = useState<string | null>(null);
+  // Focus goes to the outcome: a refusal (or the contract warning) is read out where it is shown.
+  const alertLine = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error) alertLine.current?.focus();
+  }, [error]);
 
   useEffect(() => {
     api.get<{ departments: Department[] }>('/departments').then((r) => setDepartments(r.departments), () => setDepartments([]));
@@ -142,7 +147,7 @@ export function NewProjectForm({ onCreated, guided = false }: { onCreated: (p: P
         )}
         {!isParent && <ContractStep step={contract} />}
         {departments.length === 0 && <p className="warn">No departments yet. An administrator adds them under Departments.</p>}
-        {error && <p role="alert" className="error">{error}</p>}
+        {error && <p ref={alertLine} tabIndex={-1} role="alert" className="error">{error}</p>}
         {madeId && <p><a href={`#/projects/${madeId}`}>Open the new project</a></p>}
         {!isParent && <p><strong>Importing tasks.</strong> {IMPORT_NOTICE_NEW}</p>}
         <button className="primary" disabled={busy || madeId !== null}>{guided ? 'Save and continue' : 'Create project'}</button>

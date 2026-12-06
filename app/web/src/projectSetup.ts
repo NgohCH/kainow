@@ -1,5 +1,5 @@
 /** Helpers for the project setup guide (D172). Pure: no fetching, no React. */
-import { canManage, type ProjectRole, type ProjectStatus } from './projects.ts';
+import { canManage, manageableRoles, type ProjectRole, type ProjectStatus } from './projects.ts';
 
 export type SetupStep = 1 | 2 | 3 | 4;
 
@@ -65,3 +65,62 @@ export function askableRoles(o: { roles: ProjectRole[]; isAdmin: boolean; status
   }
   return ask;
 }
+
+export const SETUP_STEPS: readonly { step: SetupStep; name: string }[] = [
+  { step: 1, name: 'Define the project' },
+  { step: 2, name: 'Assign responsibility' },
+  { step: 3, name: 'First commitments' },
+  { step: 4, name: 'Review' },
+];
+
+export const setupHref = (projectId: string, step: SetupStep): string => `#/projects/${projectId}/setup?step=${step}`;
+
+const OPEN: readonly ProjectStatus[] = ['draft', 'planned', 'active'];
+
+/** The guide's address works for the project's Project Manager while it is Draft, Planned or Active. */
+export const mayUseGuide = (p: { myRoles: ProjectRole[]; status: ProjectStatus }): boolean => p.myRoles.includes('pm') && OPEN.includes(p.status);
+
+/** The Overview's "Set up this project" box: the PM of a Draft created through the guide, its setup neither finished nor hidden. */
+export const showsSetupBox = (p: { myRoles: ProjectRole[]; status: ProjectStatus; setup?: { guided: boolean; closed: string | null } }): boolean =>
+  p.myRoles.includes('pm') && p.status === 'draft' && p.setup?.guided === true && p.setup.closed === null;
+
+/**
+ * The roles the invite form offers (People tab and the guide's step 2): those the person may invite, less Member on a
+ * parent (it has none) and, on a sub-project, only Deputy and Member (its leadership comes from the parent, D144).
+ */
+export function inviteRoles(p: { myRoles: ProjectRole[]; isAdmin: boolean; status: ProjectStatus; isParent?: boolean; parent?: unknown }): ProjectRole[] {
+  return manageableRoles(p.myRoles, p.isAdmin, p.status).filter((r) => (p.isParent ? r !== 'member' : p.parent ? r === 'deputy_pm' || r === 'member' : true));
+}
+
+/** Proposals still waiting for the Owner or a Sponsor; rows from an imported task list are reviewed with their batch. */
+export const pendingProposals = <T extends { reviewStatus: string; importBatchId?: string | null }>(list: T[]): T[] =>
+  list.filter((p) => p.reviewStatus === 'pending' && !p.importBatchId);
+
+/** Where "Continue setup" goes: counts any invitation sent (waiting or accepted), any open request and pending proposals. */
+export function resumeFrom(p: { invitations: { status: string }[]; roleRequests: unknown[]; proposals: { reviewStatus: string; importBatchId?: string | null }[] }): SetupStep {
+  return resumeStep({
+    invitations: p.invitations.filter((i) => i.status === 'invited' || i.status === 'accepted').length,
+    roleRequests: p.roleRequests.length,
+    proposals: pendingProposals(p.proposals).length,
+  });
+}
+
+const MISSING_WHO: Record<string, string> = { 'An Owner or Sponsor holds a role': 'an Owner or Sponsor', 'A Member holds a role': 'a Member' };
+
+/** The Overview's notice after Finish setup, naming what is still missing before the project can be Planned. */
+export function finishedNotice(checklist: { label: string; done: boolean; note?: string }[]): string {
+  const missing = checklist.filter((c) => !c.done).map((c) => `${MISSING_WHO[c.label] ?? c.label}${c.note ? ` (${c.note.toLowerCase()})` : ''}`);
+  if (missing.length === 0) return 'Setup finished. Nothing is missing before the project can be made Planned.';
+  return `Setup finished. Before the project can be made Planned, it still needs ${missing.join(' and ')} to hold a role.`;
+}
+
+// Finish setup's notice is shown once by the project page it opens. Kept in memory only: a reload does not show it again.
+let handoff: { projectId: string; text: string } | null = null;
+export const leaveSetupNotice = (projectId: string, text: string): void => {
+  handoff = { projectId, text };
+};
+/** Does not consume: React may render twice. Call clearSetupNotice once it is shown. */
+export const peekSetupNotice = (projectId: string): string | null => (handoff?.projectId === projectId ? handoff.text : null);
+export const clearSetupNotice = (): void => {
+  handoff = null;
+};

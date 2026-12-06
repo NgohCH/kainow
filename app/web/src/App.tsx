@@ -59,6 +59,8 @@ import { parseNoteHash, parseRunHash } from './proposalLinks.ts';
 import { parseDuplicateHash } from './duplicate.ts';
 import { leaveGuard } from './ui/leaveGuard.ts';
 import { DuplicateProject } from './views/DuplicateProject.tsx';
+import { ProjectSetup } from './views/ProjectSetup.tsx';
+import { parseSetupHash } from './projectSetup.ts';
 import { parseProjectHash } from './ui/projectTabs.ts';
 import { SettingsHub } from './views/SettingsHub.tsx';
 import { Definitions } from './views/Definitions.tsx';
@@ -628,6 +630,7 @@ export function App() {
   const run = parseRunHash(hash);
   const project = parseProjectHash(hash);
   const duplicating = parseDuplicateHash(hash);
+  const setupGuide = parseSetupHash(hash);
   const deletedItem = /^#\/projects\/([0-9a-f-]{36})\/deleted\/([a-z]+)\/([0-9a-f-]{36})$/i.exec(hash);
   const quarantineCase = /^#\/quarantine\/cases\/([0-9a-f-]{36})(?:\/copies)?$/i.exec(hash);
   const contractContract = /^#\/contracts\/([0-9a-f-]{36})$/i.exec(path);
@@ -680,6 +683,7 @@ export function App() {
   else if (run) page = <RunInProject key={run.runId} runId={run.runId} itemId={run.itemId} meId={user.id} prefs={prefs} prefsReady={prefsLoaded} prefsFailed={prefsFailed} onPrefs={savePrefs} />;
   else if (note) page = <NoteDetail sourceId={note.sourceId} versionNo={note.versionNo} place={note.place} />;
   else if (duplicating) page = <DuplicateProject key={duplicating} projectId={duplicating} meId={user.id} />;
+  else if (setupGuide) page = <ProjectSetup key={hash} projectId={setupGuide.projectId} step={setupGuide.step} meId={user.id} outside={user.outside === true} />;
   else if (project) page = <ProjectPage key={project.projectId} projectId={project.projectId} meId={user.id} tab={project.tab as ProjectView} itemId={project.itemId} prefs={prefs} prefsReady={prefsLoaded} prefsFailed={prefsFailed} onPrefs={savePrefs} />;
   else if (path === '#/projects' || parseHistoryHash(hash)) page = <Projects isAdmin={isAdmin} outside={user.outside === true} history={parseHistoryHash(hash)} hash={hash} />;
   else if (path === '#/my-tasks') page = <MyTasks hash={hash} meId={user.id} meName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} />;

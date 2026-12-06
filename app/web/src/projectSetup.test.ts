@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { askableRoles, beforePlanned, opensGuide, parseSetupHash, requestStateText, resumeStep, ROLE_BOTH, ROLE_EXPLAINED } from './projectSetup.ts';
+import { askableRoles, beforePlanned, clearSetupNotice, finishedNotice, inviteRoles, leaveSetupNotice, mayUseGuide, opensGuide, parseSetupHash, peekSetupNotice, pendingProposals, requestStateText, resumeFrom, resumeStep, setupHref, showsSetupBox, SETUP_STEPS, ROLE_BOTH, ROLE_EXPLAINED } from './projectSetup.ts';
 
 const ID = '3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e';
 
@@ -83,4 +83,69 @@ test('askableRoles: nothing for an Administrator, a Member, a sub-project, or a 
   assert.deepEqual(askableRoles({ roles: ['pm'], isAdmin: false, status: 'draft', isSubProject: true }), []);
   assert.deepEqual(askableRoles({ roles: ['pm'], isAdmin: false, status: 'closed', isSubProject: false }), []);
   assert.deepEqual(askableRoles({ roles: ['pm'], isAdmin: false, status: 'deferred', isSubProject: false }), []);
+});
+
+test('SETUP_STEPS and setupHref', () => {
+  assert.deepEqual(SETUP_STEPS.map((s) => s.name), ['Define the project', 'Assign responsibility', 'First commitments', 'Review']);
+  assert.equal(setupHref(ID, 3), `#/projects/${ID}/setup?step=3`);
+  assert.deepEqual(parseSetupHash(setupHref(ID, 4)), { projectId: ID, step: 4 });
+});
+
+test('mayUseGuide: the PM while Draft, Planned or Active', () => {
+  assert.equal(mayUseGuide({ myRoles: ['pm'], status: 'draft' }), true);
+  assert.equal(mayUseGuide({ myRoles: ['pm', 'owner'], status: 'active' }), true);
+  assert.equal(mayUseGuide({ myRoles: ['pm'], status: 'planned' }), true);
+  assert.equal(mayUseGuide({ myRoles: ['pm'], status: 'deferred' }), false);
+  assert.equal(mayUseGuide({ myRoles: ['pm'], status: 'closed' }), false);
+  assert.equal(mayUseGuide({ myRoles: ['deputy_pm'], status: 'draft' }), false);
+  assert.equal(mayUseGuide({ myRoles: [], status: 'draft' }), false);
+});
+
+test('showsSetupBox: PM, Draft, guided, not closed', () => {
+  const open = { myRoles: ['pm'] as const, status: 'draft' as const, setup: { guided: true, closed: null } };
+  assert.equal(showsSetupBox({ ...open, myRoles: ['pm'] }), true);
+  assert.equal(showsSetupBox({ ...open, myRoles: ['deputy_pm'] }), false);
+  assert.equal(showsSetupBox({ ...open, myRoles: ['pm'], status: 'planned' }), false);
+  assert.equal(showsSetupBox({ ...open, myRoles: ['pm'], setup: { guided: false, closed: null } }), false);
+  assert.equal(showsSetupBox({ ...open, myRoles: ['pm'], setup: { guided: true, closed: 'hidden' } }), false);
+  assert.equal(showsSetupBox({ ...open, myRoles: ['pm'], setup: { guided: true, closed: 'finished' } }), false);
+  assert.equal(showsSetupBox({ myRoles: ['pm'], status: 'draft' }), false);
+});
+
+test('inviteRoles: a PM invites Deputy and Member; an Administrator also Owner and Sponsor', () => {
+  assert.deepEqual(inviteRoles({ myRoles: ['pm'], isAdmin: false, status: 'draft' }), ['deputy_pm', 'member']);
+  assert.ok(inviteRoles({ myRoles: ['pm'], isAdmin: true, status: 'draft' }).includes('owner'));
+  assert.ok(inviteRoles({ myRoles: ['pm'], isAdmin: true, status: 'draft' }).includes('sponsor'));
+});
+
+test('inviteRoles: no Member on a parent; only Deputy and Member on a sub-project', () => {
+  assert.ok(!inviteRoles({ myRoles: ['pm'], isAdmin: true, status: 'draft', isParent: true }).includes('member'));
+  const sub = inviteRoles({ myRoles: ['pm'], isAdmin: true, status: 'draft', parent: { id: 'x' } });
+  assert.ok(sub.every((r) => r === 'deputy_pm' || r === 'member'));
+  assert.ok(sub.length > 0);
+});
+
+test('pendingProposals and resumeFrom', () => {
+  const ps = [{ reviewStatus: 'pending' }, { reviewStatus: 'approved' }, { reviewStatus: 'pending', importBatchId: 'b' }];
+  assert.equal(pendingProposals(ps).length, 1);
+  assert.equal(resumeFrom({ invitations: [{ status: 'declined' }, { status: 'revoked' }], roleRequests: [], proposals: [] }), 2);
+  assert.equal(resumeFrom({ invitations: [{ status: 'accepted' }], roleRequests: [], proposals: [{ reviewStatus: 'approved' }] }), 3);
+  assert.equal(resumeFrom({ invitations: [], roleRequests: [{}], proposals: [{ reviewStatus: 'pending' }] }), 4);
+});
+
+test('finishedNotice names what is missing', () => {
+  assert.equal(finishedNotice([{ label: 'An Owner or Sponsor holds a role', done: true }, { label: 'A Member holds a role', done: true }]), 'Setup finished. Nothing is missing before the project can be made Planned.');
+  assert.equal(
+    finishedNotice(beforePlanned([], [{ role: 'member', status: 'invited' }])),
+    'Setup finished. Before the project can be made Planned, it still needs an Owner or Sponsor and a Member (invited, not yet accepted) to hold a role.',
+  );
+});
+
+test('setup notice is kept for one project until cleared', () => {
+  leaveSetupNotice(ID, 'Setup finished.');
+  assert.equal(peekSetupNotice('other'), null);
+  assert.equal(peekSetupNotice(ID), 'Setup finished.');
+  assert.equal(peekSetupNotice(ID), 'Setup finished.');
+  clearSetupNotice();
+  assert.equal(peekSetupNotice(ID), null);
 });

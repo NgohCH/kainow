@@ -11,7 +11,6 @@ import {
   canManage,
   formatExpiry,
   sentExpiry,
-  manageableRoles,
   INVITATION_MEANING,
   MEMBERSHIP_MEANING,
   membershipStateLabel,
@@ -83,6 +82,7 @@ import { PEOPLE_EFFORT_NOTE, formatDays, overviewEffortLine } from '../estimate.
 import { PersonName } from '../ui/PersonName.tsx';
 import { rolesFor, secondCheckText, type PersonMark } from '../person.ts';
 import { RoleRequests, type InvitePrefill } from './RoleRequests.tsx';
+import { clearSetupNotice, inviteRoles, peekSetupNotice, resumeFrom, setupHref, showsSetupBox } from '../projectSetup.ts';
 import { OutsideInviteNotice, useAddressCheck } from '../ui/OutsideInviteNotice.tsx';
 
 /** What the address shows: a tab's key (`resources/report` sits under Resources), `run`, one run's review under Proposals, or `task`, one task's page under Work. */
@@ -125,6 +125,17 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
   const [counts, setCounts] = useState<TabCounts>(NO_COUNTS);
   // Someone who reaches a parent only through a sub-project sees its name, announcements and shared items (D144).
   const project = loaded && !isChildMemberView(loaded) ? loaded : null;
+  // Finish setup or Hide in the setup guide leaves a line for this page: shown once, with focus on the project's name (D172).
+  const titleHeading = useRef<HTMLHeadingElement>(null);
+  const shownId = project?.id;
+  useEffect(() => {
+    if (!shownId) return;
+    const text = peekSetupNotice(shownId);
+    if (!text) return;
+    clearSetupNotice();
+    setNotice(text);
+    titleHeading.current?.focus();
+  }, [shownId]);
   const status = project?.status;
   const myRoles = project?.myRoles.join(',');
   useEffect(() => {
@@ -234,7 +245,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
         </nav>
         <div className="page-header-row">
           <div className="project-title">
-            <h1>{project.name}</h1>
+            <h1 ref={titleHeading} tabIndex={-1}>{project.name}</h1>
             <StatusLabel meaning={projectMeaning(project.status)} word={STATUS_LABEL[project.status]} />
             {project.archived && <StatusLabel meaning="off" word="Archived" />}
           </div>
@@ -531,6 +542,7 @@ function Overview({ project, act, contentAllowed, onPropose }: { project: Projec
 
   return (
     <>
+      {showsSetupBox(project) && <SetupBox project={project} act={act} />}
       {!project.isParent && <OverviewGlance project={project} contentAllowed={contentAllowed} dashboard={dashboard} />}
       <section aria-labelledby="about-heading" className="box">
         <div className="settings-box-head">
@@ -1003,15 +1015,46 @@ function EditDetails({ project, act, onDone }: { project: Project; act: Act; onD
   );
 }
 
+/** For the Project Manager of a Draft made through the setup guide, until the setup is finished or hidden (D172). */
+function SetupBox({ project, act }: { project: Project; act: Act }) {
+  // Read only while the box shows: whether any proposal is waiting decides the step to resume at.
+  const [proposals, setProposals] = useState<{ reviewStatus: string; importBatchId?: string | null }[] | null>(null);
+  useEffect(() => {
+    let stale = false;
+    api.get<{ proposals: { reviewStatus: string; importBatchId?: string | null }[] }>(`/projects/${project.id}/proposals`).then(
+      (r) => !stale && setProposals(r.proposals),
+      () => !stale && setProposals([]),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [project.id]);
+  const step = resumeFrom({ invitations: project.invitations, roleRequests: project.roleRequests ?? [], proposals: proposals ?? [] });
+  async function hide() {
+    // The box goes away with its buttons: focus goes to the project's name, above the notice.
+    if (await act(() => api.post(`/projects/${project.id}/setup`, { how: 'hidden' }), 'The setup guide is hidden for this project. Nothing you saved in it was undone.')) {
+      document.querySelector<HTMLElement>('main h1')?.focus();
+    }
+  }
+  return (
+    <section aria-labelledby="setup-box-heading" className="box">
+      <h2 id="setup-box-heading" className="box-title">Set up this project</h2>
+      <p>The setup guide helps you appoint the people the project needs and file its first commitments, and says what is still missing before it can be Planned.</p>
+      <div className="decision">
+        <a href={setupHref(project.id, step)}>Continue setup</a>
+        <button type="button" onClick={() => void hide()}>Hide<span className="visually-hidden"> the setup guide</span></button>
+      </div>
+    </section>
+  );
+}
+
 const INVITATION_STATE_WORD: Record<InvitationRow['status'], string> = { invited: 'Waiting', accepted: 'Accepted', declined: 'Declined', revoked: 'Withdrawn', expired: 'Expired' };
 
 /** The project's People tab (spec 7.6): who holds which role, hand-over, Audit and Oversight access, and invitations. */
 function People({ project, act, meId }: { project: Project; act: Act; meId: string }) {
   const [prefill, setPrefill] = useState<InvitePrefill | undefined>(undefined);
   // A parent has no Members; a sub-project's Owner, Sponsor and Project Manager come from its parent (D144).
-  const invitable = manageableRoles(project.myRoles, project.isAdmin, project.status).filter((r) =>
-    project.isParent ? r !== 'member' : project.parent ? r === 'deputy_pm' || r === 'member' : true,
-  );
+  const invitable = inviteRoles(project);
   const current = project.memberships.filter((m) => m.state !== 'revoked');
   const past = project.memberships.filter((m) => m.state === 'revoked');
   const onHold = current.filter((m) => m.state === 'on_hold').length;

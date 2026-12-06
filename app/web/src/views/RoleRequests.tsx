@@ -9,8 +9,13 @@ export type InvitePrefill = { email: string; displayName: string; role: ProjectR
 
 const ROLE_WORD = { owner: 'Owner', sponsor: 'Sponsor' } as const;
 
-/** Owner and Sponsor explained, the open requests for either, and (for a PM or Deputy who cannot invite them) the ask form. */
-export function RoleRequests({ project, act, onInvite, meId }: { project: Project; act: Act; onInvite?: (p: InvitePrefill) => void; meId?: string }) {
+/**
+ * Owner and Sponsor explained, the open requests for either, and (for a PM or Deputy who cannot invite them) the ask form.
+ * `level` 3 puts it under a page's own h2 (the setup guide's step heading); its inner headings follow one level down.
+ */
+export function RoleRequests({ project, act, onInvite, meId, level = 2 }: { project: Project; act: Act; onInvite?: (p: InvitePrefill) => void; meId?: string; level?: 2 | 3 }) {
+  const H = level === 3 ? 'h3' : 'h2';
+  const Sub = level === 3 ? 'h4' : 'h3';
   const requests = project.roleRequests ?? [];
   const isPm = project.myRoles.includes('pm');
   const list = useRef<HTMLUListElement>(null);
@@ -23,7 +28,7 @@ export function RoleRequests({ project, act, onInvite, meId }: { project: Projec
   }, [requests.length]);
   return (
     <section aria-labelledby="owner-sponsor-heading" className="box">
-      <h2 id="owner-sponsor-heading" className="box-title">Owner and Sponsor</h2>
+      <H id="owner-sponsor-heading" className="box-title">Owner and Sponsor</H>
       <ul className="plain stack">
         {ROLE_EXPLAINED.map((e) => (
           <li key={e.role}>
@@ -34,7 +39,7 @@ export function RoleRequests({ project, act, onInvite, meId }: { project: Projec
       <p className="meta">{ROLE_BOTH}</p>
       {requests.length > 0 && (
         <>
-          <h3 className="box-title">Requests for an Owner or Sponsor</h3>
+          <Sub className="box-title">Requests for an Owner or Sponsor</Sub>
           <ul ref={list} className="plain stack">
             {requests.map((r) => (
               <RequestItem
@@ -49,7 +54,7 @@ export function RoleRequests({ project, act, onInvite, meId }: { project: Projec
           </ul>
         </>
       )}
-      <AskForRole project={project} act={act} onRaised={() => { raisedAt.current = requests.length; }} />
+      <AskForRole project={project} act={act} level={level} onRaised={() => { raisedAt.current = requests.length; }} />
     </section>
   );
 }
@@ -80,7 +85,8 @@ function RequestItem({ r, act, canInvite, canWithdraw, onInvite }: { r: RoleRequ
 }
 
 /** The form a Project Manager or Deputy uses to ask the Administrators (or the Owner) for an Owner or Sponsor. Nothing when they cannot. */
-export function AskForRole({ project, act, onRaised }: { project: Project; act: Act; onRaised?: () => void }) {
+export function AskForRole({ project, act, onRaised, level = 2 }: { project: Project; act: Act; onRaised?: () => void; level?: 2 | 3 }) {
+  const Sub = level === 3 ? 'h4' : 'h3';
   const roles = askableRoles({ roles: project.myRoles, isAdmin: project.isAdmin, status: project.status, isSubProject: !!project.parent });
   const [role, setRole] = useState<'owner' | 'sponsor'>(roles[0] ?? 'owner');
   const [name, setName] = useState('');
@@ -103,7 +109,7 @@ export function AskForRole({ project, act, onRaised }: { project: Project; act: 
   }
   return (
     <form className="stack" onSubmit={submit} aria-label="Ask for an Owner or Sponsor">
-      <h3 className="box-title">Ask for an Owner or Sponsor</h3>
+      <Sub className="box-title">Ask for an Owner or Sponsor</Sub>
       <div className="grid-2">
         <label>
           Role
