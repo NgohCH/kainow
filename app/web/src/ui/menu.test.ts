@@ -197,3 +197,11 @@ test('at 375 px the person button keeps its size, so the top bar does not scroll
   assert.ok(rule, 'styles.css has a .person-menu rule');
   assert.match(rule[1], /flex: none/);
 });
+
+test('Contracts shows in Organisation only when the register is on for the person, and marks its pages', () => {
+  assert.deepEqual(texts(member, 'Organisation'), ['My AI use']);
+  assert.deepEqual(texts({ ...member, hasContracts: true }, 'Organisation'), ['Contracts', 'My AI use']);
+  assert.equal(sideMenuGroups({ ...member, hasContracts: true, outside: true }).some((g) => g.heading === 'Organisation'), false);
+  assert.equal(currentMenuHref('#/contracts?view=expiring'), '#/contracts');
+  assert.equal(currentMenuHref('#/contracts/0190aaaa-0000-7000-8000-000000000001'), '#/contracts');
+});

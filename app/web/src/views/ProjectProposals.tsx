@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { ProposalPrefill } from '../contracts.ts';
 import { api } from '../api.ts';
 import { formatWhen } from '../format.ts';
 import { type SourceAddress, sourceHref } from '../proposalLinks.ts';
@@ -40,6 +41,8 @@ export function ProjectProposals({
   people,
   meId,
   focusId,
+  prefill,
+  onPrefillUsed,
 }: {
   projectId: string;
   canPropose: boolean;
@@ -47,6 +50,8 @@ export function ProjectProposals({
   people: Person[];
   meId: string;
   focusId?: string;
+  prefill?: ProposalPrefill | null;
+  onPrefillUsed?: () => void;
 }) {
   const [runs, setRuns] = useState<ProposalRun[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -86,7 +91,7 @@ export function ProjectProposals({
         )}
       </section>
       <ImportBatches projectId={projectId} people={people} />
-      <HumanProposals projectId={projectId} canPropose={canPropose} canReview={canReview} people={people} meId={meId} focusId={focusId} />
+      <HumanProposals projectId={projectId} canPropose={canPropose} canReview={canReview} people={people} meId={meId} focusId={focusId} prefill={prefill} onPrefillUsed={onPrefillUsed} />
     </>
   );
 }

@@ -70,7 +70,8 @@ export type ProjectAction =
   | 'resource.edit'
   | 'finance.record'
   | 'finance.propose'
-  | 'finance.settings';
+  | 'finance.settings'
+  | 'contract.settings';
 
 interface MatrixRow {
   roles: ReadonlyArray<ProjectRole | 'participant'>;
@@ -321,6 +322,12 @@ export const PROJECT_MATRIX: Readonly<Record<ProjectAction, MatrixRow>> = {
     roles: ['pm', 'owner', 'sponsor'],
     states: OPEN,
     refusal: "Only the Project Manager, the Owner or a Sponsor can change the project's finance settings, and not while the project is Deferred or Closed.",
+  },
+  // A project's "Contract management" setting, its link requests and their withdrawal (contract register D169, §12, §15).
+  'contract.settings': {
+    roles: ['pm', 'deputy_pm'],
+    states: OPEN,
+    refusal: "Only the Project Manager or a Deputy can change the project's contract management, and not while the project is Deferred or Closed.",
   },
   'proposal.review': {
     roles: ['owner', 'sponsor'],

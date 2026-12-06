@@ -7,6 +7,7 @@ import { ConflictException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import { writeAudit } from '../audit/audit';
 import { uuidv7 } from '../common/uuid7';
+import { onProjectClosed } from '../contracts/project-contract';
 import { closureReadiness } from './rules';
 
 type Db = Pool | PoolClient;
@@ -206,4 +207,6 @@ export async function finaliseClosure(c: PoolClient, projectId: string, actorId:
   }
   await writeAudit(c, { at, action: 'closure.finalised', actorUserId: actorId, subjectType: 'project', subjectId: projectId, detail: { applied } });
   await endDelegation(c, projectId, actorId, at, 'closed');
+  // A project that is a prerequisite for a contract: the contract's owner is told (contract register §12).
+  await onProjectClosed(c, projectId, at);
 }

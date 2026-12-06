@@ -192,6 +192,48 @@ describe('changing the mark and unlinking', { skip: SKIP_NO_DB }, () => {
     assert.match((await mark(adminId, true)).body.message, /Enterprise Administrator/);
   });
 
+  test('contract roles block a change to outside: owner or PIC of an open contract, PIC of an open obligation, a contract access group', async () => {
+    const [own, pic, obPic, member, done] = await Promise.all(['own', 'cpic', 'obpic', 'grp', 'done'].map((n) => seedUser(t.pool, `${n}@example.org`)));
+    const cat = uuidv7();
+    await t.pool.query(`INSERT INTO contract_categories (id, name, created_by, created_at) VALUES ($1, 'Software', $2, now())`, [cat, adminId]);
+    const contract = async (ownerId: string, picId: string, status: string) => {
+      const id = uuidv7();
+      await t.pool.query(
+        `INSERT INTO contracts (id, number, title, category_id, counterparty, owner_id, pic_id, term_kind, start_on, status, created_by, created_at, updated_at)
+         VALUES ($1, nextval('contract_number_seq'), 'Cloud ERP licence', $2, 'Vendor A', $3, $4, 'open', '2026-01-01', $5, $6, now(), now())`,
+        [id, cat, ownerId, picId, status, adminId],
+      );
+      return id;
+    };
+    const obligation = async (contractId: string, picId: string, status: string) =>
+      t.pool.query(
+        `INSERT INTO contract_obligations (id, contract_id, type, title, due_on, pic_id, series_id, status, created_by, created_at) VALUES ($1, $2, 'review', 'Review', '2027-01-01', $3, $1, $4, $5, now())`,
+        [uuidv7(), contractId, picId, status, adminId],
+      );
+    const first = await contract(own, pic, 'active'); // C-0001
+    await obligation(first, obPic, 'open');
+    await obligation(first, done, 'done');
+    await contract(done, done, 'closed'); // C-0002: closed, so it does not count
+    await contract(own, own, 'draft'); // C-0003
+    const group = uuidv7();
+    await t.pool.query(`INSERT INTO contract_groups (id, name, created_by, created_at) VALUES ($1, 'Legal', $2, now())`, [group, adminId]);
+    await t.pool.query(`INSERT INTO contract_group_members (id, group_id, user_id, added_by, added_at) VALUES ($1, $2, $3, $4, now())`, [uuidv7(), group, member, adminId]);
+
+    const refusal = async (id: string) => {
+      const r = await mark(id, true);
+      assert.equal(r.status, 409, JSON.stringify(r.body));
+      return r.body.message as string;
+    };
+    assert.equal(await refusal(own), 'This person holds roles that external partners cannot hold: owner of contract C-0001, owner and PIC of contract C-0003.');
+    assert.match(await refusal(pic), /cannot hold: PIC of contract C-0001\.$/);
+    assert.match(await refusal(obPic), /cannot hold: PIC of contract C-0001\.$/);
+    assert.match(await refusal(member), /cannot hold: member of contract access group Legal\.$/);
+    for (const id of [own, pic, obPic, member]) assert.equal((await t.pool.query(`SELECT outside FROM users WHERE id = $1`, [id])).rows[0].outside, false);
+    // A closed contract, a done obligation and a removed membership no longer count.
+    await t.pool.query(`INSERT INTO contract_group_members (id, group_id, user_id, added_by, added_at, removed_by, removed_at) VALUES ($1, $2, $3, $4, now(), $4, now())`, [uuidv7(), group, done, adminId]);
+    assert.deepEqual((await mark(done, true)).body, { outside: true });
+  });
+
   test('an expired but not revoked role still blocks a change to outside', async () => {
     const p = await seedUser(t.pool, 'lapsed@example.org');
     await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on, expires_on) VALUES ($1, $2, $3, 'owner', '2026-10-01', '2026-10-05')`, [uuidv7(), projectId, p]);

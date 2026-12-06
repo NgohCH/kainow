@@ -5,7 +5,7 @@ import type { EmailDispatcher } from '../email/dispatcher';
 import type { Sweep } from '../notifications/sweep';
 import { SKIP_NO_DB, testDatabaseUrl } from '../testing/db';
 import { QUEUES, startQueues } from './queues';
-import { SERIES_DAILY_FAILED, registerSchedules, seriesDailyHandler } from './schedules';
+import { CONTRACTS_DAILY_FAILED, SERIES_DAILY_FAILED, contractsDailyHandler, registerSchedules, seriesDailyHandler } from './schedules';
 
 const SCHEMA = 'pgboss_test';
 
@@ -283,4 +283,46 @@ test('protective mode: the repeating tasks handler does nothing at all; resumed,
   const failing = seriesDailyHandler({ daily: async () => { throw new Error('boom'); } }, async () => false, (m) => logs.push(m));
   await failing();
   assert.deepEqual(logs, [SERIES_DAILY_FAILED]);
+});
+
+test('the contract reminders run daily at 08:45 UTC+8, once, never retried; a failure is logged with a fixed message', { skip: SKIP_NO_DB }, async () => {
+  const logs: string[] = [];
+  let runs = 0;
+  const contracts = {
+    daily: async () => {
+      runs++;
+      throw new Error('postgres://user:hunter2@db.example.org refused');
+    },
+  };
+  const boss = await startQueues(testDatabaseUrl() as string, SCHEMA, { schedule: true });
+  await registerSchedules(boss, { sweep: { runIfDue: async () => true } as unknown as Sweep, dispatcher: { dispatchDue: async () => ({}) } as unknown as EmailDispatcher, contracts, log: (m) => logs.push(m) });
+  try {
+    const daily = (await boss.getSchedules()).find((x) => x.name === QUEUES.contractsDaily);
+    assert.equal(daily?.cron, '45 8 * * *');
+    assert.equal(daily?.timezone, 'Asia/Kuala_Lumpur');
+    const opts = (daily as { options?: { expireInSeconds?: number; retryLimit?: number } } | undefined)?.options;
+    assert.deepEqual([opts?.expireInSeconds, opts?.retryLimit], [4 * 60 * 60, 0]);
+    await boss.unschedule(QUEUES.contractsDaily, 'tick');
+    await boss.send(QUEUES.contractsDaily, {});
+    await until(() => runs >= 1 && logs.length >= 1);
+    assert.deepEqual(logs, ['The daily contract reminders failed; they will run again tomorrow.']);
+    assert.ok(!logs.join(' ').includes('hunter2'));
+  } finally {
+    await boss.stop({ graceful: true, timeout: 5000 });
+  }
+});
+
+test('protective mode: the contract reminders handler does nothing at all; resumed, it runs', async () => {
+  let on = true;
+  let runs = 0;
+  const logs: string[] = [];
+  const handler = contractsDailyHandler({ daily: async () => void runs++ }, async () => on, (m) => logs.push(m));
+  await handler();
+  assert.equal(runs, 0, 'skipped whole while protective mode is on');
+  on = false;
+  await handler();
+  assert.equal(runs, 1);
+  const failing = contractsDailyHandler({ daily: async () => { throw new Error('boom'); } }, async () => false, (m) => logs.push(m));
+  await failing();
+  assert.deepEqual(logs, [CONTRACTS_DAILY_FAILED]);
 });

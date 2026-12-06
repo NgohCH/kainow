@@ -24,6 +24,8 @@ export const QUEUES = {
   sharedItemsOutbox: 'shared_items.outbox',
   /** The daily repeating-task run at 02:45 UTC+8 (D163): makes the copies due, and notes closed import windows. */
   seriesDaily: 'series.daily',
+  /** The daily contract run at 08:45 UTC+8 (D167): status changes, reminders and the "Contracts" emails. */
+  contractsDaily: 'contracts.daily',
 } as const;
 
 export const BOSS_SCHEMA = 'pgboss';
@@ -64,7 +66,7 @@ export async function startQueues(
     if (
       name === QUEUES.sweep || name === QUEUES.email || name === QUEUES.quarantine ||
       name === QUEUES.storage || name === QUEUES.storageOutbox || name === QUEUES.storageDaily || name === QUEUES.releaseCheck ||
-      name === QUEUES.sharedItems || name === QUEUES.sharedItemsOutbox || name === QUEUES.seriesDaily
+      name === QUEUES.sharedItems || name === QUEUES.sharedItemsOutbox || name === QUEUES.seriesDaily || name === QUEUES.contractsDaily
     ) await boss.createQueue(name, { policy: 'stately' });
     else await boss.createQueue(name);
   }

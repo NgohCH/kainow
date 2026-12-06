@@ -33,6 +33,11 @@ export interface ScheduleDeps {
    * are not made up for, and the next run records them as skipped.
    */
   series?: { daily(): Promise<unknown> };
+  /**
+   * The daily contract run (D167) at 08:45 UTC+8: status changes, reminders and the "Contracts" emails. Skipped whole in
+   * protective mode; the next run catches up (design §22.3).
+   */
+  contracts?: { daily(): Promise<unknown> };
   /** Fixed messages only; never an error object or message. */
   log?: (message: string) => void;
 }
@@ -51,21 +56,34 @@ export const RELEASE_CHECK_FAILED = 'The daily release check failed; it will run
 export const SERIES_DAILY_FAILED = 'The daily run of repeating tasks failed; it will run again tomorrow.';
 /** 02:45 in UTC+8, the time the repeating tasks' copies are made (spec §8). */
 const DAILY_0245 = '45 2 * * *';
+export const CONTRACTS_DAILY_FAILED = 'The daily contract reminders failed; they will run again tomorrow.';
+/** 08:45 in UTC+8, the time the contract reminders go (design §10). */
+const DAILY_0845 = '45 8 * * *';
 export const OPS_SWEEP_FAILED = 'The operations checks failed; they will run again on the next tick.';
+
+/** A daily job's handler: nothing at all in protective mode, else one run; a failure is logged with a fixed message. */
+function dailyHandler(job: { daily(): Promise<unknown> }, protective: () => Promise<boolean>, log: (m: string) => void, failed: string): () => Promise<void> {
+  return async () => {
+    if (await protective()) return;
+    try {
+      await job.daily();
+    } catch {
+      log(failed);
+    }
+  };
+}
 
 /**
  * The handler of the daily repeating-task job: nothing at all in protective mode, else one run; a failure is logged with a
  * fixed message and never retried the same day.
  */
 export function seriesDailyHandler(series: { daily(): Promise<unknown> }, protective: () => Promise<boolean>, log: (m: string) => void): () => Promise<void> {
-  return async () => {
-    if (await protective()) return;
-    try {
-      await series.daily();
-    } catch {
-      log(SERIES_DAILY_FAILED);
-    }
-  };
+  return dailyHandler(series, protective, log, SERIES_DAILY_FAILED);
+}
+
+/** The handler of the daily contract job: as the repeating tasks' (nothing in protective mode, never retried that day). */
+export function contractsDailyHandler(contracts: { daily(): Promise<unknown> }, protective: () => Promise<boolean>, log: (m: string) => void): () => Promise<void> {
+  return dailyHandler(contracts, protective, log, CONTRACTS_DAILY_FAILED);
 }
 
 /**
@@ -150,6 +168,11 @@ export async function registerSchedules(boss: PgBoss, deps: ScheduleDeps): Promi
   if (series) {
     await boss.schedule(QUEUES.seriesDaily, DAILY_0245, null, { key: 'tick', singletonKey: 'tick', tz: UTC8, expireInSeconds: 4 * 60 * 60, retryLimit: 0 });
     await boss.work(QUEUES.seriesDaily, { localConcurrency: 1 }, seriesDailyHandler(series, protective, log));
+  }
+  const contracts = deps.contracts;
+  if (contracts) {
+    await boss.schedule(QUEUES.contractsDaily, DAILY_0845, null, { key: 'tick', singletonKey: 'tick', tz: UTC8, expireInSeconds: 4 * 60 * 60, retryLimit: 0 });
+    await boss.work(QUEUES.contractsDaily, { localConcurrency: 1 }, contractsDailyHandler(contracts, protective, log));
   }
   const releaseCheck = deps.releaseCheck;
   if (releaseCheck) {
