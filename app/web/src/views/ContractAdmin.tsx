@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import {
   type ContractAdminEvent, type ContractAdminView, type ContractCategory, type ContractGroup, type ContractLevel, type ContractScope,
@@ -314,9 +314,23 @@ export function ContractAdmin() {
   }, []);
 
   const done = (n: string) => {
+    if (open !== null) saved.current = true;
     setNotice(n);
     load();
   };
+  // When a form closes, the button that opened it is often gone or moved: focus the status line instead, so keyboard and
+  // screen-reader users land on the outcome rather than at the top of the page (as on the contract page).
+  const status = useRef<HTMLParagraphElement>(null);
+  const saved = useRef(false);
+  const wasOpen = useRef<string | null>(null);
+  useEffect(() => {
+    if (wasOpen.current !== null && open === null) {
+      if (!saved.current) setNotice('Nothing was changed.');
+      status.current?.focus();
+    }
+    saved.current = false;
+    wasOpen.current = open;
+  }, [open]);
   const names = useMemo(() => {
     const cats = new Map((data?.categories ?? []).map((c) => [c.id, c.name]));
     const groups = new Map((data?.groups ?? []).map((g) => [g.id, g.name]));
@@ -359,7 +373,7 @@ export function ContractAdmin() {
     <main className="page">
       <PageHeader {...header} />
       {error && <p role="alert" className="error">{error}</p>}
-      <p role="status" className="ok">{notice}</p>
+      <p ref={status} tabIndex={-1} role="status" className="ok">{notice}</p>
       <Categories cats={data.categories} open={open} setOpen={setOpen} done={done} />
       <section aria-labelledby="ca-groups" className="stack">
         <h2 id="ca-groups">Groups</h2>

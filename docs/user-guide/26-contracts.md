@@ -84,12 +84,12 @@ A new contract is a **Draft**. Drafts send no reminders. If a draft never goes a
 
 ## Signing, and conditions
 
+For a conditional contract, a handler first adds each condition as an obligation of type **Condition**, while it is still a draft. Kainow does not let a conditional contract be marked signed until it has at least one condition: "Add the conditions before marking it signed."
+
 When the contract is signed, choose **Mark signed** and give the **Signed on** date.
 
-- A conditional contract becomes **Pending conditions**.
+- A conditional contract becomes **Pending conditions**. When the last condition is marked Done or Waived, the contract becomes **Active** and the owner is told.
 - Any other contract becomes **Active**. If its start date is still ahead, the page says "Starts 1 Mar 2027". Its reminders run from the signing.
-
-For a conditional contract, a handler adds each condition as an obligation of type **Condition**. When the last one is marked Done or Waived, the contract becomes **Active** and the owner is told.
 
 ## Obligations
 
@@ -170,7 +170,7 @@ A contract may be named by many projects. A project names at most one.
 
 **Linking.**
 
-- A **handler** links a contract from the contract page (**Link a project**), by choosing the project from a list of active projects, or from the project's own Contract section. Their list holds only contracts they handle. If the project's Contract management was Not required, linking sets it to Required, and the project's history shows the handler did it.
+- A **handler** links a contract from the contract page (**Link a project**), by choosing the project from a list of open projects (Planned, Active or Deferred), or from the project's own Contract section. Their list holds only contracts they handle. If the project's Contract management was Not required, linking sets it to Required, and the project's history shows the handler did it.
 - A **Project Manager or Deputy** who is not a handler enters the contract's number or reference and chooses **Request link**. The answer is always the same: "Link requested". Kainow does not say whether such a contract exists. If it does, the handlers of its category are told, and can confirm or decline. If it does not, the request stays as "Link requested" and the Project Manager may withdraw it. After 30 days it reads "Not found yet: check the reference with your contract team". A contract made later with that reference does not pick up an old request; request again.
 - A handler or the Project Manager can unlink it, with a reason.
 
@@ -198,6 +198,9 @@ You manage the structure, not the contracts. You see no contract unless a group 
 
 > **Kainow says:** "That category is retired. Restore it first."\
 > **Why:** a retired category cannot be used for a new contract or a new right until the Administrator restores it.
+
+> **Kainow says:** "Add the conditions before marking it signed."\
+> **Why:** a conditional contract waits in Pending conditions until its conditions are met, so it needs at least one Condition obligation before it is signed.
 
 > **Kainow says:** "Give a reason for the change (up to 1,000 characters)."\
 > **Why:** the change you are making is recorded, and it needs a reason.
