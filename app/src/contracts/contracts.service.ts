@@ -16,8 +16,11 @@ import { todayUtc8 } from '../projects/membership';
 import { loadResourceSettings } from '../resources/settings.service';
 import { handles, loadViewer, type Viewer, visibilityFor, type Visibility } from './access';
 import { isUuid } from './admin.service';
+import { type ContractEvent, makeRenewalDecision, type RenewalDecisionSource, writeContractEvent } from './events';
+
+export { currentTermStart } from './events';
 import { writeContractNotice } from './notices';
-import { addDays, contractNo, isDate, nextOccurrence, readRepeat, renewalDecisionDue, type Repeat } from './rules';
+import { addDays, contractNo, isDate, nextOccurrence, readRepeat, type Repeat } from './rules';
 import { requireRegisterOn } from './settings';
 
 export const NOT_FOUND = 'Not found.';
@@ -212,65 +215,6 @@ function readObligation(src: Record<string, unknown>, base: Partial<ObligationFi
   if (repeat && type === 'condition') throw new BadRequestException("A condition can't repeat.");
   if (repeat?.end && 'until' in repeat.end && repeat.end.until < dueOn) throw new BadRequestException('Choose an end date on or after the due date.');
   return { type: type as ObligationFields['type'], title, dueOn, picId, amount: amt, currency: currency as string | null, repeat };
-}
-
-/**
- * The start of the contract's current term: `contracts.start_on` for term 1, otherwise the start of its term row.
- * Automatic renewal uses `renewedEnd(currentTermStart, contracts.end_on)`.
- */
-export async function currentTermStart(c: Pool | PoolClient, contractId: string): Promise<string | null> {
-  const r = (await c.query<{ start: string }>(
-    `SELECT CASE WHEN k.term_no = 1 THEN k.start_on::text ELSE coalesce(t.start_on::text, k.start_on::text) END AS start
-       FROM contracts k LEFT JOIN contract_terms t ON t.contract_id = k.id AND t.term_no = k.term_no
-      WHERE k.id = $1`,
-    [contractId],
-  )).rows[0];
-  return r?.start ?? null;
-}
-
-export interface ContractEvent {
-  contractId: string;
-  obligationId?: string | null;
-  kind: string;
-  actorId: string | null;
-  reason?: string | null;
-  detail?: unknown;
-}
-
-/** One row of the contract's append-only history. */
-export async function writeContractEvent(c: PoolClient, at: Date, e: ContractEvent): Promise<void> {
-  await c.query(
-    `INSERT INTO contract_events (id, contract_id, obligation_id, kind, actor_id, at, reason, detail) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [uuidv7(at.getTime()), e.contractId, e.obligationId ?? null, e.kind, e.actorId, at, e.reason ?? null, e.detail === undefined ? null : JSON.stringify(e.detail)],
-  );
-}
-
-export interface RenewalDecisionSource {
-  id: string;
-  termKind: string;
-  renewal: string | null;
-  noticeDays: number | null;
-  endOn: string | null;
-  picId: string;
-}
-
-/**
- * The Kainow-made Renewal decision (design §9), for a fixed period renewed by decision or with a notice period. Used
- * at signing, at a renewal and at an automatic renewal (the daily job).
- */
-export async function makeRenewalDecision(c: PoolClient, at: Date, row: RenewalDecisionSource, termNo: number): Promise<void> {
-  if (row.termKind !== 'fixed' || row.endOn === null || !(row.renewal === 'decision' || row.noticeDays !== null)) return;
-  const id = uuidv7(at.getTime());
-  // A due date already past (signed or renewed late) is due today.
-  const due = renewalDecisionDue(row.endOn, row.noticeDays);
-  const today = todayUtc8(at);
-  const dueOn = due < today ? today : due;
-  await c.query(
-    `INSERT INTO contract_obligations (id, contract_id, type, title, due_on, pic_id, series_id, occurrence_no, auto, term_no, status, created_by, created_at)
-     VALUES ($1, $2, 'renewal_decision', 'Renewal decision', $3, $4, $1, 1, true, $5, 'open', NULL, $6)`,
-    [id, row.id, dueOn, row.picId, termNo, at],
-  );
-  await writeContractEvent(c, at, { contractId: row.id, obligationId: id, kind: 'obligation_added', actorId: null, detail: { type: 'renewal_decision', dueOn, auto: true, termNo } });
 }
 
 @Injectable()

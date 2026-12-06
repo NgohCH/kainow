@@ -1,9 +1,11 @@
 /**
  * Nobody left in charge (D167, design §10): when an account is disabled, each contract (not Closed or Withdrawn) where
  * the person was the owner or PIC, or the PIC of an open obligation, needs someone new. The category's handlers are
- * told; when it has no active handler, the Enterprise Administrators are. Nothing while the register is Off.
+ * told (a bell notice and an email each); when it has no active handler, the Enterprise Administrators are. Nothing
+ * while the register is Off.
  */
 import type { PoolClient } from 'pg';
+import { writeOutbox } from '../email/outbox';
 import { notifyAdmins } from '../ops/notify';
 import { handleHolders, writeContractNotice } from './notices';
 import { contractNo } from './rules';
@@ -13,8 +15,8 @@ import { loadContractSettings } from './settings';
 export const needsText = (number: number, owner: boolean, pic: boolean): string =>
   `${contractNo(number)} needs a new ${owner && pic ? 'owner and PIC' : owner ? 'owner' : 'PIC'}`;
 
-/** Runs inside `disableAccount`'s transaction, after the account is marked disabled. */
-export async function onContractPersonDisabled(c: PoolClient, userId: string, now: Date): Promise<void> {
+/** Runs inside `disableAccount`'s transaction, after the account is marked disabled; `appUrl` is the emails' link base. */
+export async function onContractPersonDisabled(c: PoolClient, userId: string, now: Date, appUrl: string): Promise<void> {
   if (!(await loadContractSettings(c)).enabled) return;
   const { rows } = await c.query<{ id: string; number: number; categoryId: string; owner: boolean; pic: boolean }>(
     `SELECT k.id, k.number, k.category_id AS "categoryId", k.owner_id = $1 AS owner,
@@ -32,8 +34,26 @@ export async function onContractPersonDisabled(c: PoolClient, userId: string, no
       await notifyAdmins(c, { kind: 'contract_needs_person', summary, link: `#/contracts/${k.id}`, now, urgent: true, except: userId });
       continue;
     }
+    const emails = new Map(
+      (await c.query<{ id: string; email: string | null }>(`SELECT id, email FROM users WHERE id = ANY($1::uuid[])`, [handlers])).rows.map((r) => [r.id, r.email]),
+    );
     for (const h of handlers) {
       await writeContractNotice(c, { userId: h, kind: 'contract_reminder', urgent: false, summary, contractId: k.id, obligationId: null }, now);
+      const email = emails.get(h);
+      if (!email) continue;
+      await writeOutbox(c, {
+        toUserId: h,
+        toAddress: email,
+        subject: summary,
+        body: `${summary}
+
+${appUrl}/#/contracts/${k.id}`,
+        kind: 'contract_needs_person',
+        projectId: null,
+        initiatedBy: 'system',
+        relevance: { kind: 'none', scope: 'account' },
+        now,
+      });
     }
   }
 }

@@ -5,6 +5,7 @@
  */
 import { NotFoundException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
+import type { Db } from '../email/letterhead';
 
 export interface ContractSettings {
   enabled: boolean;
@@ -49,7 +50,7 @@ export function validateContractSettings(v: unknown): { ok: true; value: Contrac
 }
 
 /** The settings in force; the defaults when the row is missing. `lock` takes the row FOR UPDATE (inside a transaction). */
-export async function loadContractSettings(db: Pool | PoolClient, lock = false): Promise<ContractSettings> {
+export async function loadContractSettings(db: Db, lock = false): Promise<ContractSettings> {
   const { rows } = await db.query(
     `SELECT enabled, obligation_days AS "obligationDays", notice_days AS "noticeDays", expiring_days AS "expiringDays",
             overdue_handler_days AS "overdueHandlerDays"

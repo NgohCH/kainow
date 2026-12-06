@@ -98,6 +98,12 @@ describe('contracts when a person leaves (database)', { skip: SKIP_NO_DB }, () =
     await disable(pic);
     assert.deepEqual(await noticesOf('contract_reminder'), [{ user_id: handler, summary: `${c.no} needs a new PIC`, link: `#/contracts/${c.id}` }]);
     assert.deepEqual(await noticesOf('contract_needs_person'), []);
+    const mails = (await pool.query(`SELECT to_user_id, subject, text_body, relevance FROM email_outbox WHERE kind = 'contract_needs_person'`)).rows;
+    assert.equal(mails.length, 1, 'one email per handler');
+    assert.equal(mails[0].to_user_id, handler);
+    assert.equal(mails[0].subject, `${c.no} needs a new PIC`);
+    assert.ok(mails[0].text_body.includes(`https://kainow.example.org/#/contracts/${c.id}`));
+    assert.deepEqual(mails[0].relevance, { kind: 'none', scope: 'account' });
   });
 
   test('a disabled owner: "needs a new owner"; an obligation PIC: "needs a new PIC"', async () => {

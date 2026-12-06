@@ -162,7 +162,7 @@ describe('contract daily reminders (database)', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(await keys(), { [`ob:${ob}:due:1`]: true, [`ob:${ob}:due:30`]: true, [`ob:${ob}:due:7`]: true });
   });
 
-  test('obligation overdue: the day after, then every 7 days, urgent; handlers from the C137th day, with their own key', async () => {
+  test('obligation overdue: the day after, then every 7 days, urgent; handlers from the C137th day, then every 7 days on their own cycle', async () => {
     const c = await addContract();
     const ob = await addObligation(c.id, '2026-12-01');
     await run('2026-12-02');
@@ -180,7 +180,12 @@ describe('contract daily reminders (database)', { skip: SKIP_NO_DB }, () => {
       `${c.no} Cloud ERP licence: Stamp duty overdue by 1 day (due 1 Dec 2026)`,
       `${c.no} Cloud ERP licence: Stamp duty overdue by 8 days (due 1 Dec 2026)`,
     ]);
-    assert.equal((await summariesFor(handler)).length, 2);
+    assert.equal((await summariesFor(handler)).length, 1, 'handlers are not told again the next day');
+    await run('2026-12-14'); // 13 days
+    assert.equal((await summariesFor(handler)).length, 1);
+    await run('2026-12-15'); // 14 days: 7 days after the handlers were first told
+    assert.deepEqual((await summariesFor(handler))[1], `${c.no} Cloud ERP licence: Stamp duty overdue by 14 days (due 1 Dec 2026)`);
+    assert.equal((await summariesFor(owner)).length, 2, 'the owner is on the 1-day cycle: told on days 1 and 8, next on day 15');
     assert.deepEqual(Object.keys(await keys()), [`ob:${ob}:overdue:0`, `ob:${ob}:overdue:0:h`, `ob:${ob}:overdue:1`, `ob:${ob}:overdue:1:h`]);
     assert.deepEqual(await summariesFor(reader), [], 'Read holders are not told');
   });
@@ -210,7 +215,10 @@ describe('contract daily reminders (database)', { skip: SKIP_NO_DB }, () => {
   });
 
   test('the day after the end date: a non-renewing contract becomes Expired; an automatic one gets a new term', async () => {
-    const lapsing = await addContract({ title: 'Courier service', startOn: '2025-12-02', endOn: '2026-12-01', renewal: 'none' });
+    const lapsing = await addContract({ title: 'Courier service', startOn: '2025-12-02', endOn: '2026-12-01', renewal: 'none', noticeDays: 30 });
+    const lapsingDecision = await addObligation(lapsing.id, '2026-11-01', { title: 'Renewal decision', type: 'renewal_decision', picId: pic });
+    await pool.query(`UPDATE contract_obligations SET auto = true, term_no = 1 WHERE id = $1`, [lapsingDecision]);
+    const stillOwed = await addObligation(lapsing.id, '2026-12-20', { title: 'Final payment', type: 'payment' });
     const auto = await addContract({ title: 'Support plan', startOn: '2025-12-02', endOn: '2026-12-01', renewal: 'auto', noticeDays: 30 });
     const oldDecision = await addObligation(auto.id, '2026-11-01', { title: 'Renewal decision', type: 'renewal_decision', picId: pic });
     await pool.query(`UPDATE contract_obligations SET auto = true, term_no = 1 WHERE id = $1`, [oldDecision]);
@@ -220,8 +228,11 @@ describe('contract daily reminders (database)', { skip: SKIP_NO_DB }, () => {
     await run('2026-12-02');
     const l = (await pool.query(`SELECT status, term_no FROM contracts WHERE id = $1`, [lapsing.id])).rows[0];
     assert.deepEqual(l, { status: 'expired', term_no: 1 });
-    const lEvents = (await pool.query(`SELECT kind, actor_id FROM contract_events WHERE contract_id = $1 ORDER BY seq`, [lapsing.id])).rows;
-    assert.deepEqual(lEvents, [{ kind: 'expired', actor_id: null }]);
+    const lEvents = (await pool.query(`SELECT kind, actor_id, reason FROM contract_events WHERE contract_id = $1 ORDER BY seq`, [lapsing.id])).rows;
+    assert.deepEqual(lEvents, [{ kind: 'expired', actor_id: null, reason: null }, { kind: 'obligation_cancelled', actor_id: null, reason: 'The contract expired' }]);
+    const lObs = (await pool.query(`SELECT id, status, reason FROM contract_obligations WHERE contract_id = $1`, [lapsing.id])).rows;
+    assert.deepEqual(lObs.find((o) => o.id === lapsingDecision), { id: lapsingDecision, status: 'cancelled', reason: 'The contract expired' });
+    assert.equal(lObs.find((o) => o.id === stillOwed)?.status, 'open', 'other obligations stay owed');
     for (const u of [owner, pic, handler]) {
       assert.ok((await summariesFor(u)).includes(`${lapsing.no} Courier service: ended on 1 Dec 2026, now Expired`), u);
     }
@@ -345,6 +356,31 @@ describe('contract daily reminders (database)', { skip: SKIP_NO_DB }, () => {
     assert.equal(await stillRelevant(pool, handlerItem, on('2026-12-03')), false);
     await pool.query(`UPDATE contracts SET status = 'closed' WHERE id = $1`, [c.id]);
     assert.equal(await stillRelevant(pool, contractItem, on('2026-12-03')), false);
+  });
+
+  test('a key whose recipients are all gone is recorded as not sent', async () => {
+    const auto = await addContract({ title: 'Support plan', endOn: '2027-03-01', renewal: 'auto' });
+    await pool.query(`UPDATE users SET status = 'disabled' WHERE id = ANY($1::uuid[])`, [[owner, pic]]);
+    await run('2026-12-01');
+    assert.deepEqual(await notices(), []);
+    assert.equal((await keys())[`c:${auto.id}:autorenew:1:90`], false);
+  });
+
+  test('a contract that fails is skipped and the Administrators are told its number; the others still go', async () => {
+    const broken = await addContract({ title: 'Broken row' });
+    const brokenOb = await addObligation(broken.id, '2026-12-08');
+    const fine = await addContract({ title: 'Cleaning' });
+    await addObligation(fine.id, '2026-12-08');
+    // A deliberately broken row: writing this obligation's reminder key fails.
+    await pool.query(`CREATE FUNCTION test_break_key() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+                        IF NEW.key LIKE 'ob:${brokenOb}:%' THEN RAISE EXCEPTION 'broken'; END IF; RETURN NEW; END $$`);
+    await pool.query(`CREATE TRIGGER test_break_key BEFORE INSERT ON contract_notice_keys FOR EACH ROW EXECUTE FUNCTION test_break_key()`);
+    const result = await run('2026-12-01');
+    assert.deepEqual(await summariesFor(obPic), [`${fine.no} Cleaning: Stamp duty due in 7 days (8 Dec 2026)`]);
+    assert.equal(result.notices, 2);
+    const failed = (await pool.query(`SELECT user_id, summary, urgent FROM notifications WHERE kind = 'contract_daily_failed'`)).rows;
+    assert.deepEqual(failed, [{ user_id: admin, summary: `Some contracts could not be checked today: ${broken.no}`, urgent: true }]);
+    assert.ok(!Object.keys(await keys()).some((k) => k.includes(brokenOb)));
   });
 
   test('a disabled or outside owner gets nothing', async () => {

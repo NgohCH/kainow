@@ -64,7 +64,7 @@ export async function disableAccount(
     }
   }
   // Their open contracts and obligations need someone new: the handlers (or Administrators) are told (D167).
-  await onContractPersonDisabled(c, id, now);
+  await onContractPersonDisabled(c, id, now, appUrl);
   // A disabled account keeps no SharePoint access Kainow gave it (spec 5.5).
   await queueUserSharing(c, id, 'urgent');
   await writeAudit(c, { at: now, action: 'user.disabled', actorUserId, subjectType: 'user', subjectId: id, detail: { heldProjects: held.length, ...detail } });

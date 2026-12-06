@@ -6,7 +6,7 @@
  * - The owner and the PIC always see their contract in full; an obligation's PIC sees the summary.
  * - The Enterprise Administrator has no access of their own: only their groups count.
  */
-import type { Pool, PoolClient } from 'pg';
+import type { Db } from '../email/letterhead';
 
 export type Level = 'read' | 'handle';
 
@@ -79,7 +79,7 @@ export function visibilityFor(v: Viewer, c: ContractPeople): Visibility {
  * partners, even if a group still lists them (design §7: "Account disabled" stays listed, but holds nothing).
  * Retired categories stay covered, so their existing contracts are still shown.
  */
-export async function loadViewer(db: Pool | PoolClient, userId: string): Promise<Viewer> {
+export async function loadViewer(db: Db, userId: string): Promise<Viewer> {
   const user = await db.query<{ status: string; outside: boolean }>(`SELECT status, outside FROM users WHERE id = $1`, [userId]);
   const row = user.rows[0];
   const active = row?.status === 'active';

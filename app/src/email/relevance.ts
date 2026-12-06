@@ -1,4 +1,3 @@
-import type { Pool } from 'pg';
 import { loadViewer, visibilityFor } from '../contracts/access';
 import { loadContractSettings } from '../contracts/settings';
 import { liveRecordSql, unheldRecordSql } from '../history/deleted-sql';
@@ -91,7 +90,7 @@ export async function stillRelevant(db: Db, r: Relevance, now: Date = new Date()
       return m.rows.length > 0;
     }
     case 'contracts':
-      return contractsStillRelevant(db as Pool, r);
+      return contractsStillRelevant(db, r);
     case 'invitation': {
       const i = (await db.query(`SELECT 1 FROM invitations WHERE id = $1 AND status = 'invited' AND expires_at > $2`, [r.invitationId, now])).rows[0];
       return !!i;
@@ -101,7 +100,7 @@ export async function stillRelevant(db: Db, r: Relevance, now: Date = new Date()
 
 const CONTRACT_GONE = new Set(['draft', 'closed', 'withdrawn']);
 
-async function contractsStillRelevant(db: Pool, r: Extract<Relevance, { kind: 'contracts' }>): Promise<boolean> {
+async function contractsStillRelevant(db: Db, r: Extract<Relevance, { kind: 'contracts' }>): Promise<boolean> {
   if (!(await loadContractSettings(db)).enabled) return false;
   const viewer = await loadViewer(db, r.userId);
   if (!viewer.active || viewer.outside) return false;
