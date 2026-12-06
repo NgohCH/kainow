@@ -47,6 +47,14 @@ export class ProjectsController {
     return this.projects.edit(who(req), id, body(b));
   }
 
+  /** { how: 'finished' | 'hidden' } — the Project Manager closes the setup guide (D172). */
+  @Post(':id/setup')
+  @AnySignedInUser()
+  @HttpCode(200)
+  setup(@Param('id') id: string, @Body() b: unknown, @Req() req: HttpRequest) {
+    return this.projects.closeSetup(who(req), id, body(b));
+  }
+
   /** { to, reason?, outcome?, stage? } */
   @Post(':id/transition')
   @AnySignedInUser()

@@ -218,6 +218,9 @@ export class ProjectsService {
   async create(user: AuthUser, input: Record<string, unknown>) {
     if (input.isParent !== undefined && typeof input.isParent !== 'boolean') throw new BadRequestException('Say whether the project is a parent of sub-projects.');
     const isParent = input.isParent === true;
+    if (input.guided !== undefined && typeof input.guided !== 'boolean') throw new BadRequestException('Say whether the project is created through the setup guide.');
+    const guided = input.guided === true;
+    if (guided && isParent) throw new BadRequestException('The setup guide is for projects that are not parents of sub-projects.');
     const at = this.now();
     const client = await this.pool.connect();
     let id: string;
@@ -230,7 +233,7 @@ export class ProjectsService {
       const stages = (
         await client.query<{ name: string; substages: string[] }>(`SELECT name, substages FROM stage_template_stages WHERE template_id = $1 ORDER BY position, id`, [templateId])
       ).rows;
-      id = await this.insertNew(client, user, at, { details: d, stages, stageTemplateId: templateId, first, isParent });
+      id = await this.insertNew(client, user, at, { details: d, stages, stageTemplateId: templateId, first, isParent, guided });
       // Its "Contract management" setting (contract register D169); nothing while the register is Off.
       await initProjectContract(client, id, null, input.contract, user.id, at);
       await client.query('COMMIT');
@@ -288,6 +291,8 @@ export class ProjectsService {
       copiedFromId?: string;
       /** A parent of sub-projects (D144). */
       isParent?: boolean;
+      /** Created through the setup guide (D172). */
+      guided?: boolean;
       /** The parent of a new sub-project (D144). */
       parentId?: string;
     },
@@ -295,9 +300,9 @@ export class ProjectsService {
     const id = uuidv7(at.getTime());
     const d = p.details;
     await c.query(
-      `INSERT INTO projects (id, name, purpose, owning_department_id, planned_end, status, created_by, created_at, stage_template_id, copied_from_id, is_parent, parent_id)
-       VALUES ($1, $2, $3, $4, $5, 'draft', $6, $7, $8, $9, $10, $11)`,
-      [id, d.name, d.purpose, d.owningDepartmentId, d.plannedEnd, user.id, at, p.stageTemplateId, p.copiedFromId ?? null, p.isParent === true, p.parentId ?? null],
+      `INSERT INTO projects (id, name, purpose, owning_department_id, planned_end, status, created_by, created_at, stage_template_id, copied_from_id, is_parent, parent_id, setup_guided)
+       VALUES ($1, $2, $3, $4, $5, 'draft', $6, $7, $8, $9, $10, $11, $12)`,
+      [id, d.name, d.purpose, d.owningDepartmentId, d.plannedEnd, user.id, at, p.stageTemplateId, p.copiedFromId ?? null, p.isParent === true, p.parentId ?? null, p.guided === true],
     );
     for (const dep of d.contributingDepartmentIds) {
       await c.query(`INSERT INTO project_departments (project_id, department_id) VALUES ($1, $2)`, [id, dep]);
@@ -318,7 +323,7 @@ export class ProjectsService {
       at, action: 'project.created', actorUserId: user.id, subjectType: 'project', subjectId: id,
       detail: {
         first: p.first, stageTemplateId: p.stageTemplateId, ...(p.copiedFromId ? { copiedFromId: p.copiedFromId } : {}),
-        ...(p.isParent ? { isParent: true } : {}), ...(p.parentId ? { parentId: p.parentId } : {}),
+        ...(p.isParent ? { isParent: true } : {}), ...(p.guided ? { guided: true } : {}), ...(p.parentId ? { parentId: p.parentId } : {}),
       },
     });
     return id;
@@ -393,7 +398,9 @@ export class ProjectsService {
     }
     projects.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     const mayCreateProject = await this.mayCreate(user);
-    if (user.role !== 'enterprise_administrator') return { projects, mayCreateProject };
+    // Ever a Project Manager, in any project, revoked or expired included (D172): the setup guide's first offer.
+    const hasBeenProjectManager = (await this.pool.query(`SELECT EXISTS (SELECT 1 FROM memberships WHERE user_id = $1 AND role = 'pm') AS e`, [user.id])).rows[0].e as boolean;
+    if (user.role !== 'enterprise_administrator') return { projects, mayCreateProject, hasBeenProjectManager };
     const { rows } = await this.pool.query(
       `SELECT p.id, p.name, p.status, d.name AS "owningDepartment",
               COALESCE(json_agg(json_build_object(
@@ -416,7 +423,7 @@ export class ProjectsService {
         .map((m) => ({ displayName: m.displayName, outside: m.outside, outsideDomain: m.outsideDomain, role: m.role, state: membershipState(m, today) }))
         .filter((m) => m.state === 'active' || m.state === 'scheduled'),
     }));
-    return { projects, all, mayCreateProject };
+    return { projects, all, mayCreateProject, hasBeenProjectManager };
   }
 
   /**
@@ -481,7 +488,8 @@ export class ProjectsService {
                 p.created_at AS "createdAt", p.copied_from_id AS "copiedFromId", json_build_object('id', d.id, 'name', d.name) AS "owningDepartment",
                 CASE WHEN t.id IS NULL THEN NULL ELSE json_build_object('id', t.id, 'name', t.name) END AS "stageTemplate",
                 p.is_parent AS "isParent", CASE WHEN pp.id IS NULL THEN NULL ELSE json_build_object('id', pp.id, 'name', pp.name) END AS parent,
-                (SELECT count(*)::int FROM projects s WHERE s.parent_id = p.id) AS "subProjectCount"
+                (SELECT count(*)::int FROM projects s WHERE s.parent_id = p.id) AS "subProjectCount",
+                json_build_object('guided', p.setup_guided, 'closed', p.setup_closed_how) AS setup
            FROM projects p JOIN departments d ON d.id = p.owning_department_id LEFT JOIN stage_templates t ON t.id = p.stage_template_id
            LEFT JOIN projects pp ON pp.id = p.parent_id
           WHERE p.id = $1`,
@@ -695,6 +703,33 @@ export class ProjectsService {
       client.release();
     }
     return this.detail(user, id);
+  }
+
+  /** { how: 'finished' | 'hidden' }: the Project Manager closes the setup guide for good; the first close stands (D172). */
+  async closeSetup(user: AuthUser, id: string, input: Record<string, unknown>) {
+    const at = this.now();
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const ctx = await this.access.authorize(user, 'project.view', id, client, true);
+      if (!ctx.roles.includes('pm')) throw new ForbiddenException('Only the Project Manager can finish or hide the setup.');
+      if (input.how !== 'finished' && input.how !== 'hidden') throw new BadRequestException('Say whether the setup is finished or hidden.');
+      const done = await client.query(
+        `UPDATE projects SET setup_closed_at = $2, setup_closed_by = $3, setup_closed_how = $4 WHERE id = $1 AND setup_closed_at IS NULL`,
+        [id, at, user.id, input.how],
+      );
+      if (done.rowCount === 1) {
+        await writeAudit(client, { at, action: 'project.setup.closed', actorUserId: user.id, subjectType: 'project', subjectId: id, detail: { how: input.how } });
+      }
+      const row = (await client.query(`SELECT setup_guided AS guided, setup_closed_how AS closed FROM projects WHERE id = $1`, [id])).rows[0];
+      await client.query('COMMIT');
+      return { setup: { guided: row.guided as boolean, closed: row.closed as 'finished' | 'hidden' | null } };
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   async transition(user: AuthUser, id: string, input: Record<string, unknown>) {
