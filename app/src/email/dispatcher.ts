@@ -7,7 +7,7 @@ import { todayUtc8 } from '../projects/membership';
 import type { Db } from './letterhead';
 import { noticeEmail } from './notice';
 import { writeOutbox } from './outbox';
-import { isConsolidated, stillRelevant, type EligibilityScope, type EmailRelevance } from './relevance';
+import { isConsolidated, stillRelevant, type ConsolidatedRelevance, type EligibilityScope, type EmailRelevance } from './relevance';
 import { classify, type MailTransport, type OutgoingEmail, type StoredAttachment } from './transport';
 
 /** Minutes after the first failure for the first, second and third retry (an initial attempt plus three: four in all). */
@@ -256,8 +256,8 @@ export class EmailDispatcher {
   private async writeReplacement(
     db: PoolClient,
     r: OutboxRow,
-    rel: Extract<EmailRelevance, { items: unknown }>,
-    keep: Extract<EmailRelevance, { items: unknown }>['items'],
+    rel: ConsolidatedRelevance,
+    keep: ConsolidatedRelevance['items'],
     now: Date,
   ): Promise<void> {
     const notice = noticeEmail(

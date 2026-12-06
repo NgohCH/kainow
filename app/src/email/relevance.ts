@@ -1,3 +1,6 @@
+import type { Pool } from 'pg';
+import { loadViewer, visibilityFor } from '../contracts/access';
+import { loadContractSettings } from '../contracts/settings';
 import { liveRecordSql, unheldRecordSql } from '../history/deleted-sql';
 import { mentionReaderSql } from '../discussion/mentions-sql';
 import { todayUtc8 } from '../projects/membership';
@@ -16,6 +19,12 @@ export type Relevance =
   | { kind: 'invitation'; invitationId: string }
   /** A mention (D164): the message is still visible and unheld, and the person mentioned still reads it. */
   | { kind: 'message'; messageId: string; userId: string }
+  /**
+   * A "Contracts" email (design §22.2): the register is On, the person is Active and not an external partner, and at
+   * least one listed item is still open (the contract not Draft, Closed or Withdrawn; the obligation, if any, Open)
+   * and still visible to them.
+   */
+  | { kind: 'contracts'; userId: string; items: Array<{ contractId: string; obligationId: string | null }> }
   | { kind: 'none' };
 
 /**
@@ -35,7 +44,8 @@ export type SingleRelevance = Relevance & { scope?: EligibilityScope };
 
 export type EmailRelevance = SingleRelevance | ConsolidatedRelevance;
 
-export const isConsolidated = (r: EmailRelevance): r is ConsolidatedRelevance => 'items' in r;
+/** A consolidated email has items and no kind (a "Contracts" email has items too, but is one kind). */
+export const isConsolidated = (r: EmailRelevance): r is ConsolidatedRelevance => 'items' in r && !('kind' in r);
 
 /**
  * Whether the thing an email is about is still as it was when the email was composed (`now`: the attempt time).
@@ -80,9 +90,35 @@ export async function stillRelevant(db: Db, r: Relevance, now: Date = new Date()
       );
       return m.rows.length > 0;
     }
+    case 'contracts':
+      return contractsStillRelevant(db as Pool, r);
     case 'invitation': {
       const i = (await db.query(`SELECT 1 FROM invitations WHERE id = $1 AND status = 'invited' AND expires_at > $2`, [r.invitationId, now])).rows[0];
       return !!i;
     }
   }
+}
+
+const CONTRACT_GONE = new Set(['draft', 'closed', 'withdrawn']);
+
+async function contractsStillRelevant(db: Pool, r: Extract<Relevance, { kind: 'contracts' }>): Promise<boolean> {
+  if (!(await loadContractSettings(db)).enabled) return false;
+  const viewer = await loadViewer(db, r.userId);
+  if (!viewer.active || viewer.outside) return false;
+  for (const item of r.items) {
+    const k = (
+      await db.query<{ status: string; categoryId: string; ownerId: string; picId: string }>(
+        `SELECT status, category_id AS "categoryId", owner_id AS "ownerId", pic_id AS "picId" FROM contracts WHERE id = $1`,
+        [item.contractId],
+      )
+    ).rows[0];
+    if (!k || CONTRACT_GONE.has(k.status)) continue;
+    if (item.obligationId !== null) {
+      const o = (await db.query<{ status: string }>(`SELECT status FROM contract_obligations WHERE id = $1 AND contract_id = $2`, [item.obligationId, item.contractId])).rows[0];
+      if (o?.status !== 'open') continue;
+    }
+    const pics = (await db.query<{ picId: string }>(`SELECT DISTINCT pic_id AS "picId" FROM contract_obligations WHERE contract_id = $1`, [item.contractId])).rows;
+    if (visibilityFor(viewer, { categoryId: k.categoryId, ownerId: k.ownerId, picId: k.picId, obligationPicIds: pics.map((p) => p.picId) })) return true;
+  }
+  return false;
 }

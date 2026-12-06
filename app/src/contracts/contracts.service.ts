@@ -228,6 +228,51 @@ export async function currentTermStart(c: Pool | PoolClient, contractId: string)
   return r?.start ?? null;
 }
 
+export interface ContractEvent {
+  contractId: string;
+  obligationId?: string | null;
+  kind: string;
+  actorId: string | null;
+  reason?: string | null;
+  detail?: unknown;
+}
+
+/** One row of the contract's append-only history. */
+export async function writeContractEvent(c: PoolClient, at: Date, e: ContractEvent): Promise<void> {
+  await c.query(
+    `INSERT INTO contract_events (id, contract_id, obligation_id, kind, actor_id, at, reason, detail) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [uuidv7(at.getTime()), e.contractId, e.obligationId ?? null, e.kind, e.actorId, at, e.reason ?? null, e.detail === undefined ? null : JSON.stringify(e.detail)],
+  );
+}
+
+export interface RenewalDecisionSource {
+  id: string;
+  termKind: string;
+  renewal: string | null;
+  noticeDays: number | null;
+  endOn: string | null;
+  picId: string;
+}
+
+/**
+ * The Kainow-made Renewal decision (design §9), for a fixed period renewed by decision or with a notice period. Used
+ * at signing, at a renewal and at an automatic renewal (the daily job).
+ */
+export async function makeRenewalDecision(c: PoolClient, at: Date, row: RenewalDecisionSource, termNo: number): Promise<void> {
+  if (row.termKind !== 'fixed' || row.endOn === null || !(row.renewal === 'decision' || row.noticeDays !== null)) return;
+  const id = uuidv7(at.getTime());
+  // A due date already past (signed or renewed late) is due today.
+  const due = renewalDecisionDue(row.endOn, row.noticeDays);
+  const today = todayUtc8(at);
+  const dueOn = due < today ? today : due;
+  await c.query(
+    `INSERT INTO contract_obligations (id, contract_id, type, title, due_on, pic_id, series_id, occurrence_no, auto, term_no, status, created_by, created_at)
+     VALUES ($1, $2, 'renewal_decision', 'Renewal decision', $3, $4, $1, 1, true, $5, 'open', NULL, $6)`,
+    [id, row.id, dueOn, row.picId, termNo, at],
+  );
+  await writeContractEvent(c, at, { contractId: row.id, obligationId: id, kind: 'obligation_added', actorId: null, detail: { type: 'renewal_decision', dueOn, auto: true, termNo } });
+}
+
 @Injectable()
 export class ContractsService {
   constructor(
@@ -253,15 +298,8 @@ export class ContractsService {
     }
   }
 
-  private async event(
-    c: PoolClient,
-    at: Date,
-    e: { contractId: string; obligationId?: string | null; kind: string; actorId: string | null; reason?: string | null; detail?: unknown },
-  ) {
-    await c.query(
-      `INSERT INTO contract_events (id, contract_id, obligation_id, kind, actor_id, at, reason, detail) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [uuidv7(at.getTime()), e.contractId, e.obligationId ?? null, e.kind, e.actorId, at, e.reason ?? null, e.detail === undefined ? null : JSON.stringify(e.detail)],
-    );
+  private async event(c: PoolClient, at: Date, e: ContractEvent) {
+    await writeContractEvent(c, at, e);
   }
 
   /** The contract, locked, and what this viewer sees of it; 404 for a missing contract or one the viewer can't see. */
@@ -331,20 +369,8 @@ export class ContractsService {
     if (row.status === 'closed' || row.status === 'withdrawn') throw new ConflictException(CLOSED);
   }
 
-  /** The Kainow-made Renewal decision (design §9), for a fixed period renewed by decision or with a notice period. */
-  private async makeRenewalDecision(c: PoolClient, at: Date, row: Pick<ContractRow, 'id' | 'termKind' | 'renewal' | 'noticeDays' | 'endOn' | 'picId'>, termNo: number) {
-    if (row.termKind !== 'fixed' || row.endOn === null || !(row.renewal === 'decision' || row.noticeDays !== null)) return;
-    const id = uuidv7(at.getTime());
-    // A due date already past (signed or renewed late) is due today.
-    const due = renewalDecisionDue(row.endOn, row.noticeDays);
-    const today = todayUtc8(at);
-    const dueOn = due < today ? today : due;
-    await c.query(
-      `INSERT INTO contract_obligations (id, contract_id, type, title, due_on, pic_id, series_id, occurrence_no, auto, term_no, status, created_by, created_at)
-       VALUES ($1, $2, 'renewal_decision', 'Renewal decision', $3, $4, $1, 1, true, $5, 'open', NULL, $6)`,
-      [id, row.id, dueOn, row.picId, termNo, at],
-    );
-    await this.event(c, at, { contractId: row.id, obligationId: id, kind: 'obligation_added', actorId: null, detail: { type: 'renewal_decision', dueOn, auto: true, termNo } });
+  private async makeRenewalDecision(c: PoolClient, at: Date, row: RenewalDecisionSource, termNo: number) {
+    await makeRenewalDecision(c, at, row, termNo);
   }
 
   /** Cancels the open Kainow-made Renewal decision(s), and with `conditions` the open conditions too, with a reason. */

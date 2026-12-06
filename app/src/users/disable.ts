@@ -5,6 +5,7 @@
  */
 import type { PoolClient } from 'pg';
 import { writeAudit } from '../audit/audit';
+import { onContractPersonDisabled } from '../contracts/leaving';
 import { holdAlertEmail } from '../email/messages';
 import { writeOutbox } from '../email/outbox';
 import { alertRecipients, holdMembershipsOf } from '../projects/holds';
@@ -62,6 +63,8 @@ export async function disableAccount(
       alerted += 1;
     }
   }
+  // Their open contracts and obligations need someone new: the handlers (or Administrators) are told (D167).
+  await onContractPersonDisabled(c, id, now);
   // A disabled account keeps no SharePoint access Kainow gave it (spec 5.5).
   await queueUserSharing(c, id, 'urgent');
   await writeAudit(c, { at: now, action: 'user.disabled', actorUserId, subjectType: 'user', subjectId: id, detail: { heldProjects: held.length, ...detail } });
