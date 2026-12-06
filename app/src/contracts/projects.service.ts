@@ -12,8 +12,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import type { Pool, PoolClient } from 'pg';
 import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
 import { readReason } from '../common/reason';
-import { UUID } from '../common/uuid7';
-import { uuidv7 } from '../common/uuid7';
+import { UUID, uuidv7 } from '../common/uuid7';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { PG_POOL } from '../db/database.module';
 import { refuseSecrets } from '../discussion/messages';
@@ -21,10 +20,11 @@ import { writeOutbox } from '../email/outbox';
 import { type ProjectContext, ProjectAccess, canReadContent } from '../projects/access.service';
 import { decide } from '../projects/matrix';
 import { loadResourceSettings } from '../resources/settings.service';
-import { handles, loadViewer, type Viewer, visibilityFor } from './access';
+import { handles, loadViewer, type Viewer } from './access';
+import { writeContractEvent } from './events';
 import { HANDLER_ONLY, NOT_FOUND } from './contracts.service';
-import { writeContractNotice } from './notices';
-import { CONTRACT_SETTING, categoryHandlers, projectContractRequired, writeLinkEvent, writeProjectContractNotice, writeProjectContractSetting } from './project-contract';
+import { handleHolders, writeContractNotice } from './notices';
+import { CONTRACT_SETTING, contractVisibility, projectContractRequired, writeProjectContractNotice, writeProjectContractSetting } from './project-contract';
 import { contractNo } from './rules';
 import { requireRegisterOn } from './settings';
 
@@ -73,6 +73,10 @@ export interface ProjectContractSummary {
 export interface ProjectContractView {
   required: boolean;
   mayEdit: boolean;
+  /** A live link of the project's own, the project not Closed, and the viewer its PM or a handler of the contract's category. */
+  mayUnlink: boolean;
+  /** No live link of its own, the project not Closed, and the viewer handles at least one contract still open to linking. */
+  mayLink: boolean;
   section: null | { inherited: boolean; relation: Relation; contract: ProjectContractSummary };
   request: null | { id: string; reference: string; relation: Relation; requestedAt: Date; notFoundYet: boolean };
 }
@@ -157,7 +161,20 @@ export class ProjectContractService {
     const required = await projectContractRequired(this.pool, projectId);
     const mayEdit = decide({ action: 'contract.settings', roles: ctx.roles, status: ctx.project.status }).allowed;
     // The Administrator without a role or grant reads no project content, so no contract either.
-    if (!canReadContent(ctx)) return { required, mayEdit: false, section: null, request: null };
+    if (!canReadContent(ctx)) return { required, mayEdit: false, mayUnlink: false, mayLink: false, section: null, request: null };
+
+    // What this viewer may do with the project's own link (the buttons the page shows; each route checks again).
+    const own = (await this.pool.query<{ categoryId: string }>(
+      `SELECT k.category_id AS "categoryId" FROM contract_project_links l JOIN contracts k ON k.id = l.contract_id
+        WHERE l.project_id = $1 AND l.unlinked_at IS NULL`,
+      [projectId],
+    )).rows[0];
+    const notClosed = ctx.project.status !== 'closed';
+    const mayUnlink = !!own && notClosed && (ctx.roles.includes('pm') || handles(viewer, own.categoryId));
+    const handled = this.handledIds(viewer);
+    const mayLink =
+      !own && notClosed && handled.length > 0 &&
+      ((await this.pool.query(`SELECT 1 FROM contracts WHERE category_id = ANY($1::uuid[]) AND status NOT IN ('closed', 'withdrawn') LIMIT 1`, [handled])).rowCount ?? 0) > 0;
 
     let section: ProjectContractView['section'] = null;
     if (required) {
@@ -181,7 +198,7 @@ export class ProjectContractService {
       [projectId, this.now(), NOT_FOUND_YET_DAYS],
     )).rows[0];
     const request = open ? { id: open.id, reference: open.reference, relation: open.relation, requestedAt: open.requestedAt, notFoundYet: open.notFoundYet === true } : null;
-    return { required, mayEdit, section, request };
+    return { required, mayEdit, mayUnlink, mayLink, section, request };
   }
 
   /** The summary of §22.1, read live, with the next open obligation's title and date only. */
@@ -200,8 +217,7 @@ export class ProjectContractService {
         WHERE k.id = $1`,
       [contractId],
     )).rows[0];
-    const pics = (await this.pool.query<{ picId: string }>(`SELECT DISTINCT pic_id AS "picId" FROM contract_obligations WHERE contract_id = $1`, [contractId])).rows;
-    const vis = visibilityFor(viewer, { categoryId: k.categoryId, ownerId: k.ownerId, picId: k.picId, obligationPicIds: pics.map((p) => p.picId) });
+    const vis = await contractVisibility(this.pool, viewer, k);
     return {
       id: k.id,
       number: contractNo(k.number),
@@ -267,9 +283,11 @@ export class ProjectContractService {
         [id, projectId, reference, relation, match?.id ?? null, user.id, at],
       );
       if (!match) return;
-      await writeLinkEvent(c, at, { contractId: match.id, kind: 'link_requested', actorId: user.id, detail: { projectId, requestId: id, relation } });
+      await writeContractEvent(c, at, { contractId: match.id, kind: 'link_requested', actorId: user.id, detail: { projectId, requestId: id, relation } });
       const summary = `Link requested: ${await this.projectName(c, projectId)} asks to link ${contractNo(match.number)} ${match.title}`;
-      for (const h of await categoryHandlers(c, match.categoryId)) {
+      const holders = await handleHolders(c, match.categoryId);
+      const emails = (await c.query<{ id: string; email: string }>(`SELECT id, email FROM users WHERE id = ANY($1::uuid[]) ORDER BY id`, [holders])).rows;
+      for (const h of emails) {
         await writeContractNotice(c, { userId: h.id, kind: 'contract_reminder', urgent: false, summary, contractId: match.id, obligationId: null }, at);
         if (!h.email) continue;
         await writeOutbox(c, {
@@ -281,7 +299,8 @@ export class ProjectContractService {
           projectId: null,
           initiatedBy: 'person',
           initiatedByUser: user.id,
-          relevance: { kind: 'none', scope: 'account' },
+          // Dropped when sent if the request is no longer open, the register is Off, or the person no longer handles it.
+          relevance: { kind: 'contract_link_request', requestId: id, userId: h.id, scope: 'account' },
           now: at,
         });
       }
@@ -325,8 +344,7 @@ export class ProjectContractService {
       const isPm = !!ctx && ctx.roles.includes('pm');
       let isHandler = false;
       if (link) {
-        const pics = (await c.query<{ picId: string }>(`SELECT DISTINCT pic_id AS "picId" FROM contract_obligations WHERE contract_id = $1`, [link.contractId])).rows;
-        const vis = visibilityFor(viewer, { categoryId: link.categoryId, ownerId: link.ownerId, picId: link.picId, obligationPicIds: pics.map((p) => p.picId) });
+        const vis = await contractVisibility(c, viewer, { id: link.contractId, categoryId: link.categoryId, ownerId: link.ownerId, picId: link.picId });
         isHandler = vis?.kind === 'full' && handles(viewer, link.categoryId);
       }
       if (!isPm && !isHandler) {
@@ -338,7 +356,7 @@ export class ProjectContractService {
       if (status === 'closed') throw new ConflictException(CLOSED_PROJECT);
       const reason = readReason(obj(body).reason, 'a reason', { refusal: REASON });
       await c.query(`UPDATE contract_project_links SET unlinked_by = $2, unlinked_at = $3, unlink_reason = $4 WHERE id = $1`, [link.id, user.id, at, reason]);
-      await writeLinkEvent(c, at, { contractId: link.contractId, kind: 'unlinked', actorId: user.id, reason, detail: { projectId, relation: link.relation } });
+      await writeContractEvent(c, at, { contractId: link.contractId, kind: 'unlinked', actorId: user.id, reason, detail: { projectId, relation: link.relation } });
       return { status: 'unlinked' as const };
     });
   }
@@ -353,8 +371,7 @@ export class ProjectContractService {
       [contractId],
     )).rows[0];
     if (!k) throw new NotFoundException(NOT_FOUND);
-    const pics = (await c.query<{ picId: string }>(`SELECT DISTINCT pic_id AS "picId" FROM contract_obligations WHERE contract_id = $1`, [contractId])).rows;
-    const vis = visibilityFor(viewer, { categoryId: k.categoryId, ownerId: k.ownerId, picId: k.picId, obligationPicIds: pics.map((p) => p.picId) });
+    const vis = await contractVisibility(c, viewer, k);
     if (vis?.kind !== 'full') throw new NotFoundException(NOT_FOUND);
     if (!handles(viewer, k.categoryId)) throw new ForbiddenException(HANDLER_ONLY);
     return k;
@@ -385,12 +402,12 @@ export class ProjectContractService {
       await c.query(`UPDATE contract_link_requests SET status = $2, decided_by = $3, decided_at = $4, reason = $5 WHERE id = $1`, [
         open.id, same ? 'confirmed' : 'declined', actorId, at, same ? null : OTHER_LINKED,
       ]);
-      if (same) await writeLinkEvent(c, at, { contractId: k.id, kind: 'link_confirmed', actorId, detail: { projectId, requestId: open.id, relation } });
+      if (same) await writeContractEvent(c, at, { contractId: k.id, kind: 'link_confirmed', actorId, detail: { projectId, requestId: open.id, relation } });
     }
     if (!(await projectContractRequired(c, projectId, true))) {
       await writeProjectContractSetting(c, projectId, false, true, actorId, `Linked to ${contractNo(k.number)}`, at);
     }
-    await writeLinkEvent(c, at, { contractId: k.id, kind: 'linked', actorId, detail: { projectId, relation } });
+    await writeContractEvent(c, at, { contractId: k.id, kind: 'linked', actorId, detail: { projectId, relation } });
     return id;
   }
 
@@ -428,7 +445,7 @@ export class ProjectContractService {
       const { r, k } = await this.openRequest(c, viewer, requestId);
       if (k.status === 'closed' || k.status === 'withdrawn') throw new ConflictException(CLOSED_CONTRACT);
       await c.query(`UPDATE contract_link_requests SET status = 'confirmed', decided_by = $2, decided_at = $3 WHERE id = $1`, [r.id, user.id, at]);
-      await writeLinkEvent(c, at, { contractId: k.id, kind: 'link_confirmed', actorId: user.id, detail: { projectId: r.projectId, requestId: r.id, relation: r.relation } });
+      await writeContractEvent(c, at, { contractId: k.id, kind: 'link_confirmed', actorId: user.id, detail: { projectId: r.projectId, requestId: r.id, relation: r.relation } });
       return { id: await this.linkProject(c, at, user.id, k, r.projectId, r.relation) };
     });
   }
@@ -440,7 +457,7 @@ export class ProjectContractService {
       const { r, k } = await this.openRequest(c, viewer, requestId);
       const reason = readReason(obj(body).reason, 'a reason', { refusal: REASON });
       await c.query(`UPDATE contract_link_requests SET status = 'declined', decided_by = $2, decided_at = $3, reason = $4 WHERE id = $1`, [r.id, user.id, at, reason]);
-      await writeLinkEvent(c, at, { contractId: k.id, kind: 'link_declined', actorId: user.id, reason, detail: { projectId: r.projectId, requestId: r.id } });
+      await writeContractEvent(c, at, { contractId: k.id, kind: 'link_declined', actorId: user.id, reason, detail: { projectId: r.projectId, requestId: r.id } });
       const requester = (await c.query(`SELECT 1 FROM users WHERE id = $1 AND status = 'active' AND NOT outside`, [r.requestedBy])).rowCount;
       if (requester) {
         const name = await this.projectName(c, r.projectId);
@@ -488,12 +505,12 @@ export class ProjectContractService {
   async lookups(user: AuthUser) {
     const viewer = await this.reader(user);
     const ids = this.handledIds(viewer);
-    const categories = ids.length
-      ? (await this.pool.query<{ id: string; name: string; financial: boolean }>(
-          `SELECT id, name, financial FROM contract_categories WHERE id = ANY($1::uuid[]) AND status = 'active' ORDER BY lower(name), id`,
-          [ids],
-        )).rows
-      : [];
+    // Only handlers create or edit contracts: nobody else gets the lists.
+    if (ids.length === 0) return { categories: [], people: [], departments: [], currencies: [] as string[] };
+    const categories = (await this.pool.query<{ id: string; name: string; financial: boolean }>(
+      `SELECT id, name, financial FROM contract_categories WHERE id = ANY($1::uuid[]) AND status = 'active' ORDER BY lower(name), id`,
+      [ids],
+    )).rows;
     const people = (await this.pool.query<Named>(`SELECT id, display_name AS name FROM users WHERE status = 'active' AND NOT outside ORDER BY lower(display_name), id`)).rows;
     const departments = (await this.pool.query<Named>(`SELECT id, name FROM departments WHERE status = 'active' ORDER BY lower(name), id`)).rows;
     const { enabledCurrencies } = await loadResourceSettings(this.pool);

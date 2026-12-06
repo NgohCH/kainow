@@ -1,4 +1,4 @@
-import { loadViewer, visibilityFor } from '../contracts/access';
+import { handles, loadViewer, visibilityFor } from '../contracts/access';
 import { loadContractSettings } from '../contracts/settings';
 import { liveRecordSql, unheldRecordSql } from '../history/deleted-sql';
 import { mentionReaderSql } from '../discussion/mentions-sql';
@@ -24,6 +24,11 @@ export type Relevance =
    * and still visible to them.
    */
   | { kind: 'contracts'; userId: string; items: Array<{ contractId: string; obligationId: string | null }> }
+  /**
+   * A link request told to a handler (contract register §12, §22.5): the register is On, the request is still open, and
+   * the person is Active, not an external partner, and still handles the matched contract's category.
+   */
+  | { kind: 'contract_link_request'; requestId: string; userId: string }
   | { kind: 'none' };
 
 /**
@@ -91,6 +96,8 @@ export async function stillRelevant(db: Db, r: Relevance, now: Date = new Date()
     }
     case 'contracts':
       return contractsStillRelevant(db, r);
+    case 'contract_link_request':
+      return linkRequestStillRelevant(db, r);
     case 'invitation': {
       const i = (await db.query(`SELECT 1 FROM invitations WHERE id = $1 AND status = 'invited' AND expires_at > $2`, [r.invitationId, now])).rows[0];
       return !!i;
@@ -120,4 +127,17 @@ async function contractsStillRelevant(db: Db, r: Extract<Relevance, { kind: 'con
     if (visibilityFor(viewer, { categoryId: k.categoryId, ownerId: k.ownerId, picId: k.picId, obligationPicIds: pics.map((p) => p.picId) })) return true;
   }
   return false;
+}
+
+async function linkRequestStillRelevant(db: Db, r: Extract<Relevance, { kind: 'contract_link_request' }>): Promise<boolean> {
+  if (!(await loadContractSettings(db)).enabled) return false;
+  const q = (
+    await db.query<{ categoryId: string }>(
+      `SELECT k.category_id AS "categoryId" FROM contract_link_requests q JOIN contracts k ON k.id = q.contract_id WHERE q.id = $1 AND q.status = 'open'`,
+      [r.requestId],
+    )
+  ).rows[0];
+  if (!q) return false;
+  const viewer = await loadViewer(db, r.userId);
+  return viewer.active && !viewer.outside && handles(viewer, q.categoryId);
 }

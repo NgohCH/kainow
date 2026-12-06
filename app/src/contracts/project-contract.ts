@@ -6,6 +6,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import { uuidv7 } from '../common/uuid7';
+import { type Viewer, type Visibility, visibilityFor } from './access';
 import { writeContractNotice } from './notices';
 import { contractNo } from './rules';
 import { loadContractSettings } from './settings';
@@ -86,32 +87,8 @@ export async function writeProjectContractNotice(c: PoolClient, userId: string, 
   );
 }
 
-/**
- * The people who handle this category now: Active, not external partners, a live member of a group with a live Handle
- * right covering it (the category itself, all Financial categories when it is marked Financial, or all categories).
- */
-export async function categoryHandlers(db: Db, categoryId: string): Promise<Array<{ id: string; email: string }>> {
-  const { rows } = await db.query<{ id: string; email: string }>(
-    `SELECT DISTINCT u.id, u.email
-       FROM contract_categories k
-       JOIN contract_group_rights r ON r.removed_at IS NULL AND r.level = 'handle'
-        AND (r.scope = 'all' OR (r.scope = 'financial' AND k.financial) OR (r.scope = 'category' AND r.category_id = k.id))
-       JOIN contract_group_members m ON m.group_id = r.group_id AND m.removed_at IS NULL
-       JOIN users u ON u.id = m.user_id AND u.status = 'active' AND NOT u.outside
-      WHERE k.id = $1
-      ORDER BY u.id`,
-    [categoryId],
-  );
-  return rows;
-}
-
-/** One row of the contract's append-only history about a project link (linked, unlinked, link_requested, ...). */
-export async function writeLinkEvent(
-  c: PoolClient,
-  at: Date,
-  e: { contractId: string; kind: 'linked' | 'unlinked' | 'link_requested' | 'link_confirmed' | 'link_declined'; actorId: string; reason?: string | null; detail: unknown },
-): Promise<void> {
-  await c.query(`INSERT INTO contract_events (id, contract_id, obligation_id, kind, actor_id, at, reason, detail) VALUES ($1, $2, NULL, $3, $4, $5, $6, $7)`, [
-    uuidv7(at.getTime()), e.contractId, e.kind, e.actorId, at, e.reason ?? null, JSON.stringify(e.detail),
-  ]);
+/** What this viewer sees of a contract row now (`visibilityFor`, with the contract's obligation PICs). */
+export async function contractVisibility(db: Db, viewer: Viewer, k: { id: string; categoryId: string; ownerId: string; picId: string }): Promise<Visibility> {
+  const pics = (await db.query<{ picId: string }>(`SELECT DISTINCT pic_id AS "picId" FROM contract_obligations WHERE contract_id = $1`, [k.id])).rows;
+  return visibilityFor(viewer, { categoryId: k.categoryId, ownerId: k.ownerId, picId: k.picId, obligationPicIds: pics.map((p) => p.picId) });
 }

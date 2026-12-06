@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { uuidv7 } from '../common/uuid7';
+import { stillRelevant } from '../email/relevance';
 import { SKIP_NO_DB } from '../testing/db';
 import { type Client, type TestApp, startTestApp } from '../testing/http';
 import { seedDepartment, seedProject, seedUser } from '../testing/projects';
@@ -118,8 +119,8 @@ describe("a project's contract: setting, section, links and requests (D169)", { 
   const events = async (key: string) => (await t.pool.query(`SELECT kind, actor_id AS "actorId", reason, detail FROM contract_events WHERE contract_id = $1 ORDER BY seq`, [contract[key]])).rows;
 
   test('the setting starts Not required; the PM or a Deputy sets it, with a reason, recorded', async () => {
-    assert.deepEqual(await get('member'), { required: false, mayEdit: false, section: null, request: null });
-    assert.deepEqual(await get('pm'), { required: false, mayEdit: true, section: null, request: null });
+    assert.deepEqual(await get('member'), { required: false, mayEdit: false, mayUnlink: false, mayLink: false, section: null, request: null });
+    assert.deepEqual(await get('pm'), { required: false, mayEdit: true, mayUnlink: false, mayLink: false, section: null, request: null });
     assert.equal((await get('deputy')).mayEdit, true);
 
     const noReason = await setRequired('pm', true, '');
@@ -169,7 +170,7 @@ describe("a project's contract: setting, section, links and requests (D169)", { 
     assert.equal((await link('handler', 'S', ids.other)).status, 404, 'a contract the handler cannot see');
 
     assert.equal((await setRequired('pm', false, 'Handled elsewhere')).status, 200);
-    assert.deepEqual(await get('member'), { required: false, mayEdit: false, section: null, request: null });
+    assert.deepEqual(await get('member'), { required: false, mayEdit: false, mayUnlink: false, mayLink: false, section: null, request: null });
     assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM contract_project_links WHERE project_id = $1 AND unlinked_at IS NULL`, [ids.project])).rows[0].n, 1);
     assert.equal((await setRequired('pm', true, 'Back on')).status, 200);
     assert.equal((await get('member')).section.contract.id, contract.M, 'the kept link reappears');
@@ -355,8 +356,9 @@ describe("a project's contract: setting, section, links and requests (D169)", { 
     assert.ok(!people.includes('partner'), 'no external partner');
     assert.deepEqual(mine.body.departments.map((d: { name: string }) => d.name).includes('Legal Affairs'), true);
     assert.ok(Array.isArray(mine.body.currencies) && mine.body.currencies.includes('MYR'));
-    assert.deepEqual((await c.reader.request('GET', '/contracts/lookups')).body.categories, [], 'a Read holder handles nothing');
-    assert.deepEqual((await c.member.request('GET', '/contracts/lookups')).body.categories, []);
+    const empty = { categories: [], people: [], departments: [], currencies: [] };
+    assert.deepEqual((await c.reader.request('GET', '/contracts/lookups')).body, empty, 'a Read holder handles nothing, so gets no lists');
+    assert.deepEqual((await c.member.request('GET', '/contracts/lookups')).body, empty);
   });
 
   test('register Off: every route answers 404', async () => {
@@ -386,5 +388,66 @@ describe("a project's contract: setting, section, links and requests (D169)", { 
     await t.pool.query(`UPDATE contract_project_links SET relation = 'prerequisite'`);
     await c.sponsor.request('POST', `/projects/${ids.project}/transition`, { to: 'closed', reason: 'Done', outcome: 'delivered', objectivesMet: true });
     assert.deepEqual(await notices(ids.owner), []);
+  });
+
+  test('a link-request email is dropped once the register is Off, the request is closed, or the handler loses the right', async () => {
+    await request('pm', 'C-0001', ids.project);
+    const rid = (await t.pool.query(`SELECT id FROM contract_link_requests`)).rows[0].id as string;
+    const row = (await t.pool.query(`SELECT relevance FROM email_outbox WHERE kind = 'contract_link_request'`)).rows;
+    assert.equal(row.length, 1);
+    assert.deepEqual(row[0].relevance, { kind: 'contract_link_request', requestId: rid, userId: ids.handler, scope: 'account' });
+    const check = { kind: 'contract_link_request' as const, requestId: rid, userId: ids.handler };
+    assert.equal(await stillRelevant(t.pool, check), true);
+    assert.equal(await stillRelevant(t.pool, { ...check, userId: ids.reader }), false, 'a Read holder does not handle it');
+
+    await t.pool.query(`UPDATE contract_settings SET enabled = false`);
+    assert.equal(await stillRelevant(t.pool, check), false, 'register Off');
+    await t.pool.query(`UPDATE contract_settings SET enabled = true`);
+    assert.equal(await stillRelevant(t.pool, check), true);
+
+    await t.pool.query(`UPDATE contract_group_rights SET removed_at = now(), removed_by = $1 WHERE level = 'handle'`, [ids.admin]);
+    assert.equal(await stillRelevant(t.pool, check), false, 'the right was removed');
+    await t.pool.query(`UPDATE contract_group_rights SET removed_at = NULL, removed_by = NULL WHERE level = 'handle'`);
+    assert.equal(await stillRelevant(t.pool, check), true);
+
+    await t.pool.query(`UPDATE contract_link_requests SET status = 'withdrawn', decided_by = $1, decided_at = now()`, [ids.pm]);
+    assert.equal(await stillRelevant(t.pool, check), false, 'no longer open');
+  });
+
+  test('a Closed project is never linked; a direct link closes an open request for another contract', async () => {
+    await request('pm', 'C-0001', ids.project);
+    const rid = (await t.pool.query(`SELECT id FROM contract_link_requests`)).rows[0].id as string;
+    await t.pool.query(`UPDATE projects SET status = 'closed', closure_outcome = 'delivered' WHERE id = $1`, [ids.project]);
+    assert.equal((await c.handler.request('POST', `/contracts/link-requests/${rid}/confirm`, {})).status, 409);
+    assert.equal((await link('handler', 'M')).status, 409);
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM contract_project_links`)).rows[0].n, 0);
+    await t.pool.query(`UPDATE projects SET status = 'active', closure_outcome = NULL WHERE id = $1`, [ids.project]);
+
+    // The open request names C-0001; the handler links C-0002 directly instead.
+    await t.pool.query(`UPDATE contract_group_rights SET scope = 'all', category_id = NULL WHERE level = 'handle'`);
+    assert.equal((await link('handler', 'S')).status, 201);
+    const closed = (await t.pool.query(`SELECT status, reason, decided_by AS "by" FROM contract_link_requests WHERE id = $1`, [rid])).rows[0];
+    assert.deepEqual(closed, { status: 'declined', reason: 'Another contract was linked to the project.', by: ids.handler });
+    assert.equal((await get('pm')).request, null);
+    assert.deepEqual((await events('M')).map((e) => e.kind), ['link_requested'], 'nothing confirmed on the requested contract');
+  });
+
+  test('mayLink and mayUnlink show only the buttons the viewer may use', async () => {
+    // The handler and the contract's owner on the project too.
+    for (const who of ['handler', 'owner']) {
+      await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'member', '2026-11-01')`, [uuidv7(), ids.project, ids[who]]);
+    }
+    const flags = async (who: string) => {
+      const b = await get(who);
+      return [b.mayLink, b.mayUnlink];
+    };
+    const before: Record<string, boolean[]> = { pm: [false, false], handler: [true, false], reader: [false, false], owner: [false, false], member: [false, false] };
+    for (const [who, want] of Object.entries(before)) assert.deepEqual(await flags(who), want, `${who} before`);
+    assert.equal((await link('handler', 'M')).status, 201);
+    const after: Record<string, boolean[]> = { pm: [false, true], handler: [false, true], reader: [false, false], owner: [false, false], member: [false, false] };
+    for (const [who, want] of Object.entries(after)) assert.deepEqual(await flags(who), want, `${who} after`);
+    // Closed: nothing.
+    await t.pool.query(`UPDATE projects SET status = 'closed', closure_outcome = 'delivered' WHERE id = $1`, [ids.project]);
+    for (const who of ['pm', 'handler']) assert.deepEqual(await flags(who), [false, false], `${who} closed`);
   });
 });
