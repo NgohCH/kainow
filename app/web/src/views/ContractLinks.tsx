@@ -74,6 +74,7 @@ export function ContractLinks({ contractId, projects, requests, canHandle, onDon
     setForm(null);
     onCancel();
   };
+  const toggle = (f: Form) => setForm(JSON.stringify(f) === JSON.stringify(form) ? null : f);
   const isOpen = (f: Form) => JSON.stringify(f) === JSON.stringify(form);
   return (
     <section className="box" aria-labelledby="ct-links">
@@ -89,7 +90,7 @@ export function ContractLinks({ contractId, projects, requests, canHandle, onDon
               {canHandle && (
                 <>
                   {' '}
-                  <button type="button" aria-expanded={isOpen({ kind: 'unlink', projectId: p.projectId })} onClick={() => setForm({ kind: 'unlink', projectId: p.projectId })}>
+                  <button type="button" aria-expanded={isOpen({ kind: 'unlink', projectId: p.projectId })} aria-controls="ct-link-form" onClick={() => toggle({ kind: 'unlink', projectId: p.projectId })}>
                     Unlink<span className="visually-hidden"> {p.name}</span>
                   </button>
                 </>
@@ -99,7 +100,7 @@ export function ContractLinks({ contractId, projects, requests, canHandle, onDon
         </ul>
       )}
       {form?.kind === 'unlink' && (
-        <div className="box">
+        <div className="box" id="ct-link-form">
           <InlineForm
             label={`Unlink ${projects.find((p) => p.projectId === form.projectId)?.name ?? 'the project'}`}
             submitText="Unlink"
@@ -124,10 +125,10 @@ export function ContractLinks({ contractId, projects, requests, canHandle, onDon
                 <span className="meta"> · {relationLabel(r.relation)} · asked by {r.requestedBy} on {longDay(r.requestedAt.slice(0, 10))} (they wrote &quot;{r.reference}&quot;)</span>{' '}
                 {canHandle && (
                   <>
-                    <button type="button" aria-expanded={isOpen({ kind: 'confirm', id: r.id })} onClick={() => setForm({ kind: 'confirm', id: r.id })}>
+                    <button type="button" aria-expanded={isOpen({ kind: 'confirm', id: r.id })} aria-controls="ct-link-form" onClick={() => toggle({ kind: 'confirm', id: r.id })}>
                       Confirm<span className="visually-hidden"> link for {r.projectName}</span>
                     </button>{' '}
-                    <button type="button" aria-expanded={isOpen({ kind: 'decline', id: r.id })} onClick={() => setForm({ kind: 'decline', id: r.id })}>
+                    <button type="button" aria-expanded={isOpen({ kind: 'decline', id: r.id })} aria-controls="ct-link-form" onClick={() => toggle({ kind: 'decline', id: r.id })}>
                       Decline<span className="visually-hidden"> link for {r.projectName}</span>
                     </button>
                   </>
@@ -141,7 +142,7 @@ export function ContractLinks({ contractId, projects, requests, canHandle, onDon
         const r = requests.find((x) => x.id === form.id);
         if (!r) return null;
         return (
-          <div className="box">
+          <div className="box" id="ct-link-form">
             {form.kind === 'confirm' ? (
               <InlineForm
                 label={`Confirm the link for ${r.projectName}`}
@@ -174,11 +175,11 @@ export function ContractLinks({ contractId, projects, requests, canHandle, onDon
 
       {canHandle && (
         <p>
-          <button type="button" aria-expanded={form?.kind === 'link'} onClick={() => setForm({ kind: 'link' })}>Link a project</button>
+          <button type="button" aria-expanded={form?.kind === 'link'} aria-controls="ct-link-form" onClick={() => toggle({ kind: 'link' })}>Link a project</button>
         </p>
       )}
       {form?.kind === 'link' && (
-        <div className="box">
+        <div className="box" id="ct-link-form">
           <LinkForm contractId={contractId} linked={projects} onDone={done} onCancel={cancel} />
         </div>
       )}

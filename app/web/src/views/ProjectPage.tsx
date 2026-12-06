@@ -656,7 +656,6 @@ function Overview({ project, act, contentAllowed, onPropose }: { project: Projec
       {contentAllowed && !project.isParent && (
         <ProjectContract
           projectId={project.id}
-          roles={project.myRoles}
           canPropose={(project.myRoles.includes('pm') || project.myRoles.includes('deputy_pm')) && !proposalsStopped(project.status)}
           onPropose={onPropose}
         />

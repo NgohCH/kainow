@@ -64,8 +64,7 @@ export function ContractStep({ step }: { step: ContractStepState }) {
   if (!step.enabled) return null;
   const handler = step.handled.length > 0;
   return (
-    <fieldset>
-      <legend>Contract management (optional)</legend>
+    <fieldset aria-label="Contract management">
       <label>
         Contract management
         <select value={step.required ? 'required' : 'not_required'} onChange={(e) => step.setRequired(e.target.value === 'required')}>

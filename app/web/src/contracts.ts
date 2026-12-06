@@ -593,16 +593,12 @@ export interface ProjectContractRequest {
 export interface ProjectContractView {
   required: boolean;
   mayEdit: boolean;
+  /** A live own link, the project open, and this person is the Project Manager or handles the contract's category. */
+  mayUnlink: boolean;
+  /** No own live link, the project open, and this person handles at least one contract that could be linked. */
+  mayLink: boolean;
   section: null | { inherited: boolean; relation: ProjectRelation; contract: ProjectContractSummary };
   request: ProjectContractRequest | null;
-}
-
-/** The choices of `GET /contracts/lookups`. */
-export interface ContractLookups {
-  categories: Named[];
-  people: Named[];
-  departments: Named[];
-  currencies: string[];
 }
 
 /** The key under which this person remembers whether the Contract section is open on a project. */
@@ -672,4 +668,15 @@ export function newLinkFor(required: boolean, handler: boolean, contractId: stri
   if (handler && contractId) return { kind: 'link', contractId, relation };
   if (!handler && reference.trim() !== '') return { kind: 'request', reference: reference.trim(), relation };
   return { kind: 'none' };
+}
+
+/** Which project-side controls the section offers, from what the server says (never from guesses about roles). */
+export function sectionControls(v: Pick<ProjectContractView, 'mayEdit' | 'mayUnlink' | 'mayLink' | 'section' | 'request'>): { unlink: boolean; link: boolean; requestLink: boolean; withdraw: boolean } {
+  const noOwnLink = !v.section || v.section.inherited;
+  return {
+    unlink: v.mayUnlink && !!v.section && !v.section.inherited,
+    link: v.mayLink && noOwnLink && !v.request,
+    requestLink: v.mayEdit && noOwnLink && !v.request,
+    withdraw: v.mayEdit && !!v.request,
+  };
 }

@@ -244,3 +244,23 @@ test('the New project step', () => {
   assert.deepEqual(newLinkFor(true, false, '', ' C-0142 ', 'prerequisite'), { kind: 'request', reference: 'C-0142', relation: 'prerequisite' });
   assert.deepEqual(newLinkFor(true, false, '', ' ', 'prerequisite'), { kind: 'none' });
 });
+
+import { sectionControls } from './contracts.ts';
+
+test('the section offers Unlink and Link contract only as the server allows', () => {
+  const own = { inherited: false } as never;
+  const inherited = { inherited: true } as never;
+  const base = { mayEdit: true, mayUnlink: false, mayLink: false, section: null, request: null };
+  assert.deepEqual(sectionControls({ ...base, section: own }), { unlink: false, link: false, requestLink: false, withdraw: false });
+  assert.equal(sectionControls({ ...base, mayUnlink: true, section: own }).unlink, true);
+  assert.equal(sectionControls({ ...base, mayUnlink: true, section: inherited }).unlink, false);
+  assert.equal(sectionControls({ ...base, mayLink: true }).link, true);
+  assert.equal(sectionControls({ ...base, mayLink: false }).link, false);
+  assert.equal(sectionControls({ ...base, mayLink: true, section: own }).link, false);
+  // A sub-project showing its parent's contract may still link or request its own.
+  assert.equal(sectionControls({ ...base, mayLink: true, section: inherited }).link, true);
+  assert.equal(sectionControls({ ...base, section: inherited }).requestLink, true);
+  assert.equal(sectionControls({ ...base, request: { id: 'r' } as never }).requestLink, false);
+  assert.equal(sectionControls({ ...base, request: { id: 'r' } as never }).withdraw, true);
+  assert.equal(sectionControls({ ...base, mayEdit: false }).requestLink, false);
+});

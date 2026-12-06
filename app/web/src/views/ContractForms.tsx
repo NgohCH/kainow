@@ -43,19 +43,6 @@ export function useLookups(seen: { categories: Named[]; people: Named[] }, me: {
   };
 }
 
-/** The enabled currencies for a money field; the one already chosen stays offered even if it is no longer enabled. */
-function useCurrencies(current: string): string[] {
-  const [list, setList] = useState<string[]>([]);
-  useEffect(() => {
-    let stale = false;
-    api.get<{ currencies?: string[] }>('/contracts/lookups').then((r) => !stale && setList(r.currencies ?? []), () => undefined);
-    return () => {
-      stale = true;
-    };
-  }, []);
-  return current && !list.includes(current) ? [current, ...list] : list;
-}
-
 /**
  * An inline form: its fields, an optional reason, a submit button and Cancel. Errors stay inside it in words. When it
  * closes, the page moves focus to its status line (`onDone` and `onCancel`).
@@ -124,10 +111,10 @@ function PersonSelect({ label, value, onChange, people }: { label: string; value
   );
 }
 
-function MoneyFields({ amount, currency, onAmount, onCurrency, amountLabel, optionalHint }: {
-  amount: string; currency: string; onAmount: (v: string) => void; onCurrency: (v: string) => void; amountLabel: string; optionalHint?: string;
+function MoneyFields({ amount, currency, currencies, onAmount, onCurrency, amountLabel, optionalHint }: {
+  currencies: string[]; amount: string; currency: string; onAmount: (v: string) => void; onCurrency: (v: string) => void; amountLabel: string; optionalHint?: string;
 }) {
-  const currencies = useCurrencies(currency);
+  const choices = currencies.includes(currency) || !currency ? currencies : [currency, ...currencies];
   return (
     <div className="inline-form">
       <label>
@@ -138,7 +125,7 @@ function MoneyFields({ amount, currency, onAmount, onCurrency, amountLabel, opti
         Currency
         <select value={currency} onChange={(e) => onCurrency(e.target.value)}>
           <option value="">None</option>
-          {currencies.map((c) => <option key={c} value={c}>{c}</option>)}
+          {choices.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </label>
       {optionalHint && <span className="hint">{optionalHint}</span>}
@@ -279,7 +266,7 @@ export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCan
         <input type="checkbox" checked={f.conditional} onChange={(e) => set('conditional', e.target.checked)} />
         Conditional: it waits in Pending conditions until its conditions are done or waived
       </label>
-      <MoneyFields amountLabel="Value (optional)" amount={f.valueAmount} currency={f.valueCurrency} onAmount={(v) => set('valueAmount', v)} onCurrency={(v) => set('valueCurrency', v)} optionalHint="Give both the value and its currency, or neither." />
+      <MoneyFields currencies={lookups.currencies} amountLabel="Value (optional)" amount={f.valueAmount} currency={f.valueCurrency} onAmount={(v) => set('valueAmount', v)} onCurrency={(v) => set('valueCurrency', v)} optionalHint="Give both the value and its currency, or neither." />
       <label>
         Document reference (optional)
         <input maxLength={300} {...text('documentRef')} />
@@ -316,7 +303,7 @@ export function SignForm({ page, onDone, onCancel }: { page: FullPage; onDone: (
   );
 }
 
-export function RenewForm({ page, onDone, onCancel }: { page: FullPage; onDone: (n: string) => void; onCancel: () => void }) {
+export function RenewForm({ page, currencies, onDone, onCancel }: { page: FullPage; currencies: string[]; onDone: (n: string) => void; onCancel: () => void }) {
   const [endOn, setEndOn] = useState('');
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState('');
@@ -346,7 +333,7 @@ export function RenewForm({ page, onDone, onCancel }: { page: FullPage; onDone: 
         <input required type="date" value={endOn} onChange={(e) => setEndOn(e.target.value)} />
         <span className="hint">Now ends on {page.endOn ? longDay(page.endOn) : 'no set date'}.</span>
       </label>
-      <MoneyFields amountLabel="New value (optional)" amount={amount} currency={currency} onAmount={setAmount} onCurrency={setCurrency} optionalHint="Leave empty to keep the current value." />
+      <MoneyFields currencies={currencies} amountLabel="New value (optional)" amount={amount} currency={currency} onAmount={setAmount} onCurrency={setCurrency} optionalHint="Leave empty to keep the current value." />
       <label>
         New document reference (optional)
         <input maxLength={300} value={documentRef} onChange={(e) => setDocumentRef(e.target.value)} />
@@ -388,8 +375,9 @@ export function EndForm({ page, kind, onDone, onCancel }: { page: FullPage; kind
 }
 
 /** Add or edit an obligation. The type of a renewal decision made by Kainow can't change. */
-export function ObligationEditor({ page, obligation, people, onDone, onCancel }: {
+export function ObligationEditor({ page, obligation, people, currencies, onDone, onCancel }: {
   page: FullPage;
+  currencies: string[];
   obligation?: PageObligation;
   people: Named[];
   onDone: (n: string) => void;
@@ -444,7 +432,7 @@ export function ObligationEditor({ page, obligation, people, onDone, onCancel }:
         <input required type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
       </label>
       <PersonSelect label="PIC" value={picId} onChange={setPicId} people={choices} />
-      {withAmount && <MoneyFields amountLabel="Amount (optional)" amount={amount} currency={currency} onAmount={setAmount} onCurrency={setCurrency} />}
+      {withAmount && <MoneyFields currencies={currencies} amountLabel="Amount (optional)" amount={amount} currency={currency} onAmount={setAmount} onCurrency={setCurrency} />}
       {type !== 'condition' && (
         <fieldset>
           <legend>Repeats</legend>
@@ -497,7 +485,7 @@ export function ObligationEditor({ page, obligation, people, onDone, onCancel }:
 }
 
 /** Mark done: the date it was done, and optionally a note and where the evidence is kept. */
-export function DoneForm({ page, obligation, onDone, onCancel }: { page: { id: string }; obligation: PageObligation; onDone: (n: string) => void; onCancel: () => void }) {
+export function DoneForm({ page, obligation, currencies, onDone, onCancel }: { page: { id: string }; currencies: string[]; obligation: PageObligation; onDone: (n: string) => void; onCancel: () => void }) {
   const [doneOn, setDoneOn] = useState('');
   const [note, setNote] = useState('');
   const [evidence, setEvidence] = useState('');

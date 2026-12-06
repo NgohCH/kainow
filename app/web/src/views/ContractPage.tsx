@@ -103,6 +103,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
           open={open}
           setOpen={setOpen}
           people={people}
+          currencies={lookups.currencies}
           onDone={closeForm}
           onCancel={cancelForm}
           heading="Your obligations"
@@ -136,11 +137,11 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
       {actions.length > 0 && <div className="inline-form" role="group" aria-label="Contract actions">{actions}</div>}
       {open?.kind === 'edit' && <section className="box"><ContractEditor page={c} categoryIds={me.handles} lookups={{ ...lookups, people }} meId={meId} onDone={(n) => closeForm(n)} onCancel={cancelForm} /></section>}
       {open?.kind === 'sign' && <section className="box"><SignForm page={c} onDone={closeForm} onCancel={cancelForm} /></section>}
-      {open?.kind === 'renew' && <section className="box"><RenewForm page={c} onDone={closeForm} onCancel={cancelForm} /></section>}
+      {open?.kind === 'renew' && <section className="box"><RenewForm page={c} currencies={lookups.currencies} onDone={closeForm} onCancel={cancelForm} /></section>}
       {(open?.kind === 'terminate' || open?.kind === 'close' || open?.kind === 'withdraw') && (
         <section className="box"><EndForm page={c} kind={open.kind} onDone={closeForm} onCancel={cancelForm} /></section>
       )}
-      {open?.kind === 'add-obligation' && <section className="box"><ObligationEditor page={c} people={people} onDone={closeForm} onCancel={cancelForm} /></section>}
+      {open?.kind === 'add-obligation' && <section className="box"><ObligationEditor page={c} people={people} currencies={lookups.currencies} onDone={closeForm} onCancel={cancelForm} /></section>}
 
       <section className="box" aria-labelledby="ct-fields">
         <h2 id="ct-fields" className="box-title">Details</h2>
@@ -175,6 +176,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
         open={open}
         setOpen={setOpen}
         people={people}
+        currencies={lookups.currencies}
         onDone={closeForm}
         onCancel={cancelForm}
         heading="Obligations"
@@ -224,13 +226,14 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
   );
 }
 
-function Obligations({ page, contractId, obligations, open, setOpen, people, onDone, onCancel, heading }: {
+function Obligations({ page, contractId, obligations, open, setOpen, people, currencies, onDone, onCancel, heading }: {
   page: FullPage | null;
   contractId: string;
   obligations: PageObligation[];
   open: Open;
   setOpen: (o: Open) => void;
   people: { id: string; name: string }[];
+  currencies: string[];
   onDone: (n: string) => void;
   onCancel: () => void;
   heading: string;
@@ -280,8 +283,8 @@ function Obligations({ page, contractId, obligations, open, setOpen, people, onD
   ];
   const target = open && 'id' in open ? obligations.find((o) => o.id === open.id) : undefined;
   const form = open && 'id' in open && target ? (
-    open.kind === 'done' ? <DoneForm page={{ id: contractId }} obligation={target} onDone={onDone} onCancel={onCancel} />
-    : open.kind === 'edit-obligation' && page ? <ObligationEditor page={page} obligation={target} people={people} onDone={onDone} onCancel={onCancel} />
+    open.kind === 'done' ? <DoneForm page={{ id: contractId }} currencies={currencies} obligation={target} onDone={onDone} onCancel={onCancel} />
+    : open.kind === 'edit-obligation' && page ? <ObligationEditor page={page} obligation={target} people={people} currencies={currencies} onDone={onDone} onCancel={onCancel} />
     : open.kind === 'waive' || open.kind === 'cancel' ? <ObligationReasonForm page={{ id: contractId }} obligation={target} kind={open.kind} onDone={onDone} onCancel={onCancel} />
     : null
   ) : null;

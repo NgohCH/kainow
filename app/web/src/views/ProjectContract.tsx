@@ -2,20 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import {
   type ProjectContractView, type ProjectRelation, type ProposalPrefill, RELATION_CHOICES, STATUS_LABEL, longDay, proposalPrefill, readSectionOpen,
-  referenceProblem, relationLabel, requestText, writeSectionOpen,
+  referenceProblem, relationLabel, sectionControls, requestText, writeSectionOpen,
 } from '../contracts.ts';
 import { InlineForm, errText } from './ContractForms.tsx';
 
-type Form = 'request' | 'unlink' | null;
+type Form = 'request' | 'link' | 'unlink' | null;
 
 /**
  * The project's Contract section (D169, design §12): a button-headed disclosure, open at first, its state remembered for
  * this person on this project. It shows nothing while the register is Off, for an external partner, or while the project
  * is Not required. What it shows is read live from the register: the summary only, never the value or amounts.
  */
-export function ProjectContract({ projectId, roles, canPropose, onPropose }: {
+export function ProjectContract({ projectId, canPropose, onPropose }: {
   projectId: string;
-  roles: string[];
   /** The normal task proposal form can be opened on this project. */
   canPropose: boolean;
   onPropose: (prefill: ProposalPrefill) => void;
@@ -57,8 +56,8 @@ export function ProjectContract({ projectId, roles, canPropose, onPropose }: {
   };
   const { section, request } = view;
   const c = section?.contract;
-  const isPm = roles.includes('pm');
   const next = c ? proposalPrefill(c.nextObligation) : null;
+  const ctl = sectionControls(view);
 
   async function withdraw() {
     if (!request) return;
@@ -100,12 +99,12 @@ export function ProjectContract({ projectId, roles, canPropose, onPropose }: {
             </dl>
             <div className="inline-form" role="group" aria-label="Contract actions">
               {next && canPropose && <button type="button" onClick={() => onPropose(next)}>Propose as task</button>}
-              {!section.inherited && (isPm || c.canOpen) && (
-                <button type="button" aria-expanded={form === 'unlink'} onClick={() => { setNotice(''); setForm('unlink'); }}>Unlink</button>
+              {ctl.unlink && (
+                <button type="button" aria-expanded={form === 'unlink'} aria-controls="pc-form" onClick={() => { setNotice(''); setForm('unlink'); }}>Unlink</button>
               )}
             </div>
             {form === 'unlink' && (
-              <InlineForm
+              <div id="pc-form"><InlineForm
                 label="Unlink the contract"
                 submitText="Unlink"
                 reasonLabel="Reason"
@@ -115,32 +114,81 @@ export function ProjectContract({ projectId, roles, canPropose, onPropose }: {
                 }}
                 onDone={closed}
                 onCancel={cancelled}
-              />
+              /></div>
             )}
           </>
         )}
 
-        {!section && request && (
+        {request && (!section || section.inherited) && (
           <>
             <p><strong>{requestText(request)}</strong></p>
             <p className="meta">You asked for &quot;{request.reference}&quot; as: {relationLabel(request.relation)}, on {longDay(String(request.requestedAt).slice(0, 10))}.</p>
-            {view.mayEdit && <button type="button" disabled={busy} onClick={() => void withdraw()}>Withdraw request</button>}
+            {ctl.withdraw && <button type="button" disabled={busy} onClick={() => void withdraw()}>Withdraw request</button>}
           </>
         )}
 
-        {!section && !request && (
+        {(!section || section.inherited) && !request && (
           <>
-            <p>No contract linked yet.</p>
-            {view.mayEdit && (
-              <>
-                <button type="button" aria-expanded={form === 'request'} onClick={() => { setNotice(''); setForm('request'); }}>Request link</button>
-                {form === 'request' && <RequestForm projectId={projectId} onDone={closed} onCancel={cancelled} />}
-              </>
-            )}
+            {!section && <p>No contract linked yet.</p>}
+            {section?.inherited && <p className="meta">This project may name its own contract instead of its parent&apos;s.</p>}
+            <div className="inline-form" role="group" aria-label="Link a contract">
+              {ctl.link && (
+                <button type="button" aria-expanded={form === 'link'} aria-controls="pc-form" onClick={() => { setNotice(''); setForm(form === 'link' ? null : 'link'); }}>Link contract</button>
+              )}
+              {ctl.requestLink && (
+                <button type="button" aria-expanded={form === 'request'} aria-controls="pc-form" onClick={() => { setNotice(''); setForm(form === 'request' ? null : 'request'); }}>Request link</button>
+              )}
+            </div>
+            <div id="pc-form">
+              {form === 'link' && ctl.link && <LinkContractForm projectId={projectId} onDone={closed} onCancel={cancelled} />}
+              {form === 'request' && ctl.requestLink && <RequestForm projectId={projectId} onDone={closed} onCancel={cancelled} />}
+            </div>
           </>
         )}
       </div>
     </section>
+  );
+}
+
+/** A handler links one of the contracts they handle straight to this project. */
+function LinkContractForm({ projectId, onDone, onCancel }: { projectId: string; onDone: (n: string) => void; onCancel: () => void }) {
+  const [contracts, setContracts] = useState<Array<{ id: string; number: string; title: string }>>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [contractId, setContractId] = useState('');
+  const [relation, setRelation] = useState<ProjectRelation>('delivers');
+  useEffect(() => {
+    let stale = false;
+    api.get<Array<{ id: string; number: string; title: string }>>('/contracts/handled').then((r) => !stale && setContracts(r), (e) => !stale && setLoadError(errText(e)));
+    return () => {
+      stale = true;
+    };
+  }, []);
+  return (
+    <InlineForm
+      label="Link contract"
+      submitText="Link contract"
+      run={async () => {
+        await api.post(`/contracts/${contractId}/links`, { projectId, relation });
+        return `${contracts.find((c) => c.id === contractId)?.number ?? 'The contract'} is linked to this project.`;
+      }}
+      onDone={onDone}
+      onCancel={onCancel}
+    >
+      {loadError && <p role="alert" className="error">{loadError}</p>}
+      <label>
+        Contract
+        <select required value={contractId} onChange={(e) => setContractId(e.target.value)}>
+          <option value="">Choose a contract</option>
+          {contracts.map((c) => <option key={c.id} value={c.id}>{c.number} {c.title}</option>)}
+        </select>
+      </label>
+      <label>
+        Relationship
+        <select value={relation} onChange={(e) => setRelation(e.target.value as ProjectRelation)}>
+          {RELATION_CHOICES.map((c) => <option key={c.value} value={c.value}>{c.text}</option>)}
+        </select>
+      </label>
+    </InlineForm>
   );
 }
 
