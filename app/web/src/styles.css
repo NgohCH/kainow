@@ -11,7 +11,7 @@
   --control-border: #748886;
   --menu: #4a0912;
   --menu-ink: #ffffff;
-  --menu-active: #b0182e;
+  --menu-active: #e12641;
   --menu-light: #fcf6f7;
   --accent: #b0182e;
   --accent-contrast: #ffffff;
@@ -150,7 +150,7 @@
 [data-accent="red"] {
   --menu: #4a0912;
   --menu-ink: #ffffff;
-  --menu-active: #b0182e;
+  --menu-active: #e12641;
   --menu-light: #fcf6f7;
   --accent: #b0182e;
   --accent-contrast: #ffffff;
@@ -158,9 +158,9 @@
   --accent-wash: #f9e0e4;
 }
 [data-accent="teal"] {
-  --menu: #0a3d40;
+  --menu: #083033;
   --menu-ink: #ffffff;
-  --menu-active: #0c6a6e;
+  --menu-active: #0f8287;
   --menu-light: #f5f9f9;
   --accent: #0c6a6e;
   --accent-contrast: #ffffff;
@@ -168,9 +168,9 @@
   --accent-wash: #d9ecea;
 }
 [data-accent="blue"] {
-  --menu: #132f5e;
+  --menu: #112a53;
   --menu-ink: #ffffff;
-  --menu-active: #1f55a8;
+  --menu-active: #3073d9;
   --menu-light: #f6f8fc;
   --accent: #1f55a8;
   --accent-contrast: #ffffff;
@@ -180,7 +180,7 @@
 [data-accent="plum"] {
   --menu: #3f1d4d;
   --menu-ink: #ffffff;
-  --menu-active: #7a3a8f;
+  --menu-active: #a256ba;
   --menu-light: #faf7fb;
   --accent: #7a3a8f;
   --accent-contrast: #ffffff;
@@ -188,9 +188,9 @@
   --accent-wash: #eadcf0;
 }
 [data-accent="slate"] {
-  --menu: #26313b;
+  --menu: #222c35;
   --menu-ink: #ffffff;
-  --menu-active: #4a5a68;
+  --menu-active: #62788a;
   --menu-light: #f8f8f9;
   --accent: #4a5a68;
   --accent-contrast: #ffffff;
@@ -291,12 +291,15 @@ p { margin: 0 0 0.75rem; }
 .side-menu a:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 .side-menu-plain { flex-wrap: wrap; justify-content: flex-start; gap: 0 0.4rem; }
 .side-menu-note { color: var(--muted); font-size: 13px; }
-/* The dark menu, a personal choice: the scheme's own menu colour. */
-[data-menu="dark"] .side-menu { background: var(--menu); color: var(--menu-ink); border-right: 0; }
-[data-menu="dark"] .side-menu-name { border-bottom-color: var(--menu-active); }
-[data-menu="dark"] :is(.side-menu-heading, .side-menu-note, .side-menu a, .side-menu-plain) { color: var(--menu-ink); }
-[data-menu="dark"] .side-menu a[aria-current='page'] { background: var(--menu-active); color: var(--menu-ink); border-left-color: var(--menu-ink); }
-[data-menu="dark"] .side-menu a:focus-visible { outline-color: var(--menu-ink); }
+/* In Dark the side menu is neutral for every scheme and both menu choices (D176): the well colour, with the current item
+   in the accent wash and a 4 px accent edge (the rule above), so the scheme colour only marks the current page. */
+[data-theme="dark"] .side-menu { background: var(--well); }
+/* The dark menu, a personal choice in Light: the scheme's own menu colour. */
+[data-theme="light"][data-menu="dark"] .side-menu { background: var(--menu); color: var(--menu-ink); border-right: 0; }
+[data-theme="light"][data-menu="dark"] .side-menu-name { border-bottom-color: var(--menu-active); }
+[data-theme="light"][data-menu="dark"] :is(.side-menu-heading, .side-menu-note, .side-menu a, .side-menu-plain) { color: var(--menu-ink); }
+[data-theme="light"][data-menu="dark"] .side-menu a[aria-current='page'] { background: var(--menu-active); color: var(--menu-ink); border-left-color: var(--menu-ink); }
+[data-theme="light"][data-menu="dark"] .side-menu a:focus-visible { outline-color: var(--menu-ink); }
 .menu-badge { font-size: 12px; font-weight: 700; min-width: 1.6em; text-align: center; padding: 0 0.4em; border-radius: 999px; background: var(--m-review-wash); color: var(--m-review); }
 
 .topbar { display: flex; align-items: center; gap: 0.75rem 1rem; flex-wrap: nowrap; padding: 0.5rem 1rem; min-height: 3.5rem; border-bottom: 1px solid var(--rule); background: var(--surface); }

@@ -9,6 +9,7 @@ import {
   TAB_STYLE_LABELS,
   THEME_TOKENS,
   applyAppearance,
+  darkOrganisation,
   expansionDefault,
   followHint,
   moveItem,
@@ -20,7 +21,7 @@ import {
   type FixedAccentKey,
   type Prefs,
 } from './prefs.ts';
-import { contrastRatio, type SchemeTokens } from './ui/colour.ts';
+import { contrastRatio, deriveScheme, type SchemeTokens } from './ui/colour.ts';
 import { MEANINGS, type Meaning } from './ui/meanings.ts';
 
 const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
@@ -562,4 +563,50 @@ test('the Follow the organisation hint gives the true reason for Red (C117)', ()
     // A colour Kainow refuses (it cannot carry white text, as the organisation form says).
     assert.equal(followHint({ theme }, '#ffee58'), "Red, as the organisation's colour cannot be used here.");
   }
+});
+
+const saturationOf = (hex: string): number => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  return d === 0 ? 0 : (d / (1 - Math.abs(2 * l - 1))) * 100;
+};
+
+test('in Dark the side menu is neutral for every scheme and both menu choices', () => {
+  assert.match(css, /\[data-theme="dark"\] \.side-menu\s*\{[^}]*background:\s*var\(--well\)/);
+  assert.doesNotMatch(css, /\[data-theme="dark"\]\[data-menu="dark"\] \.side-menu\s*\{[^}]*background:\s*var\(--menu\)/);
+  // the scheme-coloured dark menu is a Light-only rule
+  assert.match(css, /\[data-theme="light"\]\[data-menu="dark"\] \.side-menu\s*\{[^}]*background:\s*var\(--menu\)/);
+});
+
+test('the current menu item reaches 3:1 against the menu: every scheme, Light dark menu, and organisation #1b1f3b and #000000', () => {
+  const lights: [string, SchemeTokens][] = FIXED.map((k) => [`${k} light`, ACCENTS[k].light]);
+  const darks: [string, SchemeTokens][] = FIXED.map((k) => [`${k} dark`, ACCENTS[k].dark]);
+  for (const hex of ['#1b1f3b', '#000000']) {
+    const r = deriveScheme(hex);
+    assert.ok(r.ok, hex);
+    if (!r.ok) return;
+    lights.push([`${hex} light`, r.scheme]);
+    darks.push([`${hex} dark`, darkOrganisation(r.scheme)]);
+  }
+  for (const [where, s] of lights) assert.ok(contrastRatio(s.menuActive, s.menu) >= 3, `${where}: menuActive ${s.menuActive} on menu ${s.menu}`);
+  const { well } = THEME_TOKENS.dark;
+  for (const [where, s] of darks) {
+    assert.ok(contrastRatio(s.accent, well) >= 3, `${where}: the edge ${s.accent} on the well`);
+    assert.ok(contrastRatio(s.accentDeep, s.accentWash) >= 4.5, `${where}: item text on the wash`);
+  }
+});
+
+test('a very dark organisation colour does not turn the Dark accent grey', () => {
+  const r = deriveScheme('#1b1f3b');
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  const d = darkOrganisation(r.scheme);
+  const { well, surface, paper } = THEME_TOKENS.dark;
+  assert.ok(contrastRatio(d.accent, well) >= 3, d.accent);
+  assert.ok(contrastRatio(d.accent, surface) >= 4.5, d.accent);
+  assert.ok(contrastRatio(d.accent, paper) >= 4.5, d.accent);
+  assert.ok(saturationOf(d.accent) >= 25, `saturation ${saturationOf(d.accent)} for ${d.accent}`);
 });

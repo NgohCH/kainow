@@ -106,6 +106,7 @@ export function AppearanceChoice({ prefs, orgColour, save, name }: { prefs: Pref
             {MENU_LABELS[m]}
           </label>
         ))}
+        <p className="hint">In Dark the side menu is always a quiet dark; the scheme colour marks the current page.</p>
       </fieldset>
       <fieldset>
         <legend>Spacing</legend>

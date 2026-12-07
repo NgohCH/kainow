@@ -251,23 +251,23 @@ const scheme = (menu: string, menuInk: string, menuActive: string, accent: strin
  */
 export const ACCENTS: Record<FixedAccentKey, Record<Theme, SchemeTokens>> = {
   red: {
-    light: scheme('#4a0912', '#ffffff', '#b0182e', '#b0182e', '#ffffff', '#8a1224', '#f9e0e4'),
+    light: scheme('#4a0912', '#ffffff', '#e12641', '#b0182e', '#ffffff', '#8a1224', '#f9e0e4'),
     dark: scheme('#3a0b14', '#f6eaec', '#7a1626', '#ff8a9a', '#2a0710', '#ffb3bf', '#43151f'),
   },
   teal: {
-    light: scheme('#0a3d40', '#ffffff', '#0c6a6e', '#0c6a6e', '#ffffff', '#08494c', '#d9ecea'),
+    light: scheme('#083033', '#ffffff', '#0f8287', '#0c6a6e', '#ffffff', '#08494c', '#d9ecea'),
     dark: scheme('#0b2f31', '#f2f6f6', '#14585c', '#4fc1c6', '#08181a', '#7fd9dc', '#1c3b3d'),
   },
   blue: {
-    light: scheme('#132f5e', '#ffffff', '#1f55a8', '#1f55a8', '#ffffff', '#17407f', '#dbe6f6'),
+    light: scheme('#112a53', '#ffffff', '#3073d9', '#1f55a8', '#ffffff', '#17407f', '#dbe6f6'),
     dark: scheme('#10233f', '#f2f6fb', '#1d4a8c', '#7fb0ff', '#08142a', '#a9c8ff', '#1d3050'),
   },
   plum: {
-    light: scheme('#3f1d4d', '#ffffff', '#7a3a8f', '#7a3a8f', '#ffffff', '#5a2a6a', '#eadcf0'),
+    light: scheme('#3f1d4d', '#ffffff', '#a256ba', '#7a3a8f', '#ffffff', '#5a2a6a', '#eadcf0'),
     dark: scheme('#2a1535', '#f6f0f9', '#5a2a6e', '#d29be6', '#1e0d26', '#e3bff0', '#392545'),
   },
   slate: {
-    light: scheme('#26313b', '#ffffff', '#4a5a68', '#4a5a68', '#ffffff', '#333f4a', '#e0e5ea'),
+    light: scheme('#222c35', '#ffffff', '#62788a', '#4a5a68', '#ffffff', '#333f4a', '#e0e5ea'),
     dark: scheme('#1c252d', '#f1f4f7', '#3a4a58', '#a3b4c4', '#10181e', '#c3cfdb', '#2a343d'),
   },
 };
@@ -294,13 +294,37 @@ function mixHex(a: string, b: string, t: number): string {
   return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('');
 }
 
+function hexToHsl(hex: string): [number, number, number] {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  if (d === 0) return [0, 0, l * 100];
+  let h: number;
+  if (max === r) h = ((g - b) / d) % 6;
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  return [(h * 60 + 360) % 360, (d / (1 - Math.abs(2 * l - 1))) * 100, l * 100];
+}
+
+function hslToHex(h: number, s: number, l: number): string {
+  const sat = s / 100;
+  const lig = Math.min(100, Math.max(0, l)) / 100;
+  const k = (n: number) => (n + h / 30) % 12;
+  const a = sat * Math.min(lig, 1 - lig);
+  const f = (n: number) => lig - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return '#' + [f(0), f(8), f(4)].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+}
+
 /** The organisation scheme in the dark theme: the menu stays as derived; the accent is lightened until it reads on the dark page. */
 export function darkOrganisation(light: SchemeTokens): SchemeTokens {
-  const { surface, paper } = THEME_TOKENS.dark;
+  const { surface, paper, well } = THEME_TOKENS.dark;
+  // Lighten in HSL, so the hue and saturation stay: a very dark colour such as #1b1f3b must not drift to grey.
+  const [h, s, l] = hexToHsl(light.accent);
+  const reads = (c: string) => contrastRatio(c, surface) >= 4.5 && contrastRatio(c, paper) >= 4.5 && contrastRatio(c, well) >= 3;
   let accent = light.accent;
-  for (let t = 0.05; t <= 1 && (contrastRatio(accent, surface) < 4.5 || contrastRatio(accent, paper) < 4.5); t += 0.05) {
-    accent = mixHex(light.accent, '#ffffff', t);
-  }
+  for (let step = 0; step <= 100 - l && !reads(accent); step += 0.5) accent = hslToHex(h, s, l + step);
   const accentContrast = contrastRatio('#0b0b0b', accent) >= contrastRatio('#ffffff', accent) ? '#0b0b0b' : '#ffffff';
   return {
     menu: light.menu,

@@ -60,8 +60,8 @@ function fromHsl(h: number, s: number, l: number): string {
   return '#' + [f(0), f(8), f(4)].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
 }
 
-/** How far the current menu item must stand out from the menu (beside its white edge and bold text). */
-const MENU_STEP = 1.5;
+/** How far the current menu item must stand out from the menu (3:1, the least for a shape that is not text). */
+const MENU_STEP = 3;
 
 /** The organisation colour as the current menu item, lightened for a colour as dark as the menu itself. */
 function activeOn(menu: string, accent: string): string {
@@ -76,16 +76,22 @@ export function deriveScheme(hex: string): { ok: true; scheme: SchemeTokens } | 
   if (!/^#[0-9a-f]{6}$/i.test(hex)) return { ok: false, reason: 'Use a colour written as # and six letters or digits, such as #b0182e.' };
   const accent = hex.toLowerCase();
   const [h, s, l] = toHsl(accent);
-  const menu = fromHsl(h, s, Math.min(l, 18));
+  let menu = fromHsl(h, s, Math.min(l, 18));
   if (contrastRatio(WHITE, accent) < 4.5 || contrastRatio(WHITE, menu) < 4.5 || contrastRatio(accent, WHITE) < 3) {
     return { ok: false, reason: COLOUR_TOO_LIGHT };
+  }
+  // The current item must stand out from the menu by MENU_STEP and still carry white text: darken the menu as far as that takes.
+  let active = activeOn(menu, accent);
+  for (let ml = Math.min(l, 18) - 1; contrastRatio(WHITE, active) < 4.5 && ml >= 0; ml -= 1) {
+    menu = fromHsl(h, s, ml);
+    active = activeOn(menu, accent);
   }
   return {
     ok: true,
     scheme: {
       menu,
       menuInk: WHITE,
-      menuActive: activeOn(menu, accent),
+      menuActive: active,
       accent,
       accentContrast: WHITE,
       accentDeep: fromHsl(h, s, l - 12),
