@@ -59,6 +59,8 @@ export type Prefs = {
   timeline: { hiddenKinds: TimelineLine['kind'][] };
   /** Notices the person has seen (spec 6.5): the second-check notice an external partner sees once, at first sign-in. */
   notices: { secondCheck: boolean };
+  /** The navigation keys and the "Go to" box (D179): on unless the person turns them off. No key acts on a record. */
+  keys: { navigation: boolean };
 };
 
 export const DEFAULT_PREFS: Prefs = {
@@ -74,6 +76,7 @@ export const DEFAULT_PREFS: Prefs = {
   expanded: {},
   timeline: { hiddenKinds: [] },
   notices: { secondCheck: false },
+  keys: { navigation: true },
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -98,6 +101,7 @@ export function normalisePrefs(input: unknown): Prefs {
   const timeline = isObject(src.timeline) ? src.timeline : {};
   const views = isObject(src.views) ? src.views : {};
   const notices = isObject(src.notices) ? src.notices : {};
+  const keys = isObject(src.keys) ? src.keys : {};
 
   // Old documents hold home.order and home.hidden: their hidden lists carry over, the order is dropped.
   const hiddenLists: HomeItemKey[] = known(home.hiddenLists, HIDEABLE_LISTS);
@@ -147,5 +151,6 @@ export function normalisePrefs(input: unknown): Prefs {
     expanded,
     timeline: { hiddenKinds: known(timeline.hiddenKinds, TIMELINE_KINDS) },
     notices: { secondCheck: bool(notices.secondCheck, DEFAULT_PREFS.notices.secondCheck) },
+    keys: { navigation: bool(keys.navigation, DEFAULT_PREFS.keys.navigation) },
   };
 }

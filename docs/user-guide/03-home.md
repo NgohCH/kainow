@@ -149,6 +149,8 @@ The reset on **My profile** also puts back your starting page. See [My profile a
 
 What is waiting on you across all your projects. Home shows the five most urgent items, grouped as **Overdue**, **Review and decisions**, **Blocked** and **Due soon**, each with its project. Overdue items come first, then reviews and decisions, then blocked, then due soon; within each group, the one that has waited longest comes first. Needs you can be moved but never removed. **All … ›** opens the full **Needs you** page.
 
+When **My tasks** is on your Home too, Needs you leaves out your own overdue, blocked and due-soon tasks, because My tasks lists them; it says "Your overdue, blocked and due-soon tasks are in My tasks." and, if nothing else waits, "Nothing else needs you now." **All … ›** still opens everything. On a phone the boxes sit two to a row.
+
 When nothing is waiting: "Nothing needs you."
 
 ### My tasks
@@ -183,6 +185,8 @@ On the **Board**, there is one column for each kind of urgency that has somethin
 Each item sits under its project's name (a sub-project's items sit under their parent project, named with the sub-project, when you can read the parent) and links to the task, proposal or page it is about. A column shows ten items, then **Show more**. On a narrow screen, one column shows at a time; pick it from **Column**.
 
 **By project** shows one box per project instead, with each item's urgency, what it is and its date: "Due …", "Review by …", "Needed by …" or "Since …".
+
+When **My tasks** is on your Home too, Needs you leaves out your own overdue, blocked and due-soon tasks, because My tasks lists them; it says "Your overdue, blocked and due-soon tasks are in My tasks." and, if nothing else waits, "Nothing else needs you now." **All … ›** still opens everything. On a phone the boxes sit two to a row.
 
 When nothing is waiting: "Nothing needs you." When the page shows one kind only and there is none: "Nothing of this kind is waiting for you."
 

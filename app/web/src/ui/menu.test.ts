@@ -11,9 +11,9 @@ const texts = (ctx: MenuContext, heading: string) => sideMenuGroups(ctx).find((g
 
 test('a plain Member gets Work and My AI use, and no Administration group (Review Focus 1)', () => {
   assert.deepEqual(headings(member), ['Work', 'Organisation']);
-  assert.deepEqual(texts(member, 'Work'), ['Home', 'My tasks', 'Reviews', 'Projects']);
+  assert.deepEqual(texts(member, 'Work'), ['Home', 'My tasks', 'Needs you', 'Reviews', 'Projects']);
   assert.deepEqual(texts(member, 'Organisation'), ['My AI use']);
-  assert.deepEqual(sideMenuGroups(member)[0].items.map((i) => i.href), ['#/', '#/my-tasks', '#/reviews', '#/projects']);
+  assert.deepEqual(sideMenuGroups(member)[0].items.map((i) => i.href), ['#/', '#/my-tasks', '#/needs-you', '#/reviews', '#/projects']);
 });
 
 test('no badge when nothing waits; the Reviews badge carries the count', () => {
@@ -57,8 +57,8 @@ test('currentMenuHref: the other menu items and pages without one', () => {
   assert.equal(currentMenuHref('#/my-ai-usage'), '#/my-ai-usage');
   assert.equal(currentMenuHref('#/'), '#/');
   assert.equal(currentMenuHref(''), '#/');
-  assert.equal(currentMenuHref('#/needs-you'), '#/', 'Needs you belongs to Home');
-  assert.equal(currentMenuHref('#/needs-you?kind=question'), '#/', 'with a filter too');
+  assert.equal(currentMenuHref('#/needs-you'), '#/needs-you', 'Needs you has its own item (U20)');
+  assert.equal(currentMenuHref('#/needs-you?kind=question'), '#/needs-you', 'with a filter too');
   assert.equal(currentMenuHref('#/my-tasks'), '#/my-tasks');
   assert.equal(currentMenuHref('#/reviews'), '#/reviews');
   assert.equal(currentMenuHref('#/admin/analytics/definitions'), '#/admin/analytics');
@@ -76,7 +76,8 @@ test('My profile is at #/me, opened from the person menu: no side menu entry is 
   const everything = sideMenuGroups({ isAdmin: true, hasGrant: true, maintainer: true, reviewer: true, reviewCount: 1 });
   assert.ok(everything.every((g) => g.items.every((i) => i.href !== PROFILE_HREF)));
   const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
-  assert.match(read('../App.tsx'), /hash === PROFILE_HREF\) page = <MyProfile /);
+  assert.match(read('../App.tsx'), /hash === PROFILE_HREF \|\| hash\.startsWith\(`\$\{PROFILE_HREF\}\?`\)\) page = <MyProfile /);
+  assert.equal(currentMenuHref(`${PROFILE_HREF}?section=notifications`), '', 'opened at its Notifications section too (U12)');
   assert.match(read('./PersonMenu.tsx'), /href=\{PROFILE_HREF\}/);
 });
 
@@ -177,7 +178,7 @@ test("an external partner's menu has Work and their projects only", () => {
   const projects = { items: [{ href: '#/projects/a', text: 'Alpha' }], more: false };
   const ctx = { ...member, outside: true, projects };
   assert.deepEqual(headings(ctx), ['Work', 'Your projects']);
-  assert.deepEqual(texts(ctx, 'Work'), ['Home', 'My tasks', 'Reviews', 'Projects']);
+  assert.deepEqual(texts(ctx, 'Work'), ['Home', 'My tasks', 'Needs you', 'Reviews', 'Projects']);
   assert.deepEqual(texts(ctx, 'Your projects'), ['Alpha']);
   // whatever else the context says, an external partner never gets the organisation or administration groups
   assert.deepEqual(headings({ ...ctx, isAdmin: true, hasGrant: true, maintainer: true, reviewer: true }), ['Work', 'Your projects']);
@@ -204,4 +205,11 @@ test('Contracts shows in Organisation only when the register is on for the perso
   assert.equal(sideMenuGroups({ ...member, hasContracts: true, outside: true }).some((g) => g.heading === 'Organisation'), false);
   assert.equal(currentMenuHref('#/contracts?view=expiring'), '#/contracts');
   assert.equal(currentMenuHref('#/contracts/0190aaaa-0000-7000-8000-000000000001'), '#/contracts');
+});
+
+test('Needs you sits above Reviews with its own count (U20)', () => {
+  const ctx = { isAdmin: false, hasGrant: false, maintainer: false, reviewer: false, reviewCount: 2, needsYouCount: 9 };
+  const work = sideMenuGroups(ctx)[0].items;
+  assert.deepEqual(work.map((i) => [i.text, i.badge]), [['Home', undefined], ['My tasks', undefined], ['Needs you', 9], ['Reviews', 2], ['Projects', undefined]]);
+  assert.equal(sideMenuGroups({ ...ctx, needsYouCount: 0 })[0].items[2].badge, undefined);
 });

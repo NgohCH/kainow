@@ -81,7 +81,7 @@ Anything that looks like a password or a key is refused when you post it:
 
 ## 7. Choose how Kainow reaches you
 
-Open the **notifications bell**. At the bottom of that page:
+Open **My profile** from the menu under your name, and go to **Notifications** (the Notifications page links there too):
 
 - **Email preferences**, for each project: **Daily, urgent immediately** (the default), **Every notice immediately**, **Daily only** or **Off**.
 - **Away dates**: no notice emails or digests are sent on these days; they wait until you are back.

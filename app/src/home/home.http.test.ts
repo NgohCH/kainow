@@ -157,6 +157,11 @@ describe('home dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     assert.equal(list(r, 'list.myTasks').total, 4);
     assert.ok(list(r, 'list.myTasks').rows.length <= 5);
     assert.equal(list(r, 'list.needsYou').rows.length <= 5, true);
+    // Needs you without the member's own tasks (U18): the full list holds their overdue and due-soon tasks; this one does not.
+    const needs = list(r, 'list.needsYou') as unknown as { total: number; rows: { kind: string }[]; besidesTasks: { total: number; rows: { kind: string }[] } };
+    assert.ok(needs.rows.some((x) => x.kind === 'overdue'), 'the full list has the overdue tasks');
+    assert.ok(needs.besidesTasks.rows.every((x) => !['overdue', 'blocked', 'due_soon'].includes(x.kind)));
+    assert.equal(needs.besidesTasks.total, needs.total - needs.rows.filter((x) => ['overdue', 'blocked', 'due_soon'].includes(x.kind)).length);
   });
 
   test('an Owner or Sponsor decides; a PM leads without deciding (D178)', async () => {

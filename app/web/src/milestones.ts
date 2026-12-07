@@ -55,16 +55,19 @@ export function nextMilestoneLine(summary: MilestoneSummary): string {
 
 export const missedMilestonesLine = (n: number): string => `Missed milestones: ${n}`;
 
-export type TaskFilter = 'all' | 'milestones' | 'missed-milestones';
+export type TaskFilter = 'all' | 'mine' | 'milestones' | 'missed-milestones';
 export const TASK_FILTERS: readonly { value: TaskFilter; label: string }[] = [
   { value: 'all', label: 'All tasks' },
+  { value: 'mine', label: 'Mine' },
   { value: 'milestones', label: 'Milestones only' },
   { value: 'missed-milestones', label: 'Missed milestones' },
 ];
 /** The filter named in the page's address (`?filter=missed-milestones`); anything else shows every task. */
 export const readTaskFilter = (v: string | null | undefined): TaskFilter => TASK_FILTERS.find((f) => f.value === v)?.value ?? 'all';
 
-export function filterTasks<T extends { isMilestone?: boolean; status: string; dueOn: string }>(tasks: readonly T[], filter: TaskFilter, today: string): T[] {
+/** `mine` (U13) keeps the tasks assigned to `meId`; without one it keeps none, rather than all. */
+export function filterTasks<T extends { isMilestone?: boolean; status: string; dueOn: string; assignee?: { id: string | null } }>(tasks: readonly T[], filter: TaskFilter, today: string, meId?: string): T[] {
+  if (filter === 'mine') return tasks.filter((t) => meId !== undefined && t.assignee?.id === meId);
   if (filter === 'milestones') return tasks.filter((t) => t.isMilestone === true);
   if (filter === 'missed-milestones') return tasks.filter((t) => milestoneLabel({ isMilestone: t.isMilestone === true, status: t.status, dueOn: t.dueOn }, today) === 'Missed');
   return [...tasks];

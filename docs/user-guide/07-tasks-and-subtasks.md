@@ -55,7 +55,7 @@ On a narrow screen the board shows one column at a time; pick it from **Column**
 - **Start** and **Due**, with the project's calendar;
 - **Details and actions**: the source quote, **Open its proposal**, the task's buttons and **History**.
 
-The **Show** box above the list chooses **All tasks**, **Milestones only** or **Missed milestones**.
+The **Show** box above the list chooses **All tasks**, **Mine** (the tasks assigned to you), **Milestones only** or **Missed milestones**.
 
 When there are no tasks: "No tasks yet. Authorise an action on the review screen to create one."
 
@@ -113,7 +113,7 @@ These buttons work only while the project is **Active**. The Owner and Sponsors 
 - **Add subtask**.
 - **Propose cancellation**.
 - **Propose follow-up task**: for a cancelled task, which is final.
-- **Report a suspected secret**: see [Reported secrets, held and deleted items](22-held-and-deleted-items.md).
+- **Report a suspected secret**, under **More** on each task, decision, question and risk on the Work tab: see [Reported secrets, held and deleted items](22-held-and-deleted-items.md).
 - **Delete**: the Owner or a Sponsor, or the Project Manager if they have delegated it.
 
 **Propose a change**, **Add subtask** and **Propose cancellation** show only while the project is **Active**, and only to the task's assignee, the Project Manager, a Deputy, the Owner or a Sponsor. **Propose follow-up task** shows to anyone with a role in the project while it is Draft, Planned or Active. Kainow shows a button only when it would let you use it.

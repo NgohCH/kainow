@@ -311,6 +311,9 @@ export class HomeService {
   }
 }
 
+/** Needs you kinds that are the person's own tasks, which Home's My tasks list also shows (U18). */
+const TASK_KINDS: ReadonlySet<string> = new Set(['overdue', 'blocked', 'due_soon']);
+
 /** The open tasks of `/dashboard/me`, every list. */
 const openTasks = (me: PersonalDashboard): MyTask[] => [...me.myTasks.overdue, ...me.myTasks.dueSoon, ...me.myTasks.later, ...me.myTasks.awaitingReview];
 
@@ -399,7 +402,7 @@ function listItems(me: PersonalDashboard, rows: ProjectFigure[]): Partial<Record
   // Deferred and Closed projects are under History on the Projects page; Home links there with their number (D138).
   const history = me.projects.filter((p) => p.header && !CURRENT.includes(p.header.status)).length;
   return {
-    'list.needsYou': listOf(me.needsYou),
+    'list.needsYou': { ...listOf(me.needsYou), besidesTasks: (({ total, rows }) => ({ total, rows }))(listOf(me.needsYou.filter((n) => !TASK_KINDS.has(n.kind)))) },
     'list.myTasks': listOf(groupedTasks(me)),
     'list.myProjects': history > 0 ? { ...listOf(projects), history } : listOf(projects),
   };

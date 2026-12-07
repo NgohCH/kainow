@@ -1,6 +1,6 @@
 # 3. UI/UX improvement roadmap (Phase B proposal)
 
-**Status: approved by the Product Owner on 7 December 2026, with the recommended answers (D177 option A, D178 yes, D179 yes, on by default). Not built yet.**
+**Status: approved by the Product Owner on 7 December 2026, with the recommended answers (D177 option A, D178 yes, D179 yes, on by default). Slices 1, 2, 3, 4 and 5.2 built by 8 December 2026; slice 5.1 not built yet.**
 
 Implementation (Phase C) starts only when both of these are true:
 1. the design-system PR (branch `TheLord/ui-design-audit`, D174–D176) is merged into `main`, and merged into this branch;

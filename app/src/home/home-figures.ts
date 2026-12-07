@@ -26,7 +26,17 @@ export type ChartValue = {
  * Rows are `NeedsYouItem`, `MyTask` with its `TaskGroup` (`list.myTasks`) or `PersonalProject` (header only): the first 5.
  */
 /** `history`: on My projects, how many of the person's projects are Deferred or Closed (D138), when there are any. */
-export type ListValue = { kind: 'list'; total: number; rows: unknown[]; history?: number };
+export type ListValue = {
+  kind: 'list';
+  total: number;
+  rows: unknown[];
+  history?: number;
+  /**
+   * Needs you only (U18): the same list without the person's own overdue, blocked and due-soon tasks, which Home shows
+   * instead when My tasks is on the page too, so a task is not listed twice. Additive.
+   */
+  besidesTasks?: { total: number; rows: unknown[] };
+};
 /** Which of the personal dashboard's My tasks lists a compact My tasks row came from, so it can say "Due soon" (D139). */
 /**
  * Needs you kinds in the web's "review" group (web/src/ui/attention.ts KIND_GROUP): what the Reviews page lists and the

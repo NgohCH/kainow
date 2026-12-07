@@ -27,7 +27,8 @@ export type ChartValue = {
  * Rows are `NeedsYouItem`, `MyTask` with its `TaskGroup` (`list.myTasks`) or `PersonalProject` (header only): the first 5.
  */
 /** `history`: on My projects, how many of the person's projects are Deferred or Closed (D138), when there are any. */
-export type ListValue = { kind: 'list'; total: number; rows: unknown[]; history?: number };
+/** `besidesTasks`: Needs you without the person's own tasks, shown when My tasks is on the page too (U18). */
+export type ListValue = { kind: 'list'; total: number; rows: unknown[]; history?: number; besidesTasks?: { total: number; rows: unknown[] } };
 export type Unavailable = { kind: 'unavailable'; reason: string };
 /** Which of the personal dashboard's My tasks lists a compact My tasks row came from, so it can say "Due soon" (D139). */
 export type TaskGroup = 'overdue' | 'dueSoon' | 'later' | 'awaitingReview';

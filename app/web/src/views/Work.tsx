@@ -248,7 +248,7 @@ export function Work({
   }, []);
   const [leftAddress, setLeftAddress] = useState<string | undefined>(undefined);
   const today = todayUtc8();
-  const tasks = records ? filterTasks(withProject(records.tasks, projectId, projectName), taskFilter, today) : [];
+  const tasks = records ? filterTasks(withProject(records.tasks, projectId, projectName), taskFilter, today, meId) : [];
   const split = boardTasks(tasks, today);
   const columns = views.workBy === 'assignee' ? byAssignee(tasks, today) : byStatus(split.boxes);
   const drawn = columns.flatMap((c) => c.boxes);
@@ -470,7 +470,7 @@ export function Work({
     { key: 'status', header: 'Status', sortValue: (r) => RISK_STATUS_LABEL[r.status], cell: (r) => <StatusLabel meaning={RISK_STATUS_MEANING[r.status]} word={RISK_STATUS_LABEL[r.status]} /> },
     { key: 'severity', header: 'Severity', sortValue: (r) => SEVERITY_ORDER.indexOf(r.severity), cell: (r) => SEVERITY_LABEL[r.severity] },
     { key: 'responsible', header: 'Responsible', sortValue: (r) => r.responsible?.displayName.toLowerCase() ?? '', cell: (r) => (r.responsible ? <PersonName person={r.responsible} /> : 'No responsible person yet') },
-    { key: 'review', header: 'Review on', sortValue: (r) => r.reviewOn ?? '', cell: (r) => r.reviewOn ?? 'Not set' },
+    { key: 'review', header: 'Review on', sortValue: (r) => r.reviewOn ?? '', cell: (r) => (r.reviewOn ? dayLabel(r.reviewOn) : 'Not set') },
     {
       key: 'details',
       header: 'Details and actions',
@@ -627,7 +627,7 @@ export function Work({
         {records.questions.length === 0 ? (
           <Empty>No questions yet.</Empty>
         ) : (
-          <DataTable caption="Questions" columns={questionColumns} rows={records.questions} rowKey={(q) => q.id} rowId={itemId} empty="No questions yet." />
+          <DataTable caption="Questions" captionHidden columns={questionColumns} rows={records.questions} rowKey={(q) => q.id} rowId={itemId} empty="No questions yet." />
         )}
       </Box>
       <Box labelledBy="decisions-heading">
@@ -636,7 +636,7 @@ export function Work({
         {records.decisions.length === 0 ? (
           <Empty>No decisions yet.</Empty>
         ) : (
-          <DataTable caption="Decisions" columns={decisionColumns} rows={records.decisions} rowKey={(d) => d.id} rowId={itemId} empty="No decisions yet." />
+          <DataTable caption="Decisions" captionHidden columns={decisionColumns} rows={records.decisions} rowKey={(d) => d.id} rowId={itemId} empty="No decisions yet." />
         )}
       </Box>
       <Box labelledBy="risks-heading">
@@ -645,7 +645,7 @@ export function Work({
         {records.risks.length === 0 ? (
           <Empty>No risks yet.</Empty>
         ) : (
-          <DataTable caption="Risks" columns={riskColumns} rows={records.risks} rowKey={(r) => r.id} rowId={itemId} empty="No risks yet." />
+          <DataTable caption="Risks" captionHidden columns={riskColumns} rows={records.risks} rowKey={(r) => r.id} rowId={itemId} empty="No risks yet." />
         )}
       </Box>
     </>

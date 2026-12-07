@@ -35,6 +35,8 @@ export interface MenuContext {
   maintainer: boolean;
   reviewer: boolean;
   reviewCount: number;
+  /** Everything on Needs you (U20); absent or 0 and the item shows with no badge. */
+  needsYouCount?: number;
   /** The contract register is On and this person may see it (GET /contracts/me `show`). */
   hasContracts?: boolean;
   /** An external partner sees Work and their projects only (spec 4.4), whatever else the context says. */
@@ -83,6 +85,7 @@ export function sideMenuGroups(ctx: MenuContext): MenuGroup[] {
       items: [
         { href: '#/', text: 'Home' },
         { href: '#/my-tasks', text: 'My tasks' },
+        (ctx.needsYouCount ?? 0) > 0 ? { href: '#/needs-you', text: 'Needs you', badge: ctx.needsYouCount } : { href: '#/needs-you', text: 'Needs you' },
         ctx.reviewCount > 0 ? { href: '#/reviews', text: 'Reviews', badge: ctx.reviewCount } : { href: '#/reviews', text: 'Reviews' },
         { href: '#/projects', text: 'Projects' },
       ],
@@ -139,7 +142,8 @@ const OWN_ITEMS = new Set(['my-tasks', 'reviews', 'projects', 'leadership', 'my-
 export function currentMenuHref(hash: string, projectHrefs: readonly string[] = []): string {
   const path = (hash.startsWith('#') ? hash.slice(1) : hash).split('?')[0].replace(/^\/+|\/+$/g, '');
   // Needs you is opened from Home (its list and tiles), so Home stays marked while it is shown.
-  if (path === '' || path === 'needs-you') return '#/';
+  if (path === 'needs-you') return '#/needs-you';
+  if (path === '') return '#/';
   if (SETTINGS_PAGES.has(path)) return '#/settings';
   if (OWN_ITEMS.has(path)) return `#/${path}`;
   const first = path.split('/')[0];

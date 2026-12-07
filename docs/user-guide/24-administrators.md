@@ -140,7 +140,7 @@ If Microsoft or Google stops answering, every Enterprise Administrator gets an u
   - **Department**, and **Owned or contributed**;
   - **Project status** (default Planned, Active and Deferred);
   - **Include archived**.
-- **Panels**: **Project progress**, **Project problems**, **System problems** (emails, AI, jobs, security, storage), **Trends**, **Resources and finance**, **AI usage** and **Operations**. Choose a figure to drill down.
+- **Panels**: **Project progress**, **Project problems**, **System problems** (emails, AI, jobs, security, storage), **Trends**, **Resources and finance**, **AI usage** and **Operations**. Each panel folds: only the first is open when the page opens (and the one a Home number named, if any). Select a panel's name to open or close it; a closed panel is not read. Choose a figure to drill down.
 - **Saved views** keep your filters and layout, under a name. **Arrange panels and columns** reorders and hides them. Views are yours alone and never show more than you could see without them.
 - **Download CSV** on each panel, unless **Analytics export allowed** is off ("Analytics export is turned off."). Each export is recorded.
 - **Definitions** explains every measure and every recorded event.

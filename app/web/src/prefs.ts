@@ -74,6 +74,8 @@ export type Prefs = {
   timeline: { hiddenKinds: TimelineKind[] };
   /** Notices already seen (spec 6.5): the second-check notice an external partner sees once. */
   notices: { secondCheck: boolean };
+  /** The navigation keys and the "Go to" box (D179), on by default. A server older than D179 does not send it: read as on. */
+  keys?: { navigation: boolean };
 };
 
 export const DEFAULT_PREFS: Prefs = {
@@ -89,6 +91,7 @@ export const DEFAULT_PREFS: Prefs = {
   expanded: {},
   timeline: { hiddenKinds: [] },
   notices: { secondCheck: false },
+  keys: { navigation: true },
 };
 
 /** A fresh copy of the defaults, so a caller can edit it without touching the constant. */
