@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { groupRows, sortRows, type SortDir } from './table.ts';
 
 /** `wide` marks a cell that holds forms or long text: on narrow screens its label sits above it instead of beside it. */
-export interface Column<T> { key: string; header: string; cell: (row: T) => ReactNode; sortValue?: (row: T) => string | number; wide?: boolean; /** Words shown under the heading, as visible text. */ note?: string;
+export interface Column<T> { key: string; header: string; cell: (row: T) => ReactNode; sortValue?: (row: T) => string | number | null | undefined; wide?: boolean; /** Words shown under the heading, as visible text. */ note?: string;
   /** The column that names each row (its cells are row headers). Without one, the first column does. */ rowHeader?: boolean;
   /** A CSS length for the column. When any column has one the table lays out on fixed widths. */ width?: string }
 
@@ -76,8 +76,8 @@ export function DataTable<T>({ caption, captionHidden, columns, rows, rowKey, ro
     )}
     <div ref={box} className="data-table-scroll" {...(overflows ? { role: 'region', tabIndex: 0, 'aria-labelledby': `${uid}-caption` } : {})}>
     <table className={fixed ? 'data-table fixed' : 'data-table'} aria-busy={loading || undefined}>
-      {fixed && <colgroup>{columns.map((c) => <col key={c.key} style={c.width ? { width: c.width } : undefined} />)}</colgroup>}
       <caption id={`${uid}-caption`} className={captionHidden ? 'visually-hidden' : undefined}>{caption}</caption>
+      {fixed && <colgroup>{columns.map((c) => <col key={c.key} style={c.width ? { width: c.width } : undefined} />)}</colgroup>}
       <thead>
         <tr>
           {columns.map((c) => {
@@ -96,20 +96,23 @@ export function DataTable<T>({ caption, captionHidden, columns, rows, rowKey, ro
           })}
         </tr>
       </thead>
-      <tbody>
-        {loading ? (
-          <tr className="table-note"><td colSpan={columns.length}><span role="status">Loading…</span></td></tr>
-        ) : shown.length === 0 ? (
-          <tr className="table-note"><td colSpan={columns.length}>{empty}</td></tr>
-        ) : (
-          groupBy
-            ? groupRows(shown, groupBy.key).flatMap((g) => [
-                <tr key={`group-${g.key}`} className="group-row"><th scope="rowgroup" colSpan={columns.length}>{groupBy.label(g.key)}</th></tr>,
-                ...g.rows.map(rowOf),
-              ])
-            : shown.map(rowOf)
-        )}
-      </tbody>
+      {loading || shown.length === 0 ? (
+        <tbody>
+          {loading
+            ? <tr className="table-note"><td colSpan={columns.length}><span role="status">Loading…</span></td></tr>
+            : <tr className="table-note"><td colSpan={columns.length}>{empty}</td></tr>}
+        </tbody>
+      ) : groupBy ? (
+        // One tbody per group, so a group's header covers only its own rows.
+        groupRows(shown, groupBy.key).map((g) => (
+          <tbody key={`group-${g.key}`}>
+            <tr className="group-row"><th scope="rowgroup" colSpan={columns.length}>{groupBy.label(g.key)}</th></tr>
+            {g.rows.map(rowOf)}
+          </tbody>
+        ))
+      ) : (
+        <tbody>{shown.map(rowOf)}</tbody>
+      )}
     </table>
     </div>
     </div>

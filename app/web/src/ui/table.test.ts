@@ -23,6 +23,18 @@ test('numbers in text sort as numbers; a column without sortValue keeps the orde
   assert.deepEqual(sortRows([], { sortValue: () => 0 }, 'asc'), []);
 });
 
+test('rows with no value come last in both directions, and ties keep their order', () => {
+  type N = { n: string; v: number | null };
+  const list: N[] = [{ n: 'a', v: null }, { n: 'b', v: 2 }, { n: 'c', v: null }, { n: 'd', v: -1 }, { n: 'e', v: 2 }];
+  const col = { sortValue: (r: N) => r.v };
+  assert.deepEqual(sortRows(list, col, 'asc').map((r) => r.n), ['d', 'b', 'e', 'a', 'c']);
+  assert.deepEqual(sortRows(list, col, 'desc').map((r) => r.n), ['b', 'e', 'd', 'a', 'c']);
+  // A figure of -1 is a figure, not a missing value; a missing text value does not compare as text.
+  const t = [{ n: 'x', v: null }, { n: 'y', v: 'B' }, { n: 'z', v: 'A' }];
+  assert.deepEqual(sortRows(t, { sortValue: (r) => r.v }, 'asc').map((r) => r.n), ['z', 'y', 'x']);
+  assert.deepEqual(sortRows(t, { sortValue: (r) => r.v }, 'desc').map((r) => r.n), ['y', 'z', 'x']);
+});
+
 test('groupRows keeps the order of first appearance, and the rows inside each group', () => {
   const items = [{ g: 'b', n: 1 }, { g: 'a', n: 2 }, { g: 'b', n: 3 }, { g: 'c', n: 4 }, { g: 'a', n: 5 }];
   const out = groupRows(items, (r) => r.g);

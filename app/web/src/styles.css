@@ -982,6 +982,16 @@ a.stat-tile.linked:hover { border-color: var(--accent); }
   .data-table thead { display: none; }
   .table-sort-select { display: flex; }
   .data-table, .data-table tbody, .data-table tr, .data-table th, .data-table td { display: block; }
+  /* A table kept for screen readers only keeps its real table display. */
+  .visually-hidden .data-table { display: table; }
+  .visually-hidden .data-table thead { display: table-header-group; }
+  .visually-hidden .data-table tbody { display: table-row-group; }
+  .visually-hidden .data-table tr { display: table-row; }
+  .visually-hidden .data-table th, .visually-hidden .data-table td { display: table-cell; }
+  .visually-hidden .data-table caption { display: table-caption; }
+  .visually-hidden .data-table tbody tr { border: 0; margin: 0; padding: 0; }
+  .visually-hidden .data-table tbody th::before, .visually-hidden .data-table tbody td::before { content: none; }
+  .visually-hidden .data-table tbody th, .visually-hidden .data-table tbody td { display: table-cell; }
   .data-table caption { display: block; }
   .data-table tbody tr { border: var(--border) solid var(--muted-wash); border-radius: var(--radius-box); margin-bottom: var(--space-3); padding: var(--space-1) 0; }
   .data-table tbody tr.group-row { border: 0; padding: 0; margin-bottom: var(--space-1); }

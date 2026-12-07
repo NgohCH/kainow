@@ -26,6 +26,7 @@ import {
   chartTableEquivalent,
   drillValueText,
   onTimeSeries,
+  byProjectName,
   columnSortValue,
   trendSeries,
 } from '../../analytics.ts';
@@ -101,7 +102,7 @@ function About({ children }: { children: ReactNode }) {
 
 /** A sortable column for the project tables: the heading is the column's label, the value is the one the figures sort by. */
 function sortColumn<T extends { id: string; name: string }>(key: string, cell: (r: T) => ReactNode): Column<T> {
-  return { key, header: COLUMN_LABELS[key], sortValue: (r) => columnSortValue(r, key) ?? -1, cell };
+  return { key, header: COLUMN_LABELS[key], sortValue: (r) => columnSortValue(r, key), cell };
 }
 
 function rollCompletion(r: Roll): string {
@@ -186,7 +187,7 @@ export function ProgressView({
       {data.projects.length === 0 ? (
         <p className="empty">No projects match these filters.</p>
       ) : (
-        <DataTable caption="Project progress, one row per project" captionHidden columns={projectColumns} rows={data.projects} rowKey={(r) => r.id} empty="No projects match these filters." initialSort={{ key: 'name', dir: 'asc' }} />
+        <DataTable caption="Project progress, one row per project" captionHidden columns={projectColumns} rows={byProjectName(data.projects)} rowKey={(r) => r.id} empty="No projects match these filters." initialSort={{ key: 'name', dir: 'asc' }} />
       )}
       {csv}
       <About>
@@ -226,7 +227,7 @@ export function ProblemsView({ data, columns, onDrill, csv }: { data: ProblemsPa
       {data.projects.length === 0 ? (
         <p className="empty">No projects match these filters.</p>
       ) : (
-        <DataTable caption="Project problems, one row per project" captionHidden columns={projectColumns} rows={data.projects} rowKey={(p) => p.id} empty="No projects match these filters." initialSort={{ key: 'name', dir: 'asc' }} />
+        <DataTable caption="Project problems, one row per project" captionHidden columns={projectColumns} rows={byProjectName(data.projects)} rowKey={(p) => p.id} empty="No projects match these filters." initialSort={{ key: 'name', dir: 'asc' }} />
       )}
       {csv}
       <About>

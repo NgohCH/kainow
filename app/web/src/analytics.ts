@@ -266,6 +266,10 @@ function sortValue(row: Record<string, unknown>, column: string): number | strin
   return null;
 }
 
+/** Rows by name (then id): the order equal figures keep when a project table is sorted by a column. */
+export const byProjectName = <T extends { id: string; name: string }>(rows: readonly T[]): T[] =>
+  [...rows].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+
 /** The value a project table's column sorts by (null when the row has no figure there). */
 export const columnSortValue = (row: object, column: string): number | string | null => sortValue(row as Record<string, unknown>, column);
 
