@@ -1624,3 +1624,28 @@ button.chart-toggle[aria-pressed="true"] { font-weight: 700; }
 /* The project's name on a task page, where the task's title is the page's heading. */
 .t-page-sub { margin: 0; font: 400 var(--text-body)/1.5 var(--sans); color: var(--muted); overflow-wrap: anywhere; }
 .project-header .notice { margin: 0.6rem 0 0; }
+
+/* Projects at 375 px, Proposals from people and the Timeline list (Task 11, spec 7.4 to 7.6) */
+.projects-narrow { display: none; }
+@media (max-width: 699.98px) {
+  .projects-wide { display: none; }
+  .projects-narrow { display: block; }
+}
+.project-cards { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: grid; gap: var(--space-3); }
+.project-card { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; background: var(--surface); border: var(--border) solid var(--muted-wash); border-radius: var(--radius-box); padding: var(--space-3) var(--space-4); }
+.project-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; }
+.project-card-name { font: 600 var(--text-sub)/1.4 var(--sans); min-width: 0; }
+.project-card-attention { font: 500 var(--text-small)/1.45 var(--sans); color: var(--ink); }
+.project-card .progress-cell { min-width: 0; }
+
+.proposals-table .kind { font-weight: 600; font-size: var(--text-small); }
+.proposals-table .task-description { margin: var(--space-1) 0 0; }
+.proposals-table .meta { display: block; overflow-wrap: anywhere; }
+.row-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-1); min-width: 0; }
+.row-more { display: contents; }
+.row-more-list { flex-basis: 100%; list-style: none; margin: var(--space-1) 0 0; padding: var(--space-2); display: grid; gap: var(--space-2); background: var(--well); border-radius: var(--radius-control); min-width: 0; overflow-wrap: anywhere; }
+.row-forms { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
+.row-form-group { display: contents; }
+.report-host:empty { display: none; }
+.row-form-box { margin: 0; min-width: 0; }
+.row-form-box:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }

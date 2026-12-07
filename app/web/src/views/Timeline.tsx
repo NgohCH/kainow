@@ -3,21 +3,18 @@ import { ApiError, api } from '../api.ts';
 import {
   type ProjectTimeline,
   type ScheduleReply,
-  type TimelineItem,
   type TimelineLine,
   TIMELINE_KIND_LABELS,
   dayLabel,
-  monthLabel,
   updatedLabel,
-  withTodayMarker,
 } from '../dashboard.ts';
 import { setHidden, shownViews, type Prefs, type TimelineKind, type Views } from '../prefs.ts';
-import { Box } from '../ui/Box.tsx';
 import { taskHref } from '../taskPage.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { MILESTONE_PREFIX } from '../milestones.ts';
 import { TimelineBars } from '../ui/TimelineBars.tsx';
 import { barsLayout } from '../ui/timelineBars.ts';
+import { timelineListRows, timelineMonth, type TimelineListRow } from '../ui/timelineList.ts';
 import { leaveGuard } from '../ui/leaveGuard.ts';
 import { Gantt } from './Gantt.tsx';
 import { ParentGantt } from './ParentGantt.tsx';
@@ -258,19 +255,18 @@ function TimelineDates({ projectId, prefs, ready, onChange }: { projectId: strin
 
   if (error) return <p role="alert" className="error">{error}</p>;
   if (!t) return <p className="loading">Loading timeline</p>;
-  const months = withTodayMarker(
-    t.months.map((m) => ({ month: m.month, lines: m.lines.filter((l) => !hidden.includes(l.kind)) })),
-    t.today,
-  ).filter((m) => m.items.length > 0);
+  const rows = timelineListRows(t.months, hidden, t.today);
+  const keys = new Map(rows.map((r, n) => [r, r.item.today ? `today-${n}` : `${r.item.line.day}-${r.item.line.kind}-${r.item.line.label}-${n}`]));
 
-  const columns: Column<TimelineItem>[] = [
+  const columns: Column<TimelineListRow>[] = [
     {
       key: 'day',
       header: 'Date',
-      cell: (i) => (i.today ? <span className="timeline-today">Today, {dayLabel(t.today)}</span> : dayLabel(i.line.day)),
+      width: '9rem',
+      cell: ({ item: i }) => (i.today ? <span className="timeline-today">Today, {dayLabel(t.today)}</span> : dayLabel(i.line.day)),
     },
-    { key: 'kind', header: 'Kind', cell: (i) => (i.today ? '' : TIMELINE_KIND_LABELS[i.line.kind]) },
-    { key: 'what', header: 'What', wide: true, cell: (i) => (i.today ? <span className="meta">Earlier dates are above, later ones below.</span> : <LineWhat line={i.line} projectId={projectId} />) },
+    { key: 'kind', header: 'Kind', width: '11rem', cell: ({ item: i }) => (i.today ? '' : TIMELINE_KIND_LABELS[i.line.kind]) },
+    { key: 'what', header: 'What', wide: true, cell: ({ item: i }) => (i.today ? <span className="meta">Earlier dates are above, later ones below.</span> : <LineWhat line={i.line} projectId={projectId} />) },
   ];
 
   return (
@@ -292,14 +288,15 @@ function TimelineDates({ projectId, prefs, ready, onChange }: { projectId: strin
       {t.stagePeriods && <TimelineBars
         layout={barsLayout({ from: t.range.from, to: t.range.to, today: t.today, periods: t.stagePeriods, lines: t.months.flatMap((m) => m.lines), hiddenKinds: hidden })}
       />}
-      {months.map((m) => {
-        const keys = new Map(m.items.map((i, n) => [i, i.today ? `today-${n}` : `${i.line.day}-${i.line.kind}-${i.line.label}-${n}`]));
-        return (
-          <Box key={m.month} title={monthLabel(m.month)} headingLevel={3}>
-            <DataTable caption={`Dates in ${monthLabel(m.month)}`} columns={columns} rows={m.items} rowKey={(i) => keys.get(i) ?? ''} empty="Nothing recorded this month." />
-          </Box>
-        );
-      })}
+      <DataTable
+        caption="Dates"
+        captionHidden
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => keys.get(r) ?? ''}
+        groupBy={{ key: (r) => r.month, label: timelineMonth }}
+        empty="Nothing recorded this month."
+      />
     </>
   );
 }

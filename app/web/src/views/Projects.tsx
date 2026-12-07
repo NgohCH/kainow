@@ -18,6 +18,7 @@ import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { attentionFlags, groupProjects } from '../ui/home.ts';
 import { projectMeaning } from '../ui/meanings.ts';
+import { attentionLine, stateTiles } from '../ui/projectCards.ts';
 import { projectsChanged } from '../ui/menu.ts';
 import { foldSubProjects } from '../ui/parentGrid.ts';
 import { plural } from '../format.ts';
@@ -116,6 +117,30 @@ function rowColumns(showManager: boolean, history?: 'deferred' | 'closed', child
   if (history) cols.splice(1, 1, ...HISTORY_COLUMNS[history]);
   if (showManager) cols.push({ key: 'manager', header: 'Project Manager', sortValue: (p) => (p.manager ?? '').toLowerCase(), cell: (p) => p.manager ?? 'None yet' });
   return cols;
+}
+
+/** The current projects as compact cards, for narrow screens (spec 7.6): name, state, progress and one attention line. */
+function ProjectCards({ caption, rows, children, showOnTime }: { caption: string; rows: Row[]; children: ReadonlyMap<string, Row[]>; showOnTime: boolean }) {
+  return (
+    <ul className="plain project-cards" aria-label={caption}>
+      {rows.map((p) => {
+        const line = attentionLine(flagsFor(p));
+        return (
+          <li key={p.id} className="project-card">
+            <div className="project-card-head">
+              <a className="project-card-name" href={`#/projects/${p.id}`}>{p.name}</a>
+              {p.archived && <span className="meta"> (archived)</span>}
+              <StatusLabel meaning={projectMeaning(p.status)} />
+            </div>
+            {p.measures ? <ProgressBar completion={p.measures.completion} /> : <span className="row-note">Not shown</span>}
+            {showOnTime && <span className="row-note">On time: {p.onTime ? onTimeLabel(p.onTime) : 'Not shown'}</span>}
+            {line && <span className="project-card-attention">{line}</span>}
+            {p.isParent && <SubProjectFold parent={p} subs={children.get(p.id) ?? []} />}
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 function flagsFor(p: Row): string[] {
@@ -236,8 +261,9 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
       {filter.has ? <BehindThisNumber filter={filter} /> : (
       <>
       <div className="stat-grid" role="group" aria-label="Show projects in one state">
-        {STATES.map((s) => (
-          <StatTile key={s} label="Projects" value={String(counts(s))} meaning={s} pressed={state === s} onPress={() => setState(state === s ? null : s)} />
+        {stateTiles(STATES, counts).map((t) => (
+          // The label says the state, so the status mark shows only its symbol: the word is not said twice.
+          <StatTile key={t.state} label={t.label} value={t.value} meaning={t.state} word="" pressed={state === t.state} onPress={() => setState(state === t.state ? null : t.state)} />
         ))}
       </div>
       <div className="table-filters">
@@ -248,22 +274,34 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
           </label>
         )}
       </div>
-      {shown.current && (
-        <DataTable
-          caption={state ? `Your ${STATUS_LABEL[state].toLowerCase()} projects` : 'Current projects'}
-          columns={columns.current}
-          rows={shown.current}
-          rowKey={(p) => p.id}
-          loading={projects === null && !error}
-          empty={
-            rows.length === 0
-              ? 'You are not in any project yet. Create one, or accept an invitation from its Project Manager, Owner or a Sponsor.'
-              : state
-                ? 'No projects match this filter.'
-                : 'None of your projects is current.'
-          }
-        />
-      )}
+      {shown.current && (() => {
+        const caption = state ? `Your ${STATUS_LABEL[state].toLowerCase()} projects` : 'Current projects';
+        const table = (
+          <DataTable
+            caption={caption}
+            columns={columns.current}
+            rows={shown.current}
+            rowKey={(p) => p.id}
+            loading={projects === null && !error}
+            empty={
+              rows.length === 0
+                ? 'You are not in any project yet. Create one, or accept an invitation from its Project Manager, Owner or a Sponsor.'
+                : state
+                  ? 'No projects match this filter.'
+                  : 'None of your projects is current.'
+            }
+          />
+        );
+        // With nothing to list the table says so at every width. Otherwise both are rendered and the stylesheet shows
+        // one (the other is display:none, so a screen reader meets only the one on screen): cards below 700 px.
+        if (projects === null || shown.current.length === 0) return table;
+        return (
+          <>
+            <div className="projects-wide">{table}</div>
+            <div className="projects-narrow"><ProjectCards caption={caption} rows={shown.current} children={family.children} showOnTime={byOnTime} /></div>
+          </>
+        );
+      })()}
       {(shown.deferred || shown.closed) && (
         <div ref={historyBox} className="project-history" role="group" aria-label="History" tabIndex={-1}>
           <Box title="History">

@@ -1,4 +1,5 @@
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ApiError, type Project, api } from '../api.ts';
 import { type ItemKind, reportBody, reportProblems, reportSecret } from '../quarantine.ts';
 import { buttonClass } from '../ui/parts.ts';
@@ -27,6 +28,7 @@ export function ReportSecret({
   label,
   onReported,
   quiet = false,
+  formHostId,
 }: {
   projectId: string;
   kind: ItemKind;
@@ -36,6 +38,8 @@ export function ReportSecret({
   onReported?: () => void;
   /** Shown as the quiet button (underlined words) instead of a link-styled one. */
   quiet?: boolean;
+  /** The id of an element elsewhere on the page to draw the open form in (a table row's button has no room for it). */
+  formHostId?: string;
 }) {
   const uid = useId();
   const [open, setOpen] = useState(false);
@@ -104,6 +108,8 @@ export function ReportSecret({
     }
   }
 
+  const host = open && formHostId ? document.getElementById(formHostId) : null;
+  const into = (form: ReactNode) => (host ? createPortal(form, host) : form);
   return (
     <>
       <button type="button" ref={button} className={quiet ? buttonClass('quiet') : 'link-button'} aria-expanded={open} aria-label={`Report a suspected secret in ${label}`} onClick={show}>
@@ -114,7 +120,7 @@ export function ReportSecret({
           Reported. The item is held while the text is removed from every copy. The Administrators have been told, and so have the item's author and any named holder. If the text is found in other places, the Project Manager and Deputies are told too.
         </p>
       )}
-      {open && (
+      {open && into(
         <form
           className="panel stack delete-dialog"
           role="dialog"
@@ -171,7 +177,7 @@ export function ReportSecret({
             <button className="primary" disabled={busy} aria-disabled={busy}>Report and hold</button>
             <button type="button" onClick={close}>Cancel</button>
           </div>
-        </form>
+        </form>,
       )}
     </>
   );
