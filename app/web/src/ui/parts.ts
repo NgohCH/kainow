@@ -1,0 +1,25 @@
+/** Logic behind the shared small parts (Button, Notice, CountBadge), kept out of the .tsx files so node:test can reach it. */
+import { MEANINGS, type Meaning } from './meanings.ts';
+
+export type ButtonVariant = 'main' | 'plain' | 'quiet' | 'danger' | 'link';
+export type ButtonSize = 'normal' | 'small';
+
+/** The class list for a button. A `link` looks like a plain button (it is an <a> made by ButtonLink). */
+export function buttonClass(variant: ButtonVariant = 'plain', size: ButtonSize = 'normal', extra?: string): string {
+  const v = variant === 'link' ? 'plain' : variant;
+  return ['btn', `btn-${v}`, size === 'small' ? 'btn-small' : '', extra ?? ''].filter(Boolean).join(' ');
+}
+
+export type NoticeTone = 'info' | 'success' | 'warning' | 'error';
+
+/** Only an error interrupts a screen reader; the other tones wait their turn. */
+export function noticeRole(tone: NoticeTone): 'alert' | 'status' {
+  return tone === 'error' ? 'alert' : 'status';
+}
+
+export const NOTICE_SYMBOL: Record<NoticeTone, string> = { info: 'ℹ', success: '✓', warning: '⚠', error: '✕' };
+
+/** The words a count badge speaks: "3 overdue", or just "1" with no meaning. */
+export function countWords(count: number, meaning?: Meaning): string {
+  return meaning ? `${count} ${MEANINGS[meaning].word.toLowerCase()}` : String(count);
+}

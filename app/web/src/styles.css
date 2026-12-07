@@ -1543,3 +1543,33 @@ button.chart-toggle[aria-pressed="true"] { font-weight: 700; }
 .mention-list li { padding: 0.4rem 0.75rem; cursor: pointer; }
 .mention-list li.active { background: var(--accent-wash); outline: 2px solid var(--accent); outline-offset: -2px; }
 .mention { font-weight: 600; }
+
+/* Shared parts (D174): Button, Notice, Empty, CountBadge, Field. Tokens only. */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: 40px; min-width: 24px; padding: 0 var(--space-4); font: 500 var(--text-body)/1.5 var(--sans); border: var(--border) solid var(--control-border); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); text-decoration: none; cursor: pointer; }
+.btn-main { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; }
+.btn-plain { background: var(--surface); border-color: var(--control-border); color: var(--ink); }
+.btn-quiet { background: transparent; border-color: transparent; color: var(--accent-deep); text-decoration: underline; padding: 0 var(--space-2); }
+.btn-danger { background: transparent; border-color: var(--danger); color: var(--danger); }
+.btn-small { min-height: 28px; padding: 0 var(--space-2); font-size: var(--text-small); }
+.btn:disabled, .btn[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
+a.btn-plain, a.btn-quiet { color: var(--accent-deep); }
+.notice { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: var(--border) solid var(--control-border); border-left: var(--edge) solid var(--muted); border-radius: var(--radius-box); background: var(--muted-wash); color: var(--ink); font: 400 var(--text-body)/1.5 var(--sans); }
+.notice-symbol { flex: none; font-weight: 600; }
+.notice-text { min-width: 0; }
+.notice-text > :first-child { margin-top: 0; }
+.notice-text > :last-child { margin-bottom: 0; }
+.notice-info { border-left-color: var(--m-planned); background: var(--m-planned-wash); }
+.notice-success { border-left-color: var(--m-ok); background: var(--m-ok-wash); }
+.notice-warning { border-left-color: var(--m-attention); background: var(--m-attention-wash); }
+.notice-error { border-left-color: var(--danger); background: var(--danger-wash); }
+.notice-info .notice-symbol { color: var(--m-planned); }
+.notice-success .notice-symbol { color: var(--m-ok); }
+.notice-warning .notice-symbol { color: var(--m-attention); }
+.notice-error .notice-symbol { color: var(--danger); }
+.empty-line { margin: var(--space-3) 0; color: var(--muted); font: 400 var(--text-body)/1.5 var(--sans); }
+.count-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; padding: 0 var(--space-2); border-radius: var(--radius-round); font: 600 var(--text-tiny)/1.4 var(--sans); background: var(--mw, var(--muted-wash)); color: var(--mc, var(--muted)); border: var(--border) solid var(--mc, var(--muted)); }
+.field { display: flex; flex-direction: column; gap: var(--space-1); margin: 0 0 var(--space-4); }
+.field > label { font: 600 var(--text-sub)/1.4 var(--sans); }
+.field-hint { margin: 0; color: var(--muted); font: 400 var(--text-small)/1.45 var(--sans); }
+.field-error { margin: 0; color: var(--danger); font: 500 var(--text-small)/1.45 var(--sans); }
+.field label:has(> input[type='checkbox']), .field label:has(> input[type='radio']) { font: 400 var(--text-body)/1.5 var(--sans); }
