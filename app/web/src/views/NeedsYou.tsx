@@ -8,6 +8,7 @@ import { FilterChip } from '../ui/FilterChip.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { homeEmptyCopy } from '../ui/home.ts';
 import { underParent } from '../ui/parentGrid.ts';
+import { Notice } from '../ui/Notice.tsx';
 
 /**
  * Needs you (11a.5 spec 4 and 7): the person's whole queue, as a board or by project (the saved C116 `views.needsYou`
@@ -48,8 +49,8 @@ export function NeedsYou({ hash, prefs, ready, failed, onPrefs }: { hash: string
   return (
     <main className="page">
       <PageHeader title="Needs you" intro={`What is waiting for you, most urgent first.${d ? ` ${updatedLabel(d.computedAt)}` : ''}`} />
-      {error && <p role="alert" className="error">{error}</p>}
-      {saveError && <p role="alert" className="error">{saveError}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {saveError && <Notice tone="error">{saveError}</Notice>}
       <FilterChip chip={needsYouChip({ kind })} />
       {items.length > 0 && (
         <div className="table-filters">

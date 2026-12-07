@@ -20,6 +20,8 @@ import { useFocusItem } from './useFocusItem.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Meaning } from '../ui/meanings.ts';
+import { Button, ButtonLink } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 interface Detail {
   source: {
@@ -130,7 +132,7 @@ export function NoteDetail({ sourceId, versionNo, place }: { sourceId: string; v
   const placeId = place ? `place-${current}-${place.start}-${place.end}` : undefined;
   useFocusItem(placeId, marked !== null && version !== undefined);
 
-  if (error && !detail) return <main className="page narrow"><p role="alert" className="error">{error}</p><a href="#/projects">Projects</a></main>;
+  if (error && !detail) return <main className="page narrow"><Notice tone="error">{error}</Notice><a href="#/projects">Projects</a></main>;
   if (!detail || !version) return <p className="loading">Loading</p>;
 
   const src = detail.source;
@@ -155,7 +157,7 @@ export function NoteDetail({ sourceId, versionNo, place }: { sourceId: string; v
       />
       {mayDelete && sourceKind && (
         <p>
-          <DeleteAction kind={sourceKind} id={sourceId} label={`${sourceKind === 'minutes' ? 'these minutes' : `this ${sourceKind}`}`} onDone={() => go(`#/projects/${src.projectId}/notes`)} />
+          <DeleteAction danger kind={sourceKind} id={sourceId} label={`${sourceKind === 'minutes' ? 'these minutes' : `this ${sourceKind}`}`} onDone={() => go(`#/projects/${src.projectId}/notes`)} />
         </p>
       )}
       {project && src.kind !== 'discussion' && (
@@ -176,9 +178,9 @@ export function NoteDetail({ sourceId, versionNo, place }: { sourceId: string; v
               {src.summary.approved && <> · {src.summary.approved}</>} · {src.summary.from}
             </p>
           )}
-          {src.publication === 'submitted' && <p className="warn" role="note">Submitted for review. Only the person who submitted it and the reviewers can see it; it is not analysed, and not searched by other participants, until it is published.</p>}
+          {src.publication === 'submitted' && <Notice tone="warning" live={false}>Submitted for review. Only the person who submitted it and the reviewers can see it; it is not analysed, and not searched by other participants, until it is published.</Notice>}
           {src.publication === 'returned' && (
-            <p className="warn" role="note">{returnedNotice(src.returnedReason)}</p>
+            <Notice tone="warning" live={false}>{returnedNotice(src.returnedReason)}</Notice>
           )}
         </Box>
       )}
@@ -202,10 +204,10 @@ export function NoteDetail({ sourceId, versionNo, place }: { sourceId: string; v
             Version {v.versionNo}
           </a>
         ))}
-        {detail.mayAddVersion && <button className="quiet" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>Add a new version</button>}
+        {detail.mayAddVersion && <Button variant="quiet" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>Add a new version</Button>}
       </nav>
       {adding && detail.mayAddVersion && (
-        <section className="box" aria-label="Add a new version">
+        <Box label="Add a new version">
           <p className="hint">A new version keeps the old one. Proposals always point at the exact version they were made from.</p>
           <Intake
             withTitle={false}
@@ -217,21 +219,21 @@ export function NoteDetail({ sourceId, versionNo, place }: { sourceId: string; v
               void load().then(() => go(`#/notes/${sourceId}/v/${r.version.versionNo}`));
             }}
           />
-        </section>
+        </Box>
       )}
       <div className="split">
         <section aria-label="Notes text" className="note-text">
           <p className="meta">
             Version {version.versionNo}, {versionOriginText(version)}, {version.charCount.toLocaleString()} characters, added {formatWhen(version.createdAt)}.{' '}
-            {version.origin === 'upload' && (version.originalWithheld ? <span className="warn" role="note">{version.originalWithheld}</span> : <a href={api.originalUrl(sourceId, version.versionNo)}>Download the original file</a>)}
+            {version.origin === 'upload' && (version.originalWithheld ? <StatusLabel meaning="attention" word={version.originalWithheld} /> : <a href={api.originalUrl(sourceId, version.versionNo)}>Download the original file</a>)}
           </p>
           {sourceStorageLabel(version.storage) && (
             <p className="meta">
-              Storage: <span className={version.storage === 'failed' ? 'warn inline' : undefined}>{sourceStorageLabel(version.storage)}</span>
+              Storage: {version.storage === 'failed' ? <StatusLabel meaning="failing" word={sourceStorageLabel(version.storage) ?? undefined} /> : <span>{sourceStorageLabel(version.storage)}</span>}
               {version.storage !== 'stored' && <span className="hint">The notes work as usual in Kainow while the files wait to be stored.</span>}
             </p>
           )}
-          {place && text !== null && !marked && <p className="warn" role="status">The passage in this link is not in this version. The whole text is shown.</p>}
+          {place && text !== null && !marked && <Notice tone="warning">The passage in this link is not in this version. The whole text is shown.</Notice>}
           <div className="source" tabIndex={0}>
             {marked ? (
               <>
@@ -245,12 +247,12 @@ export function NoteDetail({ sourceId, versionNo, place }: { sourceId: string; v
           </div>
         </section>
         {published && src.kind !== 'discussion' && src.mayExtract !== false && (
-        <aside aria-labelledby="note-proposals-heading" className="box">
+        <Box as="aside" labelledBy="note-proposals-heading">
           <h2 id="note-proposals-heading" className="box-title">Proposals from this version</h2>
-          <button className="primary" onClick={extract} disabled={starting || active}>
+          <Button variant="main" onClick={extract} disabled={starting || active}>
             {active ? 'Reading the notes' : runs.length ? 'Run again' : 'Find decisions and actions'}
-          </button>
-          {error && <p role="alert" className="error">{error}</p>}
+          </Button>
+          {error && <Notice tone="error">{error}</Notice>}
           <AiSettingsLink projectId={src.projectId} show={runs[0]?.status === 'blocked'} />
           {runs.length === 0 && <p className="hint">Kainow sends this version to an AI model, then shows each proposal beside the passage it quoted. Nothing is saved as approved until you approve it.</p>}
           <ul className="list runs">
@@ -261,14 +263,14 @@ export function NoteDetail({ sourceId, versionNo, place }: { sourceId: string; v
                 {r.status === 'succeeded' && (
                   <>
                     <span>{plural(r.itemCount ?? 0, 'proposal')}{r.unlocatedCount ? `, ${r.unlocatedCount} not found in the notes` : ''}</span>
-                    <a className="button" href={`#/runs/${r.id}`}>Review</a>
+                    <ButtonLink variant="main" href={`#/runs/${r.id}`}>Review</ButtonLink>
                   </>
                 )}
                 {(r.status === 'failed' || r.status === 'blocked') && <span className="reason">{runFailureText(r.failureCode, r.failureDetail)}</span>}
               </li>
             ))}
           </ul>
-        </aside>
+        </Box>
         )}
       </div>
     </main>

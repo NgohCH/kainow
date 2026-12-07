@@ -26,6 +26,11 @@ import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { PersonName } from '../ui/PersonName.tsx';
 import type { Meaning } from '../ui/meanings.ts';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 const STATUS_TEXT: Record<DraftStatus, string> = { queued: 'Waiting to start', running: 'Being drafted', ready: 'Ready', failed: 'AI draft unavailable', blocked: 'AI draft unavailable' };
@@ -92,17 +97,17 @@ function DraftList({ projectId }: { projectId: string }) {
   ];
 
   return (
-    <section aria-labelledby="drafts-heading" className="box">
+    <Box labelledBy="drafts-heading">
       <div className="settings-box-head">
         <h2 id="drafts-heading" className="box-title">Drafts</h2>
-        <button type="button" aria-expanded={creating} onClick={() => setCreating((v) => !v)}>{creating ? 'Close the form' : 'New draft'}</button>
+        <Button type="button" aria-expanded={creating} onClick={() => setCreating((v) => !v)}>{creating ? 'Close the form' : 'New draft'}</Button>
       </div>
       <p className="meta">Reports and specifications written by AI from this project. Each one is an AI draft, not approved.</p>
       {creating && <NewDraftFormView projectId={projectId} onDone={() => setCreating(false)} />}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <AiSettingsLink projectId={projectId} show={!!items?.some((d) => d.status === 'blocked')} />
       <DataTable caption="Drafts in this project you can see" columns={columns} rows={items ?? []} rowKey={(d) => d.id} loading={items === null && !error} empty="There are no drafts yet." />
-    </section>
+    </Box>
   );
 }
 
@@ -157,7 +162,7 @@ function NewDraftFormView({ projectId, onDone }: { projectId: string; onDone: ()
   }
 
   return (
-    <form className="box stack change-form" onSubmit={send} noValidate aria-label="New draft">
+    <Box className="change-form"><form className="stack" onSubmit={send} noValidate aria-label="New draft">
       <p className="form-box-title">New draft</p>
       <p className="meta">AI writes it from what you choose. It is an AI draft, not approved, and opens here when it is ready.</p>
       <label>
@@ -186,20 +191,14 @@ function NewDraftFormView({ projectId, onDone }: { projectId: string; onDone: ()
       )}
       <fieldset>
         <legend>Period{record ? '' : ' (optional)'}</legend>
-        <label>
-          From
-          <input type="date" value={form.periodFrom} onChange={(e) => set({ periodFrom: e.target.value })} />
-        </label>
-        <label>
-          To
-          <input type="date" value={form.periodTo} onChange={(e) => set({ periodTo: e.target.value })} />
-        </label>
+        <DateField label="From" value={form.periodFrom} onChange={(e) => set({ periodFrom: e.target.value })} />
+        <DateField label="To" value={form.periodTo} onChange={(e) => set({ periodTo: e.target.value })} />
         <span className="hint">{record ? 'Starts as the last 14 days (UTC+8).' : 'Leave both empty to use what you chose, whatever its date.'}</span>
       </fieldset>
       {!record && (
         <fieldset aria-describedby="draft-chosen-count">
           <legend>Choose 1 to {MAX_CHOSEN} sources or threads</legend>
-          {notes.length === 0 && threads.length === 0 && <p className="empty">There are no notes or threads you can use.</p>}
+          {notes.length === 0 && threads.length === 0 && <Empty>There are no notes or threads you can use.</Empty>}
           {notes.map((n) => (
             <label key={n.id} className="check">
               <input type="checkbox" checked={form.sourceIds.includes(n.id)} onChange={() => toggle('sourceIds', n.id)} /> {n.kind === 'minutes' ? 'Minutes' : 'Notes'}: {n.title}
@@ -213,12 +212,12 @@ function NewDraftFormView({ projectId, onDone }: { projectId: string; onDone: ()
           <span id="draft-chosen-count" className="hint">{chosen} chosen (1 to {MAX_CHOSEN})</span>
         </fieldset>
       )}
-      {problem && <p role="alert" className="error">{problem}</p>}
-      {error && <p role="alert" className="error">{error}</p>}
+      {problem && <Notice tone="error">{problem}</Notice>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="actions">
-        <button className="primary" disabled={sending}>{sending ? 'Sending' : 'Draft it'}</button>
-        <button type="button" onClick={onDone}>Cancel</button>
+        <Button type="submit" variant="main" disabled={sending}>{sending ? 'Sending' : 'Draft it'}</Button>
+        <Button type="button" onClick={onDone}>Cancel</Button>
       </div>
-    </form>
+    </form></Box>
   );
 }

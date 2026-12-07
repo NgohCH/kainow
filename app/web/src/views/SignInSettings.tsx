@@ -7,6 +7,9 @@ import { SettingsPage } from '../ui/SettingsPage.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Meaning } from '../ui/meanings.ts';
+import { Button, ButtonLink } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 const STATE_MEANING: Record<string, Meaning> = { 'Set up': 'ok', 'Not set up': 'off', Failing: 'failing' };
@@ -38,8 +41,8 @@ function Reasoned({ label, submit, done, children, danger }: { label: string; su
         Reason for the change
         <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
-      <button className={danger ? 'reject' : 'primary'} disabled={busy}>{label}</button>
+      {error && <Notice tone="error">{error}</Notice>}
+      <Button type="submit" variant={danger ? 'danger' : 'main'} disabled={busy}>{label}</Button>
     </form>
   );
 }
@@ -60,11 +63,12 @@ function RedirectAddress({ address }: { address: string }) {
       <span>Redirect address to paste into the app registration</span>
       <div className="inline-form">
         <code className="redirect-address">{address}</code>
-        <button type="button" onClick={() => void copy()}>
+        <Button type="button" onClick={() => void copy()}>
           Copy<span className="visually-hidden"> the redirect address</span>
-        </button>
+        </Button>
       </div>
-      <p role="status" className="ok">{copied}</p>
+      {/* Always mounted, so a screen reader announces the text when it appears. */}
+      <StatusRegion>{copied && <Notice tone="success" live={false}>{copied}</Notice>}</StatusRegion>
     </div>
   );
 }
@@ -72,9 +76,9 @@ function RedirectAddress({ address }: { address: string }) {
 function TestButton({ provider }: { provider: Provider }) {
   return (
     <p>
-      <a className="button" href={startTestUrl(provider)}>
+      <ButtonLink variant="main" href={startTestUrl(provider)}>
         {provider === 'microsoft' ? 'Test Microsoft sign-in' : 'Test Google sign-in'}
-      </a>
+      </ButtonLink>
       <span className="hint">
         {provider === 'microsoft'
           ? 'A real sign-in: you go to Microsoft and come back signed in with it. That also lets you turn everyday emailed codes Off.'
@@ -116,7 +120,7 @@ function MicrosoftForms({ v, done }: { v: SignInView['microsoft']; done: () => v
         </label>
         <p id={`${id}-secret`} className="hint">The secret is stored encrypted and is never shown again. {v.hasSecret ? 'Typing a new one replaces the saved one.' : 'No secret is saved yet.'}</p>
       </Reasoned>
-      <p className="warn">Removing stops this sign-in method for everyone who uses it.</p>
+      <Notice tone="warning" live={false}>Removing stops this sign-in method for everyone who uses it.</Notice>
       <Reasoned label="Remove Microsoft sign-in" danger done={done} submit={(reason) => api.delete('/admin/sign-in/microsoft', { reason })} />
     </div>
   );
@@ -138,7 +142,7 @@ function GoogleForms({ v, done }: { v: SignInView['google']; done: () => void })
         </label>
         <p id={`${id}-secret`} className="hint">The secret is stored encrypted and is never shown again. {v.hasSecret ? 'Typing a new one replaces the saved one.' : 'No secret is saved yet.'}</p>
       </Reasoned>
-      <p className="warn">Removing stops this sign-in method for everyone who uses it.</p>
+      <Notice tone="warning" live={false}>Removing stops this sign-in method for everyone who uses it.</Notice>
       <Reasoned label="Remove Google sign-in" danger done={done} submit={(reason) => api.delete('/admin/sign-in/google', { reason })} />
     </div>
   );
@@ -184,7 +188,7 @@ export function SignInSettings({ hash }: { hash: string }) {
     return (
       <main className="page">
         <PageHeader {...header} />
-        {error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>}
+        {error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>}
       </main>
     );
   }
@@ -199,9 +203,10 @@ export function SignInSettings({ hash }: { hash: string }) {
 
   const glance = (
     <>
-      {result && <p role={result.ok ? 'status' : 'alert'} className={result.ok ? 'ok' : 'error'}>{result.text}</p>}
-      {error && <p role="alert" className="error">{error}</p>}
-      <p role="status" className="ok">{notice}</p>
+      {result && <Notice tone={result.ok ? 'success' : 'error'}>{result.text}</Notice>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {/* Always mounted, so a screen reader announces the text when it appears. */}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       <div className="stat-grid">
         <StatTile label="Microsoft" value={ms} meaning={STATE_MEANING[ms]} word={ms} />
         <StatTile label="Google" value={g} meaning={STATE_MEANING[g]} word={g} />

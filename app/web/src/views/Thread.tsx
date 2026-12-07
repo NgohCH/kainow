@@ -38,6 +38,11 @@ import { PageHeader } from '../ui/PageHeader.tsx';
 import { personLabel } from '../person.ts';
 import { PersonName } from '../ui/PersonName.tsx';
 import { MentionBox, MessageText } from './MentionBox.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusLabel } from '../ui/StatusLabel.tsx';
 
 /** The crumbs above a thread or meeting: Projects, the project, its Discussion tab (a parent's Announcements). */
 const threadCrumbs = (projectId: string, projectName: string | undefined, announcements = false) => [
@@ -94,7 +99,7 @@ export function Thread({ projectId, threadId, meId, messageNo, answerId = null }
   if (!first) {
     return (
       <main className="page narrow">
-        {error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>}
+        {error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>}
         <a href={`#/projects/${projectId}/discussion`}>Back to Discussion</a>
       </main>
     );
@@ -223,7 +228,7 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
   if (gone) {
     return (
       <main className="page narrow">
-        <p role="alert" className="error">{NOT_AVAILABLE}</p>
+        <Notice tone="error">{NOT_AVAILABLE}</Notice>
         <a href={`#/projects/${projectId}/${announcements ? 'announcements' : 'discussion'}`}>{announcements ? 'Back to Announcements' : 'Back to Discussion'}</a>
       </main>
     );
@@ -244,8 +249,8 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
         {t.state === 'ended' ? ' · Ended' : ''}
         {' · '}
         {audienceLine}
-        {restricted && <span className="badge badge-pending">{restricted}</span>}
-        {changed && <span className="badge">{changed}</span>}
+        {restricted && <>{' '}<StatusLabel meaning="review" word={restricted} /></>}
+        {changed && <span className="tag">{changed}</span>}
       </p>
       <p className="meta kind-key">
         How to tell them apart: a message from a person has a solid outline and their name; an AI answer has a dashed outline and the ✦ AI answer label{meeting ? '; draft minutes have a thicker dashed outline and a ▤ draft label' : ''}.
@@ -263,7 +268,7 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
       {meeting && t.audience.mode === 'restricted' && mayDraftSummary(roles, open) && <SummaryRequest target={{ kind: 'thread', id: t.id }} memberships={memberships} />}
       {t.state === 'ended' && <p className="meta">This meeting has ended, so no more messages can be posted.</p>}
       {!t.canPost && t.state !== 'ended' && <p className="meta">You can read this thread but not write in it.</p>}
-      {pollError && <p role="status" className="warn">Could not refresh just now: {pollError}. Trying again.</p>}
+      {pollError && <Notice tone="warning">Could not refresh just now: {pollError}. Trying again.</Notice>}
       <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{s.announce}</div>
 
       <AnalysisStatus threadId={t.id} projectId={projectId} refresh={tick} canRequest={t.kind === 'discussion' && t.canPost} selected={chosen} onRequested={() => undefined} />
@@ -272,7 +277,7 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
       <div>
       <section aria-labelledby="messages-heading">
         <h2 id="messages-heading" className="visually-hidden">Messages</h2>
-        {t.messages.length === 0 && (t.aiAnswers ?? []).length === 0 && <p className="empty">No messages yet.</p>}
+        {t.messages.length === 0 && (t.aiAnswers ?? []).length === 0 && <Empty>No messages yet.</Empty>}
         <ol className="messages">
           {mergeTimeline(t.messages, t.aiAnswers ?? []).map((item) =>
             item.kind === 'answer' ? (
@@ -304,11 +309,11 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
       </section>
 
       {t.canPost && (
-        <form className="stack composer box" onSubmit={post}>
+        <Box className="composer"><form className="stack" onSubmit={post}>
           {replyTarget && (
             <p className="meta">
               Replying to #{replyTarget.no} by <PersonName person={replyTarget.author} />{' '}
-              <button type="button" className="quiet" onClick={() => dispatch({ type: 'replyTo', id: null })}>Cancel reply</button>
+              <Button type="button" variant="quiet" onClick={() => dispatch({ type: 'replyTo', id: null })}>Cancel reply</Button>
             </p>
           )}
           {announcements && mySubs.length > 1 && (
@@ -334,9 +339,9 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
             subProjectId={mySubs.length > 1 && replyFor ? replyFor : null}
             hint="Plain text, up to 10,000 characters. Do not paste passwords or keys."
           />
-          {postError && <p role="alert" className="error">{postError}</p>}
-          <button className="primary" disabled={posting || s.draft.trim() === ''}>{posting ? 'Posting' : 'Post'}</button>
-        </form>
+          {postError && <Notice tone="error">{postError}</Notice>}
+          <Button type="submit" variant="main" disabled={posting || s.draft.trim() === ''}>{posting ? 'Posting' : 'Post'}</Button>
+        </form></Box>
       )}
       </div>
       {meeting && <MinutesPanel threadId={t.id} projectId={projectId} title={t.title} minutes={minutes} reload={reload} audience={t.audience} memberships={memberships} />}
@@ -465,21 +470,21 @@ function MessageItem({
           </label>
         )}
         {lines.byline}
-        {m.subProject && <> {' · '}<span className="badge">For {m.subProject.name}</span></>}
+        {m.subProject && <> {' · '}<span className="tag">For {m.subProject.name}</span></>}
         {lines.edited && (
           <>
             {' · '}
-            <button type="button" className="quiet" aria-expanded={versions !== null} onClick={toggleVersions}>edited</button>
+            <Button type="button" variant="quiet" aria-expanded={versions !== null} onClick={toggleVersions}>edited</Button>
           </>
         )}
       </p>
       {lines.replyLine && <p className="reply-quote">{lines.replyLine}</p>}
       {m.deletedBy !== undefined && m.deletedAt !== undefined ? (
-        <p className="warn" role="note">{deletedLabel(m.deletedBy, m.deletedAt, m.deleteReason ?? '')}</p>
+        <Notice tone="warning" live={false}>{deletedLabel(m.deletedBy, m.deletedAt, m.deleteReason ?? '')}</Notice>
       ) : (
-        lines.notice && <p className="notice">{lines.notice}</p>
+        lines.notice && <p className="message-note">{lines.notice}</p>
       )}
-      {m.quarantineLabel && <p className="warn" role="note">{m.quarantineLabel}</p>}
+      {m.quarantineLabel && <Notice tone="warning" live={false}>{m.quarantineLabel}</Notice>}
       {editing ? (
         <form className="stack" onSubmit={saveEdit}>
           <MentionBox
@@ -490,10 +495,10 @@ function MessageItem({
             replyToId={m.replyTo?.id ?? null}
             autoFocus
           />
-          {error && <p role="alert" className="error">{error}</p>}
+          {error && <Notice tone="error">{error}</Notice>}
           <span className="actions">
-            <button className="primary" disabled={busy}>Save</button>
-            <button type="button" onClick={() => { dispatch({ type: 'cancelEdit' }); setError(null); }}>Cancel</button>
+            <Button type="submit" variant="main" disabled={busy}>Save</Button>
+            <Button type="button" onClick={() => { dispatch({ type: 'cancelEdit' }); setError(null); }}>Cancel</Button>
           </span>
         </form>
       ) : (
@@ -511,9 +516,9 @@ function MessageItem({
       {!editing && actions.length > 0 && (
         <div className="actions">
           {actions.map((a) => (
-            <button key={a} type="button" className="quiet" onClick={() => act(a)} aria-label={`${ACTION_LABEL[a]} message ${m.no}`}>
+            <Button key={a} type="button" variant={a === 'delete' ? 'danger' : 'quiet'} onClick={() => act(a)} aria-label={`${ACTION_LABEL[a]} message ${m.no}`}>
               {ACTION_LABEL[a]}
-            </button>
+            </Button>
           ))}
         </div>
       )}
@@ -524,11 +529,11 @@ function MessageItem({
             Reason to {reasonFor} message {m.no}
             <input value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} autoFocus />
           </label>
-          <button className="primary" disabled={busy || reason.trim() === ''}>{ACTION_LABEL[reasonFor]}</button>
-          <button type="button" onClick={() => { setReasonFor(null); setError(null); }}>Cancel</button>
+          <Button type="submit" variant={reasonFor === 'delete' ? 'danger' : 'main'} disabled={busy || reason.trim() === ''}>{ACTION_LABEL[reasonFor]}</Button>
+          <Button type="button" onClick={() => { setReasonFor(null); setError(null); }}>Cancel</Button>
         </form>
       )}
-      {!editing && error && <p role="alert" className="error">{error}</p>}
+      {!editing && error && <Notice tone="error">{error}</Notice>}
     </li>
   );
 }

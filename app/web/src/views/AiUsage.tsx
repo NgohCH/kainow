@@ -16,6 +16,9 @@ import {
 import { formatWhen } from '../format.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Could not load AI usage.');
 
@@ -86,7 +89,7 @@ function Connections({ rows, withProject }: { rows: ConnectionFigures[]; withPro
 function PeriodBox({ title, p, daily }: { title: string; p: PeriodFigures; daily?: boolean }) {
   const noLimit = daily && p.dailyLimitApplies === false;
   return (
-    <section className="box" aria-label={title}>
+    <Box label={title}>
       <h3 className="box-title">{title}</h3>
       <dl className="figures">
         <div><dt>Limit</dt><dd>{noLimit ? 'No daily limit applied' : p.limitMyr === null ? 'No allowance' : formatMyr(p.limitMyr)}</dd></div>
@@ -97,11 +100,11 @@ function PeriodBox({ title, p, daily }: { title: string; p: PeriodFigures; daily
         {!noLimit && <div><dt>Left</dt><dd><strong>{p.remainingMyr === null ? '—' : formatMyr(p.remainingMyr)}</strong></dd></div>}
       </dl>
       <p className="meta">From {formatWhen(p.period.start)} to {formatWhen(p.period.end)}. Confirmed is from the provider’s reported use. Uncertain is an estimate kept because the outcome is unknown. Reserved is an estimate for a running request.</p>
-    </section>
+    </Box>
   );
 }
 
-const Wait = ({ error }: { error: string | null }) => (error ? <p role="alert" className="error">{error}</p> : <p className="loading" role="status">Loading</p>);
+const Wait = ({ error }: { error: string | null }) => (error ? <Notice tone="error">{error}</Notice> : <p className="loading" role="status">Loading</p>);
 
 /** Project Manager, Owner and Sponsor: the project against its limits, by person, by kind of work and by connection. */
 export function ProjectUsageView({ projectId }: { projectId: string }) {
@@ -124,16 +127,16 @@ export function OrganisationUsageView() {
   if (!data) return <Wait error={error} />;
   return (
     <div>
-      {!data.configured && <p className="warn">No AI limits are saved yet, so every AI request is refused.</p>}
+      {!data.configured && <Notice tone="warning" live={false}>No AI limits are saved yet, so every AI request is refused.</Notice>}
       <PeriodBox title="This month" p={data.month} />
       <PeriodBox title="Today" p={data.day} daily />
       <Grouped caption="By project this month" first="Project" empty="No project has used AI this month." rows={data.byProject.map((r) => ({ ...r, key: r.projectId, label: <a href={`#/projects/${r.projectId}/ai`}>{r.name}</a>, sortLabel: r.name }))} />
       <Grouped caption="By person this month" first="Person" empty="Nobody has used AI this month." rows={data.byPerson.map((r) => ({ ...r, key: r.userId, label: r.name, sortLabel: r.name }))} />
       <Connections rows={data.byConnection} withProject />
-      <section aria-label="Before projects" className="box">
+      <Box label="Before projects">
         <h3 className="box-title">From before projects</h3>
         <p className="meta">Entries from before AI was set up per project count in the organisation totals above and in no project’s figures. This month: <Total f={data.beforeProjects} />.</p>
-      </section>
+      </Box>
     </div>
   );
 }
@@ -142,11 +145,11 @@ export function OrganisationUsageView() {
 export function MyUsageView() {
   const { data, error } = useUsage<MyUsage>('/ai/usage/mine');
   if (!data) return <Wait error={error} />;
-  if (data.projects.length === 0) return <p className="empty">You have not used AI this month.</p>;
+  if (data.projects.length === 0) return <Empty>You have not used AI this month.</Empty>;
   return (
     <div>
       <Grouped caption="Your use this month, by project" first="Project" empty="" rows={data.projects.map((r) => ({ ...r, key: r.projectId, label: <a href={`#/projects/${r.projectId}`}>{r.name}</a>, sortLabel: r.name }))} />
-      <section aria-label="Your personal allowance left" className="box">
+      <Box label="Your personal allowance left">
         <h3 className="box-title">Your personal allowance left</h3>
         <ul className="plain">
           {data.projects.map((r) => (
@@ -163,7 +166,7 @@ export function MyUsageView() {
             </li>
           ))}
         </ul>
-      </section>
+      </Box>
     </div>
   );
 }

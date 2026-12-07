@@ -10,6 +10,11 @@ import { DescriptionField } from './AuthoriseForm.tsx';
 import { PlannedStartField } from './ChangeForms.tsx';
 import { ChangeRequestPanel, pendingAuthorisation, useRequests } from './ChangeRequest.tsx';
 import { QuarantineNote } from './ReportSecret.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -73,9 +78,9 @@ export function SharedItemsCommon({ projectId, initial }: { projectId: string; i
     <section aria-labelledby="shared-heading">
       <h2 id="shared-heading">Shared items</h2>
       <p className="meta">The parent project shares these items with every sub-project. Your sub-project&apos;s own copy of each is on its Work tab, where it is assigned and worked on.</p>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {!items && !error && <p className="loading">Loading</p>}
-      {items && items.length === 0 && <p className="empty">No shared items yet.</p>}
+      {items && items.length === 0 && <Empty>No shared items yet.</Empty>}
       {items && items.length > 0 && (
         <ul className="plain shared-items">
           {items.map((i) => (
@@ -147,16 +152,16 @@ export function SharedItems({ project }: { project: Project }) {
       <div className="row">
         <h2 id="shared-heading">Shared items</h2>
         {roles.length > 0 && open && (
-          <button className="primary" aria-expanded={proposing} onClick={() => setProposing((p) => !p)}>
+          <Button variant="main" aria-expanded={proposing} onClick={() => setProposing((p) => !p)}>
             {proposing ? 'Close' : 'Propose a shared item'}
-          </button>
+          </Button>
         )}
       </div>
       <p className="meta">
         A shared item, once authorised, becomes a task in every Planned or Active sub-project, with no assignee until the sub-project&apos;s lead or Project Manager gives it one. Each sub-project sets its copy&apos;s status itself.
       </p>
-      {notice && <p role="status" className="meta">{notice}</p>}
-      {error && <p role="alert" className="error">{error}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
+      {error && <Notice tone="error">{error}</Notice>}
       {proposing && (
         <ProposeItem
           onSubmit={(body) =>
@@ -200,7 +205,7 @@ export function SharedItems({ project }: { project: Project }) {
       )}
 
       {!items && !error && <p className="loading">Loading</p>}
-      {items && live.length === 0 && <p className="empty">No shared items yet.{roles.length > 0 && open ? ' Propose the first one.' : ''}</p>}
+      {items && live.length === 0 && <Empty>No shared items yet.{roles.length > 0 && open ? ' Propose the first one.' : ''}</Empty>}
       {live.map((i) => (
         <SharedItemBox key={i.id} item={i} projectId={project.id} stages={stages} changes={changesFor(i.id)} mayChange={leadership && working} run={run} onChanged={(m) => { setNotice(m); load(); }} />
       ))}
@@ -233,7 +238,7 @@ function ProposeItem({ onSubmit }: { onSubmit: (body: { text: string; descriptio
     setBusy(false);
   }
   return (
-    <section className="panel" aria-label="Propose a shared item">
+    <Box label="Propose a shared item">
       <form className="stack" onSubmit={submit}>
         <label>
           What is to be done
@@ -241,13 +246,10 @@ function ProposeItem({ onSubmit }: { onSubmit: (body: { text: string; descriptio
         </label>
         <DescriptionField value={description} onChange={setDescription} />
         <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={due} warnPast={false} />
-        <label>
-          Due (optional) <input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
-          <span className="hint">The Owner or Sponsor sets the due date when authorising it.</span>
-        </label>
-        <button className="primary" disabled={busy}>Propose</button>
+        <DateField label="Due (optional)" value={due} onChange={(e) => setDue(e.target.value)} hint={<span className="hint">The Owner or Sponsor sets the due date when authorising it.</span>} />
+        <Button type="submit" variant="main" disabled={busy}>Propose</Button>
       </form>
-    </section>
+    </Box>
   );
 }
 
@@ -269,8 +271,8 @@ function WaitingProposal({ p, request, canReview, stages, run }: {
       {request && <ChangeRequestPanel request={request} onChanged={(m) => void run(async () => undefined, m)} />}
       {!request && canReview && mode === null && (
         <div className="decision">
-          <button className="approve" onClick={() => setMode('authorise')}>Authorise<span className="visually-hidden"> {p.text}</span></button>
-          <button className="reject" onClick={() => setMode('reject')}>Reject<span className="visually-hidden"> {p.text}</span></button>
+          <Button variant="main" onClick={() => setMode('authorise')}>Authorise<span className="visually-hidden"> {p.text}</span></Button>
+          <Button onClick={() => setMode('reject')}>Reject<span className="visually-hidden"> {p.text}</span></Button>
         </div>
       )}
       {mode === 'authorise' && (
@@ -290,9 +292,7 @@ function WaitingProposal({ p, request, canReview, stages, run }: {
         >
           <DescriptionField value={description} onChange={setDescription} />
           <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={dueOn} warnPast={false} />
-          <label>
-            Due date <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
-          </label>
+          <DateField label="Due date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
           {stages.length > 0 && (
             <label>
               Stage
@@ -304,8 +304,8 @@ function WaitingProposal({ p, request, canReview, stages, run }: {
           )}
           <p className="meta">No assignee here: each sub-project&apos;s lead or Project Manager gives its copy one.</p>
           <div className="decision">
-            <button className="approve">Authorise</button>
-            <button type="button" onClick={() => setMode(null)}>Cancel</button>
+            <Button type="submit" variant="main">Authorise</Button>
+            <Button type="button" onClick={() => setMode(null)}>Cancel</Button>
           </div>
         </form>
       )}
@@ -320,8 +320,8 @@ function WaitingProposal({ p, request, canReview, stages, run }: {
           <label>
             Reason <input required value={reason} onChange={(e) => setReason(e.target.value)} />
           </label>
-          <button className="reject">Reject</button>
-          <button type="button" onClick={() => setMode(null)}>Cancel</button>
+          <Button type="submit">Reject</Button>
+          <Button type="button" onClick={() => setMode(null)}>Cancel</Button>
         </form>
       )}
     </li>
@@ -378,8 +378,8 @@ function SharedItemBox({ item, projectId, stages, changes, mayChange, run, onCha
       ))}
       {mayChange && !item.removed && changes.length === 0 && mode === null && (
         <div className="decision">
-          <button className="link-button" onClick={() => setMode('amend')}>Propose a change<span className="visually-hidden"> to {item.title}</span></button>
-          <button className="link-button" onClick={() => setMode('remove')}>Propose removal<span className="visually-hidden"> of {item.title}</span></button>
+          <Button variant="quiet" size="small" onClick={() => setMode('amend')}>Propose a change<span className="visually-hidden"> to {item.title}</span></Button>
+          <Button variant="quiet" size="small" onClick={() => setMode('remove')}>Propose removal<span className="visually-hidden"> of {item.title}</span></Button>
         </div>
       )}
       {mode === 'amend' && <AmendItem item={item} stages={stages} onSubmit={(t) => propose('amend_shared_item', t)} onCancel={() => setMode(null)} />}
@@ -414,10 +414,7 @@ function AmendItem({ item, stages, onSubmit, onCancel }: { item: SharedItemView;
       </label>
       <DescriptionField value={description} onChange={setDescription} />
       <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={dueOn} changed={plannedStart !== startNow} />
-      <label>
-        Due date <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
-        <span className="hint">A sub-project with its own due date keeps it; the change is then listed here for review.</span>
-      </label>
+      <DateField label="Due date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} hint={<span className="hint">A sub-project with its own due date keeps it; the change is then listed here for review.</span>} />
       {stages.length > 0 && (
         <label>
           Stage
@@ -431,8 +428,8 @@ function AmendItem({ item, stages, onSubmit, onCancel }: { item: SharedItemView;
         Reason <input required maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
       <div className="decision">
-        <button className="primary">Propose the change</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <Button type="submit" variant="main">Propose the change</Button>
+        <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );
@@ -448,8 +445,8 @@ function RemoveItem({ item, onSubmit, onCancel }: { item: SharedItemView; onSubm
         Reason <input required maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
       <div className="decision">
-        <button className="reject">Propose removal</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <Button type="submit" variant="danger">Propose removal</Button>
+        <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );

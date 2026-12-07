@@ -6,6 +6,10 @@ import { useReturnFocus } from './useReturnFocus.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Box } from '../ui/Box.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 const KINDS: Array<[string, string]> = [['equipment', 'Equipment'], ['facility', 'Facility']];
@@ -50,49 +54,51 @@ function ItemForm({ initial, categories, editing, onSubmit, onCancel, focusFirst
     setError(refused);
   }
   return (
-    <form className="box stack item-form" onSubmit={submit} aria-label={editing ? 'Edit item' : 'Add item'}>
-      <div className="grid-2">
-        <label>
-          Kind
-          <select ref={first} value={d.kind} onChange={(e) => set({ kind: e.target.value })}>
-            {KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-        </label>
-        <label>
-          Reference
-          <input required maxLength={30} value={d.reference} onChange={(e) => set({ reference: e.target.value })} />
-          <span className="hint">A short code, unique among current items, for example P-04.</span>
-        </label>
-        <label>
-          Name
-          <input required maxLength={120} value={d.name} onChange={(e) => set({ name: e.target.value })} />
-        </label>
-        <label>
-          Category
-          <select required value={d.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
-            <option value="">Choose a category</option>
-            {categories.filter((c) => c.status === 'active' || c.id === d.categoryId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            <option value={NEW_CATEGORY}>New category</option>
-          </select>
-        </label>
-        {d.categoryId === NEW_CATEGORY && (
+    <Box className="item-form">
+      <form className="stack" onSubmit={submit} aria-label={editing ? 'Edit item' : 'Add item'}>
+        <div className="grid-2">
           <label>
-            New category name
-            <input required maxLength={80} value={d.newCategory} onChange={(e) => set({ newCategory: e.target.value })} />
-            <span className="hint">The category is added with the item.</span>
+            Kind
+            <select ref={first} value={d.kind} onChange={(e) => set({ kind: e.target.value })}>
+              {KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
           </label>
-        )}
-      </div>
-      <label>
-        Description (optional)
-        <textarea rows={2} maxLength={1000} value={d.description} onChange={(e) => set({ description: e.target.value })} />
-      </label>
-      {error && <p role="alert" className="error">{error}</p>}
-      <div className="decision">
-        <button className="primary" disabled={busy}>{editing ? 'Save item' : 'Add item'}</button>
-        <button type="button" disabled={busy} onClick={onCancel}>Cancel</button>
-      </div>
-    </form>
+          <label>
+            Reference
+            <input required maxLength={30} value={d.reference} onChange={(e) => set({ reference: e.target.value })} />
+            <span className="hint">A short code, unique among current items, for example P-04.</span>
+          </label>
+          <label>
+            Name
+            <input required maxLength={120} value={d.name} onChange={(e) => set({ name: e.target.value })} />
+          </label>
+          <label>
+            Category
+            <select required value={d.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
+              <option value="">Choose a category</option>
+              {categories.filter((c) => c.status === 'active' || c.id === d.categoryId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              <option value={NEW_CATEGORY}>New category</option>
+            </select>
+          </label>
+          {d.categoryId === NEW_CATEGORY && (
+            <label>
+              New category name
+              <input required maxLength={80} value={d.newCategory} onChange={(e) => set({ newCategory: e.target.value })} />
+              <span className="hint">The category is added with the item.</span>
+            </label>
+          )}
+        </div>
+        <label>
+          Description (optional)
+          <textarea rows={2} maxLength={1000} value={d.description} onChange={(e) => set({ description: e.target.value })} />
+        </label>
+        {error && <Notice tone="error">{error}</Notice>}
+        <div className="decision">
+          <Button variant="main" type="submit" disabled={busy}>{editing ? 'Save item' : 'Add item'}</Button>
+          <Button type="button" disabled={busy} onClick={onCancel}>Cancel</Button>
+        </div>
+      </form>
+    </Box>
   );
 }
 
@@ -115,10 +121,10 @@ function RetireForm({ label, onRetire, onCancel }: { label: string; onRetire: (r
         Reason for retiring {label}
         <input required maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      <button className="primary" disabled={busy}>Retire</button>
-      <button type="button" onClick={onCancel}>Cancel</button>
+      <Button variant="danger" type="submit" disabled={busy}>Retire</Button>
+      <Button type="button" onClick={onCancel}>Cancel</Button>
       <span className="hint">Past lines keep showing it, marked (retired). It cannot be chosen for new lines.</span>
-      {error && <span role="alert" className="error">{error}</span>}
+      {error && <Notice tone="error">{error}</Notice>}
     </form>
   );
 }
@@ -129,7 +135,6 @@ function RetireForm({ label, onRetire, onCancel }: { label: string; onRetire: (r
  */
 /** `embedded` puts it on another page; `bare` also drops its own panel and heading, for use inside a settings box that names it. `onChanged` runs after each saved change. */
 export function ResourceCatalogue({ embedded = false, bare = false, onChanged }: { embedded?: boolean; bare?: boolean; onChanged?: () => void } = {}) {
-  const Wrapper = bare ? 'div' : embedded ? 'section' : 'main';
   const Heading = embedded ? 'h2' : 'h1';
   const Sub = bare ? 'h4' : embedded ? 'h3' : 'h2';
   /** While an item is being saved, the buttons that would close its form wait, so a refusal is never lost. */
@@ -210,7 +215,6 @@ export function ResourceCatalogue({ embedded = false, bare = false, onChanged }:
 
   const editingItem = editing ? (items ?? []).find((i) => i.id === editing) : undefined;
   // On its own page each part is a box; inside a settings box (bare) the parts are plain sections.
-  const partClass = bare ? 'catalogue-part' : 'box catalogue-part';
   const subClass = bare ? undefined : 'box-title';
 
   const categoryColumns: Column<Category>[] = [
@@ -234,8 +238,8 @@ export function ResourceCatalogue({ embedded = false, bare = false, onChanged }:
             <label>
               Name <input required maxLength={80} value={renaming.name} onChange={(e) => setRenaming({ id: c.id, name: e.target.value })} />
             </label>
-            <button className="primary">Save</button>
-            <button type="button" onClick={() => setRenaming(null)}>Cancel</button>
+            <Button variant="main" type="submit">Save</Button>
+            <Button type="button" onClick={() => setRenaming(null)}>Cancel</Button>
           </form>
         ) : retiringCategory === c.id ? (
           <RetireForm
@@ -252,8 +256,8 @@ export function ResourceCatalogue({ embedded = false, bare = false, onChanged }:
           />
         ) : c.status === 'active' ? (
           <span className="actions">
-            <button type="button" className="link-button" data-opener={`rename-${c.id}`} aria-label={`Rename ${c.name}`} onClick={() => setRenaming({ id: c.id, name: c.name })}>Rename</button>
-            <button type="button" className="link-button" data-opener={`retire-category-${c.id}`} aria-label={`Retire ${c.name}`} onClick={() => setRetiringCategory(c.id)}>Retire</button>
+            <Button variant="quiet" size="small" type="button" data-opener={`rename-${c.id}`} aria-label={`Rename ${c.name}`} onClick={() => setRenaming({ id: c.id, name: c.name })}>Rename</Button>
+            <Button variant="danger" size="small" type="button" data-opener={`retire-category-${c.id}`} aria-label={`Retire ${c.name}`} onClick={() => setRetiringCategory(c.id)}>Retire</Button>
           </span>
         ) : (
           <span className="meta">None: retired</span>
@@ -288,8 +292,8 @@ export function ResourceCatalogue({ embedded = false, bare = false, onChanged }:
           />
         ) : i.status === 'active' ? (
           <span className="actions">
-            <button type="button" className="link-button" data-opener={`edit-${i.id}`} aria-label={`Edit ${i.reference}`} aria-expanded={editing === i.id} onClick={() => !saving.current && setEditing(editing === i.id ? null : i.id)}>Edit</button>
-            <button type="button" className="link-button" data-opener={`retire-${i.id}`} aria-label={`Retire ${i.reference}`} onClick={() => setRetiring(retiring === i.id ? null : i.id)}>Retire</button>
+            <Button variant="quiet" size="small" type="button" data-opener={`edit-${i.id}`} aria-label={`Edit ${i.reference}`} aria-expanded={editing === i.id} onClick={() => !saving.current && setEditing(editing === i.id ? null : i.id)}>Edit</Button>
+            <Button variant="danger" size="small" type="button" data-opener={`retire-${i.id}`} aria-label={`Retire ${i.reference}`} onClick={() => setRetiring(retiring === i.id ? null : i.id)}>Retire</Button>
           </span>
         ) : (
           <span className="meta">None: retired</span>
@@ -298,8 +302,8 @@ export function ResourceCatalogue({ embedded = false, bare = false, onChanged }:
   ];
 
   const intro = 'Shared equipment and facilities that projects choose from. A retired item stays on existing lines and cannot be chosen for new ones.';
-  return (
-    <Wrapper className={bare ? undefined : embedded ? 'panel' : 'page'} aria-labelledby="catalogue-heading">
+  const content = (
+    <>
       {bare ? (
         <>
           <h4 id="catalogue-heading" tabIndex={-1} className="visually-hidden">Resource catalogue</h4>
@@ -320,8 +324,9 @@ export function ResourceCatalogue({ embedded = false, bare = false, onChanged }:
           </div>
         </header>
       )}
-      <p role="status" aria-live="polite" className="ok">{notice ?? ''}</p>
-      {error && <p role="alert" className="error">{error}</p>}
+      {/* Always mounted, so a screen reader announces the text when it appears. */}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
+      {error && <Notice tone="error">{error}</Notice>}
 
       {items && !bare && (
         <div className="stat-grid">
@@ -331,7 +336,7 @@ export function ResourceCatalogue({ embedded = false, bare = false, onChanged }:
         </div>
       )}
 
-      <section className={partClass} aria-labelledby="catalogue-categories">
+      <Box bare={bare} className="catalogue-part" labelledBy="catalogue-categories">
         <Sub id="catalogue-categories" className={subClass}>Categories</Sub>
         <form
           className="inline-form"
@@ -345,21 +350,21 @@ export function ResourceCatalogue({ embedded = false, bare = false, onChanged }:
           <label>
             New category <input required maxLength={80} value={newCategory} onChange={(e) => setNewCategory(e.target.value)} />
           </label>
-          <button className="primary">Add category</button>
+          <Button type="submit">Add category</Button>
         </form>
         <DataTable caption="Categories" columns={categoryColumns} rows={categories} rowKey={(c) => c.id} empty="No categories yet. Add one here, or with your first item." loading={items === null && !error} />
-      </section>
+      </Box>
 
-      <section className={partClass} aria-labelledby="catalogue-items">
+      <Box bare={bare} className="catalogue-part" labelledBy="catalogue-items">
         <div className="settings-box-head">
           <Sub id="catalogue-items" className={subClass}>Items</Sub>
-          <button type="button" className="primary" data-opener="add-item" aria-expanded={adding} onClick={() => {
+          <Button type="button" data-opener="add-item" aria-expanded={adding} onClick={() => {
             if (saving.current) return;
             if (!adding && items === null) load();
             setAdding(!adding);
           }}>
             + Add item
-          </button>
+          </Button>
         </div>
         {adding && !items && <p className="meta">{error ? 'The catalogue could not be loaded, so an item cannot be added yet. Reload the page to try again.' : 'Loading the catalogue…'}</p>}
         {adding && items && (
@@ -422,7 +427,10 @@ export function ResourceCatalogue({ embedded = false, bare = false, onChanged }:
           loading={items === null}
           empty={items && items.length === 0 ? 'No items yet.' : 'No items match these filters.'}
         />
-      </section>
-    </Wrapper>
+      </Box>
+    </>
   );
+  if (bare) return <div aria-labelledby="catalogue-heading">{content}</div>;
+  if (embedded) return <Box labelledBy="catalogue-heading">{content}</Box>;
+  return <main className="page" aria-labelledby="catalogue-heading">{content}</main>;
 }

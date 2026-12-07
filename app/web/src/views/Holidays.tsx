@@ -2,6 +2,13 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import type { Preview } from '../settings.ts';
 import { PreviewList } from './PreviewList.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Box } from '../ui/Box.tsx';
+import { dayLabel } from '../dashboard.ts';
+import { Empty } from '../ui/Empty.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -76,21 +83,21 @@ export function Holidays({ projectId, canEdit, notice: blockedNote, onChanged, b
     <section aria-labelledby={bare ? undefined : id} aria-label={bare ? 'Holidays' : undefined}>
       {!bare && <h2 id={id}>Holidays</h2>}
       <p className="meta">A holiday is not a working day. It moves notices that have not been sent. It never changes a deadline.</p>
-      {error && <p role="alert" className="error">{error}</p>}
-      {notice && <p role="status" className="ok">{notice}</p>}
-      {list && own.length === 0 && inherited.length === 0 && <p className="meta">No holidays yet.</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
+      {list && own.length === 0 && inherited.length === 0 && <Empty>No holidays yet.</Empty>}
       {(own.length > 0 || inherited.length > 0) && (
         <ul className="plain">
           {inherited.map((h) => (
-            <li key={h.id}>{h.date} · {h.name} <span className="meta">From the organisation</span></li>
+            <li key={h.id}>{dayLabel(h.date)} · {h.name} <span className="meta">From the organisation</span></li>
           ))}
           {own.map((h) => (
             <li key={h.id}>
-              {h.date} · {h.name} {projectId && <span className="meta">Set for this project </span>}
+              {dayLabel(h.date)} · {h.name} {projectId && <span className="meta">Set for this project </span>}
               {canEdit && !pending && (
-                <button type="button" className="quiet" onClick={() => void show({ kind: 'remove', id: h.id, label: `${h.date} ${h.name}` })}>
-                  Remove<span className="visually-hidden"> {h.date} {h.name}</span>
-                </button>
+                <Button variant="danger" type="button" onClick={() => void show({ kind: 'remove', id: h.id, label: `${dayLabel(h.date)} ${h.name}` })}>
+                  Remove<span className="visually-hidden"> {dayLabel(h.date)} {h.name}</span>
+                </Button>
               )}
             </li>
           ))}
@@ -98,20 +105,22 @@ export function Holidays({ projectId, canEdit, notice: blockedNote, onChanged, b
       )}
       {!canEdit && blockedNote && <p className="meta">{blockedNote}</p>}
       {canEdit && !pending && (
-        <form className="panel stack" onSubmit={startAdd} aria-label="Add a holiday">
-          <label>Date <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></label>
-          <label>Name <input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} /></label>
-          <button className="primary">Preview adding this holiday</button>
-        </form>
+        <Box>
+          <form className="stack" onSubmit={startAdd} aria-label="Add a holiday">
+            <DateField label="Date" required value={date} onChange={(e) => setDate(e.target.value)} />
+            <label>Name <input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} /></label>
+            <Button variant="main" type="submit">Preview adding this holiday</Button>
+          </form>
+        </Box>
       )}
       {pending && preview && (
         <form className="stack" onSubmit={confirm} aria-label={pending.kind === 'add' ? 'Confirm adding the holiday' : 'Confirm removing the holiday'}>
-          <p>{pending.kind === 'add' ? `Add ${pending.date} ${pending.name}` : `Remove ${pending.label}`}</p>
+          <p>{pending.kind === 'add' ? `Add ${dayLabel(pending.date)} ${pending.name}` : `Remove ${pending.label}`}</p>
           <PreviewList preview={preview} />
           <label>Reason for the change <textarea required rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
           <div className="decision">
-            <button className="primary">{pending.kind === 'add' ? 'Add holiday' : 'Remove holiday'}</button>
-            <button type="button" onClick={cancel}>Cancel</button>
+            <Button variant={pending.kind === 'add' ? 'main' : 'danger'} type="submit">{pending.kind === 'add' ? 'Add holiday' : 'Remove holiday'}</Button>
+            <Button type="button" onClick={cancel}>Cancel</Button>
           </div>
         </form>
       )}

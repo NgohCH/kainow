@@ -18,6 +18,7 @@ import {
   copiesText,
   designateReviewer,
   extendGrant,
+  grantActions,
   kindNoun,
   listAdminCases,
   listGrants,
@@ -33,11 +34,17 @@ import {
 } from '../quarantine.ts';
 import { ReasonDialog } from './DeleteRestore.tsx';
 import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Meaning } from '../ui/meanings.ts';
+import { rowActionTitle } from '../ui/rowForm.ts';
+import { useRowForm } from '../ui/useRowForm.ts';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -47,7 +54,7 @@ function ReasonButton({
   ariaLabel,
   title,
   confirm,
-  primary = false,
+  variant = 'plain',
   onConfirm,
   children,
 }: {
@@ -55,7 +62,7 @@ function ReasonButton({
   ariaLabel?: string;
   title: string;
   confirm: string;
-  primary?: boolean;
+  variant?: 'plain' | 'danger';
   onConfirm: (reason: string) => Promise<void>;
   children?: React.ReactNode;
 }) {
@@ -68,13 +75,14 @@ function ReasonButton({
   }, [open]);
   return (
     <>
-      <button type="button" ref={button} className={primary ? 'primary' : 'link-button'} aria-expanded={open} aria-label={ariaLabel} onClick={() => setOpen((o) => !o)}>
+      <Button ref={button} size="small" variant={variant} aria-expanded={open} aria-label={ariaLabel} onClick={() => setOpen((o) => !o)}>
         {label}
-      </button>
+      </Button>
       {open && (
         <ReasonDialog
           title={title}
           confirm={confirm}
+          danger={variant === 'danger'}
           onClose={() => setOpen(false)}
           onConfirm={async (reason) => {
             await onConfirm(reason);
@@ -124,7 +132,7 @@ function CaseLine({ c }: { c: SecurityCase }) {
         Reported by {c.reporter ?? 'Kainow'}, {formatWhen(c.reportedAt)} · {CASE_STATE_TEXT[c.state] ?? c.state}
         {c.closedAt ? `, closed ${formatWhen(c.closedAt)}` : ''}
       </span>
-      {c.waitingForKey && <span className="warn">{c.label ?? WAITING_FOR_KEY_LABEL}</span>}
+      {c.waitingForKey && <StatusLabel meaning="attention" word={c.label ?? WAITING_FOR_KEY_LABEL} />}
       {copies !== null && <p>{copies}</p>}
       {c.changedSinceCleaning.length > 0 && (
         <ul className="plain">
@@ -202,16 +210,13 @@ function RevealOriginal({ c, item }: { c: SecurityCase; item: { kind: ItemKind; 
   return (
     <div>
       {!shown && (
-        <button type="button" ref={button} aria-expanded={asking} aria-label={`Reveal original of ${what} in ${c.project}`} onClick={() => (asking ? hide() : setAsking(true))}>
+        <Button type="button" ref={button} aria-expanded={asking} aria-label={`Reveal original of ${what} in ${c.project}`} onClick={() => (asking ? hide() : setAsking(true))}>
           Reveal original{(c.items?.length ?? 0) > 1 ? ` (${what})` : ''}
-        </button>
+        </Button>
       )}
       {asking && !shown && (
-        <form
-          className="panel stack delete-dialog"
-          role="dialog"
-          aria-modal="false"
-          aria-labelledby={`${uid}-t`}
+        <Box className="delete-dialog" role="dialog" aria-modal="false" labelledBy={`${uid}-t`}><form
+          className="stack"
           onSubmit={show}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
@@ -225,19 +230,19 @@ function RevealOriginal({ c, item }: { c: SecurityCase; item: { kind: ItemKind; 
           <label className="check">
             <input ref={tick} type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} /> {REVEAL_CONFIRMATION}
           </label>
-          {error && <p role="alert" className="error">{error}</p>}
+          {error && <Notice tone="error">{error}</Notice>}
           <div className="decision">
-            <button className="primary" disabled={!ticked || busy} aria-disabled={!ticked || busy} aria-describedby={ticked ? undefined : `${uid}-why`}>Show the original</button>
-            <button type="button" onClick={hide}>Cancel</button>
+            <Button type="submit" variant="main" disabled={!ticked || busy} aria-disabled={!ticked || busy} aria-describedby={ticked ? undefined : `${uid}-why`}>Show the original</Button>
+            <Button type="button" onClick={hide}>Cancel</Button>
             {!ticked && <span id={`${uid}-why`} className="hint">Tick the box above first.</span>}
           </div>
-        </form>
+        </form></Box>
       )}
       {shown && (
-        <section className="panel stack" aria-labelledby={`${uid}-r`}>
+        <Box className="stack" labelledBy={`${uid}-r`}>
           <h4 id={`${uid}-r`} tabIndex={-1} ref={heading}>Original — {what} in {c.project}</h4>
-          <p className="warn" role="note">{shown.notice}</p>
-          {lines.length === 0 && <p className="meta">No original text is stored for this item.</p>}
+          <Notice tone="warning" live={false}>{shown.notice}</Notice>
+          {lines.length === 0 && <Empty>No original text is stored for this item.</Empty>}
           {lines.map((l, i) => (
             <div key={i}>
               <p className="meta">{l.heading}</p>
@@ -256,9 +261,9 @@ function RevealOriginal({ c, item }: { c: SecurityCase; item: { kind: ItemKind; 
             </div>
           ))}
           <div className="decision">
-            <button type="button" onClick={hide}>Hide the original</button>
+            <Button type="button" onClick={hide}>Hide the original</Button>
           </div>
-        </section>
+        </Box>
       )}
     </div>
   );
@@ -267,21 +272,6 @@ function RevealOriginal({ c, item }: { c: SecurityCase; item: { kind: ItemKind; 
 // ---------------------------------------------------------------------------------------------------------------
 // The security reviewer's view
 // ---------------------------------------------------------------------------------------------------------------
-
-function GrantLine({ g }: { g: Grant }) {
-  return (
-    <>
-      <strong>{g.purpose}</strong>
-      <span className="meta">
-        {' '}
-        {GRANT_STATUS_TEXT[g.status]} · {g.caseIds.length} {g.caseIds.length === 1 ? 'case' : 'cases'} · asked {formatWhen(g.requestedAt)} for {g.hours} {g.hours === 1 ? 'hour' : 'hours'}
-        {g.expiresAt && g.status === 'current' ? ` · ends ${formatWhen(g.expiresAt)}` : ''}
-        {g.decisionReason ? ` · ${g.decisionReason}` : ''}
-        {g.revokeReason ? ` · revoked: ${g.revokeReason}` : ''}
-      </span>
-    </>
-  );
-}
 
 /** Request form: pick cases (by reference, never content), a purpose and a duration (default 24 hours). */
 function RequestForm({ cases, onSent }: { cases: SecurityCase[]; onSent: () => void }) {
@@ -343,9 +333,9 @@ function RequestForm({ cases, onSent }: { cases: SecurityCase[]; onSent: () => v
       <textarea id={`${uid}-p`} rows={2} value={purpose} onChange={(e) => setPurpose(e.target.value)} />
       <label htmlFor={`${uid}-d`}>Hours of access</label>
       <input id={`${uid}-d`} type="number" min={1} step={1} value={hours} onChange={(e) => setHours(e.target.value)} />
-      {error && <p role="alert" className="error">{error}</p>}
-      {sent && <p role="status" className="meta">Asked. The Administrators have been told; you will be told when it is decided.</p>}
-      <div className="decision"><button className="primary" disabled={busy} aria-disabled={busy}>Send the request</button></div>
+      {error && <Notice tone="error">{error}</Notice>}
+      <StatusRegion>{sent && <Notice tone="success" live={false}>Asked. The Administrators have been told; you will be told when it is decided.</Notice>}</StatusRegion>
+      <div className="decision"><Button type="submit" variant="main" disabled={busy} aria-disabled={busy}>Send the request</Button></div>
     </form>
   );
 }
@@ -380,7 +370,7 @@ const caseColumns: Column<SecurityCase>[] = [
     cell: (c) => (
       <>
         <strong>{caseName(c)}</strong>
-        {c.waitingForKey && <span className="warn"> {c.label ?? WAITING_FOR_KEY_LABEL}</span>}
+        {c.waitingForKey && <>{' '}<StatusLabel meaning="attention" word={c.label ?? WAITING_FOR_KEY_LABEL} /></>}
       </>
     ),
   },
@@ -426,8 +416,8 @@ export function SecurityReviewPage() {
         title="Security review"
         intro="For designated security reviewers. Originals open only under a current grant naming the case, and every opening is recorded."
       />
-      {error && <p role="alert" className="error">{error}</p>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {cases && grants && (
         <div className="stat-grid">
           <StatTile label="Open cases" value={String(openCases)} meaning={openCases > 0 ? 'review' : 'ok'} word={openCases > 0 ? 'Needs review' : 'None open'} />
@@ -506,13 +496,13 @@ export function SecurityReviewPage() {
 export function ProtectedKeyWarning({ status }: { status: ProtectedKeyStatus | undefined }) {
   if (!status || !status.warning) return null;
   return (
-    <section className="panel" aria-labelledby="key-warning-heading">
+    <Box labelledBy="key-warning-heading">
       <h2 id="key-warning-heading">{status.warning}</h2>
       {protectedKeyLines(status).map((l) => (
-        <p key={l} className="warn" role="status">{l}</p>
+        <Notice key={l} tone="warning">{l}</Notice>
       ))}
       <p className="meta">Put the key file back at the configured path; waiting cases are cleaned in the order they were reported.</p>
-    </section>
+    </Box>
   );
 }
 
@@ -523,20 +513,11 @@ interface UserRow {
   status: string;
 }
 
-/** Security reviewers: designate and undesignate, each with a reason; nobody designates themselves. */
-export function SecurityReviewersSection({ meId }: { meId: string }) {
-  const uid = useId();
+/** The designated security reviewers and the people who could be designated, kept up to date after each change. */
+export function useSecurityReviewers(meId: string) {
   const [reviewers, setReviewers] = useState<Reviewer[] | null>(null);
   const [users, setUsers] = useState<UserRow[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [pick, setPick] = useState('');
-  const [adding, setAdding] = useState(false);
-  const addButton = useRef<HTMLButtonElement>(null);
-  const was = useRef(false);
-  useEffect(() => {
-    if (was.current && !adding) addButton.current?.focus();
-    was.current = adding;
-  }, [adding]);
   const load = useCallback(() => {
     listReviewers().then(
       (r) => {
@@ -550,22 +531,64 @@ export function SecurityReviewersSection({ meId }: { meId: string }) {
   useEffect(load, [load]);
   const taken = new Set((reviewers ?? []).map((r) => r.id));
   const options = users.filter((u) => u.status === 'active' && u.id !== meId && !taken.has(u.id));
+  return { reviewers, options, error, load };
+}
+
+/** What the Security reviewers setting shows: who is designated, and when. */
+export function ReviewersCurrent({ reviewers, error }: { reviewers: Reviewer[] | null; error: string | null }) {
   return (
-    <section className="panel" aria-labelledby="reviewers-heading">
-      <h2 id="reviewers-heading">Security reviewers</h2>
+    <>
       <p className="meta">A security reviewer can ask to open quarantined originals; another Administrator must approve each request. Nobody can designate themselves.</p>
-      {error && <p role="alert" className="error">{error}</p>}
-      {reviewers && reviewers.length === 0 && <p className="meta">No one is designated.</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {reviewers && reviewers.length === 0 && <Empty>No one is designated.</Empty>}
+      {reviewers && reviewers.length > 0 && (
+        <ul className="list">
+          {reviewers.map((r) => (
+            <li key={r.id}>
+              {r.name} <span className="meta">{r.email}{r.designatedAt ? ` · designated ${formatWhen(r.designatedAt)}${r.designatedBy ? ` by ${r.designatedBy}` : ''}` : ''}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** Security reviewers: designate and undesignate, each with a reason; nobody designates themselves. */
+export function ReviewersForm({ meId, reviewers, options, load }: { meId: string; reviewers: Reviewer[] | null; options: UserRow[]; load: () => void }) {
+  const uid = useId();
+  const [pick, setPick] = useState('');
+  const [adding, setAdding] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const was = useRef(false);
+  useEffect(() => {
+    if (was.current && !adding) addButton.current?.focus();
+    was.current = adding;
+  }, [adding]);
+  return (
+    <div className="stack">
+      <div className="row">
+        <label htmlFor={`${uid}-who`}>Person</label>
+        <select id={`${uid}-who`} value={pick} onChange={(e) => setPick(e.target.value)}>
+          <option value="">Choose a person</option>
+          {options.map((u) => (
+            <option key={u.id} value={u.id}>{u.displayName} ({u.email})</option>
+          ))}
+        </select>
+        <Button ref={addButton} aria-expanded={adding} disabled={pick === ''} aria-disabled={pick === ''} aria-describedby={pick === '' ? `${uid}-why` : undefined} onClick={() => setAdding((a) => !a)}>
+          Designate
+        </Button>
+        {pick === '' && <span id={`${uid}-why`} className="hint">Choose a person first.</span>}
+      </div>
       {reviewers && reviewers.length > 0 && (
         <ul className="list">
           {reviewers.map((r) => (
             <li key={r.id} className="row">
-              <span>
-                {r.name} <span className="meta">{r.email}{r.designatedAt ? ` · designated ${formatWhen(r.designatedAt)}${r.designatedBy ? ` by ${r.designatedBy}` : ''}` : ''}</span>
-              </span>
+              <span>{r.name}</span>
               {r.id !== meId && (
                 <ReasonButton
                   label="Remove"
+                  variant="danger"
                   ariaLabel={`Remove ${r.name} as a security reviewer`}
                   title={`Remove ${r.name} as a security reviewer`}
                   confirm="Remove"
@@ -579,19 +602,6 @@ export function SecurityReviewersSection({ meId }: { meId: string }) {
           ))}
         </ul>
       )}
-      <div className="row">
-        <label htmlFor={`${uid}-who`}>Person</label>
-        <select id={`${uid}-who`} value={pick} onChange={(e) => setPick(e.target.value)}>
-          <option value="">Choose a person</option>
-          {options.map((u) => (
-            <option key={u.id} value={u.id}>{u.displayName} ({u.email})</option>
-          ))}
-        </select>
-        <button type="button" ref={addButton} aria-expanded={adding} disabled={pick === ''} aria-disabled={pick === ''} aria-describedby={pick === '' ? `${uid}-why` : undefined} onClick={() => setAdding((a) => !a)}>
-          Designate
-        </button>
-        {pick === '' && <span id={`${uid}-why`} className="hint">Choose a person first.</span>}
-      </div>
       {adding && pick !== '' && (
         <ReasonDialog
           title="Designate a security reviewer"
@@ -605,11 +615,62 @@ export function SecurityReviewersSection({ meId }: { meId: string }) {
           }}
         />
       )}
-    </section>
+    </div>
   );
 }
 
-/** Quarantine cases (no content): project, item kind, reporter, state, waiting for the key, and the known disclosures. */
+/** One case's Details: who reported it, where it was copied, what changed since cleaning, and the known disclosures. */
+function CaseDetails({ c }: { c: SecurityCase }) {
+  const copies = copiesText(c.copiedTo, c.copiedFrom);
+  return (
+    <details className="case-details">
+      <summary>Details<span className="visually-hidden"> of {caseName(c)}</span></summary>
+      <div className="stack">
+        <p className="meta">Reported by {c.reporter ?? 'Kainow'}, {formatWhen(c.reportedAt)}</p>
+        {copies !== null && <p>{copies}</p>}
+        {c.changedSinceCleaning.length > 0 && (
+          <ul className="plain">
+            {c.changedSinceCleaning.map((x, i) => (
+              <li key={i}>{x.table}: {x.label}</li>
+            ))}
+          </ul>
+        )}
+        <Disclosures c={c} headingLevel={3} />
+      </div>
+    </details>
+  );
+}
+
+const adminCaseColumns: Column<SecurityCase>[] = [
+  {
+    key: 'case',
+    header: 'Case',
+    rowHeader: true,
+    wide: true,
+    sortValue: (c) => caseName(c).toLowerCase(),
+    cell: (c) => (
+      <>
+        <strong>{caseName(c)}</strong>
+        {c.waitingForKey && <>{' '}<StatusLabel meaning="attention" word={c.label ?? WAITING_FOR_KEY_LABEL} /></>}
+        <CaseDetails c={c} />
+      </>
+    ),
+  },
+  {
+    key: 'state',
+    header: 'State',
+    sortValue: (c) => c.state,
+    cell: (c) => (
+      <>
+        <StatusLabel meaning={CASE_MEANING[c.state] ?? 'draft'} word={CASE_STATE_TEXT[c.state] ?? c.state} />
+        {c.closedAt && <span className="meta"> Closed {formatWhen(c.closedAt)}</span>}
+      </>
+    ),
+  },
+  { key: 'reported', header: 'Reported', sortValue: (c) => c.reportedAt, cell: (c) => formatWhen(c.reportedAt) },
+];
+
+/** Quarantine cases (no content): a table of cases with their state; each case's Details hold the known disclosures. Cases have no row actions here. */
 export function QuarantineCasesSection() {
   const [cases, setCases] = useState<SecurityCase[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -617,36 +678,26 @@ export function QuarantineCasesSection() {
     listAdminCases().then(setCases, (e) => setError(errText(e)));
   }, []);
   return (
-    <section className="panel" aria-labelledby="cases-heading">
-      <h2 id="cases-heading">Quarantine cases</h2>
+    <Box title="Quarantine cases">
       <p className="meta">Cases are shown by reference only: no item text, and never the secret.</p>
-      {error && <p role="alert" className="error">{error}</p>}
-      {cases && cases.length === 0 && <p className="meta">No cases have been reported.</p>}
-      {cases && cases.length > 0 && (
-        <ul className="list">
-          {cases.map((c) => (
-            <li key={c.caseId} className="stack">
-              <CaseLine c={c} />
-              <Disclosures c={c} headingLevel={3} />
-            </li>
-          ))}
-        </ul>
+      {error && <Notice tone="error">{error}</Notice>}
+      {cases && (
+        <DataTable caption="Quarantine cases" captionHidden columns={adminCaseColumns} rows={cases} rowKey={(c) => c.caseId} empty="No cases have been reported." initialSort={{ key: 'reported', dir: 'desc' }} />
       )}
-    </section>
+    </Box>
   );
 }
 
 /** Extend: the Administrator chooses the hours (default 24); it is a fresh approval, from now. */
-function ExtendButton({ g, onDone }: { g: Grant; onDone: () => void }) {
+function ExtendForm({ g, onClose, onDone }: { g: Grant; onClose: () => void; onDone: () => void }) {
   const id = useId();
   const [hours, setHours] = useState('24');
   const n = Number(hours);
   return (
-    <ReasonButton
-      label="Extend"
-      ariaLabel={`Extend the access of ${g.requester}`}
-      title="Extend this access (a fresh approval)"
+    <ReasonDialog
+      title={rowActionTitle('Extend', `Request by ${g.requester}`)}
       confirm="Extend"
+      onClose={onClose}
       onConfirm={async (r) => {
         if (!Number.isFinite(n) || n < 1) throw new ApiError('Give at least 1 hour.', 0);
         await extendGrant(g.id, Math.floor(n), r);
@@ -655,15 +706,20 @@ function ExtendButton({ g, onDone }: { g: Grant; onDone: () => void }) {
     >
       <label htmlFor={`${id}-h`}>Hours from now</label>
       <input id={`${id}-h`} type="number" min={1} step={1} value={hours} onChange={(e) => setHours(e.target.value)} />
+      <p className="meta">Extend this access (a fresh approval).</p>
       <p className="meta">Another Administrator must approve an extension.</p>
-    </ReasonButton>
+    </ReasonDialog>
   );
 }
 
-/** Requests to open quarantined originals: approve or decline (not your own), extend or revoke. */
+const GRANT_ACTION_WORD = { approve: 'Approve', decline: 'Decline', extend: 'Extend', revoke: 'Revoke' } as const;
+type GrantAction = keyof typeof GRANT_ACTION_WORD;
+
+/** Requests to open quarantined originals: approve or decline (not your own), extend or revoke. A reason form opens under the table. */
 export function GrantRequestsSection({ meId }: { meId: string }) {
   const [grants, setGrants] = useState<Grant[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const rows = useRowForm();
   const load = useCallback(() => {
     listGrants().then(
       (g) => {
@@ -674,36 +730,114 @@ export function GrantRequestsSection({ meId }: { meId: string }) {
     );
   }, []);
   useEffect(load, [load]);
+
+  const expanded = (kind: GrantAction, id: string) => rows.form?.kind === kind && rows.form.id === id;
+  const columns: Column<Grant>[] = [
+    { key: 'by', header: 'Requested by', rowHeader: true, sortValue: (g) => g.requester.toLowerCase(), cell: (g) => <strong>{g.requester}</strong> },
+    {
+      key: 'for',
+      header: 'For',
+      wide: true,
+      sortValue: (g) => g.purpose.toLowerCase(),
+      cell: (g) => (
+        <>
+          <strong>{g.purpose}</strong>
+          <span className="meta"> {g.caseIds.length} {g.caseIds.length === 1 ? 'case' : 'cases'} · for {g.hours} {g.hours === 1 ? 'hour' : 'hours'}</span>
+        </>
+      ),
+    },
+    {
+      key: 'when',
+      header: 'When',
+      sortValue: (g) => g.requestedAt,
+      cell: (g) => (
+        <>
+          Asked {formatWhen(g.requestedAt)}
+          {g.expiresAt && g.status === 'current' ? <span className="meta"> · ends {formatWhen(g.expiresAt)}</span> : null}
+        </>
+      ),
+    },
+    {
+      key: 'state',
+      header: 'State',
+      sortValue: (g) => g.status,
+      wide: true,
+      cell: (g) => (
+        <>
+          <StatusLabel meaning={GRANT_MEANING[g.status]} word={GRANT_STATUS_TEXT[g.status]} />
+          {g.decisionReason ? <span className="meta"> · {g.decisionReason}</span> : null}
+          {g.revokeReason ? <span className="meta"> · revoked: {g.revokeReason}</span> : null}
+        </>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      wide: true,
+      cell: (g) => {
+        const can = grantActions(g, meId);
+        return (
+          <div className="decision">
+            {can.decide && (
+              <>
+                <Button id={`approve-${g.id}`} size="small" aria-expanded={expanded('approve', g.id)} aria-label={`Approve the request by ${g.requester}`} onClick={() => rows.open('approve', g.id)}>Approve</Button>
+                <Button id={`decline-${g.id}`} size="small" variant="danger" aria-expanded={expanded('decline', g.id)} aria-label={`Decline the request by ${g.requester}`} onClick={() => rows.open('decline', g.id)}>Decline</Button>
+              </>
+            )}
+            {can.ownWaiting && <span className="meta">Another Administrator must decide your own request.</span>}
+            {can.extend && <Button id={`extend-${g.id}`} size="small" aria-expanded={expanded('extend', g.id)} aria-label={`Extend the access of ${g.requester}`} onClick={() => rows.open('extend', g.id)}>Extend</Button>}
+            {can.revoke && <Button id={`revoke-${g.id}`} size="small" variant="danger" aria-expanded={expanded('revoke', g.id)} aria-label={`Revoke the access of ${g.requester}`} onClick={() => rows.open('revoke', g.id)}>Revoke</Button>}
+          </div>
+        );
+      },
+    },
+  ];
+
+  const row = rows.form && grants ? grants.find((g) => g.id === rows.form!.id) : undefined;
+  const kind = rows.form?.kind as GrantAction | undefined;
+  // A form shows only while its action is still offered: the same conditions as the buttons.
+  const can = row ? grantActions(row, meId) : null;
+  const allowed = !!can && !!kind && (kind === 'approve' || kind === 'decline' ? can.decide : kind === 'extend' ? can.extend : can.revoke);
+  useEffect(() => {
+    // A form whose action is no longer offered is closed, not left open behind the table.
+    if (rows.form && grants && !allowed) rows.close(rows.form.kind, rows.form.id, 'done');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allowed, grants, rows.form]);
+  const done = () => {
+    if (row && kind) rows.close(kind, row.id, 'done');
+    load();
+  };
+  const cancel = () => {
+    if (row && kind) rows.close(kind, row.id, 'cancel');
+  };
   return (
-    <section className="panel" aria-labelledby="grants-heading">
-      <h2 id="grants-heading">Quarantined-original grant requests</h2>
-      {error && <p role="alert" className="error">{error}</p>}
-      {grants && grants.length === 0 && <p className="meta">No one has asked.</p>}
-      {grants && grants.length > 0 && (
-        <ul className="list">
-          {grants.map((g) => (
-            <li key={g.id} className="stack">
-              <GrantLine g={g} />
-              <span className="meta">Asked by {g.requester}</span>
-              <div className="decision">
-                {g.status === 'waiting' && g.requesterId !== meId && (
-                  <>
-                    <ReasonButton label="Approve" ariaLabel={`Approve the request by ${g.requester}`} title="Approve this request" confirm="Approve" onConfirm={async (r) => { await decideGrant(g.id, 'approved', r); load(); }} />
-                    <ReasonButton label="Decline" ariaLabel={`Decline the request by ${g.requester}`} title="Decline this request" confirm="Decline" onConfirm={async (r) => { await decideGrant(g.id, 'declined', r); load(); }} />
-                  </>
-                )}
-                {g.status === 'waiting' && g.requesterId === meId && <span className="meta">Another Administrator must decide your own request.</span>}
-                {(g.status === 'current' || g.status === 'expired') && g.requesterId !== meId && (
-                  <ExtendButton g={g} onDone={load} />
-                )}
-                {g.status === 'current' && (
-                  <ReasonButton label="Revoke" ariaLabel={`Revoke the access of ${g.requester}`} title="Revoke this access" confirm="Revoke" onConfirm={async (r) => { await revokeGrant(g.id, r); load(); }} />
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+    <Box title="Quarantined-original grant requests">
+      {error && <Notice tone="error">{error}</Notice>}
+      {grants && (
+        <DataTable caption="Quarantined-original grant requests" captionHidden columns={columns} rows={grants} rowKey={(g) => g.id} rowId={(g) => `item-${g.id}`} empty="No one has asked." initialSort={{ key: 'when', dir: 'desc' }} />
       )}
-    </section>
+      {row && kind && allowed && (
+        <div className="row-forms">
+          <div key={`${kind}-${row.id}`} className="row-form-box">
+            {kind === 'extend' ? (
+              <ExtendForm g={row} onClose={cancel} onDone={done} />
+            ) : (
+              <ReasonDialog
+                title={rowActionTitle(GRANT_ACTION_WORD[kind], `Request by ${row.requester}`)}
+                confirm={GRANT_ACTION_WORD[kind]}
+                danger={kind === 'revoke' || kind === 'decline'}
+                onClose={cancel}
+                onConfirm={async (r) => {
+                  if (kind === 'approve') await decideGrant(row.id, 'approved', r);
+                  else if (kind === 'decline') await decideGrant(row.id, 'declined', r);
+                  else await revokeGrant(row.id, r);
+                  done();
+                }}
+              />
+            )}
+          </div>
+        </div>
+      )}
+    </Box>
   );
 }

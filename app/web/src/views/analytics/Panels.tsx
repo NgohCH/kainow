@@ -26,15 +26,21 @@ import {
   chartTableEquivalent,
   drillValueText,
   onTimeSeries,
-  sortRows,
+  byProjectName,
+  columnSortValue,
   trendSeries,
 } from '../../analytics.ts';
 import { awaitingLabel, cancelledLabel, completionLabel, dayLabel, lateLabel, onTimeLabel, plannedEndLabel, stageLabel } from '../../dashboard.ts';
 import { plural } from '../../format.ts';
 import { STATUS_LABEL } from '../../projects.ts';
 import { Bars } from '../Bars.tsx';
+import { DataTable, type Column } from '../../ui/DataTable.tsx';
 import { StatusLabel } from '../../ui/StatusLabel.tsx';
 import { projectMeaning } from '../../ui/meanings.ts';
+import { Button } from '../../ui/Button.tsx';
+import { Empty } from '../../ui/Empty.tsx';
+import { Notice } from '../../ui/Notice.tsx';
+import { Box } from '../../ui/Box.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -49,9 +55,9 @@ export interface DrillTarget {
 /** A count that opens its drill-down. The accessible name starts with the figure shown. */
 export function DrillButton({ text, target, onDrill }: { text: string; target: DrillTarget; onDrill: (t: DrillTarget) => void }) {
   return (
-    <button type="button" className="link-button" aria-label={`${text}: ${DRILL_LABELS[target.measure]}, ${target.name}. Show the breakdown`} onClick={() => onDrill(target)}>
+    <Button type="button" variant="quiet" size="small" aria-label={`${text}: ${DRILL_LABELS[target.measure]}, ${target.name}. Show the breakdown`} onClick={() => onDrill(target)}>
       {text}
-    </button>
+    </Button>
   );
 }
 
@@ -69,37 +75,21 @@ function ModeSwitch({ mode, label, onMode }: { mode: ChartMode; label: string; o
   const next: ChartMode = mode === 'chart' ? 'table' : 'chart';
   const text = next === 'table' ? 'Show as table' : 'Show as chart';
   return (
-    <button type="button" className="quiet" aria-label={`${text}: ${label}`} onClick={() => onMode(next)}>
+    <Button type="button" variant="quiet" aria-label={`${text}: ${label}`} onClick={() => onMode(next)}>
       {text}
-    </button>
+    </Button>
   );
 }
 
 /** A chart (CSS bars with a hidden table) or its visible table, carrying the same rows. */
 function Chart({ series, caption, mode, scale }: { series: ChartPoint[]; caption: string; mode: ChartMode; scale: 'percent' | 'count' }) {
   if (mode === 'chart') return <Bars items={chartBars(series, scale).items} caption={caption} />;
-  const rows = chartTableEquivalent(series);
-  return (
-    <div className="table-scroll">
-      <table className="table usage-table">
-        <caption className="visually-hidden">{caption}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Item</th>
-            <th scope="col">Figure</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={`${i}-${r.label}`}>
-              <th scope="row">{r.label}</th>
-              <td data-label="Figure">{r.text}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+  const rows = chartTableEquivalent(series).map((r, i) => ({ ...r, at: i }));
+  const columns: Column<(typeof rows)[number]>[] = [
+    { key: 'item', header: 'Item', cell: (r) => r.label },
+    { key: 'figure', header: 'Figure', cell: (r) => r.text },
+  ];
+  return <DataTable caption={caption} captionHidden columns={columns} rows={rows} rowKey={(r) => `${r.at}-${r.label}`} empty="Nothing to show." />;
 }
 
 function About({ children }: { children: ReactNode }) {
@@ -114,21 +104,9 @@ function About({ children }: { children: ReactNode }) {
   );
 }
 
-function SortHeader({ column, sort, onSort }: { column: string; sort: { column: string; dir: SortDir }; onSort: (column: string) => void }) {
-  const active = sort.column === column;
-  return (
-    <th scope="col" aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-      <button type="button" className="link-button" onClick={() => onSort(column)}>
-        {COLUMN_LABELS[column]}
-      </button>
-    </th>
-  );
-}
-
-function useSort(initial: string) {
-  const [sort, setSort] = useState<{ column: string; dir: SortDir }>({ column: initial, dir: 'asc' });
-  const onSort = (column: string) => setSort((s) => (s.column === column ? { column, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { column, dir: 'asc' }));
-  return { sort, onSort };
+/** A sortable column for the project tables: the heading is the column's label, the value is the one the figures sort by. */
+function sortColumn<T extends { id: string; name: string }>(key: string, cell: (r: T) => ReactNode): Column<T> {
+  return { key, header: COLUMN_LABELS[key], sortValue: (r) => columnSortValue(r, key), cell };
 }
 
 function rollCompletion(r: Roll): string {
@@ -152,8 +130,6 @@ export function ProgressView({
   onDrill: (t: DrillTarget) => void;
   csv: ReactNode;
 }) {
-  const { sort, onSort } = useSort('name');
-  const rows = sortRows(data.projects, sort.column, sort.dir);
   const cell = (r: ProgressRow, c: string) => {
     const target = (measure: DrillMeasure): DrillTarget => ({ level: 'project', id: r.id, name: r.name, measure });
     switch (c) {
@@ -182,47 +158,27 @@ export function ProgressView({
     }
   };
   const shownColumns = columns.filter((c) => c !== 'name');
+  const departmentColumns: Column<(typeof data.departments)[number]>[] = [
+    { key: 'department', header: 'Department', cell: (d) => d.name },
+    { key: 'projects', header: 'Projects', cell: (d) => d.projects },
+    { key: 'completion', header: 'Task completion', cell: (d) => <DrillButton text={rollCompletion(d)} target={{ level: 'department', id: d.id, name: d.name, measure: 'completion' }} onDrill={onDrill} /> },
+    { key: 'onTime', header: 'On-time completion', cell: (d) => <DrillButton text={rollOnTime(d)} target={{ level: 'department', id: d.id, name: d.name, measure: 'onTime' }} onDrill={onDrill} /> },
+    { key: 'overdue', header: 'Overdue', cell: (d) => <DrillButton text={String(d.overdue)} target={{ level: 'department', id: d.id, name: d.name, measure: 'overdue' }} onDrill={onDrill} /> },
+    { key: 'blocked', header: 'Blocked', cell: (d) => <DrillButton text={String(d.blocked)} target={{ level: 'department', id: d.id, name: d.name, measure: 'blocked' }} onDrill={onDrill} /> },
+    { key: 'also', header: 'Also contributes to', cell: (d) => (d.alsoContributesTo.length === 0 ? 'None' : d.alsoContributesTo.map((p) => `${p.name} (${p.owningDepartment})`).join(', ')) },
+  ];
+  const projectColumns: Column<ProgressRow>[] = [
+    sortColumn('name', (r) => r.name),
+    ...shownColumns.map((c) => sortColumn<ProgressRow>(c, (r) => cell(r, c))),
+  ];
 
   return (
     <>
       <h3>Departments</h3>
       {data.departments.length === 0 ? (
-        <p className="empty">No projects match these filters.</p>
+        <Empty>No projects match these filters.</Empty>
       ) : (
-        <div className="table-scroll">
-          <table className="table usage-table">
-            <caption className="visually-hidden">Project progress by owning department</caption>
-            <thead>
-              <tr>
-                <th scope="col">Department</th>
-                <th scope="col">Projects</th>
-                <th scope="col">Task completion</th>
-                <th scope="col">On-time completion</th>
-                <th scope="col">Overdue</th>
-                <th scope="col">Blocked</th>
-                <th scope="col">Also contributes to</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.departments.map((d) => {
-                const target = (measure: DrillMeasure): DrillTarget => ({ level: 'department', id: d.id, name: d.name, measure });
-                return (
-                  <tr key={d.id}>
-                    <th scope="row">{d.name}</th>
-                    <td data-label="Projects">{d.projects}</td>
-                    <td data-label="Task completion"><DrillButton text={rollCompletion(d)} target={target('completion')} onDrill={onDrill} /></td>
-                    <td data-label="On-time completion"><DrillButton text={rollOnTime(d)} target={target('onTime')} onDrill={onDrill} /></td>
-                    <td data-label="Overdue"><DrillButton text={String(d.overdue)} target={target('overdue')} onDrill={onDrill} /></td>
-                    <td data-label="Blocked"><DrillButton text={String(d.blocked)} target={target('blocked')} onDrill={onDrill} /></td>
-                    <td data-label="Also contributes to">
-                      {d.alsoContributesTo.length === 0 ? 'None' : d.alsoContributesTo.map((p) => `${p.name} (${p.owningDepartment})`).join(', ')}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <DataTable caption="Project progress by owning department" captionHidden columns={departmentColumns} rows={data.departments} rowKey={(d) => d.id} empty="No projects match these filters." />
       )}
 
       <div className="row">
@@ -233,27 +189,9 @@ export function ProgressView({
 
       <h3>Projects</h3>
       {data.projects.length === 0 ? (
-        <p className="empty">No projects match these filters.</p>
+        <Empty>No projects match these filters.</Empty>
       ) : (
-        <div className="table-scroll">
-          <table className="table usage-table">
-            <caption className="visually-hidden">Project progress, one row per project</caption>
-            <thead>
-              <tr>
-                <SortHeader column="name" sort={sort} onSort={onSort} />
-                {shownColumns.map((c) => <SortHeader key={c} column={c} sort={sort} onSort={onSort} />)}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <th scope="row">{r.name}</th>
-                  {shownColumns.map((c) => <td key={c} data-label={COLUMN_LABELS[c]}>{cell(r, c)}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable caption="Project progress, one row per project" captionHidden columns={projectColumns} rows={byProjectName(data.projects)} rowKey={(r) => r.id} empty="No projects match these filters." initialSort={{ key: 'name', dir: 'asc' }} />
       )}
       {csv}
       <About>
@@ -266,77 +204,34 @@ export function ProgressView({
 
 /** Panel 2: Project problems (spec 7.2 item 2). */
 export function ProblemsView({ data, columns, onDrill, csv }: { data: ProblemsPanel; columns: string[]; onDrill: (t: DrillTarget) => void; csv: ReactNode }) {
-  const { sort, onSort } = useSort('name');
   const keys = columns.filter((c): c is ProblemKey => (PROBLEM_KEYS as readonly string[]).includes(c));
-  const counts = (c: ProblemCounts, level: DrillLevel, id: string | null, name: string) =>
-    keys.map((k) => (
-      <td key={k} data-label={COLUMN_LABELS[k]}>
-        <DrillButton text={String(c[k])} target={{ level, id, name, measure: k }} onDrill={onDrill} />
-      </td>
-    ));
-  const head = keys.map((k) => <th key={k} scope="col">{COLUMN_LABELS[k]}</th>);
+  type Total = { id: string; name: string; projects: number; counts: ProblemCounts; level: DrillLevel; target: string | null };
+  const totals: Total[] = [
+    { id: 'org', name: 'All projects shown', projects: data.projects.length, counts: data.organisation, level: 'org', target: null },
+    ...data.departments.map((d): Total => ({ id: d.id, name: d.name, projects: d.projects, counts: d, level: 'department', target: d.id })),
+  ];
+  const totalColumns: Column<Total>[] = [
+    { key: 'totals', header: 'Totals for', cell: (t) => t.name },
+    { key: 'projects', header: 'Projects', cell: (t) => t.projects },
+    ...keys.map((k): Column<Total> => ({ key: k, header: COLUMN_LABELS[k], cell: (t) => <DrillButton text={String(t.counts[k])} target={{ level: t.level, id: t.target, name: t.name, measure: k }} onDrill={onDrill} /> })),
+  ];
+  const projectColumns: Column<(typeof data.projects)[number]>[] = [
+    sortColumn('name', (p) => p.name),
+    ...columns.filter((c) => c !== 'name').map((c) => sortColumn<(typeof data.projects)[number]>(c, (p) => (
+      c === 'owningDepartment' ? p.owningDepartment : <DrillButton text={String(p[c as ProblemKey])} target={{ level: 'project', id: p.id, name: p.name, measure: c as ProblemKey }} onDrill={onDrill} />
+    ))),
+  ];
 
   return (
     <>
       <h3>Organisation and departments</h3>
-      <div className="table-scroll">
-        <table className="table usage-table">
-          <caption className="visually-hidden">Project problems: organisation totals and each owning department</caption>
-          <thead>
-            <tr>
-              <th scope="col">Totals for</th>
-              <th scope="col">Projects</th>
-              {head}
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">All projects shown</th>
-              <td data-label="Projects">{data.projects.length}</td>
-              {counts(data.organisation, 'org', null, 'All projects shown')}
-            </tr>
-            {data.departments.map((d) => (
-              <tr key={d.id}>
-                <th scope="row">{d.name}</th>
-                <td data-label="Projects">{d.projects}</td>
-                {counts(d, 'department', d.id, d.name)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable caption="Project problems: organisation totals and each owning department" captionHidden columns={totalColumns} rows={totals} rowKey={(t) => t.id} empty="No projects match these filters." />
 
       <h3>Projects</h3>
       {data.projects.length === 0 ? (
-        <p className="empty">No projects match these filters.</p>
+        <Empty>No projects match these filters.</Empty>
       ) : (
-        <div className="table-scroll">
-          <table className="table usage-table">
-            <caption className="visually-hidden">Project problems, one row per project</caption>
-            <thead>
-              <tr>
-                <SortHeader column="name" sort={sort} onSort={onSort} />
-                {columns.filter((c) => c !== 'name').map((c) => <SortHeader key={c} column={c} sort={sort} onSort={onSort} />)}
-              </tr>
-            </thead>
-            <tbody>
-              {sortRows(data.projects, sort.column, sort.dir).map((p) => (
-                <tr key={p.id}>
-                  <th scope="row">{p.name}</th>
-                  {columns.filter((c) => c !== 'name').map((c) =>
-                    c === 'owningDepartment' ? (
-                      <td key={c} data-label={COLUMN_LABELS[c]}>{p.owningDepartment}</td>
-                    ) : (
-                      <td key={c} data-label={COLUMN_LABELS[c]}>
-                        <DrillButton text={String(p[c as ProblemKey])} target={{ level: 'project', id: p.id, name: p.name, measure: c as ProblemKey }} onDrill={onDrill} />
-                      </td>
-                    ),
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable caption="Project problems, one row per project" captionHidden columns={projectColumns} rows={byProjectName(data.projects)} rowKey={(p) => p.id} empty="No projects match these filters." initialSort={{ key: 'name', dir: 'asc' }} />
       )}
       {csv}
       <About>
@@ -433,6 +328,8 @@ export function TrendsView({ data, modes, onMode, csv }: { data: TrendsPanel; mo
   );
 }
 
+type DrillRecord = NonNullable<DrillResult['records']>[number];
+
 /** The drill-down under a panel: counts by level, and at project level the records for a participant only. */
 export function Drill({ stack, query, onDrill, onBack, onClose }: { stack: DrillTarget[]; query: string; onDrill: (t: DrillTarget) => void; onBack: () => void; onClose: () => void }) {
   const t = stack[stack.length - 1];
@@ -456,15 +353,15 @@ export function Drill({ stack, query, onDrill, onBack, onClose }: { stack: Drill
   const next: DrillLevel | null = t.level === 'org' ? 'department' : t.level === 'department' ? 'project' : null;
   const label = DRILL_LABELS[t.measure];
   return (
-    <section className="box drill" aria-labelledby="drill-heading" aria-live="polite">
+    <Box className="drill" labelledBy="drill-heading" aria-live="polite">
       <div className="row">
         <h3 id="drill-heading">{label}: {t.name}</h3>
         <span className="inline-form">
-          {stack.length > 1 && <button type="button" className="quiet" onClick={onBack}>Back to {stack[stack.length - 2].name}</button>}
-          <button type="button" className="quiet" onClick={onClose}>Close the breakdown</button>
+          {stack.length > 1 && <Button type="button" variant="quiet" onClick={onBack}>Back to {stack[stack.length - 2].name}</Button>}
+          <Button type="button" variant="quiet" onClick={onClose}>Close the breakdown</Button>
         </span>
       </div>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {!result && !error && <p className="loading">Loading</p>}
       {result && (
         <>
@@ -483,35 +380,26 @@ export function Drill({ stack, query, onDrill, onBack, onClose }: { stack: Drill
               ))}
             </ul>
           )}
-          {result.counts.breakdown && result.counts.breakdown.length === 0 && <p className="empty">Nothing to break down.</p>}
+          {result.counts.breakdown && result.counts.breakdown.length === 0 && <Empty>Nothing to break down.</Empty>}
           {result.limited && <p className="meta">{result.limited}</p>}
           {result.records && (result.records.length === 0 ? (
-            <p className="empty">No records.</p>
+            <Empty>No records.</Empty>
           ) : (
-            <div className="table-scroll">
-              <table className="table usage-table">
-                <caption className="visually-hidden">{label}: the records in {t.name}</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Record</th>
-                    <th scope="col">Assignee</th>
-                    <th scope="col">Date</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.records.map((r) => (
-                    <tr key={r.id}>
-                      <th scope="row"><a href={r.link}>{r.title}</a></th>
-                      <td data-label="Assignee">{r.assignee ?? 'None'}</td>
-                      <td data-label="Date">{r.dueOn ? dayLabel(r.dueOn) : 'None'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              caption={`${label}: the records in ${t.name}`}
+              captionHidden
+              columns={[
+                { key: 'record', header: 'Record', cell: (r: DrillRecord) => <a href={r.link}>{r.title}</a> },
+                { key: 'assignee', header: 'Assignee', cell: (r: DrillRecord) => r.assignee ?? 'None' },
+                { key: 'date', header: 'Date', cell: (r: DrillRecord) => (r.dueOn ? dayLabel(r.dueOn) : 'None') },
+              ]}
+              rows={result.records}
+              rowKey={(r) => r.id}
+              empty="No records."
+            />
           ))}
         </>
       )}
-    </section>
+    </Box>
   );
 }

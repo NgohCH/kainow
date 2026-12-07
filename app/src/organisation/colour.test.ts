@@ -14,7 +14,8 @@ describe('organisation colour', () => {
     assert.equal(r.ok, true);
     if (!r.ok) return;
     assert.equal(r.scheme.accent, '#b0182e');
-    assert.equal(r.scheme.menuActive, '#b0182e');
+    assert.ok(contrastRatio(r.scheme.menuActive, r.scheme.menu) >= 3, 'the current item stands out from the menu');
+    assert.ok(contrastRatio('#ffffff', r.scheme.menuActive) >= 4.5, 'and carries white text');
     assert.equal(r.scheme.menuInk, '#ffffff');
     assert.equal(r.scheme.accentContrast, '#ffffff');
     assert.ok(contrastRatio('#ffffff', r.scheme.menu) >= 4.5);
@@ -30,6 +31,15 @@ describe('organisation colour', () => {
       assert.equal(r.scheme.accent, hex);
       assert.ok(contrastRatio(r.scheme.menu, r.scheme.menuActive) >= 1.5, `${hex}: ${r.scheme.menu} and ${r.scheme.menuActive}`);
       assert.ok(contrastRatio('#ffffff', r.scheme.menuActive) >= 4.5, hex);
+    }
+  });
+
+  test('the current menu item reaches 3:1 against the menu for very dark colours', () => {
+    for (const hex of ['#1b1f3b', '#000000']) {
+      const r = deriveScheme(hex);
+      assert.equal(r.ok, true, hex);
+      if (!r.ok) return;
+      assert.ok(contrastRatio(r.scheme.menu, r.scheme.menuActive) >= 3, `${hex}: ${r.scheme.menu} and ${r.scheme.menuActive}`);
     }
   });
 

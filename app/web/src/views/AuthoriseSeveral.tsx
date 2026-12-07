@@ -1,4 +1,4 @@
-import { Fragment, type MutableRefObject, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type MutableRefObject, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { type ItemTerms, type ManyProposal, type ManyResult, type SubtaskTerms, MAX_AT_ONCE, buildItems, isTyped, itemProblem, resultLine, startItem } from '../authoriseMany.ts';
 import type { CopiedFrom } from '../duplicate.ts';
@@ -7,12 +7,18 @@ import { dayLabel } from '../dashboard.ts';
 import { formatEstimate } from '../estimate.ts';
 import { useAddressCheck } from '../ui/OutsideInviteNotice.tsx';
 import { recordHref } from '../proposalLinks.ts';
+import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { leaveGuard } from '../ui/leaveGuard.ts';
 import { useLeaveGuard } from '../ui/useLeaveGuard.ts';
 import { Assignee, type Person } from './AuthoriseForm.tsx';
 import { CopiedFromLabel } from './CopiedFromLabel.tsx';
 import { QuarantineNote } from './ReportSecret.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 export interface SeveralProposal extends ManyProposal {
   description: string | null;
@@ -41,16 +47,13 @@ const Item = memo(function Item({ projectId, proposal: p, draft, people, error, 
         {p.due ? ` · by when: ${p.due}` : ''}
         {draft.terms.subtasks.length > 0 ? ` · ${draft.terms.subtasks.length} ${draft.terms.subtasks.length === 1 ? 'subtask' : 'subtasks'}` : ''}
       </span>
-      {error && <p className="error">Not authorised: {error}</p>}
+      {error && <Notice tone="error" live={false}>Not authorised: {error}</Notice>}
       {draft.on && (
         <>
           {p.description && <p className="task-description">{p.description}</p>}
           <div className="grid-2">
             <Assignee label="Assignee" projectId={projectId} people={people} value={draft.terms.assignee} onChange={(assignee) => terms({ assignee })} email={draft.terms.email} onEmail={(email) => terms({ email })} />
-            <label>
-              Due date
-              <input type="date" required value={draft.terms.dueOn} onChange={(e) => terms({ dueOn: e.target.value })} />
-            </label>
+            <DateField label="Due date" required value={draft.terms.dueOn} onChange={(e) => terms({ dueOn: e.target.value })} />
           </div>
           {draft.terms.subtasks.map((s, i) => (
             <fieldset key={i} className="subtask-row">
@@ -63,16 +66,13 @@ const Item = memo(function Item({ projectId, proposal: p, draft, people, error, 
                   {s.description && <p className="task-description">{s.description}</p>}
                   <div className="grid-2">
                     <Assignee label="Assignee of the subtask" projectId={projectId} people={people} value={s.assignee} onChange={(assignee) => sub(i, { assignee })} email={s.email} onEmail={(email) => sub(i, { email })} />
-                    <label>
-                      Due date of the subtask
-                      <input type="date" required value={s.dueOn} onChange={(e) => sub(i, { dueOn: e.target.value })} />
-                    </label>
+                    <DateField label="Due date of the subtask" required value={s.dueOn} onChange={(e) => sub(i, { dueOn: e.target.value })} />
                   </div>
                 </>
               )}
             </fieldset>
           ))}
-          {showNeeds && needs && <p className="error">{needs}</p>}
+          {showNeeds && needs && <Notice tone="error" live={false}>{needs}</Notice>}
         </>
       )}
     </li>
@@ -147,7 +147,7 @@ export function AuthoriseSeveral({ projectId, proposals, people, onDone, onClose
   const failures = new Map(results.flatMap(({ result }) => (result.ok ? [] : [[result.proposalId, result.error] as const])));
   const ok = results.filter((r) => r.result.ok).length;
   return (
-    <section className="box" aria-labelledby="several-heading">
+    <Box labelledBy="several-heading">
       <h3 id="several-heading" className="box-title">Authorise several actions</h3>
       <p className="meta">Each ticked action needs its own assignee and due date. Each is authorised on its own: one that fails does not undo the others. Where the project needs more than one approval, they wait for the others first.</p>
       {results.length > 0 && (
@@ -164,12 +164,12 @@ export function AuthoriseSeveral({ projectId, proposals, people, onDone, onClose
         </div>
       )}
       {proposals.length === 0 ? (
-        <p className="meta">No action from people is waiting.</p>
+        <Empty>No action from people is waiting.</Empty>
       ) : (
         <>
           <div className="dup-tools">
-            <button type="button" onClick={() => chooseAll(true)}>{proposals.length > MAX_AT_ONCE ? `Select the first ${MAX_AT_ONCE}` : 'Select all'}</button>
-            <button type="button" onClick={() => chooseAll(false)}>Select none</button>
+            <Button type="button" onClick={() => chooseAll(true)}>{proposals.length > MAX_AT_ONCE ? `Select the first ${MAX_AT_ONCE}` : 'Select all'}</Button>
+            <Button type="button" onClick={() => chooseAll(false)}>Select none</Button>
             <span role="status">{chosen.length} of {proposals.length} chosen</span>
           </div>
           <ul className="plain">
@@ -179,16 +179,16 @@ export function AuthoriseSeveral({ projectId, proposals, people, onDone, onClose
           </ul>
         </>
       )}
-      {error && <p role="alert" className="error">{error} What you typed is kept.</p>}
-      {tried && waiting.length > 0 && <p role="alert" className="error">{waiting.length} of the chosen actions still {waiting.length === 1 ? 'needs' : 'need'} an assignee or a due date.</p>}
-      {chosen.length > MAX_AT_ONCE && <p className="error">At most {MAX_AT_ONCE} can be authorised at once. Take out {chosen.length - MAX_AT_ONCE}.</p>}
+      {error && <Notice tone="error">{error} What you typed is kept.</Notice>}
+      {tried && waiting.length > 0 && <Notice tone="error">{waiting.length} of the chosen actions still {waiting.length === 1 ? 'needs' : 'need'} an assignee or a due date.</Notice>}
+      {chosen.length > MAX_AT_ONCE && <Notice tone="error" live={false}>At most {MAX_AT_ONCE} can be authorised at once. Take out {chosen.length - MAX_AT_ONCE}.</Notice>}
       <div className="decision">
-        <button type="button" className="primary" disabled={busy || chosen.length === 0 || chosen.length > MAX_AT_ONCE} onClick={() => void submit()}>
+        <Button type="button" variant="main" disabled={busy || chosen.length === 0 || chosen.length > MAX_AT_ONCE} onClick={() => void submit()}>
           {busy ? 'Working' : `Authorise ${chosen.length} ${chosen.length === 1 ? 'action' : 'actions'}`}
-        </button>
-        <button type="button" onClick={onClose}>Close</button>
+        </Button>
+        <Button type="button" onClick={onClose}>Close</Button>
       </div>
-    </section>
+    </Box>
   );
 }
 
@@ -265,61 +265,53 @@ export function AuthoriseBatch({ projectId, batchId, rows: given, lineOf, people
   const day = (d: string | null | undefined) => (d ? dayLabel(d) : '');
   const estimate = (h: number | null | undefined) => (h ? formatEstimate(h, hoursPerDay) : '');
   const starts = (r: BatchRow) => (r.importStartsAfter ?? []).map((id) => `Starts after row ${lineOf.get(id) ?? '?'}`).join('; ');
+  type Line = { key: string; task: BatchRow; sub?: NonNullable<BatchRow['proposedSubtasks']>[number]; at: number };
+  const tableRows: Line[] = rows.flatMap((r) => [
+    { key: r.id, task: r, at: -1 },
+    ...(r.proposedSubtasks ?? []).map((s, i) => ({ key: `${r.id}-${i}`, task: r, sub: s, at: i })),
+  ]);
+  // Each subtask sits under its task with the terms it is authorised with; it is left out with its task.
+  const columns: Column<Line>[] = [
+    { key: 'line', header: 'Line', cell: (l) => (l.sub ? <span className="visually-hidden">Subtask {l.at + 1} of line {l.task.importLine ?? ''}</span> : l.task.importLine ?? '') },
+    {
+      key: 'task',
+      header: 'Task',
+      cell: (l) => l.sub ? <span className="import-subtask">Subtask: {l.sub.title}</span> : (
+        <>
+          {l.task.isMilestone && <><span aria-hidden="true">◆ </span><strong>Milestone</strong>: </>}
+          {l.task.text}{l.task.proposedSubtasks && l.task.proposedSubtasks.length > 0 ? ` (${l.task.proposedSubtasks.length} ${l.task.proposedSubtasks.length === 1 ? 'subtask' : 'subtasks'}, listed below)` : ''}
+        </>
+      ),
+    },
+    { key: 'assignee', header: 'Assignee', cell: (l) => who(l.sub ?? l.task) },
+    { key: 'due', header: 'Due date', cell: (l) => (l.sub ? day(l.sub.dueOn ?? l.sub.due) : day(l.task.dueOn)) },
+    { key: 'start', header: 'Planned start', cell: (l) => (l.sub ? '' : day(l.task.plannedStart)) },
+    { key: 'estimate', header: 'Estimate', cell: (l) => estimate(l.sub ? l.sub.effortHours : l.task.effortHours) },
+    { key: 'after', header: 'Starts after', cell: (l) => (l.sub ? '' : starts(l.task)) },
+    {
+      key: 'leave',
+      header: 'Leave out',
+      cell: (l) => l.sub ? (left.has(l.task.id) ? 'Left out with its task' : '') : (
+        <label className="check">
+          <input type="checkbox" checked={left.has(l.task.id)} onChange={(e) => toggle(l.task.id, e.target.checked)} />
+          <span className="visually-hidden">Leave out line {l.task.importLine ?? ''}: {l.task.text}</span>
+          <span aria-hidden="true">Leave out</span>
+        </label>
+      ),
+    },
+  ];
   return (
-    <section className="box" aria-labelledby="review-import-heading">
+    <Box labelledBy="review-import-heading">
       <h3 id="review-import-heading" className="box-title">Review import</h3>
       <p className="meta">Every task below is authorised together, with the terms shown. Tick Leave out for a task to keep it waiting. A task that starts after a task left out waits too. Where the project needs more than one approval, the tasks wait for the others first.</p>
       {rows.length > 0 && (
-        <table className="data">
-          <caption>Tasks waiting in this import</caption>
-          <thead>
-            <tr><th scope="col">Line</th><th scope="col">Task</th><th scope="col">Assignee</th><th scope="col">Due date</th><th scope="col">Planned start</th><th scope="col">Estimate</th><th scope="col">Starts after</th><th scope="col">Leave out</th></tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <Fragment key={r.id}>
-                <tr>
-                  <th scope="row">{r.importLine ?? ''}</th>
-                  <td>
-                    {r.isMilestone && <><span aria-hidden="true">◆ </span><strong>Milestone</strong>: </>}
-                    {r.text}{r.proposedSubtasks && r.proposedSubtasks.length > 0 ? ` (${r.proposedSubtasks.length} ${r.proposedSubtasks.length === 1 ? 'subtask' : 'subtasks'}, listed below)` : ''}
-                  </td>
-                  <td>{who(r)}</td>
-                  <td>{day(r.dueOn)}</td>
-                  <td>{day(r.plannedStart)}</td>
-                  <td>{estimate(r.effortHours)}</td>
-                  <td>{starts(r)}</td>
-                  <td>
-                    <label className="check">
-                      <input type="checkbox" checked={left.has(r.id)} onChange={(e) => toggle(r.id, e.target.checked)} />
-                      <span className="visually-hidden">Leave out line {r.importLine ?? ''}: {r.text}</span>
-                      <span aria-hidden="true">Leave out</span>
-                    </label>
-                  </td>
-                </tr>
-                {/* Each subtask under its task, with the terms it is authorised with; it is left out with its task. */}
-                {(r.proposedSubtasks ?? []).map((s, i) => (
-                  <tr key={`${r.id}-${i}`}>
-                    <th scope="row"><span className="visually-hidden">Subtask {i + 1} of line {r.importLine ?? ''}</span></th>
-                    <td className="import-subtask">Subtask: {s.title}</td>
-                    <td>{who(s)}</td>
-                    <td>{day(s.dueOn ?? s.due)}</td>
-                    <td></td>
-                    <td>{estimate(s.effortHours)}</td>
-                    <td></td>
-                    <td>{left.has(r.id) ? 'Left out with its task' : ''}</td>
-                  </tr>
-                ))}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
+        <DataTable caption="Tasks waiting in this import" columns={columns} rows={tableRows} rowKey={(r) => r.key} empty="No tasks are waiting in this import." />
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="decision">
-        <button type="button" className="primary" disabled={busy || count === 0} onClick={() => void submit()}>{busy ? 'Working' : authoriseLabel(count)}</button>
-        <button type="button" onClick={onClose}>Close</button>
+        <Button type="button" variant="main" disabled={busy || count === 0} onClick={() => void submit()}>{busy ? 'Working' : authoriseLabel(count)}</Button>
+        <Button type="button" onClick={onClose}>Close</Button>
       </div>
-    </section>
+    </Box>
   );
 }

@@ -34,6 +34,10 @@ import { SettingsPage, type SettingsPageItem } from '../ui/SettingsPage.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { OrganisationUsageView } from './AiUsage.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Box } from '../ui/Box.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -66,7 +70,8 @@ function ModelEditor({ initial, mode, onDone, onCancel, bare }: { initial: Model
 
   const title = mode === 'approve' ? 'Approve a model' : mode === 'change' ? `Change ${initial?.displayName}` : `Approve ${initial?.displayName} again`;
   return (
-    <form className={bare ? 'stack' : 'panel stack'} onSubmit={submit} aria-label={title}>
+    <Box bare={bare}>
+    <form className="stack" onSubmit={submit} aria-label={title}>
       {!bare && <h3>{title}</h3>}
       <label>
         Provider
@@ -120,12 +125,13 @@ function ModelEditor({ initial, mode, onDone, onCancel, bare }: { initial: Model
         <input required maxLength={1000} value={f.reason} onChange={text('reason')} />
         <span className="hint">Recorded with the old and new values. Narrowing the kinds of work or removing restricted approval applies at the next attempt of any waiting request.</span>
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="actions">
-        <button className="primary" disabled={busy}>{mode === 'approve' ? 'Approve model' : mode === 'change' ? 'Save change' : 'Approve again'}</button>
-        <button type="button" className="quiet" onClick={onCancel}>Cancel</button>
+        <Button variant="main" type="submit" disabled={busy}>{mode === 'approve' ? 'Approve model' : mode === 'change' ? 'Save change' : 'Approve again'}</Button>
+        <Button variant="quiet" type="button" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
+    </Box>
   );
 }
 
@@ -155,10 +161,10 @@ function Withdraw({ m, onDone, onCancel }: { m: ModelView; onDone: () => void; o
         Reason
         <input required maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="actions">
-        <button className="primary" disabled={busy}>Withdraw model</button>
-        <button type="button" className="quiet" onClick={onCancel}>Cancel</button>
+        <Button variant="danger" type="submit" disabled={busy}>Withdraw model</Button>
+        <Button variant="quiet" type="button" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );
@@ -201,7 +207,7 @@ function ModelsCurrent({ models, reload }: { models: ModelView[]; reload: () => 
   return (
     <>
       <p className="meta">A project can connect only to an approved model. An entry is never deleted: a model can be withdrawn and approved again.</p>
-      {models.length === 0 && <p className="empty">No model is approved yet, so no project can use AI.</p>}
+      {models.length === 0 && <Empty>No model is approved yet, so no project can use AI.</Empty>}
       <ul className="model-list" role="list">
         {models.map((m) => (
           <li key={m.id} className="model">
@@ -225,11 +231,11 @@ function ModelsCurrent({ models, reload }: { models: ModelView[]; reload: () => 
               <div className="actions">
                 {m.state === 'approved' ? (
                   <>
-                    <button type="button" aria-label={`Change ${m.displayName}`} onClick={() => setEditing({ id: m.id, mode: 'change' })}>Change</button>
-                    <button type="button" aria-label={`Withdraw ${m.displayName}`} onClick={() => setEditing({ id: m.id, mode: 'withdraw' })}>Withdraw</button>
+                    <Button type="button" aria-label={`Change ${m.displayName}`} onClick={() => setEditing({ id: m.id, mode: 'change' })}>Change</Button>
+                    <Button variant="danger" type="button" aria-label={`Withdraw ${m.displayName}`} onClick={() => setEditing({ id: m.id, mode: 'withdraw' })}>Withdraw</Button>
                   </>
                 ) : (
-                  <button type="button" aria-label={`Approve ${m.displayName} again`} onClick={() => setEditing({ id: m.id, mode: 'reapprove' })}>Approve again</button>
+                  <Button type="button" aria-label={`Approve ${m.displayName} again`} onClick={() => setEditing({ id: m.id, mode: 'reapprove' })}>Approve again</Button>
                 )}
               </div>
             )}
@@ -285,7 +291,7 @@ function LimitsCurrent({ part, settings }: { part: LimitsPart; settings: OrgSett
 }
 
 function LimitsFirst() {
-  return <p className="warn" role="status">No limits are saved yet, so every AI request is refused. Save the spending limits first; this can be changed after that.</p>;
+  return <Notice tone="warning" live={false}>No limits are saved yet, so every AI request is refused. Save the spending limits first; this can be changed after that.</Notice>;
 }
 
 /** The saved record has one reason, so each box shows its own fields and sends the whole record. */
@@ -315,7 +321,7 @@ function LimitsForm({ part, settings, onSaved, onCancel }: { part: LimitsPart; s
   const label = part === 'spending' ? 'Spending limits' : part === 'places' ? 'AI requests at once' : 'Project policy and data handling';
   return (
     <form className="stack" onSubmit={save} aria-label={label}>
-      {!settings && <p className="warn">No limits are saved yet, so every AI request is refused. Save the exchange rate and the spending limits here first.</p>}
+      {!settings && <Notice tone="warning" live={false}>No limits are saved yet, so every AI request is refused. Save the exchange rate and the spending limits here first.</Notice>}
       {part === 'spending' && (
         <>
           <label>
@@ -366,10 +372,10 @@ function LimitsForm({ part, settings, onSaved, onCancel }: { part: LimitsPart; s
         <input required maxLength={1000} value={form.reason} onChange={text('reason')} />
         <span className="hint">Recorded with the old and new values.</span>
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="actions">
-        <button className="primary" disabled={busy}>{part === 'spending' ? 'Save spending limits' : part === 'places' ? 'Save requests at once' : 'Save project policy'}</button>
-        <button type="button" className="quiet" onClick={onCancel}>Cancel</button>
+        <Button variant="main" type="submit" disabled={busy}>{part === 'spending' ? 'Save spending limits' : part === 'places' ? 'Save requests at once' : 'Save project policy'}</Button>
+        <Button variant="quiet" type="button" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );
@@ -450,7 +456,7 @@ function Glance({ spend, models, usage, usageError, keyLoaded }: { spend: SpendV
 
   return (
     <>
-      {usageError && <p role="alert" className="error">{usageError}</p>}
+      {usageError && <Notice tone="error">{usageError}</Notice>}
       <div className="stat-grid">
         <StatTile label="Status" value={ready ? 'Ready' : spend ? 'Not ready' : 'Loading'} meaning={spend ? (ready ? 'ok' : 'attention') : undefined} word={ready ? 'Ready' : 'Needs attention'} note={models ? `${approved} approved ${approved === 1 ? 'model' : 'models'}` : undefined} />
         <StatTile
@@ -466,7 +472,7 @@ function Glance({ spend, models, usage, usageError, keyLoaded }: { spend: SpendV
       </div>
       {issues.length > 0 && (
         <ul className="plain" aria-label="What needs attention">
-          {issues.map((t) => <li key={t} className="warn">{t}</li>)}
+          {issues.map((t) => <li key={t}><Notice tone="warning" live={false}>{t}</Notice></li>)}
         </ul>
       )}
       <DataTable caption="Models in use" columns={modelColumns} rows={rows} rowKey={(r) => r.key} loading={!models} empty="No model is approved yet, so no project can use AI." initialSort={{ key: 'month', dir: 'desc' }} />
@@ -524,7 +530,7 @@ export function AiAdmin({ initialTab = 'models' }: { initialTab?: 'models' | 'li
         }}
         glance={
           <>
-            {error && <p role="alert" className="error">{error}</p>}
+            {error && <Notice tone="error">{error}</Notice>}
             <Glance spend={spend} models={models} usage={usage} usageError={usageError} keyLoaded={keyLoaded} />
             <details className="usage-details" open={initialTab === 'usage'}>
               <summary>Usage in detail</summary>

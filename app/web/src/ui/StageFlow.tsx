@@ -1,10 +1,10 @@
 import { MEANINGS } from './meanings.ts';
 import { STOPPED_LABEL, stageFlowText, type Stage } from './graphics.ts';
 
-/** The project's stages as a row of steps; the text equivalent is what assistive technology reads. */
-export function StageFlow({ stages }: { stages: Stage[] }) {
+/** The project's stages as a row of steps; the text equivalent is what assistive technology reads. `compact` draws them smaller (the facts panel). */
+export function StageFlow({ stages, compact = false }: { stages: Stage[]; compact?: boolean }) {
   return (
-    <div className="stage-flow">
+    <div className={compact ? 'stage-flow compact' : 'stage-flow'}>
       <p className="visually-hidden">{stageFlowText(stages)}</p>
       <ol aria-hidden="true">
         {stages.map((s) => (

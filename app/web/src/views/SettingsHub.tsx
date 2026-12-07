@@ -3,6 +3,8 @@ import { ApiError, api } from '../api.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { SettingBox } from '../ui/SettingBox.tsx';
 import { SETTINGS_CATALOGUE, filterSettings, summaryCounts, type SettingGroup, type SettingSummary } from '../ui/settings.ts';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const GROUPS: SettingGroup[] = ['Organisation and people', 'Work rules', 'Connections', 'Running Kainow'];
 const groupId = (g: string) => `settings-${g.replace(/\W+/g, '-').toLowerCase()}`;
@@ -33,7 +35,7 @@ export function SettingsHub({ reviewer }: { reviewer: boolean }) {
   return (
     <main className="page">
       <PageHeader title="Settings" intro="Organisation-wide settings. Project settings live inside each project." />
-      {error && <p role="alert" className="error">{error} The settings are listed below without their state.</p>}
+      {error && <Notice tone="error">{error} The settings are listed below without their state.</Notice>}
       {counts && (
         <p className="settings-counts" role="status">
           {counts.ok} set up · {counts.attention} {counts.attention === 1 ? 'needs' : 'need'} attention · {counts.failing} failing · {counts.off} not in use
@@ -43,7 +45,7 @@ export function SettingsHub({ reviewer }: { reviewer: boolean }) {
         <label htmlFor={searchId}>Search settings</label>
         <input id={searchId} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="For example reminders" />
       </div>
-      {shown.length === 0 && <p className="empty">No setting matches “{query.trim()}”.</p>}
+      {shown.length === 0 && <Empty>No setting matches “{query.trim()}”.</Empty>}
       {GROUPS.map((g) => {
         const entries = shown.filter((s) => s.group === g);
         if (entries.length === 0) return null;

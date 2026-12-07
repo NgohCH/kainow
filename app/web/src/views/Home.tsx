@@ -7,12 +7,15 @@ import type { Prefs } from '../prefs.ts';
 import { REFUSED_PAGE } from '../route.ts';
 import { canArrange as prefsAllowArranging, shownIndexFor } from '../ui/arrange.ts';
 import { ArrangeBand, handleId, type ArrangeItem } from '../ui/Arrange.tsx';
+import { BoxGrid } from '../ui/BoxGrid.tsx';
 import { Chart } from '../ui/Chart.tsx';
 import { HomeList } from '../ui/HomeList.tsx';
 import { HomeTile } from '../ui/HomeTile.tsx';
 import { greetingFor, homeBands, todayLabel, wantsArrange } from '../ui/home.ts';
 import type { ChartValue, HomeReply, Unavailable } from '../ui/homeValues.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 type Save = (next: Prefs) => Promise<void>;
 type Band = 'tiles' | 'charts' | 'lists';
@@ -47,7 +50,7 @@ function Band({ id, heading, className, loading, count, children }: { id: string
   return (
     <section className="home-band-section" aria-labelledby={id}>
       <h2 id={id} className="visually-hidden">{heading}</h2>
-      {loading ? <p className="loading">Loading</p> : <div className={`home-band ${className}`}>{children}</div>}
+      {loading ? <p className="loading">Loading</p> : className === 'home-charts' ? <BoxGrid className={`home-band ${className}`}>{children}</BoxGrid> : <div className={`home-band ${className}`}>{children}</div>}
     </section>
   );
 }
@@ -169,9 +172,9 @@ export function Home({ hash, userName, prefs, ready, failed, onChange, refused =
 
   const arrange = (
     // A toggle with a fixed name (ruling R17): "Arrange my page, toggle button, pressed" while arranging.
-    <button type="button" id={ARRANGE_ID} disabled={!canArrange} aria-pressed={arranging && canArrange} aria-describedby={prefsFailed ? PREFS_FAILED_ID : undefined} onClick={() => setArranging((a) => !a)}>
+    <Button type="button" id={ARRANGE_ID} disabled={!canArrange} aria-pressed={arranging && canArrange} aria-describedby={prefsFailed ? PREFS_FAILED_ID : undefined} onClick={() => setArranging((a) => !a)}>
       Arrange my page
-    </button>
+    </Button>
   );
 
   const nodeFor = (band: Band, key: HomeItemKey): ArrangeItem['node'] => {
@@ -191,10 +194,10 @@ export function Home({ hash, userName, prefs, ready, failed, onChange, refused =
   return (
     <main className="page home">
       <PageHeader title={greetingFor(userName, new Date())} intro={`${todayLabel(new Date())}${reply ? ` · ${updatedLabel(reply.computedAt)}` : ''}`} action={arrange} />
-      {refused && <p role="alert" className="error">{REFUSED_PAGE}</p>}
-      {error && <p role="alert" className="error">{error}</p>}
+      {refused && <Notice tone="error">{REFUSED_PAGE}</Notice>}
+      {error && <Notice tone="error">{error}</Notice>}
       {prefsFailed && (
-        <p role="alert" id={PREFS_FAILED_ID} className="error">
+        <p role="alert" id={PREFS_FAILED_ID} className="field-error">
           Your saved display choices could not be loaded, so the starting page is shown and arranging is off. Reload the page to try again.
         </p>
       )}
@@ -206,18 +209,18 @@ export function Home({ hash, userName, prefs, ready, failed, onChange, refused =
               {saveState === 'saving' ? 'Saving' : saveState === 'saved' ? 'Saved' : saveState === 'failed' ? 'Could not save: try again' : ''}
             </p>
             {saveState === 'failed' && draft && (
-              <button type="button" onClick={() => commit(draft)}>Try again</button>
+              <Button type="button" onClick={() => commit(draft)}>Try again</Button>
             )}
-            <button type="button" onClick={putBackDefault}>Put back the default</button>
-            <button type="button" className="primary" onClick={done}>Done</button>
+            <Button type="button" onClick={putBackDefault}>Put back the default</Button>
+            <Button type="button" variant="main" onClick={done}>Done</Button>
           </div>
           <p className="visually-hidden" aria-live="polite">{said}</p>
         </div>
       )}
       {!isArranging && saveState === 'failed' && draft && (
-        <p role="alert" className="error">
-          Could not save: try again. <button type="button" onClick={() => commit(draft)}>Try again</button>
-        </p>
+        <Notice tone="error">
+          Could not save: try again. <Button type="button" onClick={() => commit(draft)}>Try again</Button>
+        </Notice>
       )}
       {/* When the figures could not be loaded, the alert above is all there is. */}
       {!error && !isArranging && (
@@ -282,9 +285,9 @@ function Tray({ shown, reply, arranged, onAdd }: { shown: HomeLayout; reply: Hom
                     <span className="meta">{i.description}</span>
                   </span>
                   <span className="arrange-tray-add">
-                    <button type="button" disabled={!!refused} aria-describedby={refused ? reasonId : undefined} onClick={() => onAdd(i.key)}>
+                    <Button type="button" disabled={!!refused} aria-describedby={refused ? reasonId : undefined} onClick={() => onAdd(i.key)}>
                       Add<span className="visually-hidden"> {i.label}</span>
-                    </button>
+                    </Button>
                     {refused && <span id={reasonId} className="meta">{refused}</span>}
                   </span>
                 </li>

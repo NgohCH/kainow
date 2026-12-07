@@ -6,7 +6,10 @@ import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { SettingsPage } from '../ui/SettingsPage.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
-import { Notice, ReasonAction, errText, useReturnFocus } from './storageUi.tsx';
+import { Messages, ReasonAction, errText, useReturnFocus } from './storageUi.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 interface ReportType {
   id: string;
@@ -22,7 +25,7 @@ function RenameForm({ t, onDone }: { t: ReportType; onDone: (message: string) =>
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { trigger, field } = useReturnFocus<HTMLButtonElement, HTMLInputElement>(open);
-  if (!open) return <button type="button" ref={trigger} onClick={() => setOpen(true)} aria-label={`Rename ${t.name}`}>Rename</button>;
+  if (!open) return <Button type="button" ref={trigger} onClick={() => setOpen(true)} aria-label={`Rename ${t.name}`}>Rename</Button>;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -54,10 +57,10 @@ function RenameForm({ t, onDone }: { t: ReportType; onDone: (message: string) =>
         Reason for the change
         <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="inline-form">
-        <button className="primary" disabled={busy}>Save name</button>
-        <button type="button" className="quiet" onClick={() => { setOpen(false); setName(t.name); setError(null); }}>Cancel</button>
+        <Button variant="main" type="submit" disabled={busy}>Save name</Button>
+        <Button variant="quiet" type="button" onClick={() => { setOpen(false); setName(t.name); setError(null); }}>Cancel</Button>
       </div>
     </form>
   );
@@ -99,6 +102,7 @@ export function ReportTypes() {
             <RenameForm t={t} onDone={done} />
             <ReasonAction
               label={`Retire ${t.name}`}
+              danger
               prompt="Reason for retiring it"
               onSend={async (r) => {
                 await api.put(`/admin/report-types/${t.id}`, { status: 'retired', reason: r });
@@ -116,12 +120,12 @@ export function ReportTypes() {
 
   const glance = (
     <>
-      <Notice error={error} notice={notice} />
+      <Messages error={error} notice={notice} />
       <div className="stat-grid">
         <StatTile label="In use" value={types ? plural(active.length, 'type') : 'Loading'} />
         <StatTile label="Retired" value={types ? plural(retired.length, 'type') : 'Loading'} />
       </div>
-      {types && active.length === 0 && <p className="meta">No report types are in use. Add one so people can file outputs.</p>}
+      {types && active.length === 0 && <Empty>No report types are in use. Add one so people can file outputs.</Empty>}
       <DataTable caption="Report types" columns={columns} rows={types ?? []} rowKey={(t) => t.id} loading={!types && !error} empty="No report types yet." initialSort={{ key: 'status', dir: 'asc' }} />
     </>
   );
@@ -179,8 +183,8 @@ function AddForm({ onAdded }: { onAdded: (name: string) => void }) {
         Reason
         <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
-      <button className="primary" disabled={busy}>Add</button>
+      {error && <Notice tone="error">{error}</Notice>}
+      <Button variant="main" type="submit" disabled={busy}>Add</Button>
     </form>
   );
 }

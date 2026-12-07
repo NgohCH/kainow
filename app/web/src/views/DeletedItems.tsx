@@ -20,6 +20,9 @@ import { RestoreAction } from './DeleteRestore.tsx';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Box } from '../ui/Box.tsx';
+import { dayLabel } from '../dashboard.ts';
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 const KINDS = new Set<string>(Object.keys(KIND_NOUN));
@@ -39,12 +42,12 @@ export function DeletedItemsList({ projectId }: { projectId: string }) {
     listDeletedItems(projectId).then(setItems, (e) => setError(errText(e, 'Could not load the Deleted items.')));
   }, [projectId]);
   return (
-    <section aria-labelledby="deleted-items-heading" className="box">
+    <Box labelledBy="deleted-items-heading">
       <h2 id="deleted-items-heading" className="box-title">Deleted items</h2>
       <p className="meta">Read-only. Your access includes Inspect Deleted Content for this project, and each time you open one is recorded. These items are not searched, summarised or used to answer questions.</p>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <DataTable caption="Items deleted from this project" columns={COLUMNS} rows={items ?? []} rowKey={(i) => `${i.kind}:${i.id}`} loading={!items && !error} empty="Nothing is deleted at present." />
-    </section>
+    </Box>
   );
 }
 
@@ -78,7 +81,7 @@ export function DeletedItemPage({ projectId, kind, itemId }: { projectId: string
   if (!item) {
     return (
       <main className="page narrow">
-        {error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>}
+        {error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>}
         <p><a href={back}>Back to Deleted items</a></p>
       </main>
     );
@@ -106,7 +109,7 @@ export function DeletedItemPage({ projectId, kind, itemId }: { projectId: string
         ]}
         title={item.title}
       />
-      <div className="box edge-left m-off">
+      <Box meaning="off">
         <p className="label-stack" role="note">
           <StatusLabel meaning="off" word="Deleted" />
           <span>{deletedLabel(item.deletedBy, item.deletedAt, item.deleteReason)}</span>
@@ -119,7 +122,7 @@ export function DeletedItemPage({ projectId, kind, itemId }: { projectId: string
           </p>
         )}
         {item.kind === 'message' && <p className="meta">A deleted message is restored from its thread by the Project Manager or a Deputy.</p>}
-      </div>
+      </Box>
     </main>
   );
 }
@@ -155,7 +158,7 @@ function DeletedBody({ item, projectId }: { item: DeletedDetail; projectId: stri
           <dt>Assigned to</dt>
           <dd>{item.assignee}</dd>
           <dt>Due</dt>
-          <dd>{item.dueOn}</dd>
+          <dd>{item.dueOn ? dayLabel(item.dueOn) : ''}</dd>
         </dl>
       );
     case 'decision':
@@ -205,7 +208,7 @@ function DeletedBody({ item, projectId }: { item: DeletedDetail; projectId: stri
           {item.reviewOn && (
             <>
               <dt>Review on</dt>
-              <dd>{item.reviewOn}</dd>
+              <dd>{dayLabel(item.reviewOn)}</dd>
             </>
           )}
         </dl>

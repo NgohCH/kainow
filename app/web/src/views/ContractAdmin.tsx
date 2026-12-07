@@ -7,6 +7,10 @@ import {
 import { formatWhen } from '../format.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -19,9 +23,10 @@ interface Person {
 }
 
 /** A small form with its own fields, a reason, Save and Cancel. Every change to the setup asks for a reason. */
-function ReasonForm({ label, submitText = 'Save', onCancel, onDone, send, children }: {
+function ReasonForm({ label, submitText = 'Save', danger = false, onCancel, onDone, send, children }: {
   label: string;
   submitText?: string;
+  danger?: boolean;
   onCancel: () => void;
   onDone: (notice: string) => void;
   send: (reason: string) => Promise<string>;
@@ -51,10 +56,10 @@ function ReasonForm({ label, submitText = 'Save', onCancel, onDone, send, childr
         Reason for the change
         <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="inline-form">
-        <button className="primary" disabled={busy}>{submitText}</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <Button variant={danger ? 'danger' : 'main'} type="submit" disabled={busy}>{submitText}</Button>
+        <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );
@@ -99,11 +104,11 @@ function Categories({ cats, open, setOpen, done }: { cats: ContractCategory[]; o
     done(n);
   };
   return (
-    <section className="box" aria-labelledby="ca-cats">
+    <Box labelledBy="ca-cats">
       <h2 id="ca-cats" className="box-title">Categories</h2>
       <p className="hint">Contracts are filed under a category. Retiring a category stops new contracts using it; existing contracts keep it.</p>
       {cats.length === 0 ? (
-        <p className="meta">No categories yet.</p>
+        <Empty>No categories yet.</Empty>
       ) : (
         <ul className="plain">
           {cats.map((c) => (
@@ -119,6 +124,7 @@ function Categories({ cats, open, setOpen, done }: { cats: ContractCategory[]; o
                 <ReasonForm
                   label={`${c.status === 'active' ? 'Retire' : 'Restore'} category ${c.name}`}
                   submitText={c.status === 'active' ? 'Retire' : 'Restore'}
+                  danger={c.status === 'active'}
                   onCancel={() => setOpen(null)}
                   onDone={finish}
                   send={async (reason) => {
@@ -128,8 +134,8 @@ function Categories({ cats, open, setOpen, done }: { cats: ContractCategory[]; o
                 />
               ) : (
                 <div className="inline-form">
-                  <button type="button" onClick={() => setOpen(`cat-edit-${c.id}`)}>Change<span className="visually-hidden"> category {c.name}</span></button>
-                  <button type="button" onClick={() => setOpen(`cat-status-${c.id}`)}>{c.status === 'active' ? 'Retire' : 'Restore'}<span className="visually-hidden"> category {c.name}</span></button>
+                  <Button type="button" onClick={() => setOpen(`cat-edit-${c.id}`)}>Change<span className="visually-hidden"> category {c.name}</span></Button>
+                  <Button variant={c.status === 'active' ? 'danger' : undefined} type="button" onClick={() => setOpen(`cat-status-${c.id}`)}>{c.status === 'active' ? 'Retire' : 'Restore'}<span className="visually-hidden"> category {c.name}</span></Button>
                 </div>
               )}
             </li>
@@ -139,9 +145,9 @@ function Categories({ cats, open, setOpen, done }: { cats: ContractCategory[]; o
       {open === 'cat-add' ? (
         <CategoryForm category={null} onCancel={() => setOpen(null)} onDone={finish} />
       ) : (
-        <button type="button" onClick={() => setOpen('cat-add')}>Add a category</button>
+        <Button type="button" onClick={() => setOpen('cat-add')}>Add a category</Button>
       )}
-    </section>
+    </Box>
   );
 }
 
@@ -163,7 +169,7 @@ function GroupBox({ g, cats, people, open, setOpen, done }: {
   const activeCats = cats.filter((c) => c.status === 'active');
   const hid = `ca-g-${g.id}`;
   return (
-    <section className="box" aria-labelledby={hid}>
+    <Box labelledBy={hid}>
       <h3 id={hid} className="box-title">{g.name}</h3>
       {open === `g-rename-${g.id}` ? (
         <ReasonForm label={`Rename group ${g.name}`} onCancel={() => setOpen(null)} onDone={finish} send={async (reason) => {
@@ -176,12 +182,12 @@ function GroupBox({ g, cats, people, open, setOpen, done }: {
           </label>
         </ReasonForm>
       ) : (
-        <button type="button" onClick={() => { setName(g.name); setOpen(`g-rename-${g.id}`); }}>Rename<span className="visually-hidden"> group {g.name}</span></button>
+        <Button type="button" onClick={() => { setName(g.name); setOpen(`g-rename-${g.id}`); }}>Rename<span className="visually-hidden"> group {g.name}</span></Button>
       )}
 
       <h4>Members</h4>
       {g.members.length === 0 ? (
-        <p className="meta">No members yet.</p>
+        <Empty>No members yet.</Empty>
       ) : (
         <ul className="plain">
           {g.members.map((m) => (
@@ -191,12 +197,12 @@ function GroupBox({ g, cats, people, open, setOpen, done }: {
                 {m.accountDisabled && <span className="meta"> · Account disabled</span>}
               </p>
               {open === `m-remove-${g.id}-${m.userId}` ? (
-                <ReasonForm label={`Remove ${m.name} from ${g.name}`} submitText="Remove" onCancel={() => setOpen(null)} onDone={finish} send={async (reason) => {
+                <ReasonForm label={`Remove ${m.name} from ${g.name}`} submitText="Remove" danger onCancel={() => setOpen(null)} onDone={finish} send={async (reason) => {
                   await api.post(`/admin/contracts/groups/${g.id}/members/${m.userId}/remove`, { reason });
                   return 'Member removed.';
                 }} />
               ) : (
-                <button type="button" onClick={() => setOpen(`m-remove-${g.id}-${m.userId}`)}>Remove<span className="visually-hidden"> {m.name} from {g.name}</span></button>
+                <Button variant="danger" type="button" onClick={() => setOpen(`m-remove-${g.id}-${m.userId}`)}>Remove<span className="visually-hidden"> {m.name} from {g.name}</span></Button>
               )}
             </li>
           ))}
@@ -218,12 +224,12 @@ function GroupBox({ g, cats, people, open, setOpen, done }: {
           <p className="hint">Active people in the organisation only. External partners can't hold contract access.</p>
         </ReasonForm>
       ) : (
-        <button type="button" onClick={() => setOpen(`m-add-${g.id}`)}>Add a member<span className="visually-hidden"> to {g.name}</span></button>
+        <Button type="button" onClick={() => setOpen(`m-add-${g.id}`)}>Add a member<span className="visually-hidden"> to {g.name}</span></Button>
       )}
 
       <h4>Rights</h4>
       {g.rights.length === 0 ? (
-        <p className="meta">No rights yet. Members of this group see no contracts.</p>
+        <Empty>No rights yet. Members of this group see no contracts.</Empty>
       ) : (
         <ul className="plain">
           {g.rights.map((r) => {
@@ -232,12 +238,12 @@ function GroupBox({ g, cats, people, open, setOpen, done }: {
               <li key={r.id}>
                 <p>{what}</p>
                 {open === `r-remove-${g.id}-${r.id}` ? (
-                  <ReasonForm label={`Remove the right ${what} from ${g.name}`} submitText="Remove" onCancel={() => setOpen(null)} onDone={finish} send={async (reason) => {
+                  <ReasonForm label={`Remove the right ${what} from ${g.name}`} submitText="Remove" danger onCancel={() => setOpen(null)} onDone={finish} send={async (reason) => {
                     await api.post(`/admin/contracts/groups/${g.id}/rights/${r.id}/remove`, { reason });
                     return 'Right removed.';
                   }} />
                 ) : (
-                  <button type="button" onClick={() => setOpen(`r-remove-${g.id}-${r.id}`)}>Remove<span className="visually-hidden"> the right {what} from {g.name}</span></button>
+                  <Button variant="danger" type="button" onClick={() => setOpen(`r-remove-${g.id}-${r.id}`)}>Remove<span className="visually-hidden"> the right {what} from {g.name}</span></Button>
                 )}
               </li>
             );
@@ -276,9 +282,9 @@ function GroupBox({ g, cats, people, open, setOpen, done }: {
           <p className="hint">Giving the same scope a different level replaces the old right.</p>
         </ReasonForm>
       ) : (
-        <button type="button" onClick={() => setOpen(`r-add-${g.id}`)}>Add a right<span className="visually-hidden"> to {g.name}</span></button>
+        <Button type="button" onClick={() => setOpen(`r-add-${g.id}`)}>Add a right<span className="visually-hidden"> to {g.name}</span></Button>
       )}
-    </section>
+    </Box>
   );
 }
 
@@ -320,7 +326,7 @@ export function ContractAdmin() {
   };
   // When a form closes, the button that opened it is often gone or moved: focus the status line instead, so keyboard and
   // screen-reader users land on the outcome rather than at the top of the page (as on the contract page).
-  const status = useRef<HTMLParagraphElement>(null);
+  const status = useRef<HTMLDivElement>(null);
   const saved = useRef(false);
   const wasOpen = useRef<string | null>(null);
   useEffect(() => {
@@ -357,7 +363,7 @@ export function ContractAdmin() {
     return (
       <main className="page">
         <PageHeader {...header} />
-        {error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>}
+        {error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>}
       </main>
     );
   }
@@ -372,13 +378,13 @@ export function ContractAdmin() {
   return (
     <main className="page">
       <PageHeader {...header} />
-      {error && <p role="alert" className="error">{error}</p>}
-      <p ref={status} tabIndex={-1} role="status" className="ok">{notice}</p>
+      {error && <Notice tone="error">{error}</Notice>}
+      <div ref={status} tabIndex={-1}>{notice && <Notice tone="success">{notice}</Notice>}</div>
       <Categories cats={data.categories} open={open} setOpen={setOpen} done={done} />
       <section aria-labelledby="ca-groups" className="stack">
         <h2 id="ca-groups">Groups</h2>
         <p className="hint">A person's right is the strongest one any of their groups gives for a category. You see no contract yourself unless your own groups give you a right.</p>
-        {data.groups.length === 0 && <p className="meta">No groups yet.</p>}
+        {data.groups.length === 0 && <Empty>No groups yet.</Empty>}
         {data.groups.map((g) => (
           <GroupBox key={g.id} g={g} cats={data.categories} people={people} open={open} setOpen={setOpen} done={done} />
         ))}
@@ -393,7 +399,7 @@ export function ContractAdmin() {
             </label>
           </ReasonForm>
         ) : (
-          <button type="button" onClick={() => setOpen('g-add')}>Add a group</button>
+          <Button type="button" onClick={() => setOpen('g-add')}>Add a group</Button>
         )}
       </section>
       <DataTable caption="History" columns={columns} rows={data.history} rowKey={(e) => e.id} empty="No changes yet." />
