@@ -157,7 +157,7 @@ export function NoteDetail({ sourceId, versionNo, place }: { sourceId: string; v
       />
       {mayDelete && sourceKind && (
         <p>
-          <DeleteAction kind={sourceKind} id={sourceId} label={`${sourceKind === 'minutes' ? 'these minutes' : `this ${sourceKind}`}`} onDone={() => go(`#/projects/${src.projectId}/notes`)} />
+          <DeleteAction danger kind={sourceKind} id={sourceId} label={`${sourceKind === 'minutes' ? 'these minutes' : `this ${sourceKind}`}`} onDone={() => go(`#/projects/${src.projectId}/notes`)} />
         </p>
       )}
       {project && src.kind !== 'discussion' && (

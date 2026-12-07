@@ -917,7 +917,7 @@ export function TaskActions({
               {history ? 'Hide history' : 'History'}
             </Button>
           )}
-          {mayDelete && <DeleteAction kind="task" id={t.id} label={`task “${t.title}”`} onDone={onChanged} />}
+          {mayDelete && <DeleteAction danger kind="task" id={t.id} label={`task “${t.title}”`} onDone={onChanged} />}
         </div>
       )}
       {historyError && <Notice tone="error">{historyError}</Notice>}
@@ -1000,7 +1000,7 @@ function DecisionDetails({ projectId, d, work, propose, mayDelete, onChanged }: 
         <div className="decision">
           {!d.changeWaiting && d.mayAct.includes('supersede') && <Button variant="quiet" size="small" onClick={() => setOpen('supersede')}>Propose a replacement</Button>}
           {!d.changeWaiting && d.mayAct.includes('withdraw') && <Button variant="quiet" size="small" onClick={() => setOpen('withdraw')}>Propose withdrawal</Button>}
-          {mayDelete && <DeleteAction kind="decision" id={d.id} label={`decision “${d.statement}”`} onDone={onChanged} />}
+          {mayDelete && <DeleteAction danger kind="decision" id={d.id} label={`decision “${d.statement}”`} onDone={onChanged} />}
         </div>
       )}
       {open === 'supersede' && <SupersedeForm decision={d} work={work} onSubmit={send('supersede_decision')} onCancel={() => setOpen(null)} />}
@@ -1044,7 +1044,7 @@ function QuestionDetails({ projectId, q, act, canClear, mayDelete, onChanged }: 
               {Q_LABEL[a]}
             </Button>
           ))}
-          {mayDelete && <DeleteAction kind="question" id={q.id} label={`question “${q.text}”`} onDone={onChanged} />}
+          {mayDelete && <DeleteAction danger kind="question" id={q.id} label={`question “${q.text}”`} onDone={onChanged} />}
         </div>
       ) : (
         <form
@@ -1100,7 +1100,7 @@ function RiskDetails({ projectId, r, people, act, canClear, mayDelete, onChanged
               {R_LABEL[a]}
             </Button>
           ))}
-          {mayDelete && <DeleteAction kind="risk" id={r.id} label={`risk “${r.description}”`} onDone={onChanged} />}
+          {mayDelete && <DeleteAction danger kind="risk" id={r.id} label={`risk “${r.description}”`} onDone={onChanged} />}
         </div>
       ) : (
         <form

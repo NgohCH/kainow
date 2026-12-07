@@ -197,7 +197,7 @@ export function Resources({ projectId, roles, status }: { projectId: string; rol
         <p className="meta">A printable page of this project's resource records, and the same as a CSV file.</p>
         <div className="decision">
           <ButtonLink variant="main" href={`#/projects/${projectId}/resources/report`}>View report</ButtonLink>
-          <ButtonLink variant="main" href={csv} download>Download CSV</ButtonLink>
+          <ButtonLink variant="plain" href={csv} download>Download CSV</ButtonLink>
         </div>
       </Box>
     </>

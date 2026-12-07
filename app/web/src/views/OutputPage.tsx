@@ -20,6 +20,7 @@ import { SharingNotice } from '../ui/SharingNotice.tsx';
 import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 /** The project's current people and departments, for contributors and audiences. */
 export interface ProjectPeople {
@@ -196,7 +197,7 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
           </>
         )}
       </dl>
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {error && <Notice tone="error">{error}</Notice>}
 
       <div className="actions">

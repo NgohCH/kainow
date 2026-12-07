@@ -53,4 +53,6 @@ test('a count badge can cap the number it shows, and keeps the full count in its
   const { CountBadge } = m['CountBadge.tsx'] as { CountBadge: never };
   assert.equal(renderToStaticMarkup(h(CountBadge, { count: 120, max: 99 })), '<span class="count-badge"><span aria-hidden="true">99+</span><span class="visually-hidden">120</span></span>');
   assert.equal(renderToStaticMarkup(h(CountBadge, { count: 0, max: 99 })), '');
+  // The menu's Reviews count keeps its old words, "N waiting" (Task 15 review), while it is coloured as needing review.
+  assert.equal(renderToStaticMarkup(h(CountBadge, { count: 3, meaning: 'review', word: 'waiting' })), '<span class="count-badge m-review"><span aria-hidden="true">3</span><span class="visually-hidden">3 waiting</span></span>');
 });

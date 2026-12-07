@@ -516,7 +516,7 @@ function MessageItem({
       {!editing && actions.length > 0 && (
         <div className="actions">
           {actions.map((a) => (
-            <Button key={a} type="button" variant="quiet" onClick={() => act(a)} aria-label={`${ACTION_LABEL[a]} message ${m.no}`}>
+            <Button key={a} type="button" variant={a === 'delete' ? 'danger' : 'quiet'} onClick={() => act(a)} aria-label={`${ACTION_LABEL[a]} message ${m.no}`}>
               {ACTION_LABEL[a]}
             </Button>
           ))}
@@ -529,7 +529,7 @@ function MessageItem({
             Reason to {reasonFor} message {m.no}
             <input value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} autoFocus />
           </label>
-          <Button type="submit" variant="main" disabled={busy || reason.trim() === ''}>{ACTION_LABEL[reasonFor]}</Button>
+          <Button type="submit" variant={reasonFor === 'delete' ? 'danger' : 'main'} disabled={busy || reason.trim() === ''}>{ACTION_LABEL[reasonFor]}</Button>
           <Button type="button" onClick={() => { setReasonFor(null); setError(null); }}>Cancel</Button>
         </form>
       )}

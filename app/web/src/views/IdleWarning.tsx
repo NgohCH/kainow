@@ -38,7 +38,7 @@ export function IdleWarning({ endsAt, onStay, busy = false, failed = false }: { 
       <Box as="div" className="stack idle-warning" role="alertdialog" aria-modal="true" labelledBy="idle-warning-title" aria-describedby="idle-warning-left" onKeyDown={onKeyDown}>
         <h2 id="idle-warning-title" className="box-title">{WARNING_TEXT}</h2>
         <p id="idle-warning-left" role="timer" aria-live="polite">{timeLeftText(endsAt - now)}</p>
-        {failed && <Notice tone="warning">Could not reach Kainow. Try again.</Notice>}
+        {failed && <Notice tone="error">Could not reach Kainow. Try again.</Notice>}
         <Button ref={button} type="button" variant="main" disabled={busy} onClick={onStay}>{STAY}</Button>
       </Box>
     </div>

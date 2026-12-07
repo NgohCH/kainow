@@ -40,6 +40,7 @@ test('only an error notice is an alert, and a review notice (it holds forms) is 
 test('countWords gives the number, then the meaning word', () => {
   assert.equal(countWords(1), '1');
   assert.equal(countWords(3, 'overdue'), '3 overdue');
+  assert.equal(countWords(3, 'review', 'waiting'), '3 waiting');
   for (const m of Object.keys(MEANINGS) as Meaning[]) {
     assert.equal(countWords(2, m), `2 ${MEANINGS[m].word.toLowerCase()}`);
   }
@@ -70,7 +71,7 @@ test('stylesheet: main button text is the accent contrast, small padding is 4 by
 
 test('stylesheet: tick-box and radio labels in a Field are 16px, weight 400', () => {
   for (const t of ['checkbox', 'radio']) {
-    assert.match(rule(`.field:has(> input[type='${t}']) > label`).font, /^400 var\(--text-body\)/);
+    assert.match(rule(`.field:has(> input[type='${t}']) > label`).font, /^var\(--weight-regular\) var\(--text-body\)/);
   }
 });
 

@@ -33,7 +33,7 @@ export function TaskBoxView<T extends BoxTask>({ box, action, level = 4 }: { box
         {'href' in action ? (
           <a href={action.href} aria-label={name}>{t.title}</a>
         ) : (
-          <Button variant="quiet" size="small" aria-label={name} aria-expanded={action.expanded ?? false} onClick={action.onOpen}>{t.title}</Button>
+          <Button variant="quiet" aria-label={name} aria-expanded={action.expanded ?? false} onClick={action.onOpen}>{t.title}</Button>
         )}
       </Title>
       <TaskLabels t={t} />

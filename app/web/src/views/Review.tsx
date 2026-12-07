@@ -20,6 +20,7 @@ import { Empty } from '../ui/Empty.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Meaning } from '../ui/meanings.ts';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 interface RunView {
   projectId: string;
@@ -316,7 +317,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
       {view.permissions.note && <Notice tone="warning" live={false}>{view.permissions.note}</Notice>}
       {missing && <Notice tone="warning">That proposal is not in this run.</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {items.length > 0 && (
       <div className={`meeting-date${view.run.meetingDateSource === 'none' ? ' needs-date' : ''}`}>
         {meetingInput !== null || (view.run.meetingDateSource === 'none' && view.permissions.edit) ? (
@@ -615,13 +616,19 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
               <div className="decision">
                 {item.record ? (
                   item.recordOpens ? (
+                    <>
+                    <StatusLabel meaning="ok" word={STATUS_LABEL.approved} />{' '}
                     <a href={recordHref(view.projectId, item.record)}>
                       Authorised: open the {item.record.kind}<span className="visually-hidden"> from proposal {n + 1} of {items.length}</span>
                     </a>
+                    </>
                   ) : (
+                    <>
+                    <StatusLabel meaning="ok" word={STATUS_LABEL.approved} />{' '}
                     <a href={`#/projects/${view.projectId}/work`}>
                       Authorised: see the Work tab
                     </a>
+                    </>
                   )
                 ) : item.approvedWithoutRecord ? (
                   <StatusLabel meaning="ok" word="Approved before records existed" />

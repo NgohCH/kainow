@@ -230,7 +230,7 @@ export function DraftDetail({ projectId, draftId }: { projectId: string; draftId
       <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{info}</div>
       {active && <p role="status"><StatusLabel meaning={draft.status === 'queued' ? 'planned' : 'active'} word={draft.status === 'queued' ? 'Waiting to start' : 'Being drafted'} /></p>}
       <QuarantineNote text={draft.quarantineLabel} />
-      {draft.notice && <Notice tone="warning">{draft.notice}</Notice>}
+      {draft.notice && <Notice tone="warning" role="alert">{draft.notice}</Notice>}
       {(error ?? loadError) && <Notice tone="error">{error ?? loadError}</Notice>}
 
       {draft.versions.length > 0 && (

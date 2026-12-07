@@ -20,7 +20,8 @@ export function noticeRole(tone: NoticeTone): 'alert' | 'status' | undefined {
 export const NOTICE_SYMBOL: Record<NoticeTone, string> = { info: 'ℹ', success: '✓', warning: '⚠', error: '✕', review: '◆' };
 
 /** The words a count badge speaks: "3 overdue", or just "1" with no meaning. */
-export function countWords(count: number, meaning?: Meaning): string {
+export function countWords(count: number, meaning?: Meaning, word?: string): string {
+  if (word) return `${count} ${word}`;
   return meaning ? `${count} ${MEANINGS[meaning].word.toLowerCase()}` : String(count);
 }
 

@@ -21,7 +21,7 @@ export function SideMenu({ id, groups, current, open, inert }: { id: string; gro
                   {i.href ? (
                     <a href={i.href} aria-current={i.href === current && !i.unmarked ? 'page' : undefined}>
                       <span>{i.text}</span>
-                      {i.badge !== undefined && <>{' '}<CountBadge count={i.badge} meaning="review" /></>}
+                      {i.badge !== undefined && <>{' '}<CountBadge count={i.badge} meaning="review" word="waiting" /></>}
                     </a>
                   ) : (
                     <span className="side-menu-plain">

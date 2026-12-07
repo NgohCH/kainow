@@ -33,10 +33,13 @@ export function ReasonDialog({
   onConfirm,
   onClose,
   canConfirm = true,
+  danger = false,
   children,
 }: {
   title: string;
   confirm: string;
+  /** The confirm step of a destructive action: the danger button instead of the main one. */
+  danger?: boolean;
   onConfirm: (reason: string) => Promise<void>;
   onClose: () => void;
   canConfirm?: boolean;
@@ -97,7 +100,7 @@ export function ReasonDialog({
       {problem && <p id={`${id}-problem`} role="alert" className="field-error">{problem}</p>}
       {error && <Notice tone="error">{error}</Notice>}
       <div className="decision">
-        <Button type="submit" variant="main" disabled={busy || !canConfirm} aria-disabled={busy || !canConfirm}>{confirm}</Button>
+        <Button type="submit" variant={danger ? 'danger' : 'main'} disabled={busy || !canConfirm} aria-disabled={busy || !canConfirm}>{confirm}</Button>
         <Button type="button" onClick={onClose}>Cancel</Button>
       </div>
     </form></Box>
@@ -142,6 +145,7 @@ export function DeleteAction({
         <ReasonDialog
           title={`Delete this ${kind === 'minutes' ? 'set of minutes' : kind}`}
           confirm="Delete"
+          danger
           onClose={() => setOpen(false)}
           onConfirm={async (reason) => {
             await deleteItem(kind, id, reason);
@@ -259,6 +263,7 @@ export function DeletionDelegationForm({ project, act, onDone }: { project: Proj
     <ReasonDialog
       title={d ? 'Take back record deletion' : 'Allow the Project Manager to delete and restore records'}
       confirm={d ? 'Take back' : 'Allow'}
+      danger={Boolean(d)}
       onClose={onDone}
       onConfirm={async (reason) => {
         // The server's refusal shows in this dialog; a no-op change then reloads the project and posts the notice.

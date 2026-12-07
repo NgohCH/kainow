@@ -105,7 +105,7 @@ function RegisterForm({ data, onSaved }: { data: ContractSettingsView; onSaved: 
           <h4 id="cr-off-confirm">Turn the register Off?</h4>
           <p>{offWarning(data.openCounts)}</p>
           <div className="inline-form">
-            <Button type="button" variant="main" disabled={busy} onClick={() => void send()}>Turn Off</Button>
+            <Button type="button" variant="danger" disabled={busy} onClick={() => void send()}>Turn Off</Button>
             <Button type="button" onClick={() => setConfirming(false)}>Cancel</Button>
           </div>
         </section>

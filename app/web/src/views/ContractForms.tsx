@@ -49,9 +49,11 @@ export function useLookups(seen: { categories: Named[]; people: Named[] }, me: {
  * An inline form: its fields, an optional reason, a submit button and Cancel. Errors stay inside it in words. When it
  * closes, the page moves focus to its status line (`onDone` and `onCancel`).
  */
-export function InlineForm({ label, submitText, reasonLabel, reasonRequired = true, run, onDone, onCancel, children }: {
+export function InlineForm({ label, submitText, reasonLabel, reasonRequired = true, danger = false, run, onDone, onCancel, children }: {
   label: string;
   submitText: string;
+  /** The confirm step of a destructive action (terminate, withdraw, cancel): the danger button instead of the main one. */
+  danger?: boolean;
   /** Left out: no reason box. */
   reasonLabel?: string;
   reasonRequired?: boolean;
@@ -94,7 +96,7 @@ export function InlineForm({ label, submitText, reasonLabel, reasonRequired = tr
       )}
       {error && <Notice tone="error">{error}</Notice>}
       <div className="inline-form">
-        <Button type="submit" variant="main" disabled={busy}>{submitText}</Button>
+        <Button type="submit" variant={danger ? 'danger' : 'main'} disabled={busy}>{submitText}</Button>
         <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
@@ -359,6 +361,7 @@ export function EndForm({ page, kind, onDone, onCancel }: { page: FullPage; kind
       label={`${w.submit} ${page.number}`}
       submitText={w.submit}
       reasonLabel={w.reason}
+      danger={kind === 'terminate' || kind === 'withdraw'}
       run={async (reason) => {
         await api.post(`/contracts/${page.id}/${kind}`, kind === 'close' && note.trim() ? { reason, closingNote: note.trim() } : { reason });
         return w.done;
@@ -536,6 +539,7 @@ export function ObligationReasonForm({ page, obligation, kind, onDone, onCancel 
       label={`${kind === 'waive' ? 'Waive' : 'Cancel'} ${obligation.title}`}
       submitText={word}
       reasonLabel={kind === 'waive' ? 'Reason for waiving it' : 'Reason for cancelling it'}
+      danger={kind === 'cancel'}
       run={async (reason) => {
         await api.post(`/contracts/${page.id}/obligations/${obligation.id}/${kind}`, { reason });
         return kind === 'waive' ? `${obligation.title} waived.` : `${obligation.title} cancelled.`;

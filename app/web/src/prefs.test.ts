@@ -430,6 +430,10 @@ test('tab styles: the open tab differs by weight and by size or edge, not colour
   assert.notEqual(tabRule('grey', '.tab.open').padding, tabRule('grey', '.tab').padding, 'grey: taller');
   assert.equal(tabRule('tinted', '.tab.open')['border-top-width'], '6px', 'tinted: a thick top edge');
   assert.equal(tabRule('boxes', '.tab')['border-radius'], 'var(--radius-box)');
+  assert.equal(tabRule('boxes', '.tab.open')['text-decoration-line'], 'underline', 'boxes: the open tab is underlined, a mark beyond colour');
+  // The token names resolve to a real weight gap.
+  const weight = (t: string) => Number(css.match(new RegExp(`${t}:\\s*(\\d+);`))?.[1]);
+  assert.ok(weight('--weight-strong') > weight('--weight-medium'), 'the open tab is heavier than a closed one');
   assert.match(css, /@media \(forced-colors: active\) \{[^@]*\.tab\.open/, 'forced colours mark the open tab');
 });
 

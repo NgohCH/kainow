@@ -114,7 +114,7 @@ export function Gantt({ reply, openId, onOpen, hoursPerDay }: { reply: ScheduleR
                   {g.rows.map((r) => (
                     <div key={r.id} className="gantt-line">
                       <span className="gantt-label" style={{ '--depth': r.depth } as CSSProperties}>
-                        <Button type="button" variant="quiet" size="small" className="gantt-name" data-schedule-task={r.id} aria-expanded={openId === r.id} onClick={() => onOpen(r.id)}>
+                        <Button type="button" variant="quiet" className="gantt-name" data-schedule-task={r.id} aria-expanded={openId === r.id} onClick={() => onOpen(r.id)}>
                           {r.depth > 0 && <span aria-hidden="true">↳ </span>}
                           {r.title}
                         </Button>

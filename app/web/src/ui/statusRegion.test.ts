@@ -23,3 +23,8 @@ test('a Notice is live by default and live={false} drops the role for an error t
   assert.match(renderToStaticMarkup(h(Notice, { tone: 'success' }, 'x')), /role="status"/);
   assert.doesNotMatch(renderToStaticMarkup(h(Notice, { tone: 'error', live: false }, 'x')), /role=/);
 });
+
+test('a Notice may take the alert role for a warning that must interrupt', () => {
+  assert.match(renderToStaticMarkup(h(Notice, { tone: 'warning', role: 'alert' }, 'x')), /role="alert"/);
+  assert.match(renderToStaticMarkup(h(Notice, { tone: 'warning' }, 'x')), /role="status"/);
+});

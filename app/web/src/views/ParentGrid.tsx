@@ -11,6 +11,7 @@ import { useOutputPolicy } from './ProjectOutputSettings.tsx';
 import { Pager, Progress, SortControls, useViewState } from './SubProjects.tsx';
 import { Empty } from '../ui/Empty.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const STATES: ProjectStatus[] = ['draft', 'planned', 'active', 'deferred', 'closed'];
 const DEFAULT_STATES: ProjectStatus[] = ['draft', 'planned', 'active'];
@@ -115,7 +116,7 @@ export function ParentGrid({ projectId }: { projectId: string }) {
         </fieldset>
       </div>
       <SortControls projectId={projectId} tab="grid" state={state} />
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {error && <Notice tone="error">{error}</Notice>}
       {!view && !error && <p className="loading">Loading</p>}
       {view && subs.length === 0 && <Empty>No sub-project is in the states chosen.</Empty>}

@@ -119,7 +119,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
   const canHandle = c.mayHandle;
   const ended = c.status === 'closed' || c.status === 'withdrawn';
   const act = (kind: NonNullable<Open>['kind'], text: string) => (
-    <Button type="button" key={kind} aria-expanded={open?.kind === kind} onClick={() => { setNotice(''); setOpen({ kind } as Open); }}>{text}</Button>
+    <Button type="button" key={kind} variant={kind === 'terminate' || kind === 'withdraw' ? 'danger' : 'plain'} aria-expanded={open?.kind === kind} onClick={() => { setNotice(''); setOpen({ kind } as Open); }}>{text}</Button>
   );
   const actions: ReactNode[] = [];
   if (canHandle && !ended) {
@@ -244,7 +244,7 @@ function Obligations({ page, contractId, obligations, open, setOpen, people, cur
   const mayHandle = page?.mayHandle === true && page.status !== 'closed' && page.status !== 'withdrawn';
   const full = page !== null;
   const button = (kind: 'done' | 'waive' | 'cancel' | 'edit-obligation', text: string, o: PageObligation) => (
-    <Button type="button" key={kind} aria-expanded={open !== null && 'id' in open && open.id === o.id && open.kind === kind} onClick={() => setOpen({ kind, id: o.id })}>
+    <Button type="button" key={kind} variant={kind === 'cancel' ? 'danger' : 'plain'} aria-expanded={open !== null && 'id' in open && open.id === o.id && open.kind === kind} onClick={() => setOpen({ kind, id: o.id })}>
       {text}<span className="visually-hidden"> {o.title}</span>
     </Button>
   );

@@ -80,6 +80,7 @@ function ReasonButton({
         <ReasonDialog
           title={title}
           confirm={confirm}
+          danger={variant === 'danger'}
           onClose={() => setOpen(false)}
           onConfirm={async (reason) => {
             await onConfirm(reason);
@@ -825,6 +826,7 @@ export function GrantRequestsSection({ meId }: { meId: string }) {
               <ReasonDialog
                 title={rowActionTitle(GRANT_ACTION_WORD[kind], `Request by ${row.requester}`)}
                 confirm={GRANT_ACTION_WORD[kind]}
+                danger={kind === 'revoke' || kind === 'decline'}
                 onClose={cancel}
                 onConfirm={async (r) => {
                   if (kind === 'approve') await decideGrant(row.id, 'approved', r);
