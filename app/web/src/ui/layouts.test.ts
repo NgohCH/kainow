@@ -4,12 +4,14 @@ import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './renderHarness.ts';
 
-const m = await loadUi('layouts-test', ['meanings.ts', 'StatusLabel.tsx', 'Box.tsx', 'parts.ts', 'FactsPanel.tsx', 'DetailLayout.tsx', 'TileRow.tsx', 'BoxGrid.tsx']);
+const m = await loadUi('layouts-test', ['meanings.ts', 'StatusLabel.tsx', 'Box.tsx', 'parts.ts', 'FactsPanel.tsx', 'DetailLayout.tsx', 'TileRow.tsx', 'BoxGrid.tsx', 'StatTile.tsx', 'graphics.ts', 'StageFlow.tsx']);
 const { Box } = m['Box.tsx'] as { Box: never };
 const { FactsPanel } = m['FactsPanel.tsx'] as { FactsPanel: never };
 const { DetailLayout } = m['DetailLayout.tsx'] as { DetailLayout: never };
 const { TileRow } = m['TileRow.tsx'] as { TileRow: never };
 const { BoxGrid } = m['BoxGrid.tsx'] as { BoxGrid: never };
+const { StatTile } = m['StatTile.tsx'] as { StatTile: never };
+const { StageFlow } = m['StageFlow.tsx'] as { StageFlow: never };
 
 test('a Box without action keeps its old markup', () => {
   assert.equal(renderToStaticMarkup(h(Box, { title: 'Hello' }, 'x')), '<section class="box"><h2 class="box-title">Hello</h2>x</section>');
@@ -43,4 +45,17 @@ test('FactsPanel lists only non-empty facts, then the children', () => {
 test('TileRow and BoxGrid are plain wrappers with their classes', () => {
   assert.equal(renderToStaticMarkup(h(TileRow, null, 'a')), '<div class="tile-row">a</div>');
   assert.equal(renderToStaticMarkup(h(BoxGrid, null, 'a')), '<div class="box-grid">a</div>');
+});
+
+test('a StatTile shows its children after the note, inside its one link', () => {
+  const out = renderToStaticMarkup(h(StatTile, { label: 'Tasks done', value: '3 of 4', note: 'n', href: '#/w' }, h('span', { className: 'pic' }, 'bar')));
+  assert.match(out, /^<a class="stat-tile linked" href="#\/w">/);
+  assert.ok(out.indexOf('stat-note') < out.indexOf('class="pic"'));
+  assert.ok(out.indexOf('class="pic"') < out.indexOf('</a>'));
+});
+
+test('StageFlow takes the compact class only when asked', () => {
+  const stages = [{ name: 'Plan', state: 'current' }];
+  assert.match(renderToStaticMarkup(h(StageFlow, { stages, compact: true })), /^<div class="stage-flow compact">/);
+  assert.match(renderToStaticMarkup(h(StageFlow, { stages })), /^<div class="stage-flow">/);
 });

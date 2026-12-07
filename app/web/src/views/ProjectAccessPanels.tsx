@@ -3,7 +3,7 @@ import { ApiError, api, type Department, type Finding, type Grant, type Membersh
 import { formatWhen } from '../format.ts';
 import { type FolderChoice, MOVING_FILES, type TransferView, transferConfirmText } from '../outputs.ts';
 import { useReturnFocus } from './ProjectOutputSettings.tsx';
-import { GRANT_MEANING, type GrantKind, handoverHint, sentExpiry, accessLabel, canArchive, canManageGrants, grantStateLabel, roleLabel } from '../projects.ts';
+import { GRANT_MEANING, type GrantKind, handoverHint, sentExpiry, accessLabel, canManageGrants, grantStateLabel, roleLabel } from '../projects.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { personLabel } from '../person.ts';
@@ -34,41 +34,40 @@ function ReasonForm({ label, button, onSubmit, onCancel }: { label: string; butt
   );
 }
 
-/** Archive and unarchive a Closed project (navigation only; it stays Closed and read-only). */
-export function ArchivePanel({ project, act }: { project: Project; act: Act }) {
-  const [open, setOpen] = useState(false);
+/** What archiving means for a Closed project, or that it is archived (the facts panel shows it to everyone). */
+export function ArchiveNote({ project }: { project: Project }) {
   if (project.status !== 'closed') return null;
-  const may = canArchive(project.status, project.myRoles);
+  return (
+    <p className="meta">
+      {project.archived
+        ? project.archivedAutomatically
+          ? 'Archived automatically twelve months after closing. It stays Closed and read-only.'
+          : 'Archived. It stays Closed and read-only.'
+        : 'Closed projects are archived automatically twelve months after closing. Archiving changes only where the project is listed.'}
+    </p>
+  );
+}
+
+/**
+ * Archive or unarchive a Closed project (navigation only; it stays Closed and read-only): the reason form, opened from
+ * "Manage this project". `onDone` closes it: `true` after a change, `false` on Cancel.
+ */
+export function ArchiveForm({ project, act, onDone }: { project: Project; act: Act; onDone: (saved: boolean) => void }) {
   const verb = project.archived ? 'unarchive' : 'archive';
   return (
-    <section aria-labelledby="archive-heading" className="box">
-      <div className="settings-box-head">
-        <h2 id="archive-heading" className="box-title">Archive</h2>
-        {project.archived && <StatusLabel meaning="off" word="Archived" />}
-      </div>
-      <p className="meta">
-        {project.archived
-          ? project.archivedAutomatically
-            ? 'Archived automatically twelve months after closing. It stays Closed and read-only.'
-            : 'Archived. It stays Closed and read-only.'
-          : 'Closed projects are archived automatically twelve months after closing. Archiving changes only where the project is listed.'}
-      </p>
-      {may &&
-        (open ? (
-          <ReasonForm
-            label="Reason"
-            button={project.archived ? 'Unarchive' : 'Archive'}
-            onCancel={() => setOpen(false)}
-            onSubmit={async (reason) => {
-              const ok = await act(() => api.post(`/projects/${project.id}/${verb}`, { reason }), project.archived ? 'Unarchived.' : 'Archived.');
-              if (ok) setOpen(false);
-              return ok;
-            }}
-          />
-        ) : (
-          <button onClick={() => setOpen(true)}>{project.archived ? 'Unarchive' : 'Archive'}</button>
-        ))}
-    </section>
+    <>
+      <ArchiveNote project={project} />
+      <ReasonForm
+        label="Reason"
+        button={project.archived ? 'Unarchive' : 'Archive'}
+        onCancel={() => onDone(false)}
+        onSubmit={async (reason) => {
+          const ok = await act(() => api.post(`/projects/${project.id}/${verb}`, { reason }), project.archived ? 'Unarchived.' : 'Archived.');
+          if (ok) onDone(true);
+          return ok;
+        }}
+      />
+    </>
   );
 }
 

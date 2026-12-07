@@ -954,6 +954,13 @@ details > summary { cursor: pointer; font-weight: 600; }
 .facts-panel { background: var(--well); border: var(--border) solid var(--muted-wash); border-radius: var(--radius-box); padding: var(--space-3) var(--space-4); min-width: 0; }
 .facts-panel .facts { margin: 0 0 var(--space-3); grid-template-columns: minmax(0, max-content) minmax(0, 1fr); }
 .facts-panel > :last-child { margin-bottom: 0; }
+.facts-panel .facts dd { min-width: 0; overflow-wrap: anywhere; }
+.facts-panel .stage-flow { margin: 0 0 var(--space-3); }
+.facts-panel-part { border-top: var(--border) solid var(--muted-wash); margin: var(--space-3) 0 0; padding-top: var(--space-3); overflow-wrap: anywhere; }
+.facts-panel-part > :last-child { margin-bottom: 0; }
+.manage-actions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.manage-actions .btn { width: 100%; }
+.overview-extra { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 @media (max-width: 899px) { .detail-layout { grid-template-columns: minmax(0, 1fr); } .facts-panel { order: -1; } }
 
 /* Tile rows and box grids: every item in a row is as tall as the tallest. */
@@ -1156,6 +1163,8 @@ button.tab { font-family: inherit; cursor: pointer; }
 .stage.current { color: var(--accent-contrast); background: var(--accent); border-color: var(--accent); font-weight: 600; }
 .stage.stopped { color: var(--ink); border-color: var(--control-border); font-weight: 600; flex-wrap: wrap; }
 .stage-days, .stage-stopped { font-weight: 500; }
+.stage-flow.compact ol { gap: var(--space-1); }
+.stage-flow.compact .stage { font-size: var(--text-tiny); padding: var(--space-1) var(--space-2); }
 
 .stacked-bar .bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--muted-wash); gap: 2px; }
 .stacked-bar .bar > span { background: var(--mc); min-width: 4px; }
@@ -1193,13 +1202,9 @@ button.stat-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow:
 .data-table-wrap + .data-table-wrap, .stat-grid + .data-table-wrap, .inline-form + .data-table-wrap { margin-top: 1rem; }
 
 /* Project overview, Work and Timeline (Task 16, spec 7.5, 7.6) */
-.overview-top { display: grid; gap: 0 1rem; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 1000px) { .overview-top { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; } }
-.overview-side { min-width: 0; }
-.overview-boxes { display: grid; gap: 0 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); align-items: start; }
-.overview-top .box, .overview-boxes .box, .work-details, .change-request { overflow-wrap: anywhere; min-width: 0; }
-.overview-boxes .facts, .overview-side .facts { grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr); margin-top: 0.6rem; }
-.overview-boxes .box-title, .overview-figures .box-title { font-size: 15px; }
+.detail-main .box, .work-details, .change-request { overflow-wrap: anywhere; min-width: 0; }
+.overview-figures .box-grid .facts { grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr); margin-top: 0.6rem; }
+.overview-figures .box-title { font-size: 15px; }
 .label-stack { display: flex; flex-wrap: wrap; gap: 0.25rem 0.4rem; }
 .work-title { display: block; }
 .work-title.depth-1 { padding-left: 1.2rem; }
