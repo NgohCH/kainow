@@ -3,6 +3,7 @@ import { ApiError, api, type VersionSummary } from '../api.ts';
 import { listDiscussion } from '../discussion.ts';
 import { formatWhen } from '../format.ts';
 import type { OutputSummary } from '../outputs.ts';
+import { Empty } from '../ui/Empty.tsx';
 
 /** One evidence line as the task page reads it: what it opens, or nothing when the reader may not open its source. */
 export interface EvidenceLine { id: string; label: string | null; readable: boolean; href: string | null }
@@ -46,7 +47,7 @@ export function TaskEvidence({ projectId, taskId, lines, mayAdd, onChanged }: {
   return (
     <div className="stack">
       {lines.length === 0 ? (
-        <p className="meta">No evidence yet.</p>
+        <Empty>No evidence yet.</Empty>
       ) : (
         <ul className="plain task-evidence">
           {lines.map((l) => (

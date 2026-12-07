@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { ApiError, type Project } from '../api.ts';
+import { buttonClass } from '../ui/parts.ts';
 import {
   type RecordKind,
   type SourceKind,
@@ -119,17 +120,20 @@ export function DeleteAction({
   id,
   label,
   onDone,
+  danger = false,
 }: {
   kind: SourceKind | RecordKind;
   id: string;
   /** What the button is about, for screen readers: `task “Order the pipes”`. */
   label: string;
   onDone: (message: string) => void;
+  /** Shown as the danger button (outlined in red) instead of a link-styled one. */
+  danger?: boolean;
 }) {
   const { open, setOpen, button } = useOpener();
   return (
     <>
-      <button type="button" ref={button} className="link-button" aria-expanded={open} aria-label={`Delete ${label}`} onClick={() => setOpen((o) => !o)}>
+      <button type="button" ref={button} className={danger ? buttonClass('danger') : 'link-button'} aria-expanded={open} aria-label={`Delete ${label}`} onClick={() => setOpen((o) => !o)}>
         Delete
       </button>
       {open && (

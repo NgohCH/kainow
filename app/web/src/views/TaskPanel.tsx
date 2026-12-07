@@ -3,7 +3,7 @@ import type { RequestView } from '../changes.ts';
 import { taskHref } from '../taskPage.ts';
 import { leaveGuard } from '../ui/leaveGuard.ts';
 import { useLeaveGuard } from '../ui/useLeaveGuard.ts';
-import { TaskDetailParts, type TaskDetailProps } from './TaskDetailParts.tsx';
+import { TaskFacts, TaskMain, type TaskDetailProps } from './TaskDetailParts.tsx';
 import { type Records, TaskLabels } from './Work.tsx';
 import { useTaskDetail } from './useTaskDetail.ts';
 
@@ -91,17 +91,32 @@ export function TaskPanel({
       {loadError && <p role="alert" className="error">{loadError}</p>}
       {notice && <p role="status" className="meta" ref={message} tabIndex={-1}>{notice}</p>}
       {data ? (
-        <TaskDetailParts
-          detail={data}
-          projectId={projectId}
-          {...rest}
-          act={act}
-          propose={propose}
-          changed={changed}
-          actionsHeading={actionsHeading}
-          actionsHeadingId={`${id}-actions`}
-          level={4}
-        />
+        <>
+          {/* The narrow form: the facts stack above the main parts, and the panel is not a second column. */}
+          <div className="facts-panel task-panel-facts">
+            <TaskFacts
+              detail={data}
+              projectId={projectId}
+              {...rest}
+              act={act}
+              propose={propose}
+              changed={changed}
+              actionsHeading={actionsHeading}
+              actionsHeadingId={`${id}-actions`}
+              level={4}
+            />
+          </div>
+          <TaskMain
+            detail={data}
+            projectId={projectId}
+            people={rest.people}
+            roles={rest.roles}
+            status={rest.status}
+            meId={rest.meId}
+            changed={changed}
+            level={4}
+          />
+        </>
       ) : refused !== null ? (
         notice === null && <p role="alert" className="error">{refused}</p>
       ) : (

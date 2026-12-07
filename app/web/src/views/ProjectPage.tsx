@@ -348,6 +348,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
         <TaskPage
           key={itemId}
           projectId={project.id}
+          projectName={project.name}
           taskId={itemId}
           people={people}
           meId={meId}

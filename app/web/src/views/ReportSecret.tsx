@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { ApiError, type Project, api } from '../api.ts';
 import { type ItemKind, reportBody, reportProblems, reportSecret } from '../quarantine.ts';
+import { buttonClass } from '../ui/parts.ts';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -25,6 +26,7 @@ export function ReportSecret({
   id,
   label,
   onReported,
+  quiet = false,
 }: {
   projectId: string;
   kind: ItemKind;
@@ -32,6 +34,8 @@ export function ReportSecret({
   /** What the button is about, for screen readers: `task “Order the pipes”`. */
   label: string;
   onReported?: () => void;
+  /** Shown as the quiet button (underlined words) instead of a link-styled one. */
+  quiet?: boolean;
 }) {
   const uid = useId();
   const [open, setOpen] = useState(false);
@@ -102,7 +106,7 @@ export function ReportSecret({
 
   return (
     <>
-      <button type="button" ref={button} className="link-button" aria-expanded={open} aria-label={`Report a suspected secret in ${label}`} onClick={show}>
+      <button type="button" ref={button} className={quiet ? buttonClass('quiet') : 'link-button'} aria-expanded={open} aria-label={`Report a suspected secret in ${label}`} onClick={show}>
         Report a suspected secret
       </button>
       {reported && (

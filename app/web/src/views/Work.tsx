@@ -39,7 +39,9 @@ import type { ProjectRole, ProjectStatus } from '../projects.ts';
 import { DeleteAction } from './DeleteRestore.tsx';
 import { ImportEntry } from './ImportTasks.tsx';
 import { RepeatingTasks } from './RepeatingTasks.tsx';
-import { QuarantineBar } from './ReportSecret.tsx';
+import { QuarantineBar, ReportSecret } from './ReportSecret.tsx';
+import { createPortal } from 'react-dom';
+import { Button } from '../ui/Button.tsx';
 import { Assignee, type Person, who } from './AuthoriseForm.tsx';
 import { ModeLabel } from './ProjectCalendar.tsx';
 import { type RequestView } from '../changes.ts';
@@ -751,8 +753,15 @@ function TaskDetails(props: TaskActionsProps) {
 
 /** A task's report button, review flags, actions and their forms: in its row of the Work tab (with its history) and on its page. */
 export function TaskActions({
-  projectId, t, hasChildren, work, act, propose, roles, status, meId, canClear, mayDelete, onChanged, withHistory = false,
-}: TaskActionsProps & { withHistory?: boolean }) {
+  projectId, t, hasChildren, work, act, propose, roles, status, meId, canClear, mayDelete, onChanged, withHistory = false, panel,
+}: TaskActionsProps & {
+  withHistory?: boolean;
+  /**
+   * The task page's facts panel: the actions are stacked buttons (Delete in danger, "Report a suspected secret" quiet and last),
+   * and an open form is drawn in `formTarget` (the main column) instead of in the panel.
+   */
+  panel?: { formTarget: HTMLElement | null };
+}) {
   const [open, setOpen] = useState<TaskForm | null>(null);
   const [note, setNote] = useState('');
   const [override, setOverride] = useState('');
@@ -808,39 +817,7 @@ export function TaskActions({
   const mayAssign = Boolean(t.mayAssign);
   const mayOwnDates = Boolean(t.sharedItemId) && proposer && !finished && !t.changeWaiting;
   const cancel = () => setOpen(null);
-  return (
-    <>
-      <QuarantineBar projectId={projectId} kind="task" id={t.id} label={`task “${t.title}”`} quarantineLabel={t.quarantineLabel} onReported={() => onChanged('Reported. The task is held while the text is removed.')} />
-      <Flags flags={t.reviewFlags} canClear={canClear} />
-      {open === null && (
-        <div className="decision">
-          {t.mayAct.map((a) => (
-            <button key={a} data-opener={opener(a)} onClick={() => void run(a)}>
-              {TASK_ACTION_LABEL[a]}
-            </button>
-          ))}
-          {mayAssign && <button className="primary" data-opener={opener('assign')} onClick={() => setOpen('assign')}>Assign</button>}
-          {mayProposeChange && <button className="link-button" data-opener={opener('amend')} onClick={() => setOpen('amend')}>Propose a change</button>}
-          {mayOwnDates && <button className="link-button" data-opener={opener('own-dates')} onClick={() => setOpen('own-dates')}>Propose its own due date</button>}
-          {mayAddSubtask && <button className="link-button" data-opener={opener('subtask')} onClick={() => setOpen('subtask')}>Add subtask</button>}
-          {mayProposeChange && <button className="link-button" data-opener={opener('cancel')} onClick={() => setOpen('cancel')}>Propose cancellation</button>}
-          {mayFollowUp && <button className="link-button" data-opener={opener('followup')} onClick={() => setOpen('followup')}>Propose follow-up task</button>}
-          {withHistory && (
-            <button className="link-button" aria-expanded={history !== null} onClick={() => void toggleHistory()}>
-              {history ? 'Hide history' : 'History'}
-            </button>
-          )}
-          {mayDelete && <DeleteAction kind="task" id={t.id} label={`task “${t.title}”`} onDone={onChanged} />}
-        </div>
-      )}
-      {historyError && <p role="alert" className="error">{historyError}</p>}
-      {history && (
-        <ol className="history" aria-label={`History of ${t.title}`}>
-          {history.map((h, i) => (
-            <li key={i}>{historyLine(h)}</li>
-          ))}
-        </ol>
-      )}
+  const forms = (
       <div ref={formBox}>
         {isAction(open) && (
           <form className="inline-form stack change-form" onSubmit={submit} aria-label={`${TASK_ACTION_LABEL[open]} task`}>
@@ -888,6 +865,67 @@ export function TaskActions({
           />
         )}
       </div>
+  );
+  if (panel) {
+    return (
+      <>
+        {t.quarantineLabel && <p className="warn" role="note">{t.quarantineLabel}</p>}
+        <Flags flags={t.reviewFlags} canClear={canClear} />
+        {open === null && (
+          <div className="task-actions">
+            {t.mayAct.map((a) => (
+              <Button key={a} data-opener={opener(a)} onClick={() => void run(a)}>{TASK_ACTION_LABEL[a]}</Button>
+            ))}
+            {mayAssign && <Button variant="main" data-opener={opener('assign')} onClick={() => setOpen('assign')}>Assign</Button>}
+            {mayProposeChange && <Button data-opener={opener('amend')} onClick={() => setOpen('amend')}>Propose a change</Button>}
+            {mayOwnDates && <Button data-opener={opener('own-dates')} onClick={() => setOpen('own-dates')}>Propose its own due date</Button>}
+            {mayAddSubtask && <Button data-opener={opener('subtask')} onClick={() => setOpen('subtask')}>Add subtask</Button>}
+            {mayProposeChange && <Button data-opener={opener('cancel')} onClick={() => setOpen('cancel')}>Propose cancellation</Button>}
+            {mayFollowUp && <Button data-opener={opener('followup')} onClick={() => setOpen('followup')}>Propose follow-up task</Button>}
+            {mayDelete && <DeleteAction danger kind="task" id={t.id} label={`task “${t.title}”`} onDone={onChanged} />}
+          </div>
+        )}
+        <div className="task-actions">
+          <ReportSecret quiet projectId={projectId} kind="task" id={t.id} label={`task “${t.title}”`} onReported={() => onChanged('Reported. The task is held while the text is removed.')} />
+        </div>
+        {panel.formTarget ? createPortal(forms, panel.formTarget) : forms}
+      </>
+    );
+  }
+  return (
+    <>
+      <QuarantineBar projectId={projectId} kind="task" id={t.id} label={`task “${t.title}”`} quarantineLabel={t.quarantineLabel} onReported={() => onChanged('Reported. The task is held while the text is removed.')} />
+      <Flags flags={t.reviewFlags} canClear={canClear} />
+      {open === null && (
+        <div className="decision">
+          {t.mayAct.map((a) => (
+            <button key={a} data-opener={opener(a)} onClick={() => void run(a)}>
+              {TASK_ACTION_LABEL[a]}
+            </button>
+          ))}
+          {mayAssign && <button className="primary" data-opener={opener('assign')} onClick={() => setOpen('assign')}>Assign</button>}
+          {mayProposeChange && <button className="link-button" data-opener={opener('amend')} onClick={() => setOpen('amend')}>Propose a change</button>}
+          {mayOwnDates && <button className="link-button" data-opener={opener('own-dates')} onClick={() => setOpen('own-dates')}>Propose its own due date</button>}
+          {mayAddSubtask && <button className="link-button" data-opener={opener('subtask')} onClick={() => setOpen('subtask')}>Add subtask</button>}
+          {mayProposeChange && <button className="link-button" data-opener={opener('cancel')} onClick={() => setOpen('cancel')}>Propose cancellation</button>}
+          {mayFollowUp && <button className="link-button" data-opener={opener('followup')} onClick={() => setOpen('followup')}>Propose follow-up task</button>}
+          {withHistory && (
+            <button className="link-button" aria-expanded={history !== null} onClick={() => void toggleHistory()}>
+              {history ? 'Hide history' : 'History'}
+            </button>
+          )}
+          {mayDelete && <DeleteAction kind="task" id={t.id} label={`task “${t.title}”`} onDone={onChanged} />}
+        </div>
+      )}
+      {historyError && <p role="alert" className="error">{historyError}</p>}
+      {history && (
+        <ol className="history" aria-label={`History of ${t.title}`}>
+          {history.map((h, i) => (
+            <li key={i}>{historyLine(h)}</li>
+          ))}
+        </ol>
+      )}
+      {forms}
     </>
   );
 }
