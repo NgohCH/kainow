@@ -3,7 +3,7 @@ import { IMPORT_NOTICE_DUPLICATE } from '../imports.ts';
 import { ApiError, api, setCsrfToken, type Department, type Project, type User } from '../api.ts';
 import { go } from '../App.tsx';
 import { dayLabel } from '../dashboard.ts';
-import { plural, dateInWords } from '../format.ts';
+import { plural } from '../format.ts';
 import { PROPOSALS_START } from '../projects.ts';
 import { type DupState, type Loaded, type Offer, type Page, type Refusal, allTasks, buildBody, fieldOf, loadedAgain, problemsOf, blockedReason, purposeUnchanged, readRefusal, replacedOf, startPage, termsOf, withServerTerms } from '../duplicate.ts';
 import { Box } from '../ui/Box.tsx';
@@ -17,6 +17,7 @@ import { DuplicateHolidays, DuplicateResources, DuplicateRisks, DuplicateSetting
 import { DuplicateTasks } from './DuplicateTasks.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -209,12 +210,15 @@ function Review({ first, meId }: { first: Loaded; meId: string }) {
             )}
           </CarriedField>
           <div className={`stack carried${has('dup-planned-end') ? ' asked open' : ''}`}>
-            <label>
-              Planned end
-              <input id="dup-planned-end" type="date" aria-describedby={has('dup-planned-end') ? 'dup-planned-end-note' : undefined} disabled={state.noPlannedEnd} value={state.noPlannedEnd ? '' : state.plannedEnd} onChange={(e) => set({ plannedEnd: e.target.value })} />
-              {!state.noPlannedEnd && dateInWords(state.plannedEnd) && <span className="hint">{dateInWords(state.plannedEnd)}</span>}
-              <span className="hint">{offer.original.plannedEnd ? `The original ends on ${dayLabel(offer.original.plannedEnd)}.` : 'The original has no planned end.'}</span>
-            </label>
+            <DateField
+              label="Planned end"
+              id="dup-planned-end"
+              aria-describedby={has('dup-planned-end') ? 'dup-planned-end-note' : undefined}
+              disabled={state.noPlannedEnd}
+              value={state.noPlannedEnd ? '' : state.plannedEnd}
+              onChange={(e) => set({ plannedEnd: e.target.value })}
+              hint={<span className="hint">{offer.original.plannedEnd ? `The original ends on ${dayLabel(offer.original.plannedEnd)}.` : 'The original has no planned end.'}</span>}
+            />
             {has('dup-planned-end') && <p id="dup-planned-end-note" className="carried-note"><StatusLabel meaning="attention" word="Must be changed" /></p>}
             <label className="check">
               <input type="checkbox" checked={state.noPlannedEnd} onChange={(e) => set({ noPlannedEnd: e.target.checked })} /> No planned end

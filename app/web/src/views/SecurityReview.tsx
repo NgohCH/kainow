@@ -43,6 +43,8 @@ import type { Meaning } from '../ui/meanings.ts';
 import { rowActionTitle } from '../ui/rowForm.ts';
 import { useRowForm } from '../ui/useRowForm.ts';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -240,7 +242,7 @@ function RevealOriginal({ c, item }: { c: SecurityCase; item: { kind: ItemKind; 
         <Box className="stack" labelledBy={`${uid}-r`}>
           <h4 id={`${uid}-r`} tabIndex={-1} ref={heading}>Original — {what} in {c.project}</h4>
           <Notice tone="warning" live={false}>{shown.notice}</Notice>
-          {lines.length === 0 && <p className="meta">No original text is stored for this item.</p>}
+          {lines.length === 0 && <Empty>No original text is stored for this item.</Empty>}
           {lines.map((l, i) => (
             <div key={i}>
               <p className="meta">{l.heading}</p>
@@ -332,7 +334,7 @@ function RequestForm({ cases, onSent }: { cases: SecurityCase[]; onSent: () => v
       <label htmlFor={`${uid}-d`}>Hours of access</label>
       <input id={`${uid}-d`} type="number" min={1} step={1} value={hours} onChange={(e) => setHours(e.target.value)} />
       {error && <Notice tone="error">{error}</Notice>}
-      {sent && <p role="status" className="meta">Asked. The Administrators have been told; you will be told when it is decided.</p>}
+      <StatusRegion>{sent && <Notice tone="success" live={false}>Asked. The Administrators have been told; you will be told when it is decided.</Notice>}</StatusRegion>
       <div className="decision"><Button type="submit" variant="main" disabled={busy} aria-disabled={busy}>Send the request</Button></div>
     </form>
   );
@@ -415,7 +417,7 @@ export function SecurityReviewPage() {
         intro="For designated security reviewers. Originals open only under a current grant naming the case, and every opening is recorded."
       />
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {cases && grants && (
         <div className="stat-grid">
           <StatTile label="Open cases" value={String(openCases)} meaning={openCases > 0 ? 'review' : 'ok'} word={openCases > 0 ? 'Needs review' : 'None open'} />
@@ -538,7 +540,7 @@ export function ReviewersCurrent({ reviewers, error }: { reviewers: Reviewer[] |
     <>
       <p className="meta">A security reviewer can ask to open quarantined originals; another Administrator must approve each request. Nobody can designate themselves.</p>
       {error && <Notice tone="error">{error}</Notice>}
-      {reviewers && reviewers.length === 0 && <p className="meta">No one is designated.</p>}
+      {reviewers && reviewers.length === 0 && <Empty>No one is designated.</Empty>}
       {reviewers && reviewers.length > 0 && (
         <ul className="list">
           {reviewers.map((r) => (

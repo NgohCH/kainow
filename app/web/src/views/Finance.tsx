@@ -32,6 +32,8 @@ import { useReturnFocus } from './useReturnFocus.ts';
 import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -297,7 +299,7 @@ function FinanceDetail({
   return (
     <div className="finance-detail">
       <h3>{view.historyOnly ? 'Finance history' : 'Spending list'}</h3>
-      {view.notice && <p role="status">{view.notice}</p>}
+      <StatusRegion>{view.notice && <p>{view.notice}</p>}</StatusRegion>
       {view.budgetVersions.length > 0 && (
         <DataTable caption="Budget versions" columns={versionColumns} rows={view.budgetVersions} rowKey={(b) => b.id} empty="No budget versions." />
       )}
@@ -397,10 +399,7 @@ function RecordSpendingForm({ projectId, currency, onSaved, onCancel }: { projec
     <Box className="change-form"><form className="stack" aria-label="Record spending" onSubmit={(e) => void submit(e)}>
       <h3 className="form-box-title">Record spending</h3>
       <p className="meta">Recorded straight away. Later changes are proposed as a correction, refund or conversion, and need approval.</p>
-      <label>
-        Spent on
-        <input type="date" value={spentOn} onChange={(e) => setSpentOn(e.target.value)} required />
-      </label>
+      <DateField label="Spent on" value={spentOn} onChange={(e) => setSpentOn(e.target.value)} required />
       <label>
         Amount
         <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
@@ -526,17 +525,11 @@ function AdjustForm({ projectId, entry, currency, onSaved, onCancel }: { project
             Rate
             <input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} required />
           </label>
-          <label>
-            Rate date
-            <input type="date" value={rateOn} onChange={(e) => setRateOn(e.target.value)} required />
-          </label>
+          <DateField label="Rate date" value={rateOn} onChange={(e) => setRateOn(e.target.value)} required />
         </>
       )}
       {type === 'refund' && (
-        <label>
-          Refund date
-          <input type="date" value={refundOn} onChange={(e) => setRefundOn(e.target.value)} required />
-        </label>
+        <DateField label="Refund date" value={refundOn} onChange={(e) => setRefundOn(e.target.value)} required />
       )}
       <label>
         Reason

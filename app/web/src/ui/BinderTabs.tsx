@@ -70,7 +70,15 @@ export function BinderTabs({ label, tabs, more = [], current }: { label: string;
         <ul id={listId} ref={list} className="tab-more-list" hidden={!open}>
           {more.map((t) => (
             <li key={t.key}>
-              <a href={t.href} aria-current={t.key === current ? 'page' : undefined} onClick={() => setOpen(false)}>
+              <a
+                href={t.href}
+                aria-current={t.key === current ? 'page' : undefined}
+                // Closing the list hides this link while it has focus; focus goes to More rather than dropping to the page body.
+                onClick={() => {
+                  setOpen(false);
+                  button.current?.focus();
+                }}
+              >
                 {t.text}
                 {t.badge && t.badge.count > 0 && <>{' '}<CountBadge count={t.badge.count} meaning={t.badge.meaning} /></>}
               </a>

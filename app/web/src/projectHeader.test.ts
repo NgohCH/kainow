@@ -28,6 +28,6 @@ test('the header buttons are Button and ButtonLink; the warnings are Notice warn
   assert.match(header, /<ButtonLink variant="plain"[^>]*>Duplicate project<\/ButtonLink>/);
   assert.match(header, /<Button variant="plain"[^>]*>Ask about this project<\/Button>/);
   assert.match(header, /<Button variant="plain"[^>]*>\{notesLabel\}<\/Button>/);
-  assert.equal((header.match(/<Notice tone="warning">/g) ?? []).length, 2);
+  assert.equal((header.match(/<Notice tone="warning" live={false}>/g) ?? []).length, 2);
   assert.ok(!/className="warn"/.test(header));
 });

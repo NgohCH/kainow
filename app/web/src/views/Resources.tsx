@@ -1,6 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { formatWhen, plural } from '../format.ts';
+import { dayLabel } from '../dashboard.ts';
 import { rolesText } from '../projects.ts';
 import {
   LINE_STATUSES,
@@ -39,7 +40,7 @@ export function lineName(l: LineView): string {
 
 export function periodText(l: LineView): string {
   if (!l.startsOn) return 'Period not provided';
-  return l.endsOn ? `${l.startsOn} to ${l.endsOn}` : `from ${l.startsOn}`;
+  return l.endsOn ? `${dayLabel(l.startsOn)} to ${dayLabel(l.endsOn)}` : `from ${dayLabel(l.startsOn)}`;
 }
 
 export function quantityText(l: LineView): string {

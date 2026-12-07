@@ -13,6 +13,8 @@ import { QuarantineNote } from './ReportSecret.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Empty } from '../ui/Empty.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -158,7 +160,7 @@ export function SharedItems({ project }: { project: Project }) {
       <p className="meta">
         A shared item, once authorised, becomes a task in every Planned or Active sub-project, with no assignee until the sub-project&apos;s lead or Project Manager gives it one. Each sub-project sets its copy&apos;s status itself.
       </p>
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {error && <Notice tone="error">{error}</Notice>}
       {proposing && (
         <ProposeItem
@@ -244,10 +246,7 @@ function ProposeItem({ onSubmit }: { onSubmit: (body: { text: string; descriptio
         </label>
         <DescriptionField value={description} onChange={setDescription} />
         <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={due} warnPast={false} />
-        <label>
-          Due (optional) <input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
-          <span className="hint">The Owner or Sponsor sets the due date when authorising it.</span>
-        </label>
+        <DateField label="Due (optional)" value={due} onChange={(e) => setDue(e.target.value)} hint={<span className="hint">The Owner or Sponsor sets the due date when authorising it.</span>} />
         <Button type="submit" variant="main" disabled={busy}>Propose</Button>
       </form>
     </Box>
@@ -293,9 +292,7 @@ function WaitingProposal({ p, request, canReview, stages, run }: {
         >
           <DescriptionField value={description} onChange={setDescription} />
           <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={dueOn} warnPast={false} />
-          <label>
-            Due date <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
-          </label>
+          <DateField label="Due date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
           {stages.length > 0 && (
             <label>
               Stage
@@ -417,10 +414,7 @@ function AmendItem({ item, stages, onSubmit, onCancel }: { item: SharedItemView;
       </label>
       <DescriptionField value={description} onChange={setDescription} />
       <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={dueOn} changed={plannedStart !== startNow} />
-      <label>
-        Due date <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
-        <span className="hint">A sub-project with its own due date keeps it; the change is then listed here for review.</span>
-      </label>
+      <DateField label="Due date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} hint={<span className="hint">A sub-project with its own due date keeps it; the change is then listed here for review.</span>} />
       {stages.length > 0 && (
         <label>
           Stage

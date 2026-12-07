@@ -10,6 +10,8 @@ import { PersonName } from '../ui/PersonName.tsx';
 import { SharingNotice } from '../ui/SharingNotice.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -69,7 +71,7 @@ export function MeetingControls({
       <p><StatusLabel meaning={ended ? 'closed' : 'active'} word={ended ? 'Ended' : 'In progress'} /></p>
       <fieldset className="present" disabled={ended || !thread.canPost || busy}>
         <legend>Present</legend>
-        {candidates.length === 0 && <p className="meta">No one to mark present.</p>}
+        {candidates.length === 0 && <Empty>No one to mark present.</Empty>}
         <div className="present-list">
           {candidates.map((p) => (
             <label key={p.id} className="check">
@@ -125,10 +127,7 @@ export function StartMeetingForm({ projectId, memberships, canRestrict }: { proj
           Title
           <input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} autoFocus />
         </label>
-        <label>
-          Meeting date
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-        </label>
+        <DateField label="Meeting date" value={date} onChange={(e) => setDate(e.target.value)} required />
         <AudienceChoice
           legend="Who can read"
           mode={mode}

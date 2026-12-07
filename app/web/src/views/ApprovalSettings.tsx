@@ -216,7 +216,7 @@ export function ProjectApprovalsCurrent({ state }: { state: ProjectApprovalsStat
         {policy.own === null ? ', as set for the organisation.' : ', as set for this project.'}
       </p>
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <Notice tone="success">{notice}</Notice>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {policy.history.length > 0 && (
         <details>
           <summary>Change history ({policy.history.length})</summary>

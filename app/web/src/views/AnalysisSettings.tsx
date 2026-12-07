@@ -23,11 +23,12 @@ import { formatWhen } from '../format.ts';
 import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
 function History({ rows }: { rows: SettingsHistoryRow[] }) {
-  if (rows.length === 0) return <p className="meta">No changes yet.</p>;
+  if (rows.length === 0) return <Empty>No changes yet.</Empty>;
   return (
     <details>
       <summary>Change history ({rows.length})</summary>

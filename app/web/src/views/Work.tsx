@@ -12,6 +12,7 @@ import { boxFor, focusAfterClose, offBoardText, panelTarget, withProject } from 
 import { ApiError, api } from '../api.ts';
 import { type EvidenceSource, evidenceView } from '../discussion.ts';
 import { formatWhen } from '../format.ts';
+import { dayLabel } from '../dashboard.ts';
 import {
   DECISION_STATUS_LABEL,
   QUESTION_STATUS_LABEL,
@@ -62,6 +63,8 @@ import { markOfField, personLabel, type PersonMark } from '../person.ts';
 import { Box } from '../ui/Box.tsx';
 import { Empty } from '../ui/Empty.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 interface ReviewFlag {
   id: string;
@@ -415,8 +418,8 @@ export function Work({
         </span>
       ),
     },
-    { key: 'start', header: 'Start', sortValue: (t) => t.plannedStart ?? '', cell: (t) => (t.plannedStart ? <span>{t.plannedStart}</span> : <span className="meta">No start date</span>) },
-    { key: 'due', header: 'Due', sortValue: (t) => t.dueOn, cell: (t) => <span>{t.dueOn}<ModeLabel /></span> },
+    { key: 'start', header: 'Start', sortValue: (t) => t.plannedStart ?? '', cell: (t) => (t.plannedStart ? <span>{dayLabel(t.plannedStart)}</span> : <span className="meta">No start date</span>) },
+    { key: 'due', header: 'Due', sortValue: (t) => t.dueOn, cell: (t) => <span>{dayLabel(t.dueOn)}<ModeLabel /></span> },
     {
       key: 'details',
       header: 'Details and actions',
@@ -476,11 +479,11 @@ export function Work({
   return (
     <>
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       <Box labelledBy="waiting-heading">
         <h2 id="waiting-heading" className="box-title">Waiting for authorisation</h2>
         {waiting.length === 0 ? (
-          <p className="meta">Nothing is waiting for authorisation.</p>
+          <Empty>Nothing is waiting for authorisation.</Empty>
         ) : (
           groupWaiting(waiting).map((g) =>
             g.batchId && g.heading ? (
@@ -615,7 +618,7 @@ export function Work({
         <h2 id="questions-heading" className="box-title">Questions</h2>
         <ExportControls projectId={projectId} kind="questions" policy={policy} onSaved={exported} />
         {records.questions.length === 0 ? (
-          <p className="meta">No questions yet.</p>
+          <Empty>No questions yet.</Empty>
         ) : (
           <DataTable caption="Questions" columns={questionColumns} rows={records.questions} rowKey={(q) => q.id} rowId={itemId} empty="No questions yet." />
         )}
@@ -624,7 +627,7 @@ export function Work({
         <h2 id="decisions-heading" className="box-title">Decisions</h2>
         <ExportControls projectId={projectId} kind="decisions" policy={policy} onSaved={exported} />
         {records.decisions.length === 0 ? (
-          <p className="meta">No decisions yet.</p>
+          <Empty>No decisions yet.</Empty>
         ) : (
           <DataTable caption="Decisions" columns={decisionColumns} rows={records.decisions} rowKey={(d) => d.id} rowId={itemId} empty="No decisions yet." />
         )}
@@ -633,7 +636,7 @@ export function Work({
         <h2 id="risks-heading" className="box-title">Risks</h2>
         <ExportControls projectId={projectId} kind="risks" policy={policy} onSaved={exported} />
         {records.risks.length === 0 ? (
-          <p className="meta">No risks yet.</p>
+          <Empty>No risks yet.</Empty>
         ) : (
           <DataTable caption="Risks" columns={riskColumns} rows={records.risks} rowKey={(r) => r.id} rowId={itemId} empty="No risks yet." />
         )}
@@ -969,9 +972,7 @@ function OwnDatesForm({ task, onSubmit, onCancel }: { task: TaskView; onSubmit: 
       onSubmit={(e) => { e.preventDefault(); void onSubmit({ dueOn, ...(plannedStart !== startNow ? { plannedStart: plannedStart || null } : {}), reason }); }}
     >
       {task.plannedStart !== undefined && <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={dueOn} changed={plannedStart !== startNow} ownDatesFrom={startNow} />}
-      <label>
-        Due date for this sub-project <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
-      </label>
+      <DateField label="Due date for this sub-project" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
       <label>
         Reason <input required maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
@@ -1136,9 +1137,7 @@ function RiskDetails({ projectId, r, people, act, canClear, mayDelete, onChanged
                   ))}
                 </select>
               </label>
-              <label>
-                Review date{open === 'accept' ? ' (required)' : ''} <input type="date" required={open === 'accept'} value={reviewOn} onChange={(e) => setReviewOn(e.target.value)} />
-              </label>
+              <DateField label={`Review date${open === 'accept' ? ' (required)' : ''}`} required={open === 'accept'} value={reviewOn} onChange={(e) => setReviewOn(e.target.value)} />
             </>
           )}
           <div className="decision">

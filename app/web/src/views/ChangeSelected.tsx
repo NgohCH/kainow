@@ -6,6 +6,7 @@ import { Assignee, type Person } from './AuthoriseForm.tsx';
 import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -103,10 +104,7 @@ export function ChangeSelected({ projectId, tasks, people, onClose, onSent }: {
             </select>
           </label>
           {form.mode === 'set' ? (
-            <label>
-              {form.what === 'due' ? 'New due date' : 'New planned start'}
-              <input type="date" value={form.date} onChange={(e) => set({ date: e.target.value })} />
-            </label>
+            <DateField label={form.what === 'due' ? 'New due date' : 'New planned start'} value={form.date} onChange={(e) => set({ date: e.target.value })} />
           ) : (
             <label>
               Working days to move by

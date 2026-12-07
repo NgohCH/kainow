@@ -7,6 +7,7 @@ import {
 } from '../contracts.ts';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 /** The server's own words on a refusal (400, 403, 409, 404); a plain line for anything else. */
 export const errText = (e: unknown): string => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
@@ -235,16 +236,10 @@ export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCan
           <option value="one_off">One-off</option>
         </select>
       </label>
-      <label>
-        {f.termKind === 'one_off' ? 'Date' : 'Start date'}
-        <input required type="date" {...text('startOn')} />
-      </label>
+      <DateField label={f.termKind === 'one_off' ? 'Date' : 'Start date'} required {...text('startOn')} />
       {fixed && (
         <>
-          <label>
-            End date
-            <input required type="date" {...text('endOn')} />
-          </label>
+          <DateField label="End date" required {...text('endOn')} />
           <label>
             Renewal
             <select value={f.renewal} onChange={(e) => set('renewal', e.target.value)}>
@@ -261,10 +256,7 @@ export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCan
         </>
       )}
       {f.termKind === 'open' && (
-        <label>
-          Review date (recommended)
-          <input type="date" {...text('reviewOn')} />
-        </label>
+        <DateField label="Review date (recommended)" {...text('reviewOn')} />
       )}
       <label className="check">
         <input type="checkbox" checked={f.conditional} onChange={(e) => set('conditional', e.target.checked)} />
@@ -298,10 +290,7 @@ export function SignForm({ page, onDone, onCancel }: { page: FullPage; onDone: (
       onDone={onDone}
       onCancel={onCancel}
     >
-      <label>
-        Signed on
-        <input required type="date" max={todayText()} value={signedOn} onChange={(e) => setSignedOn(e.target.value)} />
-      </label>
+      <DateField label="Signed on" required max={todayText()} value={signedOn} onChange={(e) => setSignedOn(e.target.value)} />
       {page.conditional && <p className="hint">A conditional contract needs its conditions added before it can be marked signed.</p>}
     </InlineForm>
   );
@@ -332,11 +321,7 @@ export function RenewForm({ page, currencies, onDone, onCancel }: { page: FullPa
       onDone={onDone}
       onCancel={onCancel}
     >
-      <label>
-        New end date
-        <input required type="date" value={endOn} onChange={(e) => setEndOn(e.target.value)} />
-        <span className="hint">Now ends on {page.endOn ? longDay(page.endOn) : 'no set date'}.</span>
-      </label>
+      <DateField label="New end date" required value={endOn} onChange={(e) => setEndOn(e.target.value)} hint={<span className="hint">Now ends on {page.endOn ? longDay(page.endOn) : 'no set date'}.</span>} />
       <MoneyFields currencies={currencies} amountLabel="New value (optional)" amount={amount} currency={currency} onAmount={setAmount} onCurrency={setCurrency} optionalHint="Leave empty to keep the current value." />
       <label>
         New document reference (optional)
@@ -432,10 +417,7 @@ export function ObligationEditor({ page, obligation, people, currencies, onDone,
         Title
         <input required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
       </label>
-      <label>
-        Due date
-        <input required type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
-      </label>
+      <DateField label="Due date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
       <PersonSelect label="PIC" value={picId} onChange={setPicId} people={choices} />
       {withAmount && <MoneyFields currencies={currencies} amountLabel="Amount (optional)" amount={amount} currency={currency} onAmount={setAmount} onCurrency={setCurrency} />}
       {type !== 'condition' && (
@@ -471,10 +453,7 @@ export function ObligationEditor({ page, obligation, people, currencies, onDone,
               </label>
             )}
             {repeat.every !== '' && repeat.end === 'until' && (
-              <label>
-                Last due date
-                <input required type="date" value={repeat.until} onChange={(e) => setRepeat({ ...repeat, until: e.target.value })} />
-              </label>
+              <DateField label="Last due date" required value={repeat.until} onChange={(e) => setRepeat({ ...repeat, until: e.target.value })} />
             )}
             {repeat.every !== '' && repeat.end === 'count' && (
               <label>
@@ -509,10 +488,7 @@ export function DoneForm({ page, obligation, currencies, onDone, onCancel }: { p
       onDone={onDone}
       onCancel={onCancel}
     >
-      <label>
-        Done on
-        <input required type="date" max={todayText()} value={doneOn} onChange={(e) => setDoneOn(e.target.value)} />
-      </label>
+      <DateField label="Done on" required max={todayText()} value={doneOn} onChange={(e) => setDoneOn(e.target.value)} />
       <label>
         Note (optional)
         <textarea rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />

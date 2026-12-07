@@ -26,6 +26,8 @@ import type { ProposalPrefill } from '../contracts.ts';
 import { REPEATING_LIMITS, type Recurrence, type RecurrenceForm, describeRule, emptyRecurrence, readRecurrenceForm } from '../series.ts';
 import { RepeatsFields } from './RepeatingTasks.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 type Kind = 'action' | 'decision' | 'question' | 'risk';
 interface Proposal {
@@ -292,7 +294,7 @@ export function HumanProposals({
         )}
       </div>
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {several && canReview && (
         <AuthoriseSeveral
           projectId={projectId}
@@ -358,7 +360,7 @@ export function HumanProposals({
         </form></Box>
       )}
       {proposals.length === 0 ? (
-        <p className="meta">None yet.</p>
+        <Empty>None yet.</Empty>
       ) : (
         <div className="proposals-table">
           <DataTable

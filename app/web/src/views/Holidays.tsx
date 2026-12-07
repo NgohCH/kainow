@@ -5,10 +5,10 @@ import { PreviewList } from './PreviewList.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { Box } from '../ui/Box.tsx';
-import { Field } from '../ui/Field.tsx';
-import { dateInWords } from '../format.ts';
 import { dayLabel } from '../dashboard.ts';
 import { Empty } from '../ui/Empty.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -84,7 +84,7 @@ export function Holidays({ projectId, canEdit, notice: blockedNote, onChanged, b
       {!bare && <h2 id={id}>Holidays</h2>}
       <p className="meta">A holiday is not a working day. It moves notices that have not been sent. It never changes a deadline.</p>
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <Notice tone="success">{notice}</Notice>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {list && own.length === 0 && inherited.length === 0 && <Empty>No holidays yet.</Empty>}
       {(own.length > 0 || inherited.length > 0) && (
         <ul className="plain">
@@ -107,7 +107,7 @@ export function Holidays({ projectId, canEdit, notice: blockedNote, onChanged, b
       {canEdit && !pending && (
         <Box>
           <form className="stack" onSubmit={startAdd} aria-label="Add a holiday">
-            <Field label="Date" hint={dateInWords(date) || undefined}><input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+            <DateField label="Date" required value={date} onChange={(e) => setDate(e.target.value)} />
             <label>Name <input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} /></label>
             <Button variant="main" type="submit">Preview adding this holiday</Button>
           </form>

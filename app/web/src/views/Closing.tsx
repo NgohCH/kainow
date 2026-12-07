@@ -10,6 +10,7 @@ import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { Box } from '../ui/Box.tsx';
 import { dayLabel } from '../dashboard.ts';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -101,7 +102,7 @@ export function Closing({ project, act }: { project: Project; act: (work: () => 
       <p><a href={base}>Back to the project overview</a></p>
       <h2>Closing {project.name}</h2>
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {!view && !error && <p className="loading">Loading</p>}
       {view && (
         <>
@@ -235,7 +236,7 @@ function ItemSection(props: {
               </p>
             )}
             {current && !item.pendingRequest && item.why && (
-              <Notice tone="warning">{item.why}</Notice>
+              <Notice tone="warning" live={false}>{item.why}</Notice>
             )}
             <ItemActions item={item} {...props} />
           </div>

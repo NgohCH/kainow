@@ -17,6 +17,7 @@ import { useOutputPolicy } from './ProjectOutputSettings.tsx';
 import { Box } from '../ui/Box.tsx';
 import { Button, ButtonLink } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown, fallback = 'That did not work. Try again.') => (e instanceof ApiError ? e.message : fallback);
 
@@ -169,7 +170,7 @@ export function SubProjects({ project }: { project: Project }) {
           }}
         />
       )}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {error && <Notice tone="error">{error}</Notice>}
       <SortControls projectId={project.id} tab="sub-projects" state={state} />
       <DataTable

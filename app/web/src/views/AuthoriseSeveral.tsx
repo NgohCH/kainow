@@ -17,6 +17,8 @@ import { QuarantineNote } from './ReportSecret.tsx';
 import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 export interface SeveralProposal extends ManyProposal {
   description: string | null;
@@ -51,10 +53,7 @@ const Item = memo(function Item({ projectId, proposal: p, draft, people, error, 
           {p.description && <p className="task-description">{p.description}</p>}
           <div className="grid-2">
             <Assignee label="Assignee" projectId={projectId} people={people} value={draft.terms.assignee} onChange={(assignee) => terms({ assignee })} email={draft.terms.email} onEmail={(email) => terms({ email })} />
-            <label>
-              Due date
-              <input type="date" required value={draft.terms.dueOn} onChange={(e) => terms({ dueOn: e.target.value })} />
-            </label>
+            <DateField label="Due date" required value={draft.terms.dueOn} onChange={(e) => terms({ dueOn: e.target.value })} />
           </div>
           {draft.terms.subtasks.map((s, i) => (
             <fieldset key={i} className="subtask-row">
@@ -67,10 +66,7 @@ const Item = memo(function Item({ projectId, proposal: p, draft, people, error, 
                   {s.description && <p className="task-description">{s.description}</p>}
                   <div className="grid-2">
                     <Assignee label="Assignee of the subtask" projectId={projectId} people={people} value={s.assignee} onChange={(assignee) => sub(i, { assignee })} email={s.email} onEmail={(email) => sub(i, { email })} />
-                    <label>
-                      Due date of the subtask
-                      <input type="date" required value={s.dueOn} onChange={(e) => sub(i, { dueOn: e.target.value })} />
-                    </label>
+                    <DateField label="Due date of the subtask" required value={s.dueOn} onChange={(e) => sub(i, { dueOn: e.target.value })} />
                   </div>
                 </>
               )}
@@ -168,7 +164,7 @@ export function AuthoriseSeveral({ projectId, proposals, people, onDone, onClose
         </div>
       )}
       {proposals.length === 0 ? (
-        <p className="meta">No action from people is waiting.</p>
+        <Empty>No action from people is waiting.</Empty>
       ) : (
         <>
           <div className="dup-tools">

@@ -12,6 +12,7 @@ import { StatTile } from '../ui/StatTile.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -141,7 +142,7 @@ function AccessForm({ data, onSaved }: { data: Loaded; onSaved: () => void }) {
           <h4 id="archive-preview">Closed projects this would change</h4>
           {previewError && <Notice tone="error">{previewError}</Notice>}
           {!previewError && !previewReady && !problem && <p className="loading">Checking which projects change</p>}
-          {previewReady && preview && preview.rows.length === 0 && <p className="meta">No Closed project changes its archive state.</p>}
+          {previewReady && preview && preview.rows.length === 0 && <Empty>No Closed project changes its archive state.</Empty>}
           {previewReady && preview && preview.rows.length > 0 && (
             <ul className="plain">
               {preview.rows.map((p) => (

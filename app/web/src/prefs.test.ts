@@ -368,7 +368,8 @@ function schemes(): { where: string; theme: 'light' | 'dark'; colour: (cssValue:
         where: `${name} ${theme}`,
         theme,
         colour: (value: string) => {
-          const v = /var\((--[\w-]+)\)/.exec(value)?.[1];
+          // The first colour token in the value: an edge shorthand starts with its width token.
+          const v = [...value.matchAll(/var\((--[\w-]+)\)/g)].map((m) => m[1]).find((n) => vars[n]);
           assert.ok(v && vars[v], `a known colour token in "${value}"`);
           return vars[v];
         },
@@ -424,11 +425,11 @@ test('tab styles: the open tab differs by weight and by size or edge, not colour
   for (const style of TAB_STYLES) {
     assert.equal(tabRule(style, '.tab.open')['font-weight'], 'var(--weight-strong)', `${style}: weight`);
     assert.equal(rule('.tab')['font-weight'], 'var(--weight-medium)', `${style}: a closed tab is lighter`);
-    assert.equal(tabRule(style, '.tab')['border-width'], style === 'boxes' ? '2px' : '2px 2px 0', `${style}: strong edge`);
+    assert.equal(tabRule(style, '.tab')['border-width'], style === 'boxes' ? 'var(--edge-thin)' : 'var(--edge-thin) var(--edge-thin) 0', `${style}: strong edge`);
   }
   assert.notEqual(tabRule('boxes', '.tab.open').padding, tabRule('boxes', '.tab').padding, 'boxes: larger');
   assert.notEqual(tabRule('grey', '.tab.open').padding, tabRule('grey', '.tab').padding, 'grey: taller');
-  assert.equal(tabRule('tinted', '.tab.open')['border-top-width'], '6px', 'tinted: a thick top edge');
+  assert.equal(tabRule('tinted', '.tab.open')['border-top-width'], 'calc(var(--edge) + var(--edge-thin))', 'tinted: a thick top edge');
   assert.equal(tabRule('boxes', '.tab')['border-radius'], 'var(--radius-box)');
   assert.equal(tabRule('boxes', '.tab.open')['text-decoration-line'], 'underline', 'boxes: the open tab is underlined, a mark beyond colour');
   // The token names resolve to a real weight gap.

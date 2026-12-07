@@ -256,12 +256,12 @@ function FinanceSettingsPanel({ bare = false, onChanged }: { bare?: boolean; onC
           <span className="hint">Recorded with the old and new values.</span>
         </label>
         {error && <Notice tone="error">{error}</Notice>}
-        {notice && <Notice tone="success">{notice}</Notice>}
+        <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
         <Button variant="main" type="submit" disabled={busy}>Save finance settings</Button>
       </form>
       {bare ? <h4>History</h4> : <h3>History</h3>}
       {data.changes.length === 0 ? (
-        <p className="meta">No changes have been recorded.</p>
+        <Empty>No changes have been recorded.</Empty>
       ) : (
         <ul className="plain">
           {data.changes.map((c) => (

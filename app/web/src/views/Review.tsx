@@ -21,6 +21,7 @@ import { Notice } from '../ui/Notice.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Meaning } from '../ui/meanings.ts';
 import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 interface RunView {
   projectId: string;
@@ -327,12 +328,12 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
               void saveMeeting();
             }}
           >
-            <label>
-              {view.run.meetingDateSource === 'none'
-                ? 'The notes do not give a meeting date. Enter it to work out the due dates:'
-                : 'Meeting date:'}{' '}
-              <input type="date" required value={meetingInput ?? ''} onChange={(e) => setMeetingInput(e.target.value)} />
-            </label>{' '}
+            <DateField
+              label={view.run.meetingDateSource === 'none' ? 'The notes do not give a meeting date. Enter it to work out the due dates:' : 'Meeting date:'}
+              required
+              value={meetingInput ?? ''}
+              onChange={(e) => setMeetingInput(e.target.value)}
+            />{' '}
             <Button type="submit" disabled={!meetingInput}>Save</Button>
             {view.run.meetingDateSource !== 'none' && (
               <Button type="button" onClick={() => setMeetingInput(null)}>Cancel</Button>
@@ -470,19 +471,13 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                   </label>
                   <fieldset className="due-dates">
                     <legend>Due dates (a range is fine; the latest day is the deadline)</legend>
-                    <label>
-                      Earliest date
-                      <input
-                        type="date"
-                        autoFocus={editing.focusDue}
-                        value={editing.dueEarliest}
-                        onChange={(e) => setEditing({ ...editing, dueEarliest: e.target.value, dueEvent: '' })}
-                      />
-                    </label>
-                    <label>
-                      Latest date (leave blank for one day)
-                      <input type="date" value={editing.dueLatest} onChange={(e) => setEditing({ ...editing, dueLatest: e.target.value, dueEvent: '' })} />
-                    </label>
+                    <DateField
+                      label="Earliest date"
+                      autoFocus={editing.focusDue}
+                      value={editing.dueEarliest}
+                      onChange={(e) => setEditing({ ...editing, dueEarliest: e.target.value, dueEvent: '' })}
+                    />
+                    <DateField label="Latest date (leave blank for one day)" value={editing.dueLatest} onChange={(e) => setEditing({ ...editing, dueLatest: e.target.value, dueEvent: '' })} />
                     <label>
                       Or waits on an event
                       <input

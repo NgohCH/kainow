@@ -10,6 +10,7 @@ import { PersonName } from '../ui/PersonName.tsx';
 import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 /** A date as the app writes it ("7 Dec 2026"); any other words as they are. */
@@ -141,7 +142,7 @@ export function Reschedule({ projectId, parent, mayReschedule, count, titles, on
         </div>
       )}
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {open && (
         <Box><form className="stack" onSubmit={send} aria-labelledby="reschedule-heading">
           <h3 id="reschedule-heading" className="box-title">Reschedule</h3>

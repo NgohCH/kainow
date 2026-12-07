@@ -26,6 +26,7 @@ import { ProjectFinanceSettings } from './ProjectFinanceSettings.tsx';
 import { StagesEditor, StagesSummary, stagesEditable } from './ProjectStages.tsx';
 import { ProjectOutputSettings, useOutputPolicy, who as outputWho } from './ProjectOutputSettings.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -258,7 +259,7 @@ export function ProjectSettings({ project, reload, act, showFinance = false }: {
       current: (
         <>
           <p>Contract management: {contract.required ? 'Required' : 'Not required'}. {contract.required ? 'The project shows a Contract section on its Overview.' : 'The Contract section is hidden. A link already made is kept.'}</p>
-          {contractNotice && <p role="status" tabIndex={-1}>{contractNotice}</p>}
+          <StatusRegion>{contractNotice && <Notice tone="success" live={false}>{contractNotice}</Notice>}</StatusRegion>
         </>
       ),
       form: (close) =>

@@ -104,12 +104,12 @@ export function ProjectHeader({
         </dl>
       )}
       {project.onHold && (
-        <Notice tone="warning">
+        <Notice tone="warning" live={false}>
           A member is On Hold — investigation needed. <a href={`#/projects/${project.id}/people`}>Open People</a>
         </Notice>
       )}
       {project.missingAccountability && (
-        <Notice tone="warning">
+        <Notice tone="warning" live={false}>
           This project is missing {project.missingRoles.join(' and ')}. Existing work continues, but proposals cannot be approved until the role is filled.
         </Notice>
       )}

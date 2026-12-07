@@ -12,6 +12,7 @@ import { ContractLinks } from './ContractLinks.tsx';
 import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 /** What is open on the page: a form for the contract itself, or one for an obligation. */
 type Open = { kind: 'edit' | 'sign' | 'renew' | 'terminate' | 'close' | 'withdraw' | 'add-obligation' } | { kind: 'done' | 'waive' | 'cancel' | 'edit-obligation'; id: string } | null;
@@ -212,7 +213,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
       <Box labelledBy="ct-history">
         <h2 id="ct-history" className="box-title">History</h2>
         {c.events.length === 0 ? (
-          <p className="meta">Nothing recorded yet.</p>
+          <Empty>Nothing recorded yet.</Empty>
         ) : (
           <ol className="plain">
             {[...c.events].reverse().map((e) => (
@@ -295,7 +296,7 @@ function Obligations({ page, contractId, obligations, open, setOpen, people, cur
     <Box labelledBy="ct-obl">
       <h2 id="ct-obl" className="box-title">{heading}</h2>
       {obligations.length === 0 ? (
-        <p className="meta">No obligations yet.</p>
+        <Empty>No obligations yet.</Empty>
       ) : (
         <DataTable caption={heading} rows={obligations} rowKey={(o) => o.id} empty="No obligations yet." columns={columns} />
       )}

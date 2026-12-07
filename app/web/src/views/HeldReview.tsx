@@ -29,6 +29,7 @@ import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Meaning } from '../ui/meanings.ts';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const CASE_MEANING: Record<string, Meaning> = { held: 'attention', cleaned: 'review', released: 'ok', released_unchanged: 'off' };
 
@@ -170,7 +171,7 @@ function MarkMore({ caseId, onDone }: { caseId: string; onDone: () => void }) {
       >
         Mark more
       </Button>
-      {result && <p role="status" className="meta">{result}</p>}
+      <StatusRegion>{result && <Notice tone="success" live={false}>{result}</Notice>}</StatusRegion>
       {open && (
         <Box role="dialog" aria-modal="false" labelledBy={`${uid}-title`}>
         <form
@@ -284,7 +285,7 @@ export function PossibleCopies({ caseId, onChanged }: { caseId: string; onChange
         </div>
       )}
       {error && <Notice tone="error">{error}</Notice>}
-      {result && <p role="status" className="meta">{result}</p>}
+      <StatusRegion>{result && <Notice tone="success" live={false}>{result}</Notice>}</StatusRegion>
     </Box>
   );
 }
@@ -323,7 +324,7 @@ export function CasePage({ caseId }: { caseId: string }) {
         <h1 tabIndex={-1} ref={heading}>{view ? `A ${kindNoun(view.kind)} held for review` : 'Held for review'}</h1>
       </header>
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {view && (
         <>
           <Box meaning={CASE_MEANING[view.state] ?? 'draft'}>

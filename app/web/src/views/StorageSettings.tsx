@@ -18,6 +18,7 @@ import { type CheckResult, type Destination, Messages, ReasonAction, type Settin
 import { Button, ButtonLink } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { Empty } from '../ui/Empty.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const CONNECTION_MEANING: Record<'ok' | 'quiet' | 'warn', Meaning> = { ok: 'ok', quiet: 'off', warn: 'attention' };
 const DESTINATION_MEANING: Record<Destination['status'], Meaning> = { proposed: 'planned', approved: 'ok', retiring: 'attention', withdrawn: 'off' };
@@ -60,7 +61,7 @@ function Glance({ s, reload, setNotice, setError }: { s: Summary; reload: () => 
         <StatTile label="Sharing to repair" value={String(s.sharingToRepair.length)} meaning={s.sharingToRepair.length > 0 ? 'attention' : 'ok'} word={s.sharingToRepair.length > 0 ? 'Needs attention' : 'Nothing to repair'} />
       </div>
       {s.sourceArea.warning && <Notice tone="warning">{s.sourceArea.warning}</Notice>}
-      {s.sourceAreaMove && <p role="status">{moveProgressText(s.sourceAreaMove)}</p>}
+      <StatusRegion>{s.sourceAreaMove && <p>{moveProgressText(s.sourceAreaMove)}</p>}</StatusRegion>
       <CheckConnection reload={reload} setNotice={setNotice} setError={setError} />
       <DataTable caption="Destinations and their checks" columns={columns} rows={s.destinations} rowKey={(d) => d.id} empty="No destinations yet. Add the source area and at least one outputs destination." />
       {s.sharingToRepair.length > 0 && (

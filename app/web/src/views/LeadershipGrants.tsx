@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api, type AdminProjectRow, type Department } from '../api.ts';
-import { dateInWords, formatWhen } from '../format.ts';
+import { formatWhen } from '../format.ts';
 import { byDisplayName, markOfField, personLabel } from '../person.ts';
 import { PersonName } from '../ui/PersonName.tsx';
 import { dayLabel } from '../dashboard.ts';
@@ -12,7 +12,7 @@ import { StatTile } from '../ui/StatTile.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Empty } from '../ui/Empty.tsx';
 import { Notice } from '../ui/Notice.tsx';
-import { Field } from '../ui/Field.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -116,8 +116,8 @@ function GrantForm({ meId, onDone }: { meId: string; onDone: () => void }) {
           ))}
         </fieldset>
       )}
-      <Field label="First day (UTC+8)" hint={dateInWords(startsOn) || undefined}><input type="date" required value={startsOn} onChange={(e) => setStartsOn(e.target.value)} /></Field>
-      <Field label="Last day, optional (UTC+8)" hint={dateInWords(expiresOn) || undefined}><input type="date" value={expiresOn} min={startsOn} onChange={(e) => setExpiresOn(e.target.value)} /></Field>
+      <DateField label="First day (UTC+8)" required value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
+      <DateField label="Last day, optional (UTC+8)" value={expiresOn} min={startsOn} onChange={(e) => setExpiresOn(e.target.value)} />
       <p className="hint">Access works through the whole last day and ends at 00:00 UTC+8 the next day. Leave it empty for no end.</p>
       <label>
         Reason
@@ -185,7 +185,7 @@ function GrantRow({ g, onDone }: { g: Grant; onDone: () => void }) {
       {mode !== null && (
         <form className="stack" onSubmit={submit} aria-label={mode === 'end' ? `Change end date for ${g.userName}` : `Revoke access for ${g.userName}`}>
           {mode === 'end' ? (
-            <Field label="Last day, empty for no end (UTC+8)" hint={dateInWords(expiresOn) || undefined}><input type="date" value={expiresOn} min={g.startsOn} onChange={(e) => setExpiresOn(e.target.value)} /></Field>
+            <DateField label="Last day, empty for no end (UTC+8)" value={expiresOn} min={g.startsOn} onChange={(e) => setExpiresOn(e.target.value)} />
           ) : (
             <Notice tone="warning" live={false}>Revoking ends this access at once. To restore it, give access again.</Notice>
           )}

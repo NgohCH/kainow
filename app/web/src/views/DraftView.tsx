@@ -32,6 +32,7 @@ import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Empty } from '../ui/Empty.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -228,7 +229,7 @@ export function DraftDetail({ projectId, draftId }: { projectId: string; draftId
       </p>
       <p><ReportSecret projectId={projectId} kind="report_draft" id={draftId} label="this draft" onReported={() => setTick((n) => n + 1)} /></p>
       <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{info}</div>
-      {active && <p role="status"><StatusLabel meaning={draft.status === 'queued' ? 'planned' : 'active'} word={draft.status === 'queued' ? 'Waiting to start' : 'Being drafted'} /></p>}
+      <StatusRegion>{active && <p><StatusLabel meaning={draft.status === 'queued' ? 'planned' : 'active'} word={draft.status === 'queued' ? 'Waiting to start' : 'Being drafted'} /></p>}</StatusRegion>
       <QuarantineNote text={draft.quarantineLabel} />
       {draft.notice && <Notice tone="warning" role="alert">{draft.notice}</Notice>}
       {(error ?? loadError) && <Notice tone="error">{error ?? loadError}</Notice>}

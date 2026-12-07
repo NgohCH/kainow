@@ -2,8 +2,7 @@ import { memo, useCallback, useMemo } from 'react';
 import { type DupState, MAX_DESCRIPTION, MAX_WORDING, type Offer, type OfferedTask, type TaskDraft, allTasks, chooseAllTasks, chooseTask, fieldOf } from '../duplicate.ts';
 import { CarriedField, type PartProps, type Update } from './DuplicateFields.tsx';
 import { Button } from '../ui/Button.tsx';
-import { Field } from '../ui/Field.tsx';
-import { dateInWords } from '../format.ts';
+import { DateField } from '../ui/DateField.tsx';
 
 type Server = DupState['serverTerms'][string] | undefined;
 
@@ -54,9 +53,7 @@ const TaskRow = memo(function TaskRow({ task, depth, draft, offer, terms, titleT
             )}
           </CarriedField>
           <div className="dup-due">
-            <Field label="New due date (optional)" hint={dateInWords(draft.due) || undefined}>
-              <input type="date" value={draft.due} onChange={(e) => edit({ due: e.target.value })} />
-            </Field>
+            <DateField label="New due date (optional)" value={draft.due} onChange={(e) => edit({ due: e.target.value })} />
           </div>
         </div>
       )}

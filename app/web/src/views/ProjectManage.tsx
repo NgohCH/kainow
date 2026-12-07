@@ -8,6 +8,7 @@ import type { ProjectStage } from '../ui/stages.ts';
 import { DelegationControl, type ClosureView } from './Closing.tsx';
 import { type Act, ArchiveForm } from './ProjectAccessPanels.tsx';
 import { Box } from '../ui/Box.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 /** The form key "Edit details" opens with; the Manage actions use their own keys. */
 export const EDIT_DETAILS = 'edit-details';
@@ -236,10 +237,7 @@ function EditDetails({ project, act, onDone }: { project: Project; act: Act; onD
       <p className="meta">
         Owning department: {project.owningDepartment.name}. Only an Enterprise Administrator can move a project to another department.
       </p>
-      <label>
-        Planned end (optional)
-        <input type="date" value={plannedEnd} onChange={(e) => setPlannedEnd(e.target.value)} />
-      </label>
+      <DateField label="Planned end (optional)" value={plannedEnd} onChange={(e) => setPlannedEnd(e.target.value)} />
       <div className="decision">
         <Button type="submit" variant="main">Save</Button>
         <Button onClick={() => onDone(false)}>Cancel</Button>

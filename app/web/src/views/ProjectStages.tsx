@@ -6,6 +6,7 @@ import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { TEMPLATE_LIMITS, type ProjectStage, type StageChange, renameProblems, stageChangeText, validateTemplateDraft } from '../ui/stages.ts';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const HISTORY_COLUMNS: Column<StageChange>[] = [
   { key: 'at', header: 'When (UTC+8)', cell: (c) => formatWhen(c.at) },
@@ -104,7 +105,7 @@ export function StagesEditor({ project, reload }: { project: Project; reload: ()
         </label>
       )}
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       <ol className="stage-editor">
         {stages.map((s, i) => {
           const isCurrent = s.name === currentName;

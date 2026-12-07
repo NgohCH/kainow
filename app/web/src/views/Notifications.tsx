@@ -1,6 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { formatWhen } from '../format.ts';
+import { dayLabel } from '../dashboard.ts';
 import {
   EMAIL_CHOICES,
   NO_ACCESS_TEXT,
@@ -14,6 +15,8 @@ import { notificationsPath, type NotificationFilter } from '../mentions.ts';
 import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const message = (e: unknown): string => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -173,12 +176,12 @@ function EmailPreferencesSection() {
           <p className="meta" role="status" aria-live="polite">{awayNote}</p>
           <p className="meta">No notice emails or digests are sent to you on these dates (UTC+8, both days included). They are sent after you return.</p>
           {prefs.away.length === 0 ? (
-            <p className="meta">No away dates set.</p>
+            <Empty>No away dates set.</Empty>
           ) : (
             <ul className="plain">
               {prefs.away.map((a) => (
                 <li key={a.id}>
-                  {a.startsOn} to {a.endsOn}
+                  {dayLabel(a.startsOn)} to {dayLabel(a.endsOn)}
                   {a.note ? `: ${a.note}` : ''}{' '}
                   <Button type="button" variant="danger" size="small" onClick={() => void removeAway(a.id)} aria-label={`Remove away dates ${a.startsOn} to ${a.endsOn}`}>
                     Remove
@@ -188,14 +191,8 @@ function EmailPreferencesSection() {
             </ul>
           )}
           <form onSubmit={addAway} className="stack away-form" aria-label="Add away dates">
-            <label>
-              Start date
-              <input type="date" required value={start} onChange={(e) => setStart(e.target.value)} />
-            </label>
-            <label>
-              End date
-              <input type="date" required value={end} onChange={(e) => setEnd(e.target.value)} aria-describedby={awayError ? 'away-error' : undefined} />
-            </label>
+            <DateField label="Start date" required value={start} onChange={(e) => setStart(e.target.value)} />
+            <DateField label="End date" required value={end} onChange={(e) => setEnd(e.target.value)} aria-describedby={awayError ? 'away-error' : undefined} />
             <label>
               Note (optional)
               <input type="text" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />

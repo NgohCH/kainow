@@ -9,6 +9,7 @@ import { LineLabels, lineName, periodText, quantityText } from './Resources.tsx'
 import { Box } from '../ui/Box.tsx';
 import { Button, ButtonLink } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 const ORDER: LineStatus[] = ['needed', 'arranged', 'in_use', 'finished', 'cancelled'];
@@ -90,7 +91,7 @@ function ReportFinance({ f }: { f: FinanceView }) {
           <DataTable caption="Recorded spending, in date order" columns={spending} rows={f.entries} rowKey={(e) => e.id} empty="No spending has been recorded." />
         </>
       )}
-      {f.tracking === 'not_required' && f.entries.length === 0 && f.budgetVersions.length === 0 && <p className="meta">No earlier entries.</p>}
+      {f.tracking === 'not_required' && f.entries.length === 0 && f.budgetVersions.length === 0 && <Empty>No earlier entries.</Empty>}
       {f.pending.length > 0 && <p className="meta">Awaiting approval: {plural(f.pending.length, 'request')}</p>}
     </>
   );

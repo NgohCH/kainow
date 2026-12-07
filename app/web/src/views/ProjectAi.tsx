@@ -42,7 +42,7 @@ const sentence = (m: string) => `${m.replace(/[.\s]+$/, '')}.`;
 export function KeyWarning({ loaded }: { loaded: boolean }) {
   if (loaded) return null;
   return (
-    <Notice tone="warning">
+    <Notice tone="warning" live={false}>
       Waiting for the protected key. AI keys cannot be saved, checked or used until the protected key is installed. See INSTALL.md.
     </Notice>
   );

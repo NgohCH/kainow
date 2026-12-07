@@ -70,6 +70,8 @@ import { ABOUT_HREF } from './about.ts';
 import { About, AboutSignedOut } from './views/About.tsx';
 import { Notice } from './ui/Notice.tsx';
 import { Button } from './ui/Button.tsx';
+import { StatusRegion } from './ui/StatusRegion.tsx';
+import { Box } from './ui/Box.tsx';
 
 function useHash(): string {
   const [hash, setHash] = useState(window.location.hash || '#/');
@@ -126,7 +128,6 @@ export function SignIn({
   notice?: string;
 }) {
   // Inside another page (the invitation page) the form is a section with a level-two heading, not a second main landmark.
-  const Wrapper = embedded ? 'section' : 'main';
   const Heading = embedded ? 'h2' : 'h1';
   const hash = useHash();
   const onSignInPage = !embedded && context === 'normal';
@@ -232,8 +233,8 @@ export function SignIn({
     </label>
   );
 
-  const form = (
-    <Wrapper className={embedded ? 'signin box' : 'signin auth-card'} aria-label={embedded ? 'Sign in' : undefined}>
+  const body = (
+    <>
       {branding && !embedded ? (
         <>
           <LogoImage branding={branding} place="signIn" />
@@ -248,7 +249,7 @@ export function SignIn({
       {!embedded && <ProtectiveLine />}
       {refused && <Notice tone="error">{refused}</Notice>}
       {current === 'wait' && <p className="loading" role="status">Loading</p>}
-      {current === 'none' && <p role="status">{NO_METHOD_MESSAGE}</p>}
+      <StatusRegion>{current === 'none' && <p>{NO_METHOD_MESSAGE}</p>}</StatusRegion>
       {current === 'choose' && (
         <div className="stack sign-in-choices">
           {providers.map((c) => (
@@ -299,9 +300,10 @@ export function SignIn({
           </Button>
         </form>
       )}
-    </Wrapper>
+    </>
   );
-  return embedded ? form : <AuthFrame>{form}</AuthFrame>;
+  // Embedded (a link opened while signed out), it is a Box in the page; on its own, the sign-in card.
+  return embedded ? <Box className="signin" label="Sign in">{body}</Box> : <AuthFrame><main className="signin auth-card">{body}</main></AuthFrame>;
 }
 
 /**
@@ -717,7 +719,7 @@ export function App() {
       onSignOutEverywhere={signOutEverywhere}
     >
       {secondCheck && <SecondCheckNotice onDismiss={dismissNotice} />}
-      {noticeSeen === 'unsaved' && <p role="status" className="meta">{NOTICE_NOT_SAVED} <Button variant="quiet" onClick={() => setNoticeSeen('seen')}>Dismiss</Button></p>}
+      <StatusRegion>{noticeSeen === 'unsaved' && <p className="meta">{NOTICE_NOT_SAVED} <Button variant="quiet" onClick={() => setNoticeSeen('seen')}>Dismiss</Button></p>}</StatusRegion>
       {page}
       {idleWarning}
     </AppShell>

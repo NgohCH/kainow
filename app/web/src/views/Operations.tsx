@@ -765,7 +765,7 @@ function SettingsForm({ data, onSaved, onClose }: { data: SettingsData; onSaved:
         <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <Notice tone="success">{notice}</Notice>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       <div className="inline-form">
         <Button variant="main" type="submit" disabled={busy || unchanged || problem !== null}>Save</Button>
         <Button variant="quiet" type="button" onClick={onClose}>Close</Button>
@@ -823,7 +823,7 @@ export function Operations() {
             <li>Backup folder: {data.backups.folderLabel ?? 'Not shown'}</li>
             <li>Key id: {data.backups.keyId ?? 'Not recorded'}</li>
           </ul>
-          {data.backups.drillAgain && <p role="status">{data.backups.drillAgain}</p>}
+          <StatusRegion>{data.backups.drillAgain && <p>{data.backups.drillAgain}</p>}</StatusRegion>
           <RunsTable runs={data.backups.runs} />
         </div>
       </Box>

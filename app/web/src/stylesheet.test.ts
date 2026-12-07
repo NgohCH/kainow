@@ -4,10 +4,12 @@ import { test } from 'node:test';
 import { CHART_HEIGHT } from './ui/chart.ts';
 
 /**
- * The stylesheet guard (D174): outside the token blocks, type, spacing, radius and colour come from the tokens.
+ * The stylesheet guard (D174): outside the token blocks, type, spacing, radius, colour and edge widths come from the tokens.
  * A declaration of a guarded size property may use only 0, auto, inherit, 100%, var(...), calc(...) of var(...) (negation as
  * `calc(-1 * var(--x))`, half a step as `/ 2`), a 1px or -1px hairline, em in the listed symbol rules, and the exceptions below.
  * Geometry (left, top, width, height, inset) is not guarded: the Gantt and timeline place their bars in rem there.
+ * Border and outline widths (border-width, outline-width and the width in a border or outline shorthand) use --border or the
+ * --edge tokens; only 0 and a 1px hairline stay literal.
  */
 
 const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
@@ -39,6 +41,8 @@ export function declarations(text: string): Declaration[] {
 const TOKEN_BLOCK = /^(:root|\[data-(theme|accent|density)[^\]]*\](\[data-(theme|accent)[^\]]*\])*)$/;
 
 const SIZE_PROPS = /^(font|font-size|line-height|font-weight|border-radius|border-(top|bottom)-(left|right)-radius|border-(start|end)-(start|end)-radius|gap|row-gap|column-gap|margin(-(top|right|bottom|left|block|inline)(-(start|end))?)?|padding(-(top|right|bottom|left|block|inline)(-(start|end))?)?)$/;
+/** Border and outline widths, alone or as the width part of a shorthand. */
+const WIDTH_PROPS = /^(border(-(top|right|bottom|left|block|inline)(-(start|end))?)?(-width)?|outline(-width)?)$/;
 const COLOUR_PROPS = /^(color|background|background-color|background-image|border|border-(top|right|bottom|left)|border(-(top|right|bottom|left))?-color|outline|outline-color|fill|stroke|box-shadow|text-shadow|text-decoration|text-decoration-color|caret-color|accent-color|column-rule|column-rule-color)$/;
 
 /** Every CSS named colour. A bare one is a literal colour; transparent, currentColor, inherit and none are not named here. */
@@ -101,11 +105,20 @@ export function colourLiterals(value: string): string[] {
   return found;
 }
 
+/** The literal widths in a border or outline value (its width, or the width part of a shorthand), or []: 0 and 1px hairlines pass. */
+export function widthLiterals(value: string): string[] {
+  const v = withoutVars(value).replace(/#[0-9a-f]{3,8}\b/gi, ' ');
+  return (v.match(/-?[0-9.]+[a-z%]*|\b(thin|medium|thick)\b/gi) ?? []).filter((t) => !['0', '1px', '-1px'].includes(t));
+}
+
 /** Every offending declaration, as "selector { property: value }". */
 export function offenders(text: string, exceptions: Exception[] = EXCEPTIONS): string[] {
   const allowed = new Set(exceptions.map((e) => `${e.selector}|${e.property}`));
   return declarations(text).filter((d) => !TOKEN_BLOCK.test(d.selector) && !allowed.has(`${d.selector}|${d.property}`)).flatMap((d) => {
-    const bad = SIZE_PROPS.test(d.property) ? sizeLiterals(d.selector, d.value) : COLOUR_PROPS.test(d.property) ? colourLiterals(d.value) : [];
+    const bad = [
+      ...(SIZE_PROPS.test(d.property) ? sizeLiterals(d.selector, d.value) : COLOUR_PROPS.test(d.property) ? colourLiterals(d.value) : []),
+      ...(WIDTH_PROPS.test(d.property) ? widthLiterals(d.value) : []),
+    ];
     return bad.length ? [`${d.selector} { ${d.property}: ${d.value} }`] : [];
   });
 }
@@ -132,6 +145,28 @@ test('the guard reads declarations, tokens and exceptions', () => {
     '.f { text-shadow: 0 1px 0 white }',
   ]);
   assert.deepEqual(offenders('.a { padding: 1rem; margin: 1rem; }', [{ selector: '.a', property: 'padding', reason: 'test' }]), ['.a { margin: 1rem }']);
+});
+
+test('the guard reads border and outline widths, alone and in shorthands', () => {
+  const sheet = `:root { --edge: 4px; }
+    .a { border: 1px solid var(--rule); border-left: var(--edge) solid var(--mc); outline: 0; border-top: 0; }
+    .b { border-left: 4px solid var(--mc); }
+    .c { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .d { border-width: 2px 2px 0; }
+    .e { border-top-width: calc(var(--edge) + var(--edge-thin)); outline-width: var(--edge-mid); border-bottom: none; }
+    .f { border-bottom-width: thick; }
+    .g { border: var(--border) solid #0a0a0a; }`;
+  assert.deepEqual(offenders(sheet, []), [
+    '.b { border-left: 4px solid var(--mc) }',
+    '.c { outline: 3px solid var(--accent) }',
+    '.d { border-width: 2px 2px 0 }',
+    '.f { border-bottom-width: thick }',
+    '.g { border: var(--border) solid #0a0a0a }',
+  ]);
+  assert.deepEqual(widthLiterals('1px solid var(--rule)'), []);
+  assert.deepEqual(widthLiterals('-1px'), []);
+  assert.deepEqual(widthLiterals('5px solid var(--accent)'), ['5px']);
+  assert.deepEqual(widthLiterals('var(--border) solid #0a0a0a'), []);
 });
 
 test('every exception names a property of a rule in the sheet and gives a reason', () => {

@@ -11,9 +11,9 @@ import { Button } from '../ui/Button.tsx';
 import { Empty } from '../ui/Empty.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { Box } from '../ui/Box.tsx';
-import { Field } from '../ui/Field.tsx';
-import { dateInWords } from '../format.ts';
 import { dayLabel } from '../dashboard.ts';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -127,19 +127,14 @@ export function DeadlineReview({ project }: { project: Project }) {
       wide: true,
       cell: (t) => {
         const date = dates[t.id] ?? '';
-        const words = dateInWords(date);
         return (
           <div className="work-details">
-            <label>
-              New due date<span className="visually-hidden"> for {t.title}</span>
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => setDates({ ...dates, [t.id]: e.target.value })}
-                aria-describedby={`${words ? `dr-words-${t.id} ` : ''}dr-hint-${t.id} dr-nwd-${t.id}`}
-              />
-            </label>
-            {words && <span id={`dr-words-${t.id}`} className="hint">{words}</span>}
+            <DateField
+              label={<>New due date<span className="visually-hidden"> for {t.title}</span></>}
+              value={date}
+              onChange={(e) => setDates({ ...dates, [t.id]: e.target.value })}
+              aria-describedby={`dr-hint-${t.id} dr-nwd-${t.id}`}
+            />
             <NonWorkingDayNote date={date} id={`dr-nwd-${t.id}`} />
             <span id={`dr-hint-${t.id}`} className="hint">
               {date !== '' && date === t.previousDueOn && 'This is the date it already has. Choose a different one.'}
@@ -165,7 +160,7 @@ export function DeadlineReview({ project }: { project: Project }) {
         confirmation that the work was finished.{!mayPrepare && ' The project manager prepares the new dates; you can approve them here.'}
       </p>
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {!review && !error && <p className="loading">Loading</p>}
       {review && review.tasks.length === 0 && <Empty>No tasks are waiting for a deadline review.</Empty>}
       {review && review.tasks.length > 0 && !mayPrepare && waiting.length === 0 && <Empty>Nothing is waiting for your approval here.</Empty>}
@@ -233,7 +228,7 @@ function ReconcileForm({ projectId, task, onDone }: { projectId: string; task: M
   }
   return (
     <form className="change-form stack" onSubmit={submit} aria-label={`Confirm that ${task.title} was finished`}>
-      <Field label="Finished on" hint={dateInWords(completedOn) || undefined}><input type="date" required max={todayUtc8()} value={completedOn} onChange={(e) => setCompletedOn(e.target.value)} /></Field>
+      <DateField label="Finished on" required max={todayUtc8()} value={completedOn} onChange={(e) => setCompletedOn(e.target.value)} />
       <label>
         How it was finished
         <textarea required rows={2} value={explanation} onChange={(e) => setExplanation(e.target.value)} />

@@ -4,6 +4,7 @@ import { type LineForm, type LineView, ONE_OFF_KINDS, UNITS, validateLineForm } 
 import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 interface CatalogueItem {
   id: string;
@@ -171,18 +172,9 @@ export function ResourceLineForm({ projectId, line, onSaved, onCancel }: { proje
           ))}
         </select>
       </label>
-      <label>
-        Starts on (optional)
-        <input type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
-      </label>
-      <label>
-        Ends on (optional)
-        <input type="date" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} />
-      </label>
-      <label>
-        Needed by (optional)
-        <input type="date" value={neededBy} onChange={(e) => setNeededBy(e.target.value)} />
-      </label>
+      <DateField label="Starts on (optional)" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
+      <DateField label="Ends on (optional)" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} />
+      <DateField label="Needed by (optional)" value={neededBy} onChange={(e) => setNeededBy(e.target.value)} />
       <label>
         Notes (optional)
         <textarea rows={3} value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />

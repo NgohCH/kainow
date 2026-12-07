@@ -6,9 +6,9 @@ import { WEEKDAY_NAMES } from '../settings.ts';
 import { TEMPLATE_LIMITS } from '../ui/stages.ts';
 import { CarriedField, type PartProps, carriedProps } from './DuplicateFields.tsx';
 import { Button } from '../ui/Button.tsx';
-import { Field } from '../ui/Field.tsx';
-import { dateInWords } from '../format.ts';
 import { dayLabel } from '../dashboard.ts';
+import { Empty } from '../ui/Empty.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const swap = <T,>(list: T[], i: number, j: number): T[] => {
   const out = [...list];
@@ -87,7 +87,7 @@ export function DuplicateHolidays(props: PartProps) {
   return (
     <>
       <p className="meta">A holiday is not a working day. Dates are as in the original: change them for the new project.</p>
-      {state.holidays.length === 0 && <p className="meta">No project holidays.</p>}
+      {state.holidays.length === 0 && <Empty>No project holidays.</Empty>}
       <ul className="plain">
         {state.holidays.map((h) => {
           const key = `holiday:${h.uid}`;
@@ -96,9 +96,7 @@ export function DuplicateHolidays(props: PartProps) {
               <CarriedField {...carriedProps(key, props)} text={h.name} keyless={!h.id}>
                 {(note) => (
                   <div className="dup-holiday">
-                    <Field label="Date" hint={dateInWords(h.date) || undefined}>
-                      <input id={`dup-holiday-date:${h.uid}`} type="date" value={h.date} onChange={(e) => edit(h.uid, { date: e.target.value })} />
-                    </Field>
+                    <DateField label="Date" id={`dup-holiday-date:${h.uid}`} value={h.date} onChange={(e) => edit(h.uid, { date: e.target.value })} />
                     <label>
                       Name
                       <input id={fieldOf(key)} maxLength={200} value={h.name} aria-describedby={note} onChange={(e) => edit(h.uid, { name: e.target.value })} />

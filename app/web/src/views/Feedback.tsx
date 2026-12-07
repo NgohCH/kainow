@@ -67,7 +67,7 @@ export function FeedbackButton({ projectId, targetKind, targetId, label = 'Give 
   return (
     <span className="feedback">
       <Button type="button" variant="quiet" aria-expanded={open} onClick={() => { setOpen(!open); setSent(false); }}>{label}</Button>
-      {sent && <span role="status" className="meta"> Feedback sent. The Project Manager will see it; it does not change this output.</span>}
+      <span role="status">{sent && <span className="meta"> Feedback sent. The Project Manager will see it; it does not change this output.</span>}</span>
       {open && (
         <Box className="change-form"><form className="stack" onSubmit={send} aria-label={`Feedback on ${TARGET_LABEL[targetKind].toLowerCase()}`} noValidate>
           <p className="meta">The Project Manager sees it. It does not change this output, train a model or change a setting.</p>

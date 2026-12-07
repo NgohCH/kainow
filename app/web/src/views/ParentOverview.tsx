@@ -11,6 +11,7 @@ import type { SubProjectFigures } from '../ui/parentGrid.ts';
 import { Progress } from './SubProjects.tsx';
 import { Box } from '../ui/Box.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 const STATUSES: TaskStatus[] = ['not_started', 'in_progress', 'blocked', 'completed', 'cancelled'];
 
@@ -91,7 +92,7 @@ export function ParentOverview({ projectId, subProjects, waiting }: { projectId:
           <h3>Budget</h3>
           <p className="meta">Totals of the open sub-projects that track spending. This is a view across them, not spending authority.</p>
           {view.budget.length === 0 ? (
-            <p className="meta">No open sub-project tracks spending yet.</p>
+            <Empty>No open sub-project tracks spending yet.</Empty>
           ) : (
             <DataTable
               caption="Budget and spending by currency"

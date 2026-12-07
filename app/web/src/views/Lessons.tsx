@@ -7,6 +7,8 @@ import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { Box } from '../ui/Box.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -69,14 +71,14 @@ export function LessonsSection({ project, headingLevel = 2, intro, onCount }: { 
       <H id={heading} className="box-title">Lessons learned</H>
       {intro && <p>{intro}</p>}
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {!view && !error && <p className="loading">Loading</p>}
       {view && (
         <>
           {view.openUntil && <p className="meta">Lessons can be added and changed until {formatWhen(view.openUntil)}. After that they are read-only.</p>}
           {!view.open && view.closedReason && <p className="meta">{view.closedReason}</p>}
           {view.lessons.length === 0 ? (
-            <p className="meta">No lessons yet.</p>
+            <Empty>No lessons yet.</Empty>
           ) : (
             <ul className="plain stack">
               {view.lessons.map((l) => (

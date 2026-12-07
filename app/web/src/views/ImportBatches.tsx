@@ -7,6 +7,8 @@ import { AuthoriseBatch, type BatchRow } from './AuthoriseSeveral.tsx';
 import { Assignee, type Person } from './AuthoriseForm.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 interface Batch {
   id: string; fileName: string; rowCount: number; importedBy: string; importedAt: string; status: string;
@@ -88,7 +90,7 @@ export function ImportBatches({ projectId, people }: { projectId: string; people
     <section aria-labelledby="imports-heading">
       <h2 id="imports-heading">Imported task lists</h2>
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       <ul className="plain work-list">
         {batches.map((b) => {
           // In the order of the file's lines (the server lists them so too).
@@ -179,7 +181,7 @@ export function ImportBatches({ projectId, people }: { projectId: string; people
                             {fixing.kind === 'correct' && (
                               <>
                                 <label>Task <input required autoFocus maxLength={2000} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
-                                <label>Due date <input type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} /></label>
+                                <DateField label="Due date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
                                 <Assignee label="Assignee" projectId={projectId} people={people} value={assignee} onChange={setAssignee} email={email} onEmail={setEmail} />
                               </>
                             )}

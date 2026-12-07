@@ -14,6 +14,7 @@ import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { dayLabel } from '../dashboard.ts';
 import { Box } from '../ui/Box.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 export const NOT_ALLOWED = 'The Administrator has not allowed projects to change this setting.';
@@ -47,7 +48,7 @@ export const digestText = (d: ProjectView['digest']) =>
   d ? `${d.frequency === 'weekly' ? `Every ${WEEKDAY_NAMES[d.weekday ?? 1]}` : 'Every day'} at ${d.time} (UTC+8)` : 'Not scheduled';
 
 function History({ rows }: { rows: HistoryRow[] }) {
-  if (rows.length === 0) return <p className="meta">No changes yet.</p>;
+  if (rows.length === 0) return <Empty>No changes yet.</Empty>;
   return (
     <details>
       <summary>Change history ({rows.length})</summary>

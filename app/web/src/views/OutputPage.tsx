@@ -21,6 +21,7 @@ import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 /** The project's current people and departments, for contributors and audiences. */
 export interface ProjectPeople {
@@ -492,10 +493,7 @@ function RegisterForm({ projectId, output, people, edit, onSubmit, onCancel }: {
           <label key={t.id} className="check"><input type="checkbox" checked={categories.includes(t.id)} onChange={() => setCategories((c) => toggle(c, t.id))} /> {t.name}</label>
         ))}
       </fieldset>
-      <label>
-        Issue date <span className="hint">Today (UTC+8) when left empty. Its year is the filing year.</span>
-        <input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
-      </label>
+      <DateField label={<>Issue date <span className="hint">Today (UTC+8) when left empty. Its year is the filing year.</span></>} value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
       <fieldset>
         <legend>Contributing people <span className="hint"><PersonName person={output.author} /> is the author. Give each contributor the department they contributed for.</span></legend>
         {knownPeople.length === 0 && <p className="meta">Nobody else in the project.</p>}

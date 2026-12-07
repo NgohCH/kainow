@@ -9,6 +9,7 @@ import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { Messages, ReasonAction, errText, useReturnFocus } from './storageUi.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 interface ReportType {
   id: string;
@@ -124,7 +125,7 @@ export function ReportTypes() {
         <StatTile label="In use" value={types ? plural(active.length, 'type') : 'Loading'} />
         <StatTile label="Retired" value={types ? plural(retired.length, 'type') : 'Loading'} />
       </div>
-      {types && active.length === 0 && <p className="meta">No report types are in use. Add one so people can file outputs.</p>}
+      {types && active.length === 0 && <Empty>No report types are in use. Add one so people can file outputs.</Empty>}
       <DataTable caption="Report types" columns={columns} rows={types ?? []} rowKey={(t) => t.id} loading={!types && !error} empty="No report types yet." initialSort={{ key: 'status', dir: 'asc' }} />
     </>
   );

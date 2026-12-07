@@ -1,6 +1,6 @@
 import { Fragment, type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, type ChildMemberParent, type InvitationRow, type Membership, type Project, isChildMemberView } from '../api.ts';
-import { dateInWords, plural } from '../format.ts';
+import { plural } from '../format.ts';
 import {
   type ProjectRole,
   OUTCOME_LABEL,
@@ -84,7 +84,8 @@ import { PersonName } from '../ui/PersonName.tsx';
 import { rolesFor, secondCheckText, type PersonMark } from '../person.ts';
 import { OutsideInviteNotice, useAddressCheck } from '../ui/OutsideInviteNotice.tsx';
 import { Notice } from '../ui/Notice.tsx';
-import { Field } from '../ui/Field.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 /** What the address shows: a tab's key (`resources/report` sits under Resources), `run`, one run's review under Proposals, or `task`, one task's page under Work. */
 export type ProjectView = 'overview' | 'grid' | 'sub-projects' | 'shared-items' | 'announcements' | 'resources' | 'resources/report' | 'people' | 'discussion' | 'notes' | 'proposals' | 'work' | 'drafts' | 'review' | 'settings' | 'ai' | 'feedback' | 'closing' | 'deadline-review' | 'deleted' | 'history' | 'timeline' | 'outputs' | 'run' | 'task';
@@ -266,7 +267,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
         />
       )}
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {/* The Overview keeps its boxes; the other tabs are divided by thin rules (11a.2 spec 7). */}
       <div className={view === 'overview' ? 'project-tab' : 'project-tab ruled'}>
       {view === 'overview' && copiedWait && (
@@ -1012,7 +1013,7 @@ function MemberActions({ m, project, act }: { m: Membership; project: Project; a
             if (await act(() => api.post(`/memberships/${m.id}/extend`, { expiresOn: date }), 'Expiry changed.')) setMode('none');
           }}
         >
-          <Field label="New expiry" hint={dateInWords(date) || undefined}><input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <DateField label="New expiry" required value={date} onChange={(e) => setDate(e.target.value)} />
           <div className="decision">
             <Button variant="main" type="submit">Save</Button>
             <Button type="button" onClick={() => setMode('none')}>Cancel</Button>
@@ -1085,8 +1086,8 @@ function InviteForm({ project, roles, act }: { project: Project; roles: ProjectR
             ))}
           </select>
         </label>
-        <Field label="Starts on" hint={dateInWords(startsOn) || undefined}><input type="date" required value={startsOn} onChange={(e) => setStartsOn(e.target.value)} /></Field>
-        <Field label="Expires on (optional)" hint={dateInWords(expiresOn) || undefined}><input type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} /></Field>
+        <DateField label="Starts on" required value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
+        <DateField label="Expires on (optional)" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
       </div>
       <OutsideInviteNotice check={asked} />
       <Button variant="main" type="submit">Send invitation</Button>

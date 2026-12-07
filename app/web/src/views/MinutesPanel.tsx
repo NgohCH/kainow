@@ -281,7 +281,7 @@ export function MinutesPanel({
           <Button type="button" disabled={busy} onClick={() => { setEditText(''); setEditBase(0); setMode('edit'); setError(null); }}>Write minutes</Button>
         )}
         {minutes?.canPublish && shown && <Button type="button" variant="main" disabled={busy} onClick={() => setConfirming('publish')}>Publish</Button>}
-        {canSubmit && shown && <Button type="button" variant="main" disabled={busy} onClick={() => setConfirming('submit')}>Submit for publication</Button>}
+        {canSubmit && shown && <Button type="button" variant={minutes?.canPublish ? 'plain' : 'main'} disabled={busy} onClick={() => setConfirming('submit')}>Submit for publication</Button>}
         {shown && mode === 'view' && shown.id && <ReportSecret projectId={projectId} kind="minutes_draft" id={shown.id} label={`version ${shown.versionNo} of the draft minutes`} />}
         {shown && mode === 'view' && canFlagDraft(shown) && shown.id && (
           <FeedbackButton projectId={projectId} targetKind="minutes_draft" targetId={shown.id} label={`Give feedback on version ${shown.versionNo}`} />

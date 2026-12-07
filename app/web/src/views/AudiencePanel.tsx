@@ -6,6 +6,7 @@ import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 const RESTRICTED_ROLE = new Set(['pm', 'deputy_pm', 'owner', 'sponsor']);
 
@@ -49,7 +50,7 @@ export function AudienceChoice({
       {mode === 'restricted' && (
         <fieldset>
           <legend>People who can also read</legend>
-          {candidates.length === 0 && <p className="meta">No other participants to name.</p>}
+          {candidates.length === 0 && <Empty>No other participants to name.</Empty>}
           {candidates.map((p) => (
             <label key={p.id} className="check">
               <input type="checkbox" checked={named.includes(p.id)} onChange={(e) => onNamed(e.target.checked ? [...named, p.id] : named.filter((x) => x !== p.id))} /> <PersonName person={p} />

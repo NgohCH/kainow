@@ -12,6 +12,7 @@ import { REPEATING_LIMITS } from '../series.ts';
 import { OutsideAddressNotice } from '../ui/OutsideInviteNotice.tsx';
 import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 export interface Person {
   userId: string;
@@ -214,10 +215,7 @@ export function AuthoriseForm({
               <PlannedStartField value={repeats ? '' : plannedStart} onChange={setPlannedStart} dueOn={dueOn} warnPast={false} />
             </fieldset>
           )}
-          <label>
-            {repeats ? 'First due date' : 'Due date'}
-            <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
-          </label>
+          <DateField label={repeats ? 'First due date' : 'Due date'} required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
           <NonWorkingDayNote date={dueOn} />
           {tasks && (
             <fieldset className="plain-fieldset" disabled={!!repeats} aria-describedby={repeats ? 'authorise-repeats' : undefined}>
@@ -259,10 +257,7 @@ export function AuthoriseForm({
                   email={s.email}
                   onEmail={(v) => setSubs(subs.map((x, j) => (j === i ? { ...x, email: v } : x)))}
                 />
-                <label>
-                  Due date
-                  <input type="date" required value={s.dueOn} onChange={(e) => setSubs(subs.map((x, j) => (j === i ? { ...x, dueOn: e.target.value } : x)))} />
-                </label>
+                <DateField label="Due date" required value={s.dueOn} onChange={(e) => setSubs(subs.map((x, j) => (j === i ? { ...x, dueOn: e.target.value } : x)))} />
                 <NonWorkingDayNote date={s.dueOn} />
                 <EstimateField value={s.estimate} onChange={(v) => setSubs(subs.map((x, j) => (j === i ? { ...x, estimate: v } : x)))} hoursPerDay={hoursPerDay} />
               </fieldset>

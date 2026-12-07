@@ -16,6 +16,9 @@ import { useFocusItem } from './useFocusItem.ts';
 import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 /** One series as `GET /projects/:id/series` lists it. */
 interface SeriesView {
@@ -97,10 +100,7 @@ export function RepeatsFields({ value, onChange, start }: { value: RecurrenceFor
           <input type="radio" name={`${id}-end`} checked={value.endKind === 'until'} onChange={() => set({ endKind: 'until' })} /> Until a date
         </label>
         {value.endKind === 'until' && (
-          <label>
-            Last due date
-            <input type="date" value={value.until} aria-describedby={`${id}-warn`} onChange={(e) => set({ until: e.target.value })} />
-          </label>
+          <DateField label="Last due date" value={value.until} aria-describedby={`${id}-warn`} onChange={(e) => set({ until: e.target.value })} />
         )}
         <label className="choice">
           <input type="radio" name={`${id}-end`} checked={value.endKind === 'count'} onChange={() => set({ endKind: 'count' })} /> For a number of times
@@ -165,11 +165,11 @@ export function RepeatingTasks({ projectId, people, hoursPerDay, focusId }: { pr
     <Box labelledBy="repeating-heading">
       <h2 id="repeating-heading" className="box-title">Repeating tasks</h2>
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {series === null ? (
         <p className="meta">{error ? '' : 'Loading'}</p>
       ) : series.length === 0 ? (
-        <p className="meta">No repeating tasks. Propose one on the Proposals tab with Repeats turned on.</p>
+        <Empty>No repeating tasks. Propose one on the Proposals tab with Repeats turned on.</Empty>
       ) : (
         <ul className="plain work-list">
           {series.map((s) => {

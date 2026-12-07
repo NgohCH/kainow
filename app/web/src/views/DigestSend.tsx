@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { formatWhen, plural } from '../format.ts';
+import { dayLabel } from '../dashboard.ts';
 import { taskHref } from '../taskPage.ts';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
@@ -102,7 +103,7 @@ export function EscalationFlags({ projectId }: { projectId: string }) {
       <ul className="plain">
         {flags.map((f) => (
           <li key={f.taskId}>
-            <a href={taskHref(projectId, f.taskId)}>{f.title}</a> · due {f.dueOn}
+            <a href={taskHref(projectId, f.taskId)}>{f.title}</a> · due {dayLabel(f.dueOn)}
           </li>
         ))}
       </ul>

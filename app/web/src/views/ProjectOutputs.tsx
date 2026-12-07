@@ -14,6 +14,7 @@ import { useOutputPolicy, useReportTypes, useReturnFocus } from './ProjectOutput
 import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -358,7 +359,7 @@ function OutputRegister({ projectId, roles, isParent }: { projectId: string; rol
           </p>
         </>
       )}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {error && <Notice tone="error">{error}</Notice>}
       {submitting && policy && (
         <SubmitForm

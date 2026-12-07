@@ -8,6 +8,7 @@ import { ReasonAction, type SettingsView, errText } from './storageUi.tsx';
 import { byDisplayName } from '../person.ts';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 function PermissionsPanel({ lookup }: { lookup: boolean }) {
   return (
@@ -327,7 +328,7 @@ export function AdminsCurrent({ a, reload, setNotice }: { a: StorageAdmins; relo
       {a.error && <Notice tone="error">{a.error}</Notice>}
       {a.warning && <Notice tone="warning">{a.warning}</Notice>}
       {a.admins === null && !a.error && <p className="loading">Loading</p>}
-      {a.admins && a.admins.length === 0 && <p className="meta">No storage Administrators are designated.</p>}
+      {a.admins && a.admins.length === 0 && <Empty>No storage Administrators are designated.</Empty>}
       {a.admins && a.admins.length > 0 && (
         <ul className="plain">
           {a.admins.map((row) => (

@@ -291,7 +291,7 @@ function LimitsCurrent({ part, settings }: { part: LimitsPart; settings: OrgSett
 }
 
 function LimitsFirst() {
-  return <Notice tone="warning">No limits are saved yet, so every AI request is refused. Save the spending limits first; this can be changed after that.</Notice>;
+  return <Notice tone="warning" live={false}>No limits are saved yet, so every AI request is refused. Save the spending limits first; this can be changed after that.</Notice>;
 }
 
 /** The saved record has one reason, so each box shows its own fields and sends the whole record. */

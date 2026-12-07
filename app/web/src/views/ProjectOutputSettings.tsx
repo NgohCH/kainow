@@ -6,6 +6,7 @@ import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { Box } from '../ui/Box.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -144,7 +145,7 @@ export function ProjectOutputSettings({ projectId, bare = false, onSaved, onClos
       </dl>
       )}
       {view.updatedAt && <p className="meta">Last changed {formatWhen(view.updatedAt)}</p>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {anyEditable && !editing && !bare && <Button type="button" ref={changeButton} onClick={() => { reset(view); setEditing(true); setNotice(null); }}>Change output settings</Button>}
       {showForm && (
         <Box bare={bare}><form className="stack" aria-label="Change output settings" onSubmit={save} onKeyDown={(e) => e.key === 'Escape' && cancel()}>

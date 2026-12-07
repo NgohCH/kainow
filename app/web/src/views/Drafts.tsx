@@ -30,6 +30,7 @@ import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Empty } from '../ui/Empty.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 const STATUS_TEXT: Record<DraftStatus, string> = { queued: 'Waiting to start', running: 'Being drafted', ready: 'Ready', failed: 'AI draft unavailable', blocked: 'AI draft unavailable' };
@@ -190,14 +191,8 @@ function NewDraftFormView({ projectId, onDone }: { projectId: string; onDone: ()
       )}
       <fieldset>
         <legend>Period{record ? '' : ' (optional)'}</legend>
-        <label>
-          From
-          <input type="date" value={form.periodFrom} onChange={(e) => set({ periodFrom: e.target.value })} />
-        </label>
-        <label>
-          To
-          <input type="date" value={form.periodTo} onChange={(e) => set({ periodTo: e.target.value })} />
-        </label>
+        <DateField label="From" value={form.periodFrom} onChange={(e) => set({ periodFrom: e.target.value })} />
+        <DateField label="To" value={form.periodTo} onChange={(e) => set({ periodTo: e.target.value })} />
         <span className="hint">{record ? 'Starts as the last 14 days (UTC+8).' : 'Leave both empty to use what you chose, whatever its date.'}</span>
       </fieldset>
       {!record && (

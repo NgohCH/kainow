@@ -17,6 +17,7 @@ import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatusRegion } from '../ui/StatusRegion.tsx';
 import { Box } from '../ui/Box.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 const FIXED = 'The reporting currency is fixed once figures exist.';
@@ -178,7 +179,7 @@ export function ProjectFinanceSettings({ projectId, bare = false, onSaved }: { p
               <span className="hint">Recorded with the old and new values.</span>
             </label>
             {preview && (
-              <Notice tone="warning">
+              <Notice tone="warning" live={false}>
                 <p>{turnOffPreviewText(preview)}</p>
                 <p>Choose Confirm and turn off to save, or Cancel to keep tracking on.</p>
               </Notice>
@@ -202,7 +203,7 @@ export function ProjectFinanceSettings({ projectId, bare = false, onSaved }: { p
 
       <h4>History</h4>
       {view.changes.length === 0 ? (
-        <p className="meta">No finance settings changes have been recorded.</p>
+        <Empty>No finance settings changes have been recorded.</Empty>
       ) : (
         <ul className="plain">
           {view.changes.map((c) => (

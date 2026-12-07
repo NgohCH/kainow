@@ -6,6 +6,7 @@ import { analyseNow, analyseSelected, analysisBlocked, analysisBox, analysisStat
 import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 /**
  * The status box of a thread: where analysis stands, the settings sentence, the last failure, and the buttons that ask for
@@ -95,7 +96,7 @@ export function AnalysisStatus({
         <FeedbackButton projectId={projectId} targetKind="analysis_run" targetId={status.lastRunId} label="Report a problem with this analysis" />
       )}
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
     </Box>
   );
 }

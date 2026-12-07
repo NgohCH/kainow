@@ -46,6 +46,7 @@ import { SharingNotice } from '../ui/SharingNotice.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Empty } from '../ui/Empty.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 const names = (people: Person[]) => people.map(personLabel).join(', ') || 'no one';
@@ -326,7 +327,7 @@ export function SummaryPage({ summaryId }: { summaryId: string }) {
         {v.leaveOut.trim() !== '' && <> Leave out: <span className="message-text">{v.leaveOut}</span></>}
       </p>
       <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{info}</div>
-      {active && <p className="meta" role="status">{v.status === 'queued' ? 'Waiting to start' : 'Being drafted'}</p>}
+      <StatusRegion>{active && <p className="meta">{v.status === 'queued' ? 'Waiting to start' : 'Being drafted'}</p>}</StatusRegion>
       <QuarantineNote text={v.quarantineLabel} />
       {v.notice && <Notice tone="warning">{v.notice}</Notice>}
       {v.reviewLabel && (

@@ -5,6 +5,7 @@ import { InlineForm, errText } from './ContractForms.tsx';
 import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 type Form = { kind: 'link' } | { kind: 'unlink'; projectId: string } | { kind: 'confirm' | 'decline'; id: string } | null;
 
@@ -83,7 +84,7 @@ export function ContractLinks({ contractId, projects, requests, canHandle, onDon
     <Box labelledBy="ct-links">
       <h2 id="ct-links" className="box-title">Linked projects</h2>
       {projects.length === 0 ? (
-        <p className="meta">No project is linked to this contract.</p>
+        <Empty>No project is linked to this contract.</Empty>
       ) : (
         <ul className="plain">
           {projects.map((p) => (

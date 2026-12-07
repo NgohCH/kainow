@@ -14,6 +14,7 @@ import { PersonName } from '../ui/PersonName.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { Box } from '../ui/Box.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 /** A project's waiting change requests (newest first), reloaded on demand. Failing to load them leaves the list empty. */
 export function useRequests(projectId: string | undefined): { requests: RequestView[]; reload: () => void; setRequests: (requests: RequestView[]) => void } {
@@ -223,9 +224,7 @@ export function ChangeRequestPanel({ request, work, current, onChanged, projectI
               ))}
             </select>
           </label>
-          <label>
-            Review date <input type="date" required value={reviewOn} onChange={(e) => setReviewOn(e.target.value)} />
-          </label>
+          <DateField label="Review date" required value={reviewOn} onChange={(e) => setReviewOn(e.target.value)} />
           <Button type="submit" variant="main" disabled={busy}>Accept</Button>
           <Button type="button" onClick={() => setMode(null)}>Cancel</Button>
         </form>

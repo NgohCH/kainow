@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api, type Department, type Finding, type Grant, type Membership, type Project } from '../api.ts';
-import { dateInWords, formatWhen } from '../format.ts';
+import { formatWhen } from '../format.ts';
 import { type FolderChoice, MOVING_FILES, type TransferView, transferConfirmText } from '../outputs.ts';
 import { GRANT_MEANING, type GrantKind, handoverHint, sentExpiry, accessLabel, canManageGrants, grantStateLabel, roleLabel } from '../projects.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
@@ -10,9 +10,9 @@ import { PersonName } from '../ui/PersonName.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { Box } from '../ui/Box.tsx';
-import { Field } from '../ui/Field.tsx';
 import { dayLabel } from '../dashboard.ts';
 import { Empty } from '../ui/Empty.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 export type Act = (work: () => Promise<unknown>, done: string | ((result: unknown) => string)) => Promise<boolean>;
 
@@ -398,8 +398,8 @@ function GrantRequestForm({ project, act, onDone }: { project: Project; act: Act
               <option value="oversight">Oversight</option>
             </select>
           </label>
-          <Field label="Starts on" hint={dateInWords(startsOn) || undefined}><input type="date" required value={startsOn} onChange={(e) => setStartsOn(e.target.value)} /></Field>
-          <Field label="Ends on" hint={dateInWords(expiresOn) || undefined}><input type="date" required value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} /></Field>
+          <DateField label="Starts on" required value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
+          <DateField label="Ends on" required value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
         </div>
         <label>
           Purpose
@@ -495,7 +495,7 @@ function GrantActions({ g, act }: { g: Grant; act: Act }) {
             if (await post('extend', { expiresOn: date }, 'Extended.')) setMode('none');
           }}
         >
-          <Field label="New end" hint={dateInWords(date) || undefined}><input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <DateField label="New end" required value={date} onChange={(e) => setDate(e.target.value)} />
           <Button variant="main" type="submit">Save</Button>
           <Button type="button" onClick={() => setMode('none')}>Cancel</Button>
         </form>

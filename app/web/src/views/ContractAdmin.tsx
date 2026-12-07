@@ -384,7 +384,7 @@ export function ContractAdmin() {
       <section aria-labelledby="ca-groups" className="stack">
         <h2 id="ca-groups">Groups</h2>
         <p className="hint">A person's right is the strongest one any of their groups gives for a category. You see no contract yourself unless your own groups give you a right.</p>
-        {data.groups.length === 0 && <p className="meta">No groups yet.</p>}
+        {data.groups.length === 0 && <Empty>No groups yet.</Empty>}
         {data.groups.map((g) => (
           <GroupBox key={g.id} g={g} cats={data.categories} people={people} open={open} setOpen={setOpen} done={done} />
         ))}

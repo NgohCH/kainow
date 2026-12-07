@@ -11,6 +11,8 @@ import { CUSTODIAN_HELP, type RecoveryCustodian as Custodian, custodianError } f
 import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -64,7 +66,7 @@ export function OrganisationName({ current, onSaved, bare = false }: { current: 
         </label>
         <Button type="submit" variant="main">Save name</Button>
       </form>
-      {saved && <p role="status" className="meta">Name saved.</p>}
+      <StatusRegion>{saved && <Notice tone="success" live={false}>Name saved.</Notice>}</StatusRegion>
       {error && <Notice tone="error">{error}</Notice>}
     </Wrap>
   );
@@ -123,7 +125,7 @@ export function LogoUploads({ profile, onChanged, bare = false }: { profile: Pro
                 ))}
               </ul>
             ) : (
-              <p className="meta">No {label.toLowerCase()} yet.</p>
+              <Empty>No {label.toLowerCase()} yet.</Empty>
             )}
             <label>
               {logo ? `Replace the ${label.toLowerCase()}` : `Add a ${label.toLowerCase()}`}{' '}
@@ -204,7 +206,7 @@ export function RecoveryCustodian({ bare = false, onSaved }: { bare?: boolean; o
         </label>
         <Button type="submit" variant="main" disabled={busy || !current}>Save custodian</Button>
       </form>
-      {saved && <p role="status" className="meta">Recovery custodian saved.</p>}
+      <StatusRegion>{saved && <Notice tone="success" live={false}>Recovery custodian saved.</Notice>}</StatusRegion>
       {error && <Notice tone="error">{error}</Notice>}
     </Wrap>
   );

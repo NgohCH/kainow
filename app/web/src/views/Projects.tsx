@@ -21,12 +21,12 @@ import { projectMeaning } from '../ui/meanings.ts';
 import { attentionLine, stateTiles } from '../ui/projectCards.ts';
 import { projectsChanged } from '../ui/menu.ts';
 import { foldSubProjects } from '../ui/parentGrid.ts';
-import { dateInWords, plural } from '../format.ts';
+import { plural } from '../format.ts';
 import type { StageTemplate } from '../ui/stages.ts';
 import { StageList } from './StageTemplates.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
-import { Field } from '../ui/Field.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const STATES: ProjectStatus[] = ['draft', 'planned', 'active', 'deferred', 'closed'];
 
@@ -488,7 +488,7 @@ function NewProject({ onCreated }: { onCreated: (p: Project) => void }) {
             <NewProjectLessons typeId={templateId} typeName={chosen?.name} />
           </div>
         )}
-        <Field label="Planned end (optional)" hint={dateInWords(plannedEnd) || undefined}><input type="date" value={plannedEnd} onChange={(e) => setPlannedEnd(e.target.value)} /></Field>
+        <DateField label="Planned end (optional)" value={plannedEnd} onChange={(e) => setPlannedEnd(e.target.value)} />
         <div>
           <label className="check">
             <input type="checkbox" checked={isParent} onChange={(e) => setIsParent(e.target.checked)} /> Parent of sub-projects
