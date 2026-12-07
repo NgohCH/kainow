@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { THEME_TOKENS } from '../prefs.ts';
 import { contrastRatio } from './colour.ts';
 import { MEANINGS, type Meaning } from './meanings.ts';
-import { NOTICE_SYMBOL, buttonClass, countWords, fieldDescribedBy, noticeRole, type NoticeTone } from './parts.ts';
+import { NOTICE_SYMBOL, buttonClass, countWords, factsWithValues, fieldDescribedBy, noticeRole, type NoticeTone } from './parts.ts';
 
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 
@@ -91,4 +91,39 @@ test('fieldDescribedBy lists hint, error, then the control own ids', () => {
   assert.equal(fieldDescribedBy('f', { hint: true }), 'f-hint');
   assert.equal(fieldDescribedBy('f', { hint: true, error: true }), 'f-hint f-error');
   assert.equal(fieldDescribedBy('f', { error: true, existing: 'x' }), 'f-error x');
+});
+
+test('factsWithValues drops empty values and keeps the order', () => {
+  const facts = [{ term: 'A', value: 'x' }, { term: 'B', value: null }, { term: 'C', value: undefined }, { term: 'D', value: '' }, { term: 'E', value: 0 }, { term: 'F', value: 'y' }];
+  assert.deepEqual(factsWithValues(facts).map((f) => f.term), ['A', 'E', 'F']);
+});
+
+/** The declarations of the rule for `selector` inside the @media block that starts with `header`. */
+function mediaRule(header: string, selector: string): Record<string, string> {
+  const start = css.indexOf(header);
+  assert.ok(start >= 0, `styles.css has ${header}`);
+  const esc = selector.replace(/[.*+?^${}()|[\]\\>]/g, '\\$&');
+  const m = new RegExp(`${esc}\\s*\\{([^}]*)\\}`).exec(css.slice(start, start + 600));
+  assert.ok(m, `${header} has a rule for ${selector}`);
+  return Object.fromEntries(m[1].split(';').filter((d) => d.includes(':')).map((d) => [d.slice(0, d.indexOf(':')).trim(), d.slice(d.indexOf(':') + 1).trim()]));
+}
+
+test('the detail layout is a main column and a 20rem panel, the panel first below 900px', () => {
+  assert.match(rule('.detail-layout')['grid-template-columns'], /20rem/);
+  assert.equal(rule('.detail-layout').gap, 'var(--space-6)');
+  assert.equal(mediaRule('@media (max-width: 899px) { .detail-layout', '.facts-panel').order, '-1');
+  assert.equal(rule('.facts-panel').background, 'var(--well)');
+});
+
+test('tile rows and box grids stretch to equal height', () => {
+  assert.equal(rule('.tile-row')['grid-template-columns'], 'repeat(auto-fit, minmax(11rem, 1fr))');
+  assert.equal(rule('.tile-row')['grid-auto-rows'], '1fr');
+  assert.equal(rule('.box-grid')['grid-template-columns'], 'repeat(auto-fit, minmax(16rem, 1fr))');
+  assert.equal(rule('.box-grid')['align-items'], 'stretch');
+  assert.equal(rule('.box-grid > .box').height, '100%');
+});
+
+test('.panel is an alias of .box until Task 15', () => {
+  assert.ok(/(?:^|\n)\.box, \.panel \{/.test(css));
+  assert.doesNotMatch(css, /(?:^|\n)\.panel \{/);
 });

@@ -29,3 +29,8 @@ export function fieldDescribedBy(baseId: string, parts: { hint?: boolean; error?
   const ids = [parts.hint ? `${baseId}-hint` : '', parts.error ? `${baseId}-error` : '', parts.existing ?? ''].filter(Boolean).join(' ');
   return ids || undefined;
 }
+
+/** The facts of a panel that have something to show: drops values that are null, undefined or ''. */
+export function factsWithValues<T extends { value: unknown }>(facts: T[]): T[] {
+  return facts.filter((f) => f.value !== null && f.value !== undefined && f.value !== '');
+}

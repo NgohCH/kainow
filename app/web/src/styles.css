@@ -371,7 +371,6 @@ a.spend { color: var(--accent-deep); text-decoration: underline; }
 .hint { color: var(--muted); font-size: var(--text-small); display: block; margin-top: 0.25rem; font-weight: 400; }
 .error { color: var(--rust); font-weight: 500; }
 .stack { display: grid; gap: 1rem; }
-.panel { background: var(--surface); border: 1px solid var(--rule); padding: 1rem 1.25rem; margin: 1rem 0; border-radius: 6px; }
 
 /* Forms and buttons */
 label { display: grid; gap: 0.35rem; font-weight: 500; }
@@ -941,10 +940,27 @@ details > summary { cursor: pointer; font-weight: 600; }
 .status-label.filled { background: var(--mc); color: var(--surface); }
 .status-symbol { font-size: 0.95em; }
 
-.box { background: var(--surface); border: 1px solid var(--muted-wash); border-radius: 6px; padding: 0.9rem 1.1rem; margin: 0 0 1rem; }
-.box.edge-left, .stat-tile.edge-left, .attention-group.edge-left, .setting-box.edge-left { border-left: 5px solid var(--mc); }
-.box.edge-top, .stat-tile.edge-top { border-top: 5px solid var(--mc); }
-.box-title { margin: 0 0 0.5rem; }
+/* .panel is an alias of .box until Task 15 moves its users to Box. */
+.box, .panel { background: var(--surface); border: var(--border) solid var(--muted-wash); border-radius: var(--radius-box); padding: var(--space-3) var(--space-4); margin: 0 0 var(--space-4); }
+.box.edge-left, .stat-tile.edge-left, .attention-group.edge-left, .setting-box.edge-left { border-left: var(--edge) solid var(--mc); }
+.box.edge-top, .stat-tile.edge-top { border-top: var(--edge) solid var(--mc); }
+.box-title { margin: 0 0 var(--space-2); }
+.box-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-2); }
+.box-head .box-title { margin: 0; }
+
+/* Detail pages: a main column and a facts panel. */
+.detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: var(--space-6); align-items: start; }
+.detail-main { min-width: 0; }
+.facts-panel { background: var(--well); border: var(--border) solid var(--muted-wash); border-radius: var(--radius-box); padding: var(--space-3) var(--space-4); min-width: 0; }
+.facts-panel .facts { margin: 0 0 var(--space-3); grid-template-columns: minmax(0, max-content) minmax(0, 1fr); }
+.facts-panel > :last-child { margin-bottom: 0; }
+@media (max-width: 899px) { .detail-layout { grid-template-columns: minmax(0, 1fr); } .facts-panel { order: -1; } }
+
+/* Tile rows and box grids: every item in a row is as tall as the tallest. */
+.tile-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); grid-auto-rows: 1fr; gap: var(--space-3); margin: 0 0 var(--space-4); }
+@media (max-width: 479px) { .tile-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.box-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); align-items: stretch; gap: var(--space-4); margin: 0 0 var(--space-4); }
+.box-grid > .box { height: 100%; margin: 0; }
 
 .stat-tile { display: flex; flex-direction: column; gap: 0.15rem; background: var(--surface); border: 1px solid var(--muted-wash); border-radius: 6px; padding: 0.7rem 1rem; color: var(--ink); text-decoration: none; }
 a.stat-tile.linked:hover { border-color: var(--accent); }
@@ -1209,7 +1225,6 @@ button.stat-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow:
 .change-request .data-table td { white-space: pre-line; overflow-wrap: anywhere; }
 
 /* The remaining screens (Task 19, spec 7.10). Panels read as boxes. */
-.panel { border-color: var(--muted-wash); padding: 0.9rem 1.1rem; }
 .panel > h2:first-child, .panel > h3:first-child { font-family: var(--serif); font-size: 18px; }
 .confirm-panel { border-left: 5px solid var(--m-review); }
 
