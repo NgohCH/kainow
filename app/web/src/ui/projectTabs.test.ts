@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseProjectHash, projectTabs, projectViewFor, tabForHash, type ProjectTabsContext } from './projectTabs.ts';
+import { MAIN_TAB_KEYS, PARENT_MAIN_TAB_KEYS, moreBadge, moreLabel, parseProjectHash, projectTabs, projectViewFor, splitTabs, tabForHash, type ProjectTabsContext } from './projectTabs.ts';
 
 const member: ProjectTabsContext = {
   roles: ['member'],
@@ -19,20 +19,20 @@ const texts = (ctx: ProjectTabsContext) => projectTabs(ctx).map((t) => t.text);
 
 test('a Member with content access gets the tabs of spec 6.3 in order, without the AI or Assist review tabs', () => {
   assert.deepEqual(texts(member), [
-    'Overview', 'Discussion', 'Notes', 'Proposals', 'Work', 'Timeline', 'Resources', 'Outputs', 'People', 'Settings', 'Drafts', 'Feedback',
+    'Overview', 'Discussion', 'Notes', 'Proposals', 'Work', 'Timeline', 'Resources', 'Outputs', 'People', 'Settings', 'Drafts', 'Feedback', 'History',
   ]);
   assert.deepEqual(keys(member), [
-    'overview', 'discussion', 'notes', 'proposals', 'work', 'timeline', 'resources', 'outputs', 'people', 'settings', 'drafts', 'feedback',
+    'overview', 'discussion', 'notes', 'proposals', 'work', 'timeline', 'resources', 'outputs', 'people', 'settings', 'drafts', 'feedback', 'history',
   ]);
 });
 
 test('a summary-only viewer gets no content tabs (the contentAllowed rule of today)', () => {
-  assert.deepEqual(keys({ ...member, roles: [], contentAllowed: false }), ['overview', 'resources', 'people', 'settings']);
+  assert.deepEqual(keys({ ...member, roles: [], contentAllowed: false }), ['overview', 'resources', 'people', 'settings', 'history']);
 });
 
 test('a Project Manager also gets AI and Assist review; Deleted items only with inspectDeleted', () => {
   const pm = { ...member, roles: ['pm'], mayViewAi: true };
-  assert.deepEqual(keys(pm).slice(10), ['ai', 'drafts', 'review', 'feedback']);
+  assert.deepEqual(keys(pm).slice(10), ['ai', 'drafts', 'review', 'feedback', 'history']);
   assert.equal(projectTabs(pm).find((t) => t.key === 'review')?.text, 'Assist review');
   assert.ok(keys({ ...pm, inspectDeleted: true }).includes('deleted'));
   assert.ok(!keys(pm).includes('deleted'));
@@ -40,7 +40,7 @@ test('a Project Manager also gets AI and Assist review; Deleted items only with 
   assert.ok(keys({ ...member, roles: ['owner'] }).includes('review'));
   assert.ok(keys({ ...member, roles: ['deputy_pm'] }).includes('review'));
   // Assist review is content: not for a summary-only Administrator.
-  assert.deepEqual(keys({ ...member, roles: [], isAdmin: true, contentAllowed: false, mayViewAi: true }), ['overview', 'resources', 'people', 'settings', 'ai']);
+  assert.deepEqual(keys({ ...member, roles: [], isAdmin: true, contentAllowed: false, mayViewAi: true }), ['overview', 'resources', 'people', 'settings', 'ai', 'history']);
 });
 
 test('Closing shows only while closingNeeded, Deadline review only while deadlineReview', () => {
@@ -77,7 +77,7 @@ test('tabForHash: old addresses keep their place', () => {
 
 test('a parent of sub-projects has its own tabs: the seven of the design, then People and Outputs (D144)', () => {
   const leader = { ...member, roles: ['pm'], isParent: true };
-  assert.deepEqual(texts(leader), ['Overview', 'Grid', 'Sub-projects', 'Shared items', 'Announcements', 'Timeline', 'Settings', 'People', 'Outputs']);
+  assert.deepEqual(texts(leader), ['Overview', 'Grid', 'Sub-projects', 'Shared items', 'Announcements', 'Timeline', 'People', 'Settings', 'Outputs', 'History']);
   assert.deepEqual(keys(leader).slice(0, 5), ['overview', 'grid', 'sub-projects', 'shared-items', 'announcements']);
   // The lifecycle tabs still come when they call for action.
   assert.deepEqual(keys({ ...leader, closingNeeded: true }).slice(-1), ['closing']);
@@ -116,4 +116,59 @@ test('on a parent a run keeps its review view under the Shared items tab; the ol
   assert.equal(projectViewFor('notes', id, false), 'proposals');
   assert.equal(projectViewFor('notes', undefined, false), 'notes');
   assert.equal(projectViewFor('discussion', undefined, false), 'discussion');
+});
+
+const everything: ProjectTabsContext = { ...member, roles: ['pm'], mayViewAi: true, inspectDeleted: true, closingNeeded: true };
+const split = (ctx: ProjectTabsContext) => splitTabs(projectTabs(ctx), ctx.isParent === true);
+const k = (tabs: { key: string }[]) => tabs.map((t) => t.key);
+
+test('History is a tab for everyone who may open the Overview, on ordinary projects and parents', () => {
+  assert.ok(keys({ ...member, roles: [], contentAllowed: false }).includes('history'));
+  assert.equal(keys(member).at(-1), 'history');
+  assert.deepEqual(keys({ ...member, isParent: true, roles: ['pm'] }).slice(-2), ['outputs', 'history']);
+  assert.ok(!keys({ ...member, roles: [], contentAllowed: false, isParent: true, childMember: true }).includes('history'));
+});
+
+test('an ordinary project with every tab: the main eight, the rest under More', () => {
+  const { main, more } = split(everything);
+  assert.deepEqual(k(main), [...MAIN_TAB_KEYS]);
+  assert.deepEqual(k(more), ['resources', 'outputs', 'ai', 'drafts', 'review', 'feedback', 'history', 'deleted', 'closing']);
+});
+
+test('a person without content access: Overview, People, Settings; Resources and History under More', () => {
+  const { main, more } = split({ ...member, roles: [], contentAllowed: false });
+  assert.deepEqual(k(main), ['overview', 'people', 'settings']);
+  assert.deepEqual(k(more), ['resources', 'history']);
+});
+
+test('a parent: its own main eight', () => {
+  const { main, more } = split({ ...everything, isParent: true });
+  assert.deepEqual(k(main), [...PARENT_MAIN_TAB_KEYS]);
+  assert.deepEqual(k(more), ['outputs', 'history', 'ai', 'deleted', 'closing']);
+});
+
+test('an external partner keeps the two tabs and More is empty', () => {
+  const { main, more } = split({ ...member, roles: [], contentAllowed: false, isParent: true, childMember: true });
+  assert.deepEqual(k(main), ['announcements', 'shared-items']);
+  assert.deepEqual(more, []);
+});
+
+test('moreBadge sums the counts and takes the first badge meaning', () => {
+  assert.equal(moreBadge(split(everything).more), undefined);
+  const more = split({ ...everything, deadlineReview: true, deadlineTasks: 3 }).more;
+  assert.deepEqual(moreBadge(more), { count: 3, meaning: 'review' });
+  assert.deepEqual(moreBadge([{ key: 'a', text: 'A', badge: { count: 2, meaning: 'review' } }, { key: 'b', text: 'B', badge: { count: 1, meaning: 'overdue' } }]), { count: 3, meaning: 'review' });
+});
+
+test('moreLabel names the open tab when it is under More', () => {
+  const { more } = split(everything);
+  assert.equal(moreLabel(more, 'outputs'), 'More: Outputs');
+  assert.equal(moreLabel(more, 'overview'), 'More');
+  assert.equal(moreLabel(split({ ...everything, deadlineReview: true }).more, 'deadline-review'), 'More: Deadline review');
+});
+
+test('the History address opens the History tab', () => {
+  const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  assert.deepEqual(parseProjectHash(`#/projects/${id}/history`), { projectId: id, tab: 'history', itemId: undefined });
+  assert.equal(tabForHash('history'), 'history');
 });

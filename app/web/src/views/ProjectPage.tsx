@@ -1,6 +1,6 @@
 import { Fragment, type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, type ChildMemberParent, type InvitationRow, type Membership, type Project, isChildMemberView } from '../api.ts';
-import { formatWhen, plural } from '../format.ts';
+import { plural } from '../format.ts';
 import {
   type ClosureOutcome,
   type ProjectRole,
@@ -33,12 +33,11 @@ import { projectsChanged } from '../ui/menu.ts';
 import { Box } from '../ui/Box.tsx';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StackedBar } from '../ui/StackedBar.tsx';
-import { STOPPED_LABEL } from '../ui/graphics.ts';
 import { StageFlow } from '../ui/StageFlow.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { projectMeaning } from '../ui/meanings.ts';
-import { projectTabs, projectViewFor, tabForHash } from '../ui/projectTabs.ts';
+import { projectTabs, projectViewFor, splitTabs, tabForHash } from '../ui/projectTabs.ts';
 import { ProjectProposals } from './ProjectProposals.tsx';
 import { Review } from './Review.tsx';
 import { ProjectApprovals } from './ApprovalSettings.tsx';
@@ -66,7 +65,7 @@ import { ProjectFigures, type DashboardState, useProjectDashboard } from './Proj
 import { Timeline } from './Timeline.tsx';
 import type { Prefs } from '../prefs.ts';
 import { DeletionDelegationPanel } from './DeleteRestore.tsx';
-import { DeletionsList, ProjectEventsList } from './HistoryList.tsx';
+import { ProjectHistory } from './ProjectHistory.tsx';
 import { LessonsSection } from './Lessons.tsx';
 import { ProjectContract } from './ProjectContract.tsx';
 import type { ProposalPrefill } from '../contracts.ts';
@@ -85,7 +84,7 @@ import { rolesFor, secondCheckText, type PersonMark } from '../person.ts';
 import { OutsideInviteNotice, useAddressCheck } from '../ui/OutsideInviteNotice.tsx';
 
 /** What the address shows: a tab's key (`resources/report` sits under Resources), `run`, one run's review under Proposals, or `task`, one task's page under Work. */
-export type ProjectView = 'overview' | 'grid' | 'sub-projects' | 'shared-items' | 'announcements' | 'resources' | 'resources/report' | 'people' | 'discussion' | 'notes' | 'proposals' | 'work' | 'drafts' | 'review' | 'settings' | 'ai' | 'feedback' | 'closing' | 'deadline-review' | 'deleted' | 'timeline' | 'outputs' | 'run' | 'task';
+export type ProjectView = 'overview' | 'grid' | 'sub-projects' | 'shared-items' | 'announcements' | 'resources' | 'resources/report' | 'people' | 'discussion' | 'notes' | 'proposals' | 'work' | 'drafts' | 'review' | 'settings' | 'ai' | 'feedback' | 'closing' | 'deadline-review' | 'deleted' | 'history' | 'timeline' | 'outputs' | 'run' | 'task';
 
 /** What the binder tabs' badges and lifecycle tabs need. */
 interface TabCounts { waiting: number; overdue: number; mayPrepare: boolean; deadlineTasks: number }
@@ -218,6 +217,8 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
   ];
   const open = ['draft', 'planned', 'active'].includes(project.status);
   const base = `#/projects/${project.id}`;
+  const { main, more } = splitTabs(tabs, isParent);
+  const tabLink = (t: (typeof tabs)[number]) => ({ ...t, href: t.key === 'overview' ? base : `${base}/${t.key}` });
   const copiedWait = copiedDraftWait(project, roles.length, counts.waiting);
   // Notes are imported straight away by the managing roles; a Member submits them for one of those to publish.
   const canAddNotes = roles.some((r) => r !== 'member') && open && !isParent;
@@ -310,7 +311,8 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
       <BinderTabs
         label="Project"
         current={current}
-        tabs={tabs.map((t) => ({ ...t, href: t.key === 'overview' ? base : `${base}/${t.key}` }))}
+        tabs={main.map(tabLink)}
+        more={more.map(tabLink)}
       />
       {asking && contentAllowed && (
         <AskPanel
@@ -374,6 +376,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
       {view === 'deleted' && project.inspectDeleted && <DeletedItemsList projectId={project.id} />}
       {view === 'resources' && <Resources projectId={project.id} roles={roles} status={project.status} />}
       {view === 'resources/report' && <ResourcesReport projectId={project.id} />}
+      {view === 'history' && <ProjectHistory project={project} />}
       {view === 'closing' && <Closing project={project} act={act} />}
       {view === 'deadline-review' && <DeadlineReview project={project} />}
       {view === 'people' && <People project={project} act={act} />}
@@ -680,38 +683,7 @@ function Overview({ project, act, contentAllowed, onPropose }: { project: Projec
       <ArchivePanel project={project} act={act} />
       <DepartmentMove project={project} act={act} />
 
-      <section aria-labelledby="history-heading" className="box">
-        <h2 id="history-heading" className="box-title">History</h2>
-        <h3>Stages</h3>
-        <ul className="plain">
-          {project.stagePeriods.map((s, i) => (
-            <li key={i}>
-              {s.stage}
-              {s.substage ? `: ${s.substage}` : ''} — from {formatWhen(s.startedAt)}
-              {s.endedAt ? ` to ${formatWhen(s.endedAt)}` : ' (current)'}
-              {s.stopped ? ` (${STOPPED_LABEL[s.stopped].toLowerCase()})` : ''}
-              {s.reason ? ` — ${s.reason}` : ''}
-            </li>
-          ))}
-        </ul>
-        <ProjectEventsList projectId={project.id} />
-        <DeletionsList projectId={project.id} />
-        <h3>Status changes</h3>
-        {project.transitions.length === 0 ? (
-          <p className="meta">None yet. The project was created as a Draft.</p>
-        ) : (
-          <ul className="plain">
-            {project.transitions.map((t, i) => (
-              <li key={i}>
-                {formatWhen(t.at)}: {STATUS_LABEL[t.from]} → {STATUS_LABEL[t.to]}
-                {t.fastTrack ? ' (fast track)' : ''}
-                {t.outcome ? `, ${OUTCOME_LABEL[t.outcome]}` : ''} by {t.actor}
-                {t.reason ? ` — ${t.reason}` : ''}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <ProjectHistory project={project} />
     </>
   );
 }

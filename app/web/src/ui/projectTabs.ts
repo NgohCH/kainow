@@ -50,9 +50,10 @@ function parentTabs(ctx: ProjectTabsContext): ProjectTab[] {
     c && { key: 'shared-items', text: 'Shared items', ...badge(ctx.waiting, 'review') },
     c && { key: 'announcements', text: 'Announcements' },
     c && { key: 'timeline', text: 'Timeline' },
-    { key: 'settings', text: 'Settings' },
     { key: 'people', text: 'People' },
+    { key: 'settings', text: 'Settings' },
     c && { key: 'outputs', text: 'Outputs' },
+    { key: 'history', text: 'History' },
     ctx.mayViewAi && { key: 'ai', text: 'AI' },
     ctx.inspectDeleted && { key: 'deleted', text: 'Deleted items' },
     ctx.closingNeeded && { key: 'closing', text: 'Closing' },
@@ -78,12 +79,15 @@ export function projectTabs(ctx: ProjectTabsContext): ProjectTab[] {
     c && { key: 'drafts', text: 'Drafts' },
     c && (mayReviewAnswers(ctx.roles) || mayReviewSummaries(ctx.roles)) && { key: 'review', text: 'Assist review' },
     c && { key: 'feedback', text: 'Feedback' },
+    { key: 'history', text: 'History' },
     ctx.inspectDeleted && { key: 'deleted', text: 'Deleted items' },
     ctx.closingNeeded && { key: 'closing', text: 'Closing' },
     ctx.deadlineReview && { key: 'deadline-review', text: 'Deadline review', ...badge(ctx.deadlineTasks ?? 0, 'review') },
   ];
   return tabs.filter((t): t is ProjectTab => t !== false);
 }
+
+export { MAIN_TAB_KEYS, PARENT_MAIN_TAB_KEYS, moreBadge, moreLabel, splitTabs } from './moreTabs.ts';
 
 /**
  * The tab marked current for an address segment: none is the Overview, the resources report belongs to Resources,
@@ -114,7 +118,7 @@ export function projectViewFor(tab: string, itemId: string | undefined, isParent
   return tab === 'notes' && itemId ? 'proposals' : tab;
 }
 
-const PROJECT_ADDRESS = /^#\/projects\/([0-9a-f-]{36})(?:\/(grid|sub-projects|shared-items|announcements|people|discussion|notes|proposals|work|drafts|review|settings|ai|feedback|closing|deadline-review|deleted|timeline|outputs|resources\/report|resources)(?:\/([0-9a-f-]{36}))?)?(?:\?[^#]*)?$/i;
+const PROJECT_ADDRESS = /^#\/projects\/([0-9a-f-]{36})(?:\/(grid|sub-projects|shared-items|announcements|people|discussion|notes|proposals|work|drafts|review|settings|ai|feedback|closing|deadline-review|deleted|history|timeline|outputs|resources\/report|resources)(?:\/([0-9a-f-]{36}))?)?(?:\?[^#]*)?$/i;
 const TASK_ADDRESS = /^#\/projects\/([0-9a-f-]{36})\/tasks\/([0-9a-f-]{36})$/i;
 
 /** What a project address shows: `tasks/<id>` is one task's page (`task`), `work/<id>` still the Work tab at that row. Null for any other address. */
