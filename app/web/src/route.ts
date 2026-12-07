@@ -80,6 +80,7 @@ export const KIND_WORDS: Record<NeedsYouKind, string> = {
   due_soon: 'items due soon',
   risk_review: 'risk reviews due',
   proposal: 'proposals to review',
+  role_request: 'Owner and Sponsor requests',
 };
 
 // ---- Projects ---------------------------------------------------------------------------------------------------------

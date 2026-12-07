@@ -66,6 +66,23 @@ Each step reads **Not done**, **Done** or **Skipped**, with who did it and when.
 
 The checklist also needs two things on the server that nobody ticks: the **protected key** installed, and api and worker running on their own **limited database account** (see [The database accounts](#the-database-accounts)). Until each holds, it is listed under **Also needed before the checklist closes**. The checklist closes by itself once everything needed is done; it is then a read-only record. A tick is taken back if its condition stops holding, for example if the second Administrator is disabled.
 
+## When a Project Manager asks for an Owner
+
+A Project Manager cannot invite an Owner or a Sponsor, so they can ask. Every request still waiting appears under **Needs you** on your Home page (in **Review and decisions**), in every Draft, Planned or Active project, whether or not you hold a role in it. The item names the project and the suggestion:
+
+> Appoint an Owner: suggested Jane Tan (jane@example.org)
+
+or "Appoint a Sponsor" when the Project Manager named nobody. A Sponsor request is also shown to the project's Owner.
+
+**What to do:** choose the item. It opens the project's **People** tab, where the box **Owner and Sponsor** shows the request, its suggestion and note. Choose **Invite them**, check the filled-in form and choose **Send invitation**. You may also ignore a suggestion and invite someone else. The ordinary rules apply: the email must be at an eligible domain, and the person must accept.
+
+- Once you have sent the invitation, the request reads "Invitation sent, waiting for them to accept" and leaves your Needs you.
+- When the person accepts, the request closes.
+- If they decline, or the invitation is withdrawn or expires, the request returns to your Needs you.
+- If the request is no longer wanted, the Project Manager withdraws it.
+
+See [Asking for an Owner or Sponsor](15-people-and-roles.md#asking-for-an-owner-or-sponsor). As an Administrator you never see the request form: you invite an Owner or Sponsor directly.
+
 ## The Settings hub
 
 ![The Settings hub: boxes grouped under Organisation and people, Work rules, Connections and Running Kainow](images/settings-hub.png)

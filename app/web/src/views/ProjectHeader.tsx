@@ -17,10 +17,12 @@ import { EscalationFlags } from './DigestSend.tsx';
  * `titleIsHeading` is false on a task page: the task's title is the page's h1 there, and the project's name is a link.
  */
 export function ProjectHeader({
-  project, base, showFacts, titleIsHeading, workHref, contentAllowed, isParent, leadsFromParent, notesLabel, asking, askButton, onAsk, onNotes,
+  project, base, titleRef, showFacts, titleIsHeading, workHref, contentAllowed, isParent, leadsFromParent, notesLabel, asking, askButton, onAsk, onNotes,
 }: {
   project: Project;
   base: string;
+  /** The project's name, focused when the setup guide leaves a notice for this page (D172). */
+  titleRef?: Ref<HTMLHeadingElement>;
   showFacts: boolean;
   titleIsHeading: boolean;
   /** On a task page: the Work tab's address. The breadcrumb then reads Projects › the project › Work, and the name line is plain text (the link is in the breadcrumb). */
@@ -49,7 +51,7 @@ export function ProjectHeader({
       <div className="page-header-row">
         <div className="project-title">
           {/* On a task page the name stays beside its state, so someone arriving from search sees which project the task is in. */}
-          {titleIsHeading ? <h1>{project.name}</h1> : <p className="t-page-sub">{workHref ? project.name : <a href={base}>{project.name}</a>}</p>}
+          {titleIsHeading ? <h1 ref={titleRef} tabIndex={-1}>{project.name}</h1> : <p className="t-page-sub">{workHref ? project.name : <a href={base}>{project.name}</a>}</p>}
           <StatusLabel meaning={projectMeaning(project.status)} word={STATUS_LABEL[project.status]} />
           {project.archived && <StatusLabel meaning="off" word="Archived" />}
         </div>

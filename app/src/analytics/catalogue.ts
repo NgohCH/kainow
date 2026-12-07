@@ -116,7 +116,10 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
     ['ops.update_gate_passed', 'The migrate step applied new migrations after a fresh pre-update backup and an approval (KAINOW_APPROVE_UPDATE or the updater); the levels and backup run id only.'],
   ]),
   ...audit('Projects', PERSON, 'project', [
-    ['project.created', 'A project was created as a draft (saying so when it is a parent of sub-projects, or a sub-project with its parent’s id).'],
+    ['project.created', 'A project was created as a draft (saying so when it is a parent of sub-projects, or a sub-project with its parent’s id, or that it was created through the setup guide: guided true).'],
+    ['project.role_request.raised', 'A Project Manager or Deputy asked for an Owner or Sponsor to be appointed.', ['role']],
+    ['project.role_request.withdrawn', 'A request for an Owner or Sponsor was withdrawn.', ['role']],
+    ['project.setup.closed', 'The Project Manager closed the project setup guide, by finishing it or by hiding it.', ['how']],
     ['project.duplicated', 'A project was used to make a new one (the new project’s id and the number of things copied only).'],
     ['project.edited', 'A project’s details were edited.'],
     ['project.stage', 'A project moved to another stage or substage.', ['stage']],

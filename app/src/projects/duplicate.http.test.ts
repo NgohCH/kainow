@@ -12,7 +12,7 @@ import { seedDepartment, seedProject, seedUser } from '../testing/projects';
 const ORIGINAL = 'Harbour survey 2026';
 /** Tables of a project that duplicating it never writes to. */
 const NEVER_COPIED: string[] = [
-  'contract_link_requests', 'contract_project_links', 'project_contract_changes', 'project_contract_settings',
+  'contract_link_requests', 'contract_project_links', 'project_contract_changes', 'project_contract_settings', 'project_role_requests',
   'access_grants', 'ai_answers', 'ai_assist_events', 'ai_connection_events', 'ai_connection_keys', 'ai_connections', 'ai_feedback',
   'ai_request_material', 'ai_requests', 'ai_spend_entries', 'analysis_runs', 'analysis_settings_changes', 'approvals', 'audience_events',
   'audience_members', 'audiences', 'budget_versions', 'change_batches', 'change_request_versions', 'change_requests', 'closure_delegations', 'closure_dispositions', 'lesson_events', 'lessons',

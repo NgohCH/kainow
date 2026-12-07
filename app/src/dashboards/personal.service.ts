@@ -25,10 +25,12 @@ import { type ProjectMeasures, loadProjectMeasures } from './measures';
 import { archivedAmong, groupBy, loadProjectContexts } from './project-contexts';
 import { shown } from './project-dashboard.service';
 import { importWaitingLabel } from '../imports/labels';
+import { requestLabel } from '../projects/role-requests';
+import { roleRequestStateSql } from '../projects/role-requests.service';
 
 export type NeedsYouKind =
   | 'approval' | 'minutes' | 'question' | 'copies' | 'deadline_review' | 'resources'
-  | 'overdue' | 'blocked' | 'due_soon' | 'risk_review' | 'proposal';
+  | 'overdue' | 'blocked' | 'due_soon' | 'risk_review' | 'proposal' | 'role_request';
 
 /**
  * How urgent each kind is, as the web groups them (web/src/ui/attention.ts KIND_GROUP): Overdue 0, Review and decisions 1,
@@ -41,6 +43,7 @@ export const URGENCY: Record<NeedsYouKind, 0 | 1 | 2 | 3> = {
   question: 1,
   deadline_review: 1,
   proposal: 1,
+  role_request: 1,
   blocked: 2,
   copies: 3,
   resources: 3,
@@ -182,7 +185,7 @@ export class PersonalDashboardService {
 
     // Candidates as `GET /projects` finds them (Active-dated memberships, held ones included, and current grants).
     const ids = await this.access.visibleProjectIds(user.id);
-    if (ids.length === 0) return empty;
+    if (ids.length === 0) return { ...empty, needsYou: await this.roleRequests(user, new Map(), now) };
     const contexts = await loadProjectContexts(this.pool, user, ids, today);
 
     // canReadContent as a plain boolean (its type guard would narrow the negative case to never).
@@ -239,7 +242,8 @@ export class PersonalDashboardService {
     }
     projects.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 
-    if (readableIds.length === 0) return { ...empty, projects };
+    const requestNeeds = await this.roleRequests(user, contexts, now);
+    if (readableIds.length === 0) return { ...empty, projects, needsYou: requestNeeds };
 
     // My tasks (§4.2): projects whose content the viewer may read today.
     const taskRows = (
@@ -313,6 +317,7 @@ export class PersonalDashboardService {
       ...taskNeeds,
       ...(await this.blocked(user, readable.map((c) => c.ctx))).map((r) => taskItem('blocked', r)),
       ...(await this.riskReviews(user, readableIds, soonEnds, nameOf)),
+      ...requestNeeds,
     ];
     // Grouped under the parent for those who read it; a sub-project's Member reads only their own sub-project, ungrouped.
     for (const item of needsYou) {
@@ -604,6 +609,36 @@ export class PersonalDashboardService {
         since: dayStart(r.reviewOn),
         link: recordLink(r.projectId, r.id),
       }));
+  }
+
+  /**
+   * Requests for an Owner or Sponsor that are still waiting (D172): every one, in any Draft, Planned or Active project, for an
+   * Enterprise Administrator; a Sponsor request of a project the viewer is the Owner of, for the Owner. One item per request.
+   */
+  private async roleRequests(user: AuthUser, contexts: Map<string, { ctx: ProjectContext }>, now: Date): Promise<NeedsYouItem[]> {
+    const isAdmin = user.role === 'enterprise_administrator';
+    const owned = [...contexts.values()].filter((c) => c.ctx.roles.includes('owner')).map((c) => c.ctx.project.id);
+    if (!isAdmin && owned.length === 0) return [];
+    const rows = (
+      await this.pool.query(
+        `SELECT * FROM (
+           SELECT r.id, r.project_id AS "projectId", p.name AS "projectName", r.role, r.suggested_name AS "suggestedName",
+                  r.suggested_email AS "suggestedEmail", r.created_at AS "createdAt", ${roleRequestStateSql('r', '$3')} AS state
+             FROM project_role_requests r JOIN projects p ON p.id = r.project_id
+            WHERE p.status IN ('draft', 'planned', 'active')
+              AND ($1::boolean OR (r.role = 'sponsor' AND r.project_id = ANY($2::uuid[])))
+         ) x WHERE x.state = 'waiting' ORDER BY x."createdAt", x.id`,
+        [isAdmin, owned, now],
+      )
+    ).rows as Array<{ id: string; projectId: string; projectName: string; role: 'owner' | 'sponsor'; suggestedName: string | null; suggestedEmail: string | null; createdAt: Date }>;
+    return rows.map((r) => ({
+      kind: 'role_request' as const,
+      projectId: r.projectId,
+      projectName: r.projectName,
+      label: requestLabel(r.role, r.suggestedName, r.suggestedEmail),
+      since: iso(r.createdAt),
+      link: `#/projects/${r.projectId}/people`,
+    }));
   }
 
   /** Needed lines past their needed-by date, as a count per project (PM or Deputy). */

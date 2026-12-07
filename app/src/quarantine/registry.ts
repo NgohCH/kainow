@@ -709,6 +709,9 @@ const TABLES: TableDef[] = [
   { table: 'contract_link_requests', project: `t.project_id ${P}`, text: ['reference', 'reason'] },
   { table: 'contract_project_links', project: `t.project_id ${P}`, text: ['unlink_reason'] },
   { table: 'project_contract_changes', project: `t.project_id ${P}`, text: ['reason'], json: ['previous', 'next'] },
+  // Setup guide (D172, 0063): a Project Manager's request that an Owner or Sponsor be appointed, with the person suggested
+  // and a note as typed.
+  { table: 'project_role_requests', project: `t.project_id ${P}`, text: ['suggested_name', 'suggested_email', 'note'] },
   // AI configuration (sub-project 6). Connections belong to a project; their events and the project limit events
   // carry reasons typed by a manager. The catalogue (ai_models, ai_model_events) is organisation-level: NO_USER_TEXT.
   { table: 'ai_connections', project: `t.project_id ${P}`, text: ['label'] },
@@ -1107,6 +1110,7 @@ export const NO_USER_TEXT: Readonly<Record<string, string>> = {
   'contract_link_requests.relation': ENUM,
   'contract_link_requests.status': ENUM,
   'lessons.kind': ENUM,
+  'project_role_requests.role': ENUM,
   'lessons.link_kind': ENUM,
   'lesson_events.kind': ENUM,
   'closure_dispositions.record_kind': ENUM,
@@ -1188,6 +1192,7 @@ export const NO_USER_TEXT: Readonly<Record<string, string>> = {
   'project_transitions.to_status': ENUM,
   'projects.closure_outcome': ENUM,
   'projects.status': ENUM,
+  'projects.setup_closed_how': ENUM,
   'quarantine_cases.detector_kinds': 'names of the credential detectors that matched, never the match',
   'quarantine_cases.item_kind': ENUM,
   'quarantine_cases.state': ENUM,
