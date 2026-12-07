@@ -411,6 +411,18 @@ export class OperationsService {
     return { database: 'up', migrationsCurrent, lastSweepAt, queues, monitor: await monitorView(this.pool, now) };
   }
 
+  /**
+   * What the setup guide (D173) needs from Operations: whether a backup ever succeeded, the backup status, and the disks'
+   * state, where a disk with no fresh reading makes it 'unknown' whatever the others say (the storage check is not running).
+   */
+  async setupSignals(now: Date = this.clock()): Promise<{ everSucceeded: boolean; backupStatus: BackupStatus; storageWorst: StorageLevel }> {
+    const settings = await loadOpsSettings(this.pool);
+    const [backup, storage] = await Promise.all([this.backupSummary(now), this.storage(now, settings)]);
+    const levels = storage.locations.map((l) => l.level);
+    const storageWorst = levels.includes('unknown') ? 'unknown' : levels.reduce<StorageLevel>((w, l) => (SEVERITY[l] > SEVERITY[w] ? l : w), 'normal');
+    return { everSucceeded: backup.lastSuccess !== null, backupStatus: backup.status, storageWorst };
+  }
+
   /** The banner: protective mode for everyone; backup and storage warnings for Enterprise Administrators only. */
   async banner(isAdmin: boolean): Promise<BannerView> {
     const p = await this.protective();

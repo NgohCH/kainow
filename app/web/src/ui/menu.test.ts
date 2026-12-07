@@ -42,7 +42,7 @@ test('currentMenuHref: settings pages mark Settings, project pages mark Projects
   assert.equal(currentMenuHref('#/ai/usage'), '#/settings');
   assert.equal(currentMenuHref('#/settings'), '#/settings');
   for (const g of SETTINGS_GROUPS) for (const i of g.items) {
-    const expected = i.href === '#/admin/operations' || i.href === '#/security/cases' ? i.href : '#/settings';
+    const expected = i.href === '#/admin/operations' || i.href === '#/security/cases' || i.href === '#/setup-guide' ? i.href : '#/settings';
     assert.equal(currentMenuHref(i.href), expected, i.href);
   }
   assert.equal(currentMenuHref(`#/projects/${ID}/work`), '#/projects');
@@ -204,4 +204,13 @@ test('Contracts shows in Organisation only when the register is on for the perso
   assert.equal(sideMenuGroups({ ...member, hasContracts: true, outside: true }).some((g) => g.heading === 'Organisation'), false);
   assert.equal(currentMenuHref('#/contracts?view=expiring'), '#/contracts');
   assert.equal(currentMenuHref('#/contracts/0190aaaa-0000-7000-8000-000000000001'), '#/contracts');
+});
+
+test('the Setup guide is in Administration while go-live is open', () => {
+  const admin = { isAdmin: true, hasGrant: false, maintainer: false, reviewer: false, reviewCount: 0 };
+  const admin2 = sideMenuGroups({ ...admin, setupGuide: true }).find((g) => g.heading === 'Administration');
+  assert.deepEqual(admin2?.items.map((i) => i.href), ['#/setup-guide', '#/settings', '#/admin/operations']);
+  assert.equal(sideMenuGroups({ ...admin, setupGuide: false }).find((g) => g.heading === 'Administration')?.items.some((i) => i.href === '#/setup-guide'), false);
+  assert.equal(sideMenuGroups({ ...admin, isAdmin: false, setupGuide: true }).some((g) => g.items.some((i) => i.href === '#/setup-guide')), false);
+  assert.equal(currentMenuHref('#/setup-guide'), '#/setup-guide');
 });
