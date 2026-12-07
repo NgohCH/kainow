@@ -1546,13 +1546,13 @@ button.chart-toggle[aria-pressed="true"] { font-weight: 700; }
 
 /* Shared parts (D174): Button, Notice, Empty, CountBadge, Field. Tokens only. */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: 40px; min-width: 24px; padding: 0 var(--space-4); font: 500 var(--text-body)/1.5 var(--sans); border: var(--border) solid var(--control-border); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); text-decoration: none; cursor: pointer; }
-.btn-main { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; }
+.btn-main { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); font-weight: 600; }
 .btn-plain { background: var(--surface); border-color: var(--control-border); color: var(--ink); }
 .btn-quiet { background: transparent; border-color: transparent; color: var(--accent-deep); text-decoration: underline; padding: 0 var(--space-2); }
 .btn-danger { background: transparent; border-color: var(--danger); color: var(--danger); }
-.btn-small { min-height: 28px; padding: 0 var(--space-2); font-size: var(--text-small); }
+.btn-small { min-height: 28px; padding: var(--space-1) var(--space-2); font-size: var(--text-small); }
 .btn:disabled, .btn[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
-a.btn-plain, a.btn-quiet { color: var(--accent-deep); }
+.btn-link { color: var(--accent-deep); }
 .notice { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: var(--border) solid var(--control-border); border-left: var(--edge) solid var(--muted); border-radius: var(--radius-box); background: var(--muted-wash); color: var(--ink); font: 400 var(--text-body)/1.5 var(--sans); }
 .notice-symbol { flex: none; font-weight: 600; }
 .notice-text { min-width: 0; }
@@ -1572,4 +1572,8 @@ a.btn-plain, a.btn-quiet { color: var(--accent-deep); }
 .field > label { font: 600 var(--text-sub)/1.4 var(--sans); }
 .field-hint { margin: 0; color: var(--muted); font: 400 var(--text-small)/1.45 var(--sans); }
 .field-error { margin: 0; color: var(--danger); font: 500 var(--text-small)/1.45 var(--sans); }
-.field label:has(> input[type='checkbox']), .field label:has(> input[type='radio']) { font: 400 var(--text-body)/1.5 var(--sans); }
+.field:has(> input[type='checkbox']) > label { font: 400 var(--text-body)/1.5 var(--sans); }
+.field:has(> input[type='radio']) > label { font: 400 var(--text-body)/1.5 var(--sans); }
+.field:has(> input[type='checkbox']), .field:has(> input[type='radio']) { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); }
+.field:has(> input[type='checkbox']) > input, .field:has(> input[type='radio']) > input { order: -1; }
+.field:has(> input[type='checkbox']) > .field-hint, .field:has(> input[type='radio']) > .field-hint, .field:has(> input[type='checkbox']) > .field-error, .field:has(> input[type='radio']) > .field-error { flex-basis: 100%; order: 1; }

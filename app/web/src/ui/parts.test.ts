@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { THEME_TOKENS } from '../prefs.ts';
+import { contrastRatio } from './colour.ts';
 import { MEANINGS, type Meaning } from './meanings.ts';
-import { NOTICE_SYMBOL, buttonClass, countWords, noticeRole, type NoticeTone } from './parts.ts';
+import { NOTICE_SYMBOL, buttonClass, countWords, fieldDescribedBy, noticeRole, type NoticeTone } from './parts.ts';
 
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 
@@ -55,4 +57,38 @@ test('stylesheet: notice edge, error colours, count badge and field use the toke
   assert.equal(rule('.notice-error').background, 'var(--danger-wash)');
   assert.equal(rule('.count-badge')['border-radius'], 'var(--radius-round)');
   assert.match(rule('.count-badge').font, /--text-tiny/);
+});
+
+test('stylesheet: main button text is the accent contrast, small padding is 4 by 8, links use the deep accent', () => {
+  assert.equal(rule('.btn-main').color, 'var(--accent-contrast)');
+  assert.equal(rule('.btn-small').padding, 'var(--space-1) var(--space-2)');
+  assert.equal(rule('.btn-link').color, 'var(--accent-deep)');
+});
+
+test('stylesheet: tick-box and radio labels in a Field are 16px, weight 400', () => {
+  for (const t of ['checkbox', 'radio']) {
+    assert.match(rule(`.field:has(> input[type='${t}']) > label`).font, /^400 var\(--text-body\)/);
+  }
+});
+
+test('notice and field-error colours reach 4.5:1 in Light and Dark', () => {
+  const tones: [string, Meaning][] = [['info', 'planned'], ['success', 'ok'], ['warning', 'attention']];
+  for (const theme of ['light', 'dark'] as const) {
+    const t = THEME_TOKENS[theme];
+    for (const [tone, m] of tones) {
+      const wash = MEANINGS[m].wash[theme];
+      assert.ok(contrastRatio(MEANINGS[m].strong[theme], wash) >= 4.5, `${tone} symbol on its wash, ${theme}`);
+      assert.ok(contrastRatio(t.ink, wash) >= 4.5, `${tone} text on its wash, ${theme}`);
+    }
+    assert.ok(contrastRatio(t.danger, t.dangerWash) >= 4.5, `error symbol on its wash, ${theme}`);
+    assert.ok(contrastRatio(t.ink, t.dangerWash) >= 4.5, `error text on its wash, ${theme}`);
+    assert.ok(contrastRatio(t.danger, t.surface) >= 4.5, `field error on the surface, ${theme}`);
+  }
+});
+
+test('fieldDescribedBy lists hint, error, then the control own ids', () => {
+  assert.equal(fieldDescribedBy('f', {}), undefined);
+  assert.equal(fieldDescribedBy('f', { hint: true }), 'f-hint');
+  assert.equal(fieldDescribedBy('f', { hint: true, error: true }), 'f-hint f-error');
+  assert.equal(fieldDescribedBy('f', { error: true, existing: 'x' }), 'f-error x');
 });

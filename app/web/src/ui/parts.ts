@@ -23,3 +23,9 @@ export const NOTICE_SYMBOL: Record<NoticeTone, string> = { info: 'ℹ', success:
 export function countWords(count: number, meaning?: Meaning): string {
   return meaning ? `${count} ${MEANINGS[meaning].word.toLowerCase()}` : String(count);
 }
+
+/** The aria-describedby for a Field's control: hint, then error, then anything the control already had. */
+export function fieldDescribedBy(baseId: string, parts: { hint?: boolean; error?: boolean; existing?: string }): string | undefined {
+  const ids = [parts.hint ? `${baseId}-hint` : '', parts.error ? `${baseId}-error` : '', parts.existing ?? ''].filter(Boolean).join(' ');
+  return ids || undefined;
+}
