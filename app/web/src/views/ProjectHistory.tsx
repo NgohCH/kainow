@@ -1,46 +1,102 @@
-import { formatWhen } from '../format.ts';
-import type { Project } from '../api.ts';
-import { OUTCOME_LABEL, STATUS_LABEL } from '../projects.ts';
-import { STOPPED_LABEL } from '../ui/graphics.ts';
-import { DeletionsList, ProjectEventsList } from './HistoryList.tsx';
+import { useCallback, useEffect, useId, useState } from 'react';
+import { ApiError, api, type Project } from '../api.ts';
+import { formatDay, formatWhen } from '../format.ts';
+import { historyLineTitle, listDeletions, type HistoryLine } from '../history.ts';
+import { HISTORY_KINDS, type HistoryKind, type HistoryRow, type ProjectEvent, historyRows } from '../manage.ts';
+import { DataTable, type Column } from '../ui/DataTable.tsx';
+import { RestoreAction } from './DeleteRestore.tsx';
+
+/** What the table says when the chosen kind has no rows: the old History box's words where it had them. */
+const EMPTY: Record<HistoryKind | 'all', string> = {
+  all: 'None.',
+  Status: 'None yet. The project was created as a Draft.',
+  Stage: 'None.',
+  Deletion: 'Nothing has been deleted or restored.',
+  Import: 'None.',
+};
 
 /**
- * The project's History box: its stages, events, deletions and status changes. It is the History tab (spec 7.1);
- * the Overview still shows it too until the History tab takes it over (Task 8).
+ * The History tab (spec 7.2): the project's status changes, stages, deletions and restorations, and imports as one table,
+ * newest first, with a filter by kind. Deletions show their title and Restore only to whom the server sends them; someone
+ * who may not see deletions (a 404) sees the rest.
  */
 export function ProjectHistory({ project }: { project: Project }) {
+  const [deletions, setDeletions] = useState<HistoryLine[] | null>(null);
+  const [deletionsError, setDeletionsError] = useState<string | null>(null);
+  const [events, setEvents] = useState<ProjectEvent[]>([]);
+  const [kind, setKind] = useState<HistoryKind | 'all'>('all');
+  const filterId = useId();
+  const loadDeletions = useCallback(() => {
+    listDeletions(project.id).then(
+      (l) => {
+        setDeletions(l);
+        setDeletionsError(null);
+      },
+      (e) => {
+        setDeletions([]);
+        setDeletionsError(e instanceof ApiError && e.status === 404 ? null : e instanceof ApiError ? e.message : 'Could not load the deletions and restorations.');
+      },
+    );
+  }, [project.id]);
+  useEffect(loadDeletions, [loadDeletions]);
+  useEffect(() => {
+    let stale = false;
+    api.get<{ events: ProjectEvent[] }>(`/projects/${project.id}/history/events`).then((r) => !stale && setEvents(r.events), () => !stale && setEvents([]));
+    return () => {
+      stale = true;
+    };
+  }, [project.id]);
+
+  const rows = historyRows({ stages: project.stagePeriods, statusChanges: project.transitions, deletions: deletions ?? [], events });
+  const shown = kind === 'all' ? rows : rows.filter((r) => r.kind === kind);
+  const columns: Column<HistoryRow>[] = [
+    { key: 'when', header: 'When', sortValue: (r) => Date.parse(r.at), cell: (r) => formatWhen(r.at) },
+    { key: 'kind', header: 'Kind', sortValue: (r) => r.kind, cell: (r) => r.kind },
+    { key: 'what', header: 'What', wide: true, cell: (r) => <HistoryWhat row={r} onRestored={loadDeletions} /> },
+    { key: 'who', header: 'Who', sortValue: (r) => r.who.toLowerCase() || null, cell: (r) => r.who },
+    { key: 'details', header: 'Details', wide: true, cell: (r) => r.details },
+  ];
+
   return (
-    <section aria-labelledby="history-heading" className="box">
-      <h2 id="history-heading" className="box-title">History</h2>
-      <h3>Stages</h3>
-      <ul className="plain">
-        {project.stagePeriods.map((s, i) => (
-          <li key={i}>
-            {s.stage}
-            {s.substage ? `: ${s.substage}` : ''} — from {formatWhen(s.startedAt)}
-            {s.endedAt ? ` to ${formatWhen(s.endedAt)}` : ' (current)'}
-            {s.stopped ? ` (${STOPPED_LABEL[s.stopped].toLowerCase()})` : ''}
-            {s.reason ? ` — ${s.reason}` : ''}
-          </li>
-        ))}
-      </ul>
-      <ProjectEventsList projectId={project.id} />
-      <DeletionsList projectId={project.id} />
-      <h3>Status changes</h3>
-      {project.transitions.length === 0 ? (
-        <p className="meta">None yet. The project was created as a Draft.</p>
-      ) : (
-        <ul className="plain">
-          {project.transitions.map((t, i) => (
-            <li key={i}>
-              {formatWhen(t.at)}: {STATUS_LABEL[t.from]} → {STATUS_LABEL[t.to]}
-              {t.fastTrack ? ' (fast track)' : ''}
-              {t.outcome ? `, ${OUTCOME_LABEL[t.outcome]}` : ''} by {t.actor}
-              {t.reason ? ` — ${t.reason}` : ''}
-            </li>
-          ))}
-        </ul>
-      )}
+    <section aria-labelledby="history-heading">
+      <h2 id="history-heading" className="t-section">History</h2>
+      <div className="table-filters">
+        <label htmlFor={filterId}>
+          Kind
+          <select id={filterId} value={kind} onChange={(e) => setKind(e.target.value as HistoryKind | 'all')}>
+            <option value="all">All</option>
+            {HISTORY_KINDS.map((k) => (
+              <option key={k} value={k}>{k}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {deletionsError && <p role="alert" className="error">{deletionsError}</p>}
+      <DataTable caption="History" captionHidden columns={columns} rows={shown} rowKey={(r) => r.key} loading={deletions === null} empty={EMPTY[kind]} />
     </section>
+  );
+}
+
+/** A row's words; a deletion adds its title link and Restore when the server sends them. */
+function HistoryWhat({ row, onRestored }: { row: HistoryRow; onRestored: () => void }) {
+  const l = row.deletion;
+  const t = l ? historyLineTitle(l) : null;
+  return (
+    <>
+      {row.what}
+      {t && (
+        <>
+          {' — '}
+          <a href={t.href}>{t.title}</a>
+        </>
+      )}
+      {l?.restore && (
+        <>
+          {' '}
+          {/* A source goes to /sources/<id>/...; its kind here only picks the route and the wording. */}
+          <RestoreAction kind={l.restore.kind === 'source' ? (l.kind as 'note' | 'minutes' | 'summary') : l.restore.kind} id={l.restore.id} label={`the ${l.kind === 'minutes' ? 'minutes' : l.kind} deleted on ${formatDay(l.at)}`} onDone={() => onRestored()} />
+        </>
+      )}
+    </>
   );
 }
