@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { CountBadge } from './CountBadge.tsx';
-import { meaningVar } from './StatusLabel.tsx';
 import type { Meaning } from './meanings.ts';
 import { moreBadge, moreLabel } from './moreTabs.ts';
 
@@ -43,11 +42,7 @@ export function BinderTabs({ label, tabs, more = [], current }: { label: string;
           <li key={t.key} className="tab-slot">
             <a href={t.href} className={t.key === current ? 'tab open' : 'tab'} aria-current={t.key === current ? 'page' : undefined}>
               {t.text}
-              {t.badge && t.badge.count > 0 && (
-                <span className={`tab-badge m-${meaningVar(t.badge.meaning)}`}>
-                  {t.badge.count}<span className="visually-hidden"> need attention</span>
-                </span>
-              )}
+              {t.badge && t.badge.count > 0 && <>{' '}<CountBadge count={t.badge.count} meaning={t.badge.meaning} /></>}
             </a>
           </li>
         ))}
@@ -60,10 +55,12 @@ export function BinderTabs({ label, tabs, more = [], current }: { label: string;
               aria-expanded={open}
               aria-controls={listId}
               aria-current={inMore ? 'page' : undefined}
+              // Keeps focus where it is, so pressing More while a link has focus does not blur (and close) the list just before the click toggles it.
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => setOpen((v) => !v)}
             >
               {moreLabel(more, current)}
-              {badge && <CountBadge count={badge.count} meaning={badge.meaning} />}
+              {badge && <>{' '}<CountBadge count={badge.count} meaning={badge.meaning} /></>}
               <span className="tab-more-mark" aria-hidden="true">{open ? '▴' : '▾'}</span>
             </button>
           </li>

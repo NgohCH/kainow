@@ -1094,7 +1094,7 @@ a.tab:focus-visible { z-index: 2; }
 
 @media (forced-colors: active) {
   :is([data-tabs="boxes"] .binder-tabs, .tabs-boxes, [data-tabs="grey"] .binder-tabs, .tabs-grey) .tab.open { forced-color-adjust: none; background: Highlight; border-color: Highlight; color: HighlightText; outline-color: CanvasText; }
-  .tab .tab-badge { forced-color-adjust: none; background: Canvas; color: CanvasText; }
+  .tab .tab-badge, .tab .count-badge { forced-color-adjust: none; background: Canvas; color: CanvasText; }
 }
 
 /* A drawn example of each style beside its choice. */

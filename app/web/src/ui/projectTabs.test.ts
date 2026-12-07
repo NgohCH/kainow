@@ -144,7 +144,7 @@ test('a person without content access: Overview, People, Settings; Resources and
 test('a parent: its own main eight', () => {
   const { main, more } = split({ ...everything, isParent: true });
   assert.deepEqual(k(main), [...PARENT_MAIN_TAB_KEYS]);
-  assert.deepEqual(k(more), ['outputs', 'history', 'ai', 'deleted', 'closing']);
+  assert.deepEqual(k(more), ['outputs', 'ai', 'history', 'deleted', 'closing']);
 });
 
 test('an external partner keeps the two tabs and More is empty', () => {

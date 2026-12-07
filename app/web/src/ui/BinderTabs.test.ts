@@ -25,8 +25,16 @@ test('More is a closed disclosure button with a controlled list', () => {
   assert.ok(!out.includes('role="menu"'));
   assert.match(out, /<ul[^>]*class="tab-more-list"[^>]*hidden/);
   // The hidden tab's badge shows on More, with its words.
-  assert.match(out, /<button[^>]*>More<span class="count-badge/);
-  assert.ok(out.includes('3 '));
+  const name = /<button[^>]*>(.*?)<span class="tab-more-mark"/.exec(out)![1].replace(/<[^>]+>/g, '');
+  // Visible "3" (aria-hidden) plus the hidden words: the name reads "More 33 needs review" as text, so check the parts.
+  assert.equal(name, 'More 33 needs review');
+  assert.ok(out.includes('More <span class="count-badge'));
+});
+
+test('main-row tab badges use the one badge style, with words for a screen reader', () => {
+  const out = renderToStaticMarkup(h(BinderTabs, { label: 'Project', tabs: [{ key: 'work', href: '#/p/work', text: 'Work', badge: { count: 2, meaning: 'overdue' } }], current: 'work' }));
+  assert.ok(!out.includes('tab-badge'));
+  assert.match(out, /Work <span class="count-badge m-overdue"><span aria-hidden="true">2<\/span><span class="visually-hidden">2 overdue<\/span>/);
 });
 
 test('the label names the open tab when it is under More, and the button is marked current', () => {

@@ -53,8 +53,8 @@ function parentTabs(ctx: ProjectTabsContext): ProjectTab[] {
     { key: 'people', text: 'People' },
     { key: 'settings', text: 'Settings' },
     c && { key: 'outputs', text: 'Outputs' },
-    { key: 'history', text: 'History' },
     ctx.mayViewAi && { key: 'ai', text: 'AI' },
+    { key: 'history', text: 'History' },
     ctx.inspectDeleted && { key: 'deleted', text: 'Deleted items' },
     ctx.closingNeeded && { key: 'closing', text: 'Closing' },
   ];
