@@ -56,6 +56,15 @@ export function manageActions(input: ManageInput): ManageAction[] {
   return out;
 }
 
+/**
+ * Whether the Overview shows "X may close this project. Allowed by …": while the Project Manager may close it, to
+ * whoever the old "Closing and reviews" box showed to (the delegated PM, who may prepare the closure; anyone with
+ * flagged items or tasks needing a new due date; an Owner or Sponsor while the project can still close).
+ */
+export function showDelegationLine(input: { delegated: boolean; mayPrepare: boolean; markedTasks: number; flags: number; ownerOrSponsor: boolean; closable: boolean }): boolean {
+  return input.delegated && (input.mayPrepare || input.markedTasks > 0 || input.flags > 0 || (input.ownerOrSponsor && input.closable));
+}
+
 /** One line of the project's import history (`GET /projects/:id/history/events`). */
 export interface ProjectEvent { id: string; kind: string; at: string; detail: Record<string, unknown>; reason: string | null; actor: string | null }
 

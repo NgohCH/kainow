@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type ManageAction, historyRows, manageActions } from './manage.ts';
+import { type ManageAction, historyRows, manageActions, showDelegationLine } from './manage.ts';
 import { type ProjectRole, type ProjectStatus, transitionsFor } from './projects.ts';
 import type { HistoryLine } from './history.ts';
 
@@ -126,6 +126,23 @@ test('historyRows includes import lines when given, as Import', () => {
   assert.equal(rows[0].kind, 'Import');
   assert.equal(rows[0].who, 'Mei Lin');
   assert.match(rows[0].what, /imported/);
+});
+
+const line = { delegated: true, mayPrepare: false, markedTasks: 0, flags: 0, ownerOrSponsor: false, closable: true };
+test('the delegation line shows to the delegated PM, who may prepare the closure', () => {
+  assert.equal(showDelegationLine({ ...line, mayPrepare: true }), true);
+});
+test('the delegation line shows to a deputy who sees flags or tasks needing a new due date', () => {
+  assert.equal(showDelegationLine({ ...line, flags: 2 }), true);
+  assert.equal(showDelegationLine({ ...line, markedTasks: 1 }), true);
+});
+test('the delegation line shows to an Owner or Sponsor while the project can close, not after', () => {
+  assert.equal(showDelegationLine({ ...line, ownerOrSponsor: true }), true);
+  assert.equal(showDelegationLine({ ...line, ownerOrSponsor: true, closable: false }), false);
+});
+test('a plain Member, or no delegation, gets no delegation line', () => {
+  assert.equal(showDelegationLine(line), false);
+  assert.equal(showDelegationLine({ ...line, delegated: false, mayPrepare: true, ownerOrSponsor: true }), false);
 });
 
 test('historyRows of nothing is empty', () => {

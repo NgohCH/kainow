@@ -63,7 +63,7 @@ import { ProjectCalendarProvider } from './ProjectCalendar.tsx';
 import { DeletedItemsList } from './DeletedItems.tsx';
 import { ProjectFigures, RisksAndDecisions, type DashboardState, useProjectDashboard } from './ProjectFigures.tsx';
 import { EDIT_DETAILS, ManageForm, ProjectManage, focusFirst } from './ProjectManage.tsx';
-import { manageActions } from '../manage.ts';
+import { manageActions, showDelegationLine } from '../manage.ts';
 import { Button } from '../ui/Button.tsx';
 import { DetailLayout } from '../ui/DetailLayout.tsx';
 import { FactsPanel } from '../ui/FactsPanel.tsx';
@@ -114,10 +114,15 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
   // "Propose as task" on the Contract section opens the Proposals tab's form with these first fields filled in.
   const [proposePrefill, setProposePrefill] = useState<ProposalPrefill | null>(null);
 
+  // Counts failed reads of the project, so the Overview knows a read after a change did not come back.
+  const [loadFailures, setLoadFailures] = useState(0);
   const load = useCallback(() => {
     api.get<{ project: Project | ChildMemberParent }>(`/projects/${projectId}`).then(
       (r) => setProject(r.project),
-      (e: Error) => setError(e.message),
+      (e: Error) => {
+        setError(e.message);
+        setLoadFailures((n) => n + 1);
+      },
     );
   }, [projectId]);
   useEffect(load, [load]);
@@ -268,7 +273,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
       {view === 'overview' && copiedWait && (
         <p className="warn">{copiedWait} <a href={`${base}/proposals`}>Proposals</a>. {PROPOSALS_START}</p>
       )}
-      {view === 'overview' && <Overview project={project} act={act} contentAllowed={contentAllowed} leadsFromParent={leadsFromParent} onPropose={(p) => { setProposePrefill(p); window.location.hash = `#/projects/${project.id}/proposals`; }} />}
+      {view === 'overview' && <Overview project={project} act={act} contentAllowed={contentAllowed} leadsFromParent={leadsFromParent} loadFailures={loadFailures} onPropose={(p) => { setProposePrefill(p); window.location.hash = `#/projects/${project.id}/proposals`; }} />}
       {view === 'grid' && isParent && contentAllowed && <ParentGrid projectId={project.id} />}
       {view === 'sub-projects' && isParent && contentAllowed && <SubProjects project={project} />}
       {view === 'shared-items' && isParent && contentAllowed && <SharedItems project={project} />}
@@ -513,7 +518,7 @@ function holders(project: Project, role: ProjectRole): ReactNode {
  * the contract register; any form opened from the panel opens at its top. The panel has the stage, the project's facts,
  * "Edit details", what a closed project left at closure and "Manage this project".
  */
-function Overview({ project, act, contentAllowed, leadsFromParent, onPropose }: { project: Project; act: Act; contentAllowed: boolean; leadsFromParent: boolean; onPropose: (p: ProposalPrefill) => void }) {
+function Overview({ project, act, contentAllowed, leadsFromParent, loadFailures, onPropose }: { project: Project; act: Act; contentAllowed: boolean; leadsFromParent: boolean; loadFailures: number; onPropose: (p: ProposalPrefill) => void }) {
   const roles = project.myRoles;
   const isParent = project.isParent === true;
   const base = `#/projects/${project.id}`;
@@ -583,6 +588,15 @@ function Overview({ project, act, contentAllowed, leadsFromParent, onPropose }: 
     afterSave.current = null;
     focusFirst([key], ['#manage-heading', 'main h1']);
   }, [project]);
+  // A read after a change that failed leaves nothing to wait for: a later, unrelated reload must not move focus.
+  useEffect(() => {
+    afterSave.current = null;
+  }, [loadFailures]);
+  // A form whose action is no longer offered (the closure view not read, the permission already given) closes.
+  const formOffered = opened === null || (opened === EDIT_DETAILS ? canEdit : actions.some((a) => a.key === opened && a.kind === 'form'));
+  useEffect(() => {
+    if (!formOffered) setOpened(null);
+  }, [formOffered]);
   const close = (saved: boolean) => {
     if (saved) afterSave.current = opened;
     setOpened(null);
@@ -700,14 +714,17 @@ function Overview({ project, act, contentAllowed, leadsFromParent, onPropose }: 
             <ArchiveNote project={project} />
           </div>
         )}
-        <ProjectManage actions={actions} opened={opened} onOpen={toggle} onAction={takeBack} delegation={closure?.delegation} />
+        <ProjectManage actions={actions} opened={opened} onOpen={toggle} onAction={takeBack} />
+        {closure?.delegation && showDelegationLine({ delegated: true, mayPrepare: closure.mayPrepare, markedTasks, flags, ownerOrSponsor: isOS, closable }) && (
+          <p className="meta facts-panel-part">{closure.delegation.pm} may close this project. Allowed by {closure.delegation.by}: {closure.delegation.reason}</p>
+        )}
       </FactsPanel>
     </>
   );
 
   const main = (
     <>
-      {opened && <ManageForm key={opened} formKey={opened} actions={actions} project={project} closure={closure} act={act} run={run} onDone={close} />}
+      {opened && formOffered && <ManageForm key={opened} formKey={opened} actions={actions} project={project} closure={closure} act={act} run={run} onDone={close} />}
       {isParent && contentAllowed && <ParentOverview projectId={project.id} subProjects={project.subProjectCount ?? 0} waiting={dashboard.d ? (dashboard.d.proposals?.waiting ?? 0) : null} />}
       {!isParent && contentAllowed && <OverviewTiles base={base} reads={reads} dashboard={dashboard} today={today} />}
       {(!isParent || extras) && (

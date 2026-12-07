@@ -27,13 +27,12 @@ export function focusFirst(openers: string[], selectors: string[]): void {
  * main column (`onOpen`); Prepare closure and Close… are links to the Closing page; Close… is the danger style and last.
  * Nothing at all when there are no actions (Review Focus 2).
  */
-export function ProjectManage({ actions, opened, onOpen, onAction, delegation }: {
+export function ProjectManage({ actions, opened, onOpen, onAction }: {
   actions: ManageAction[];
   opened: string | null;
   onOpen: (key: string) => void;
   /** An action that acts at once (taking back the Project Manager's permission to close). */
   onAction: (key: string) => void;
-  delegation: ClosureView['delegation'] | undefined;
 }) {
   if (actions.length === 0) return null;
   return (
@@ -48,9 +47,6 @@ export function ProjectManage({ actions, opened, onOpen, onAction, delegation }:
               <Button data-opener={a.key} onClick={() => onAction(a.key)}>{a.label}</Button>
             ) : (
               <Button data-opener={a.key} aria-expanded={opened === a.key} onClick={() => onOpen(a.key)}>{a.label}</Button>
-            )}
-            {a.key === 'delegate-close' && delegation && (
-              <p className="meta">{delegation.pm} may close this project. Allowed by {delegation.by}: {delegation.reason}</p>
             )}
           </li>
         ))}

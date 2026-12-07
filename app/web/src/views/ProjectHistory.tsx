@@ -23,6 +23,8 @@ const EMPTY: Record<HistoryKind | 'all', string> = {
 export function ProjectHistory({ project }: { project: Project }) {
   const [deletions, setDeletions] = useState<HistoryLine[] | null>(null);
   const [deletionsError, setDeletionsError] = useState<string | null>(null);
+  // Deletions are offered as a kind only once they were read: someone who may not see them (a 404) never sees them named.
+  const [deletionsRead, setDeletionsRead] = useState(false);
   const [events, setEvents] = useState<ProjectEvent[]>([]);
   const [kind, setKind] = useState<HistoryKind | 'all'>('all');
   const filterId = useId();
@@ -31,9 +33,12 @@ export function ProjectHistory({ project }: { project: Project }) {
       (l) => {
         setDeletions(l);
         setDeletionsError(null);
+        setDeletionsRead(true);
       },
       (e) => {
         setDeletions([]);
+        setDeletionsRead(false);
+        setKind((k) => (k === 'Deletion' ? 'all' : k));
         setDeletionsError(e instanceof ApiError && e.status === 404 ? null : e instanceof ApiError ? e.message : 'Could not load the deletions and restorations.');
       },
     );
@@ -65,7 +70,7 @@ export function ProjectHistory({ project }: { project: Project }) {
           Kind
           <select id={filterId} value={kind} onChange={(e) => setKind(e.target.value as HistoryKind | 'all')}>
             <option value="all">All</option>
-            {HISTORY_KINDS.map((k) => (
+            {HISTORY_KINDS.filter((k) => k !== 'Deletion' || deletionsRead).map((k) => (
               <option key={k} value={k}>{k}</option>
             ))}
           </select>
