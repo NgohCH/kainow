@@ -1,6 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { formatWhen, plural } from '../format.ts';
+import { dayLabel } from '../dashboard.ts';
 import { rolesText } from '../projects.ts';
 import {
   LINE_STATUSES,
@@ -23,6 +24,9 @@ import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { FinanceSection } from './Finance.tsx';
 import { ResourceLineForm } from './ResourceLineForm.tsx';
 import { useReturnFocus } from './useReturnFocus.ts';
+import { Box } from '../ui/Box.tsx';
+import { Button, ButtonLink } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 const ORDER: LineStatus[] = ['needed', 'arranged', 'in_use', 'finished', 'cancelled'];
@@ -36,7 +40,7 @@ export function lineName(l: LineView): string {
 
 export function periodText(l: LineView): string {
   if (!l.startsOn) return 'Period not provided';
-  return l.endsOn ? `${l.startsOn} to ${l.endsOn}` : `from ${l.startsOn}`;
+  return l.endsOn ? `${dayLabel(l.startsOn)} to ${dayLabel(l.endsOn)}` : `from ${dayLabel(l.startsOn)}`;
 }
 
 export function quantityText(l: LineView): string {
@@ -81,7 +85,7 @@ export function Resources({ projectId, roles, status }: { projectId: string; rol
     load();
   };
 
-  if (!data) return error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>;
+  if (!data) return error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>;
 
   const shown = data.lines.filter((l) => showAll || lineDefaultFilter(l.status));
   const passed = data.lines.filter((l) => l.neededByPassed).length;
@@ -139,19 +143,19 @@ export function Resources({ projectId, roles, status }: { projectId: string; rol
 
   return (
     <>
-      <section aria-labelledby="resources-heading" className="box">
+      <Box labelledBy="resources-heading">
         <div className="settings-box-head">
           <h2 id="resources-heading" className="box-title" tabIndex={-1}>Resources</h2>
           {actions.editLines && (
-            <button type="button" className="primary" data-opener="add-resource" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>
+            <Button type="button" variant="main" data-opener="add-resource" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>
               + Add resource
-            </button>
+            </Button>
           )}
         </div>
         <p className="meta">Usage records, not bookings</p>
         {actions.readOnly && <p className="meta">{READ_ONLY_NOTE}</p>}
         <p role="status" aria-live="polite" className="meta">{notice ?? ''}</p>
-        {error && <p role="alert" className="error">{error}</p>}
+        {error && <Notice tone="error">{error}</Notice>}
         <div className="stat-grid" role="list" aria-label="Lines by status">
           {ORDER.map((s) => (
             <div role="listitem" key={s}>
@@ -180,23 +184,23 @@ export function Resources({ projectId, roles, status }: { projectId: string; rol
           rowKey={(l) => l.id}
           empty={data.lines.length === 0 ? 'No resources have been recorded for this project yet.' : 'No lines to show with this filter.'}
         />
-      </section>
+      </Box>
 
-      <section aria-labelledby="people-heading" className="box">
+      <Box labelledBy="people-heading">
         <h2 id="people-heading" className="box-title">People</h2>
         <DataTable caption="People on the project and their open tasks" columns={peopleColumns} rows={data.people} rowKey={(p) => p.userId} empty="No one is on the project right now." />
-      </section>
+      </Box>
 
       <FinanceSection projectId={projectId} summary={data.finance} actions={actions} computedAt={data.computedAt} onChanged={changed} />
 
-      <section aria-labelledby="report-heading" className="box">
+      <Box labelledBy="report-heading">
         <h2 id="report-heading" className="box-title">Report</h2>
         <p className="meta">A printable page of this project's resource records, and the same as a CSV file.</p>
         <div className="decision">
-          <a className="button" href={`#/projects/${projectId}/resources/report`}>View report</a>
-          <a className="button" href={csv} download>Download CSV</a>
+          <ButtonLink variant="main" href={`#/projects/${projectId}/resources/report`}>View report</ButtonLink>
+          <ButtonLink variant="plain" href={csv} download>Download CSV</ButtonLink>
         </div>
-      </section>
+      </Box>
     </>
   );
 }
@@ -263,13 +267,13 @@ function LineDetails({ projectId, line: l, canEdit, editing, onEdit, onChanged, 
   return (
     <div className="work-details">
       {overlap && (
-        <p className="warn" role="note">
+        <Notice tone="warning" live={false}>
           <span aria-hidden="true">⚠ </span>
           {overlap}
-        </p>
+        </Notice>
       )}
       {l.notes && <p>{l.notes}</p>}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="decision">
         {canEdit && (
           <label>
@@ -282,19 +286,19 @@ function LineDetails({ projectId, line: l, canEdit, editing, onEdit, onChanged, 
           </label>
         )}
         {canEdit && (
-          <button type="button" disabled={busy || pickedStatus === l.status} onClick={() => void setStatus(pickedStatus)}>Set status</button>
+          <Button type="button" disabled={busy || pickedStatus === l.status} onClick={() => void setStatus(pickedStatus)}>Set status</Button>
         )}
         {canEdit && (
-          <button type="button" data-opener={`edit-${l.id}`} aria-expanded={editing} onClick={onEdit}>{editing ? 'Close edit' : 'Edit'}</button>
+          <Button type="button" data-opener={`edit-${l.id}`} aria-expanded={editing} onClick={onEdit}>{editing ? 'Close edit' : 'Edit'}</Button>
         )}
         {canEdit && (
-          <button type="button" className="reject" data-opener={`cancel-${l.id}`} aria-expanded={mode === 'cancel'} onClick={() => setMode(mode === 'cancel' ? null : 'cancel')}>
+          <Button type="button" variant="danger" data-opener={`cancel-${l.id}`} aria-expanded={mode === 'cancel'} onClick={() => setMode(mode === 'cancel' ? null : 'cancel')}>
             Cancel resource
-          </button>
+          </Button>
         )}
-        <button type="button" className="quiet" data-opener={`history-${l.id}`} aria-expanded={mode === 'history'} onClick={() => setMode(mode === 'history' ? null : 'history')}>
+        <Button type="button" variant="quiet" data-opener={`history-${l.id}`} aria-expanded={mode === 'history'} onClick={() => setMode(mode === 'history' ? null : 'history')}>
           {mode === 'history' ? 'Hide history' : 'History'}
-        </button>
+        </Button>
       </div>
       {editing && <ResourceLineForm projectId={projectId} line={l} onSaved={onChanged} onCancel={onEdit} />}
       {mode === 'cancel' && (
@@ -304,8 +308,8 @@ function LineDetails({ projectId, line: l, canEdit, editing, onEdit, onChanged, 
             <textarea rows={2} value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} required />
           </label>
           <div className="decision">
-            <button type="submit" className="reject" disabled={busy}>Cancel this resource</button>
-            <button type="button" onClick={() => setMode(null)} disabled={busy}>Keep it</button>
+            <Button type="submit" variant="danger" disabled={busy}>Cancel this resource</Button>
+            <Button type="button" onClick={() => setMode(null)} disabled={busy}>Keep it</Button>
           </div>
         </form>
       )}
@@ -313,7 +317,7 @@ function LineDetails({ projectId, line: l, canEdit, editing, onEdit, onChanged, 
         <div>
           <h3>History</h3>
           {historyError ? (
-            <p role="alert" className="error">{historyError}</p>
+            <Notice tone="error">{historyError}</Notice>
           ) : history === null ? (
             <p className="loading">Loading</p>
           ) : (

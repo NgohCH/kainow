@@ -5,6 +5,10 @@ import { meetingStartConfirmation, publishSubmission, returnSubmission } from '.
 import { AudienceChoice, namablePeople } from './AudiencePanel.tsx';
 import { Intake } from './Intake.tsx';
 import { SharingNotice } from '../ui/SharingNotice.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -12,7 +16,7 @@ const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something 
 export function SubmitNotes({ projectId }: { projectId: string }) {
   const [intended, setIntended] = useState<'project' | 'restricted'>('project');
   return (
-    <section className="panel" aria-label="Submit notes">
+    <Box label="Submit notes">
       <p className="hint">Submitted notes are seen only by you and the Project Manager, Deputies, Owner and Sponsors until one of them publishes them or returns them with a reason.</p>
       <label>
         Audience you suggest
@@ -29,7 +33,7 @@ export function SubmitNotes({ projectId }: { projectId: string }) {
         extra={{ intendedMode: intended }}
         onDone={(r) => go(`#/notes/${r.id}`)}
       />
-    </section>
+    </Box>
   );
 }
 
@@ -89,13 +93,13 @@ export function SubmissionReview({
   }
 
   return (
-    <section className="panel" aria-label="Review this submission">
+    <Box label="Review this submission">
       <h2>Review this submission</h2>
       <p className="meta">Only you, the person who submitted it and the other reviewers can see it until it is published.</p>
       {step === 'choose' && (
         <div className="actions">
-          <button type="button" className="primary" onClick={() => setStep('publish')}>Publish</button>
-          <button type="button" onClick={() => setStep('return')}>Return with a reason</button>
+          <Button type="button" variant="main" onClick={() => setStep('publish')}>Publish</Button>
+          <Button type="button" onClick={() => setStep('return')}>Return with a reason</Button>
         </div>
       )}
       {step === 'publish' && (
@@ -110,8 +114,8 @@ export function SubmissionReview({
           )}
           <SharingNotice projectId={projectId} />
           <span className="actions">
-            <button className="primary" disabled={busy}>Publish</button>
-            <button type="button" onClick={() => setStep('choose')}>Cancel</button>
+            <Button type="submit" variant="main" disabled={busy}>Publish</Button>
+            <Button type="button" onClick={() => setStep('choose')}>Cancel</Button>
           </span>
         </form>
       )}
@@ -122,13 +126,13 @@ export function SubmissionReview({
             <input value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} autoFocus />
           </label>
           <span className="actions">
-            <button className="primary" disabled={busy || reason.trim() === ''}>Return</button>
-            <button type="button" onClick={() => setStep('choose')}>Cancel</button>
+            <Button type="submit" variant="main" disabled={busy || reason.trim() === ''}>Return</Button>
+            <Button type="button" onClick={() => setStep('choose')}>Cancel</Button>
           </span>
         </form>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
-      {notice && <p role="status" className="meta">{notice}</p>}
-    </section>
+      {error && <Notice tone="error">{error}</Notice>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
+    </Box>
   );
 }

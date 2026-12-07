@@ -6,8 +6,12 @@ import { TASK_STATUS_LABEL, TASK_STATUS_MEANING, type TaskStatus } from '../reco
 import { LINE_STATUSES, LINE_STATUS_MEANING, type LineStatus } from '../resources.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
+import { TileRow } from '../ui/TileRow.tsx';
 import type { SubProjectFigures } from '../ui/parentGrid.ts';
 import { Progress } from './SubProjects.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 const STATUSES: TaskStatus[] = ['not_started', 'in_progress', 'blocked', 'completed', 'cancelled'];
 
@@ -30,11 +34,12 @@ const behindColumns: Column<SubProjectFigures>[] = [
 ];
 
 /**
- * The top of a parent's Overview (spec §8): items by status across the open sub-projects, overdue and blocked counts, the
- * five sub-projects most behind, and, only when the server gives them (the shared leadership), budget and resource totals.
- * Deferred and Closed sub-projects are counted apart, never as late.
+ * The top of a parent's Overview main column (spec §8, 7.2): a tile row of its sub-projects (Deferred and Closed ones
+ * counted apart, never as late), overdue and blocked counts and what waits for review; then items by status across the
+ * open sub-projects, the five most behind and, only when the server gives them (the shared leadership), budget and
+ * resource totals. `waiting` is left out (no tile) when the project's figures cannot be read.
  */
-export function ParentOverview({ projectId }: { projectId: string }) {
+export function ParentOverview({ projectId, subProjects, waiting }: { projectId: string; subProjects: number; waiting: number | null }) {
   const [view, setView] = useState<ParentOverviewView | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -48,20 +53,33 @@ export function ParentOverview({ projectId }: { projectId: string }) {
     };
   }, [projectId]);
 
-  if (error) return <p role="alert" className="error">{error}</p>;
+  if (error) return <Notice tone="error">{error}</Notice>;
   if (!view) return <p className="loading">Loading</p>;
   const apart = view.apart.deferred + view.apart.closed;
+  const base = `#/projects/${projectId}`;
   return (
-    <section aria-labelledby="parent-totals-heading" className="box">
+    <>
+    <TileRow>
+      <StatTile
+        label="Sub-projects"
+        value={String(subProjects)}
+        note={apart > 0 ? `${plural(view.apart.deferred, 'deferred sub-project')}, ${plural(view.apart.closed, 'closed sub-project')}` : undefined}
+        href={`${base}/sub-projects`}
+      />
+      <StatTile label="Overdue (all items)" value={String(view.overdue)} meaning={view.overdue > 0 ? 'overdue' : undefined} word={view.overdue > 0 ? 'Overdue' : undefined} href={`${base}/grid`} />
+      <StatTile label="Blocked (all items)" value={String(view.blocked)} meaning={view.blocked > 0 ? 'blocked' : undefined} word={view.blocked > 0 ? 'Blocked' : undefined} href={`${base}/grid`} />
+      {waiting !== null && (
+        <StatTile label="Waiting for review" value={String(waiting)} meaning={waiting > 0 ? 'review' : undefined} word={waiting > 0 ? 'Needs review' : undefined} href={`${base}/shared-items`} />
+      )}
+    </TileRow>
+    <Box labelledBy="parent-totals-heading">
       <h2 id="parent-totals-heading" className="box-title">Across the open sub-projects</h2>
       <p className="meta">Every item counts here, shared and each sub-project&apos;s own. Progress counts the shared items only.</p>
-      <div className="stat-grid">
-        <StatTile label="Overdue (all items)" value={String(view.overdue)} meaning={view.overdue > 0 ? 'overdue' : undefined} word={view.overdue > 0 ? 'Overdue' : undefined} />
-        <StatTile label="Blocked (all items)" value={String(view.blocked)} meaning={view.blocked > 0 ? 'blocked' : undefined} word={view.blocked > 0 ? 'Blocked' : undefined} />
+      <TileRow>
         {STATUSES.map((s) => (
           <StatTile key={s} label="Items" value={String(view.items[s] ?? 0)} meaning={TASK_STATUS_MEANING[s]} word={TASK_STATUS_LABEL[s]} />
         ))}
-      </div>
+      </TileRow>
       {apart > 0 && (
         <p className="meta">
           Shown apart and not counted as late: {plural(view.apart.deferred, 'deferred sub-project')}, {plural(view.apart.closed, 'closed sub-project')}.
@@ -74,7 +92,7 @@ export function ParentOverview({ projectId }: { projectId: string }) {
           <h3>Budget</h3>
           <p className="meta">Totals of the open sub-projects that track spending. This is a view across them, not spending authority.</p>
           {view.budget.length === 0 ? (
-            <p className="meta">No open sub-project tracks spending yet.</p>
+            <Empty>No open sub-project tracks spending yet.</Empty>
           ) : (
             <DataTable
               caption="Budget and spending by currency"
@@ -101,6 +119,7 @@ export function ParentOverview({ projectId }: { projectId: string }) {
           </div>
         </>
       )}
-    </section>
+    </Box>
+    </>
   );
 }

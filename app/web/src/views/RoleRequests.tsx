@@ -4,6 +4,8 @@ import { formatWhen } from '../format.ts';
 import { canManage, type ProjectRole } from '../projects.ts';
 import { ROLE_BOTH, ROLE_EXPLAINED, askableRoles, requestStateText } from '../projectSetup.ts';
 import type { Act } from './ProjectAccessPanels.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
 
 export type InvitePrefill = { email: string; displayName: string; role: ProjectRole };
 
@@ -14,7 +16,6 @@ const ROLE_WORD = { owner: 'Owner', sponsor: 'Sponsor' } as const;
  * `level` 3 puts it under a page's own h2 (the setup guide's step heading); its inner headings follow one level down.
  */
 export function RoleRequests({ project, act, onInvite, meId, level = 2 }: { project: Project; act: Act; onInvite?: (p: InvitePrefill) => void; meId?: string; level?: 2 | 3 }) {
-  const H = level === 3 ? 'h3' : 'h2';
   const Sub = level === 3 ? 'h4' : 'h3';
   const requests = project.roleRequests ?? [];
   const isPm = project.myRoles.includes('pm');
@@ -27,8 +28,7 @@ export function RoleRequests({ project, act, onInvite, meId, level = 2 }: { proj
     (list.current?.lastElementChild as HTMLElement | null)?.focus();
   }, [requests.length]);
   return (
-    <section aria-labelledby="owner-sponsor-heading" className="box">
-      <H id="owner-sponsor-heading" className="box-title">Owner and Sponsor</H>
+    <Box title="Owner and Sponsor" headingLevel={level}>
       <ul className="plain stack">
         {ROLE_EXPLAINED.map((e) => (
           <li key={e.role}>
@@ -55,7 +55,7 @@ export function RoleRequests({ project, act, onInvite, meId, level = 2 }: { proj
         </>
       )}
       <AskForRole project={project} act={act} level={level} onRaised={() => { raisedAt.current = requests.length; }} />
-    </section>
+    </Box>
   );
 }
 
@@ -70,14 +70,14 @@ function RequestItem({ r, act, canInvite, canWithdraw, onInvite }: { r: RoleRequ
       {r.note && <p className="meta">Note: {r.note}</p>}
       <div className="row">
         {canInvite && r.state === 'waiting' && onInvite && (
-          <button type="button" className="primary" onClick={() => onInvite({ email: r.suggestedEmail ?? '', displayName: r.suggestedName ?? '', role: r.role })}>
+          <Button variant="main" onClick={() => onInvite({ email: r.suggestedEmail ?? '', displayName: r.suggestedName ?? '', role: r.role })}>
             Invite them<span className="visually-hidden"> as {ROLE_WORD[r.role]}</span>
-          </button>
+          </Button>
         )}
         {canWithdraw && (
-          <button type="button" aria-label={`Withdraw the request for ${ROLE_WORD[r.role]}`} onClick={() => void act(() => api.post(`/role-requests/${r.id}/withdraw`, {}), 'Request withdrawn.')}>
+          <Button aria-label={`Withdraw the request for ${ROLE_WORD[r.role]}`} onClick={() => void act(() => api.post(`/role-requests/${r.id}/withdraw`, {}), 'Request withdrawn.')}>
             Withdraw
-          </button>
+          </Button>
         )}
       </div>
     </li>
@@ -136,7 +136,7 @@ export function AskForRole({ project, act, onRaised, level = 2 }: { project: Pro
           <input value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
       </div>
-      <button className="primary">Ask for {ROLE_WORD[chosen]}</button>
+      <Button variant="main" type="submit">Ask for {ROLE_WORD[chosen]}</Button>
     </form>
   );
 }

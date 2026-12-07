@@ -1,6 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { formatWhen } from '../format.ts';
+import { dayLabel } from '../dashboard.ts';
 import {
   EMAIL_CHOICES,
   NO_ACCESS_TEXT,
@@ -11,6 +12,11 @@ import {
 } from '../notifications.ts';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { notificationsPath, type NotificationFilter } from '../mentions.ts';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const message = (e: unknown): string => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -59,11 +65,11 @@ function Entry({ n, onRead }: { n: NotificationItem; onRead: (id: string) => voi
       {(unread || failed) && (
         <div className="notif-actions">
           {unread && (
-            <button type="button" onClick={markRead} aria-label={`Mark read: ${text}`}>
+            <Button type="button" onClick={markRead} aria-label={`Mark read: ${text}`}>
               Mark read
-            </button>
+            </Button>
           )}
-          {failed && <span role="alert" className="error">Could not mark this read. Try again.</span>}
+          {failed && <span role="alert" className="field-error">Could not mark this read. Try again.</span>}
         </div>
       )}
     </li>
@@ -137,13 +143,13 @@ function EmailPreferencesSection() {
 
   return (
     <>
-    <section aria-labelledby="email-prefs-heading" className="email-prefs box">
+    <Box labelledBy="email-prefs-heading" className="email-prefs">
       <h2 id="email-prefs-heading" className="box-title">Email preferences</h2>
       <p className="meta">Urgent notices are escalations, alerts about unavailable assignees and due dates set in the past.</p>
       {error && (
-        <p role="alert" className="error">
-          {error} <button type="button" onClick={load}>Retry</button>
-        </p>
+        <Notice tone="error">
+          {error} <Button type="button" onClick={load}>Retry</Button>
+        </Notice>
       )}
       {!prefs && !error && <p className="loading" role="status">Loading</p>}
       {prefs && (
@@ -163,44 +169,38 @@ function EmailPreferencesSection() {
           ))}
         </>
       )}
-    </section>
+    </Box>
     {prefs && (
-      <section aria-labelledby="away-heading" className="box">
+      <Box labelledBy="away-heading">
           <h2 id="away-heading" className="box-title" ref={awayHeading} tabIndex={-1}>Away dates</h2>
           <p className="meta" role="status" aria-live="polite">{awayNote}</p>
           <p className="meta">No notice emails or digests are sent to you on these dates (UTC+8, both days included). They are sent after you return.</p>
           {prefs.away.length === 0 ? (
-            <p className="meta">No away dates set.</p>
+            <Empty>No away dates set.</Empty>
           ) : (
             <ul className="plain">
               {prefs.away.map((a) => (
                 <li key={a.id}>
-                  {a.startsOn} to {a.endsOn}
+                  {dayLabel(a.startsOn)} to {dayLabel(a.endsOn)}
                   {a.note ? `: ${a.note}` : ''}{' '}
-                  <button type="button" className="quiet" onClick={() => void removeAway(a.id)} aria-label={`Remove away dates ${a.startsOn} to ${a.endsOn}`}>
+                  <Button type="button" variant="danger" size="small" onClick={() => void removeAway(a.id)} aria-label={`Remove away dates ${dayLabel(a.startsOn)} to ${dayLabel(a.endsOn)}`}>
                     Remove
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
           )}
           <form onSubmit={addAway} className="stack away-form" aria-label="Add away dates">
-            <label>
-              Start date
-              <input type="date" required value={start} onChange={(e) => setStart(e.target.value)} />
-            </label>
-            <label>
-              End date
-              <input type="date" required value={end} onChange={(e) => setEnd(e.target.value)} aria-describedby={awayError ? 'away-error' : undefined} />
-            </label>
+            <DateField label="Start date" required value={start} onChange={(e) => setStart(e.target.value)} />
+            <DateField label="End date" required value={end} onChange={(e) => setEnd(e.target.value)} aria-describedby={awayError ? 'away-error' : undefined} />
             <label>
               Note (optional)
               <input type="text" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
             </label>
-            {awayError && <p id="away-error" role="alert" className="error">{awayError}</p>}
-            <button className="primary" disabled={busy}>Add away dates</button>
+            {awayError && <p id="away-error" role="alert" className="field-error">{awayError}</p>}
+            <Button type="submit" variant="main" disabled={busy}>Add away dates</Button>
           </form>
-      </section>
+      </Box>
     )}
     </>
   );
@@ -290,19 +290,19 @@ export function Notifications() {
             <p className="page-intro">{unreadCount > 0 ? `${unreadCount} unread. ` : ''}Newest first. Your email choices and away dates are below the list.</p>
           </div>
           <div className="page-action notif-toolbar">
-            <button type="button" onClick={() => void markAll()} disabled={marking || !anyUnread}>Mark all read</button>
+            <Button type="button" onClick={() => void markAll()} disabled={marking || !anyUnread}>Mark all read</Button>
           </div>
         </div>
       </header>
       <p className="visually-hidden" role="status" aria-live="polite">{done}</p>
       {error && (
-        <p role="alert" className="error">
-          {error} <button type="button" onClick={load}>Retry</button>
-        </p>
+        <Notice tone="error">
+          {error} <Button type="button" onClick={load}>Retry</Button>
+        </Notice>
       )}
       <div className="actions notif-filter" role="group" aria-label="Show">
-        <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All</button>
-        <button type="button" aria-pressed={filter === 'mentions'} onClick={() => setFilter('mentions')}>Mentions</button>
+        <Button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All</Button>
+        <Button type="button" aria-pressed={filter === 'mentions'} onClick={() => setFilter('mentions')}>Mentions</Button>
       </div>
       {!items && !error && <p className="loading" role="status">Loading</p>}
       {items && items.length === 0 && <p className="meta">{filter === 'mentions' ? 'No mentions yet.' : 'No notifications yet.'}</p>}
@@ -314,11 +314,11 @@ export function Notifications() {
         </ul>
       )}
       {moreError && (
-        <p role="alert" className="error">
-          {moreError} <button type="button" onClick={() => void showMore()}>Retry</button>
-        </p>
+        <Notice tone="error">
+          {moreError} <Button type="button" onClick={() => void showMore()}>Retry</Button>
+        </Notice>
       )}
-      {next && <button type="button" disabled={loadingMore} onClick={() => void showMore()}>Show more</button>}
+      {next && <Button type="button" disabled={loadingMore} onClick={() => void showMore()}>Show more</Button>}
       <EmailPreferencesSection />
     </main>
   );

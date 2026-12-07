@@ -9,6 +9,11 @@ import { orgSettingsProblem, settingsChangeText } from '../resourceScreens.ts';
 import { ResourceCatalogue } from './ResourceCatalogue.tsx';
 import { useReturnFocus } from './useReturnFocus.ts';
 import { byDisplayName } from '../person.ts';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Box } from '../ui/Box.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -82,8 +87,8 @@ function Maintainers({ bare = false, onChanged }: { bare?: boolean; onChanged?: 
 
   const taken = new Set((list ?? []).map((m) => m.userId));
   return (
-    <section className={bare ? undefined : 'panel'} aria-labelledby="maintainers-heading">
-      {bare ? <h4 id="maintainers-heading" tabIndex={-1} className="visually-hidden">Catalogue maintainers</h4> : <h2 id="maintainers-heading" tabIndex={-1}>Catalogue maintainers</h2>}
+    <Box bare={bare} labelledBy="maintainers-heading">
+      {bare ? <h4 id="maintainers-heading" tabIndex={-1} className="visually-hidden">Catalogue maintainers</h4> : <h2 id="maintainers-heading" tabIndex={-1} className="box-title">Catalogue maintainers</h2>}
       <p className="meta">Administrators can always maintain the catalogue. Name other people here; each addition and removal is recorded with a reason, and either can be undone at any time.</p>
       <form className="stack" onSubmit={add} aria-label="Add a catalogue maintainer">
         <div className="grid-2">
@@ -99,11 +104,12 @@ function Maintainers({ bare = false, onChanged }: { bare?: boolean; onChanged?: 
             <input required maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
           </label>
         </div>
-        <button className="primary">Add maintainer</button>
+        <Button variant="main" type="submit">Add maintainer</Button>
       </form>
-      {error && <p role="alert" className="error">{error}</p>}
-      <p role="status" aria-live="polite" className="ok">{notice ?? ''}</p>
-      {list && list.length === 0 && <p className="empty">No one besides the Administrators maintains the catalogue.</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {/* Always mounted, so a screen reader announces the text when it appears. */}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
+      {list && list.length === 0 && <Empty>No one besides the Administrators maintains the catalogue.</Empty>}
       {list && list.length > 0 && (
         <ul className="list">
           {list.map((m) => (
@@ -112,7 +118,7 @@ function Maintainers({ bare = false, onChanged }: { bare?: boolean; onChanged?: 
                 <span>
                   {m.name} <span className="meta">({m.email}) · added by {m.addedBy}, {formatWhen(m.addedAt)} · Reason: {m.reason}</span>
                 </span>
-                <button type="button" className="link-button" data-opener={`remove-${m.userId}`} aria-label={`Remove ${m.name}`} onClick={() => setRemoving(removing === m.userId ? null : m.userId)}>Remove</button>
+                <Button variant="danger" size="small" type="button" data-opener={`remove-${m.userId}`} aria-label={`Remove ${m.name}`} onClick={() => setRemoving(removing === m.userId ? null : m.userId)}>Remove</Button>
               </div>
               {removing === m.userId && (
                 <form className="inline-form" onSubmit={(e) => void remove(m, e)} aria-label={`Remove ${m.name}`}>
@@ -120,15 +126,15 @@ function Maintainers({ bare = false, onChanged }: { bare?: boolean; onChanged?: 
                     Reason for removing
                     <input required maxLength={1000} value={removeReason} onChange={(e) => setRemoveReason(e.target.value)} />
                   </label>
-                  <button className="primary">Remove maintainer</button>
-                  <button type="button" onClick={() => setRemoving(null)}>Cancel</button>
+                  <Button variant="danger" type="submit">Remove maintainer</Button>
+                  <Button type="button" onClick={() => setRemoving(null)}>Cancel</Button>
                 </form>
               )}
             </li>
           ))}
         </ul>
       )}
-    </section>
+    </Box>
   );
 }
 
@@ -169,7 +175,7 @@ function FinanceSettingsPanel({ bare = false, onChanged }: { bare?: boolean; onC
     api.get<OrgView>('/admin/resources/settings').then(apply, (e) => setError(errText(e)));
   }, []);
 
-  if (!data) return error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>;
+  if (!data) return error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>;
   const s = data.settings;
   const form = { projectsMayManageFinance: may, defaultCurrency: def, enabledCurrencies: enabled, first, second };
   const sameCurrencies = JSON.stringify([...enabled].sort()) === JSON.stringify([...s.enabledCurrencies].sort());
@@ -204,8 +210,8 @@ function FinanceSettingsPanel({ bare = false, onChanged }: { bare?: boolean; onC
   }
 
   return (
-    <section className={bare ? undefined : 'panel'} aria-labelledby={bare ? undefined : 'finance-admin-heading'} aria-label={bare ? 'Finance' : undefined}>
-      {!bare && <h2 id="finance-admin-heading">Finance</h2>}
+    <Box bare={bare} labelledBy={bare ? undefined : 'finance-admin-heading'} label={bare ? 'Finance' : undefined}>
+      {!bare && <h2 id="finance-admin-heading" className="box-title">Finance</h2>}
       <p className="meta">These are the organisation's defaults. {may && 'A project can set its own warning thresholds. '}Spending warnings are advisory and never block anything.</p>
       <form className="stack" onSubmit={save} aria-label="Finance settings">
         <label className="check">
@@ -249,13 +255,13 @@ function FinanceSettingsPanel({ bare = false, onChanged }: { bare?: boolean; onC
           <input required maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
           <span className="hint">Recorded with the old and new values.</span>
         </label>
-        {error && <p role="alert" className="error">{error}</p>}
-        {notice && <p role="status" className="ok">{notice}</p>}
-        <button className="primary" disabled={busy}>Save finance settings</button>
+        {error && <Notice tone="error">{error}</Notice>}
+        <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
+        <Button variant="main" type="submit" disabled={busy}>Save finance settings</Button>
       </form>
       {bare ? <h4>History</h4> : <h3>History</h3>}
       {data.changes.length === 0 ? (
-        <p className="meta">No changes have been recorded.</p>
+        <Empty>No changes have been recorded.</Empty>
       ) : (
         <ul className="plain">
           {data.changes.map((c) => (
@@ -266,7 +272,7 @@ function FinanceSettingsPanel({ bare = false, onChanged }: { bare?: boolean; onC
           ))}
         </ul>
       )}
-    </section>
+    </Box>
   );
 }
 
@@ -297,7 +303,7 @@ export function ResourceAdmin() {
   const s = finance?.settings;
   const glance = (
     <>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="stat-grid">
         <StatTile label="Catalogue items in use" value={catalogue ? String(catalogue.active) : 'Loading'} note={catalogue ? `${catalogue.retired} retired` : undefined} />
         <StatTile label="Catalogue maintainers" value={maintainers ? String(maintainers.length) : 'Loading'} note="Besides the Administrators" />

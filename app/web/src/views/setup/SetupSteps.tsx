@@ -4,6 +4,10 @@ import type { ProjectContractView } from '../../contracts.ts';
 import { roleLabel } from '../../projects.ts';
 import { beforePlanned, inviteRoles, requestStateText, setupHref } from '../../projectSetup.ts';
 import type { Act } from '../ProjectAccessPanels.tsx';
+import { dayLabel } from '../../dashboard.ts';
+import { Box } from '../../ui/Box.tsx';
+import { Button } from '../../ui/Button.tsx';
+import { DateField } from '../../ui/DateField.tsx';
 import { InviteForm } from '../ProjectPage.tsx';
 import { type InvitePrefill, RoleRequests } from '../RoleRequests.tsx';
 
@@ -56,15 +60,14 @@ export function StepResponsibility({ project, act, meId }: { project: Project; a
   const [prefill, setPrefill] = useState<InvitePrefill | undefined>(undefined);
   return (
     <>
-      <section className="box" aria-label="People">
+      <Box label="People">
         <PeopleSummary project={project} />
-      </section>
+      </Box>
       {roles.length > 0 && (
-        <section aria-labelledby="setup-invite-heading" className="box">
-          <h3 id="setup-invite-heading" className="box-title">Invite someone</h3>
+        <Box title="Invite someone" headingLevel={3}>
           <p className="meta">Each invitation is sent when you press Send invitation.</p>
           <InviteForm project={project} roles={roles} act={act} prefill={prefill} />
-        </section>
+        </Box>
       )}
       <RoleRequests project={project} act={act} meId={meId} level={3} onInvite={roles.length > 0 ? (p) => setPrefill({ ...p }) : undefined} />
       <p className="meta">You can continue with nothing done here; the last step says what is still missing.</p>
@@ -104,7 +107,8 @@ export function StepCommitments({ project, act, proposals, onProposed }: { proje
   return (
     <>
       <p>{STEP3_EXPLAINED}</p>
-      <form className="stack box" onSubmit={submit} aria-label="Add a commitment">
+      <Box>
+      <form className="stack" onSubmit={submit} aria-label="Add a commitment">
         <label>
           What
           <textarea required rows={2} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
@@ -119,16 +123,14 @@ export function StepCommitments({ project, act, proposals, onProposed }: { proje
               <option key={p} value={p} />
             ))}
           </datalist>
-          <label>
-            By when (optional)
-            <input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
-          </label>
+          <DateField label="By when (optional)" value={due} onChange={(e) => setDue(e.target.value)} />
         </div>
         <label className="check">
           <input type="checkbox" checked={milestone} onChange={(e) => setMilestone(e.target.checked)} /> This is a milestone
         </label>
-        <button className="primary">Add</button>
+        <Button variant="main" type="submit">Add</Button>
       </form>
+      </Box>
       <h3 ref={listHeading} tabIndex={-1} className="box-title">Proposals waiting</h3>
       <ProposalList proposals={proposals} />
       <p className="meta">
@@ -179,8 +181,7 @@ export function StepReview({ project, proposals }: { project: Project; proposals
   const contractLine = contractText(contract);
   return (
     <>
-      <section aria-labelledby="setup-facts-heading" className="box">
-        <h3 id="setup-facts-heading" className="box-title">The project</h3>
+      <Box title="The project" headingLevel={3}>
         <dl className="facts">
           <dt>Name</dt>
           <dd>{project.name}</dd>
@@ -197,7 +198,7 @@ export function StepReview({ project, proposals }: { project: Project; proposals
           <dt>Type of project</dt>
           <dd>{project.stageTemplate?.name ?? 'None'}{firstStage ? `, starting in ${firstStage}` : ''}</dd>
           <dt>Planned end</dt>
-          <dd>{project.plannedEnd ?? 'Not set'}</dd>
+          <dd>{project.plannedEnd ? dayLabel(project.plannedEnd) : 'Not set'}</dd>
           {contractLine && (
             <>
               <dt>Contract</dt>
@@ -206,9 +207,8 @@ export function StepReview({ project, proposals }: { project: Project; proposals
           )}
         </dl>
         <p><a href={`#/projects/${project.id}`}>Edit details on the Overview</a></p>
-      </section>
-      <section aria-labelledby="setup-people-heading" className="box">
-        <h3 id="setup-people-heading" className="box-title">People</h3>
+      </Box>
+      <Box title="People" headingLevel={3}>
         <PeopleSummary project={project} level={4} />
         {requests.length > 0 && (
           <>
@@ -223,14 +223,12 @@ export function StepReview({ project, proposals }: { project: Project; proposals
           </>
         )}
         <p><a href={setupHref(project.id, 2)}>Change who is invited or asked for</a></p>
-      </section>
-      <section aria-labelledby="setup-proposals-heading" className="box">
-        <h3 id="setup-proposals-heading" className="box-title">Proposals waiting</h3>
+      </Box>
+      <Box title="Proposals waiting" headingLevel={3}>
         <ProposalList proposals={proposals} />
         <p><a href={setupHref(project.id, 3)}>Add commitments</a></p>
-      </section>
-      <section aria-labelledby="setup-planned-heading" className="box">
-        <h3 id="setup-planned-heading" className="box-title">Before this project can be Planned</h3>
+      </Box>
+      <Box title="Before this project can be Planned" headingLevel={3}>
         <ul className="plain">
           {checklist.map((c) => (
             <li key={c.label}>
@@ -238,7 +236,7 @@ export function StepReview({ project, proposals }: { project: Project; proposals
             </li>
           ))}
         </ul>
-      </section>
+      </Box>
     </>
   );
 }

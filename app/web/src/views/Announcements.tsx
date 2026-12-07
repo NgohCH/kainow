@@ -4,6 +4,10 @@ import { go } from '../App.tsx';
 import { type DiscussionItem, listDiscussion, pollDelay, startThread, threadPath } from '../discussion.ts';
 import { formatWhen, plural } from '../format.ts';
 import { QuarantineNote } from './ReportSecret.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 /**
  * A parent project's announcements space (D144, spec §10): the leadership starts threads; everyone in every open
@@ -61,31 +65,31 @@ export function Announcements({ projectId, canStart }: { projectId: string; canS
       <div className="row">
         <h2 id="announcements-heading">Announcements</h2>
         {canStart && (
-          <button className="primary" onClick={() => setStarting((s) => !s)} aria-expanded={starting}>
+          <Button variant="main" onClick={() => setStarting((s) => !s)} aria-expanded={starting}>
             {starting ? 'Close' : 'New announcement'}
-          </button>
+          </Button>
         )}
       </div>
       <p className="meta">
         The leadership&apos;s announcements are read by everyone in every open sub-project. A reply is read only by the leadership and the people of the replier&apos;s own sub-project.
       </p>
       {starting && (
-        <section className="panel" aria-label="New announcement">
+        <Box label="New announcement">
           <form className="stack" onSubmit={start}>
             <label>
               Title
               <input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} autoFocus />
               <span className="hint">You write the first message on the next page.</span>
             </label>
-            {formError && <p role="alert" className="error">{formError}</p>}
-            <button className="primary" disabled={busy}>Start announcement</button>
+            {formError && <Notice tone="error">{formError}</Notice>}
+            <Button type="submit" variant="main" disabled={busy}>Start announcement</Button>
           </form>
-        </section>
+        </Box>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {items === null && !error && <p className="loading">Loading</p>}
       {items?.length === 0 && !starting && (
-        <p className="empty">No announcements yet.{canStart ? ' Start one to tell every sub-project something at once.' : ' They appear here when the leadership posts one.'}</p>
+        <Empty>No announcements yet.{canStart ? ' Start one to tell every sub-project something at once.' : ' They appear here when the leadership posts one.'}</Empty>
       )}
       {items && items.length > 0 && (
         <ul className="list">

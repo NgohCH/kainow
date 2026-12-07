@@ -14,9 +14,13 @@ Whoever installs Kainow sends the first Administrator a one-time **setup link** 
 
 1. Open the link and sign in with the code Kainow emails you.
 2. Kainow shows **Set up your organisation**. Give the organisation's **Name**, at least one **email domain** (people can be invited only at these), and at least one **department**. Logos are optional.
-3. Choose **Finish setup**. Until you do, nobody else can use Kainow.
+3. Choose **Finish setup**. Until you do, nobody else can use Kainow. Kainow then opens the **Setup guide**.
 
-## 2. Work through the go-live checklist
+## 2. Follow the Setup guide
+
+The **Setup guide** (side menu) lists everything from **Finish setup** to go-live, in the same four stages as the pre-flight checklist. Kainow ticks most lines itself. Server lines tell you which section of `INSTALL.md` to ask your installer about; lines done in Kainow open the right page, which has a **Back to the setup guide** link. Two lines only you can know, the keys' recovery copies and the HTTPS sign-off, you **Confirm** on the guide. Until the first backup succeeds, the guide shows how many of the 14 days are left. See [The Setup guide](24-administrators.md#the-setup-guide).
+
+## 3. Work through the go-live checklist
 
 Open **Settings**, then **Go-live checklist** (the Projects page also shows "Go-live: … steps done"). It has 14 steps. Kainow ticks most of them itself when they are done; a few you confirm with **Mark done**. Microsoft sign-in, logos and storage are optional and can be skipped. Step 2, **Set up Microsoft sign-in and turn off everyday emailed codes (optional)**, is done on **Settings › Sign-in**: enter the Microsoft details, run **Test Microsoft sign-in**, then turn everyday emailed codes Off (see [Sign-in and external partners](24-administrators.md#sign-in-and-external-partners)). Without Microsoft 365, skip it: everyone keeps signing in with an emailed code. To let people from other organisations join projects, set up Google (or Microsoft accepting other organisations) and turn on **Allow external partners** under **Access and records**.
 
@@ -30,7 +34,7 @@ Under **Also needed before the checklist closes** it lists what it cannot close 
 > **Why:** if the only Administrator is locked out, nobody can run Kainow. Keep at least two.\
 > **What to do:** add one under **Settings › Administrators**.
 
-## 3. Learn the Settings hub
+## 4. Learn the Settings hub
 
 ![The Settings hub: boxes grouped under Organisation and people, Work rules, Connections and Running Kainow](images/settings-hub.png)
 
@@ -43,7 +47,7 @@ The four groups:
 - **Connections:** AI, Email delivery, Storage.
 - **Running Kainow:** Operations, Go-live checklist, Escalated feedback, and Security review (shown only if you are also a designated security reviewer).
 
-## 4. Set up AI
+## 5. Set up AI
 
 AI does nothing until three things exist: an approved model, spending limits, and a connection in each project.
 
@@ -57,7 +61,7 @@ The top bar shows the organisation's AI spend this month.
 > **Why:** no spending limits have been saved yet.\
 > **What to do:** save them under **Settings › AI**.
 
-## 5. Decide the work rules
+## 6. Decide the work rules
 
 Look at each **Work rules** box once, before people start:
 
@@ -66,14 +70,14 @@ Look at each **Work rules** box once, before people start:
 - **Access and records:** automatic archiving (12 months after closing by default), Audit and Oversight grant lengths (30 days by default, and at most 90 days by default; you can change both), invitation validity (7 days by default) and whether project exports are allowed (off by default).
 - **Stage templates:** the types of project people choose from. Seven come ready-made.
 
-## 6. People and departments
+## 7. People and departments
 
 - Everyone except Administrators joins through a **project invitation**. Add Administrators under **Settings › Administrators**.
 - **Disable** an account there when someone leaves. They are signed out at once, their project roles go **On Hold**, and each Project Manager is asked to look into it. Nobody is ever deleted, so the history stays complete. The last active Administrator cannot be disabled.
 - When a Project Manager asks for an Owner or Sponsor, it shows under **Needs you** as "Appoint an Owner: suggested …"; open it and use **Invite them** on the People tab. See [When a Project Manager asks for an Owner](24-administrators.md#when-a-project-manager-asks-for-an-owner).
 - Only you can appoint a project's **Owner**, move a project to another **owning department**, and give **Leadership access**.
 
-## 7. Watch Operations
+## 8. Watch Operations
 
 **Operations** (side menu) shows backups, restore drills, disk space and updates. Backups and drills are run on the server on a schedule; this page shows whether they worked.
 

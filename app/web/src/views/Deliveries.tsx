@@ -7,6 +7,9 @@ import { PageHeader } from '../ui/PageHeader.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Meaning } from '../ui/meanings.ts';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 const DUPLICATE = 'Possible duplicate: an earlier attempt may have been delivered';
@@ -34,14 +37,18 @@ const STATUS_MEANING: Record<string, Meaning> = {
 const kindText = (k: string) => k.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 /** Email deliveries, newest first, 50 at a time. With `onResend` (Administrator) failed and uncertain rows can be sent again, and failed ones are listed first. */
-export function DeliveryHistory({ path, onResend, reloadKey = 0, onLoaded }: { path: string; onResend?: (id: string) => Promise<void>; reloadKey?: number; onLoaded?: (rows: Delivery[], more: boolean) => void }) {
+export function DeliveryHistory({ path, onResend, reloadKey = 0, onLoaded, captionHidden }: {
+  path: string; onResend?: (id: string) => Promise<void>; reloadKey?: number; onLoaded?: (rows: Delivery[], more: boolean) => void;
+  /** When a heading beside the list already says "Email delivery": the caption is kept for screen readers only. */
+  captionHidden?: boolean;
+}) {
   const [rows, setRows] = useState<Delivery[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
-  const addedBox = useRef<HTMLParagraphElement>(null);
+  const addedBox = useRef<HTMLDivElement>(null);
 
   const load = useCallback(
     async (cursor: string | null) => {
@@ -87,7 +94,7 @@ export function DeliveryHistory({ path, onResend, reloadKey = 0, onLoaded }: { p
       cell: (r) => (
         <>
           <StatusLabel meaning={STATUS_MEANING[r.status] ?? 'attention'} word={STATUS_TEXT[r.status] ?? r.status} />
-          {r.possibleDuplicate && <span className="warn inline">{DUPLICATE}</span>}
+          {r.possibleDuplicate && <StatusLabel meaning="attention" word={DUPLICATE} />}
         </>
       ),
     },
@@ -99,9 +106,9 @@ export function DeliveryHistory({ path, onResend, reloadKey = 0, onLoaded }: { p
           header: 'Action',
           cell: (r: Delivery) =>
             needsAction(r.status) ? (
-              <button type="button" disabled={busy !== null} onClick={() => void resend(r.id)}>
+              <Button type="button" disabled={busy !== null} onClick={() => void resend(r.id)}>
                 Resend<span className="visually-hidden">: {r.subject} to {r.recipientName}</span>
-              </button>
+              </Button>
             ) : null,
         }]
       : []),
@@ -109,9 +116,10 @@ export function DeliveryHistory({ path, onResend, reloadKey = 0, onLoaded }: { p
 
   return (
     <div>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <DataTable
         caption={onResend ? 'Email delivery, failures first, then newest first' : 'Email delivery, newest first'}
+        captionHidden={captionHidden}
         columns={columns}
         rows={shown}
         rowKey={(r) => r.id}
@@ -119,7 +127,7 @@ export function DeliveryHistory({ path, onResend, reloadKey = 0, onLoaded }: { p
         empty="No emails yet."
       />
       <p ref={addedBox} tabIndex={-1} role="status" className="meta">{added ?? ''}</p>
-      {next && <button type="button" onClick={() => void load(next)}>Show more</button>}
+      {next && <Button type="button" onClick={() => void load(next)}>Show more</Button>}
     </div>
   );
 }
@@ -134,7 +142,7 @@ export function Deliveries() {
   const [reload, setReload] = useState(0);
   const [rows, setRows] = useState<Delivery[] | null>(null);
   const [more, setMore] = useState(false);
-  const noticeBox = useRef<HTMLParagraphElement>(null);
+  const noticeBox = useRef<HTMLDivElement>(null);
 
   const loadStatus = useCallback(() => {
     api.get<Status>('/email/status').then(setStatus, (e) => setError(errText(e)));
@@ -188,10 +196,10 @@ export function Deliveries() {
         crumbs={[{ text: 'Settings', href: '#/settings' }]}
         title="Email delivery"
         intro="Whether the emails Kainow sends are getting through, and which ones need sending again."
-        action={<button type="button" onClick={() => { setReload((n) => n + 1); loadStatus(); }}>Refresh</button>}
+        action={<Button type="button" onClick={() => { setReload((n) => n + 1); loadStatus(); }}>Refresh</Button>}
       />
-      {error && <p role="alert" className="error">{error}</p>}
-      <p ref={noticeBox} tabIndex={-1} role="status" className="ok">{notice}</p>
+      {error && <Notice tone="error">{error}</Notice>}
+      <div ref={noticeBox} tabIndex={-1} role="status">{notice && <Notice tone="success" live={false}>{notice}</Notice>}</div>
       <section aria-labelledby="at-a-glance" className="settings-area">
         <h2 id="at-a-glance">At a glance</h2>
         <div className="stat-grid">
@@ -220,15 +228,15 @@ export function Deliveries() {
       </section>
       <section aria-labelledby="settings-area" className="settings-area">
         <h2 id="settings-area">Settings</h2>
-        <section className="box settings-box" aria-labelledby="setting-test-email">
+        <Box className="settings-box" labelledBy="setting-test-email">
           <div className="settings-box-head">
             <h3 id="setting-test-email" className="box-title">Test email</h3>
-            <button type="button" onClick={() => void test()}>Send test email</button>
+            <Button type="button" onClick={() => void test()}>Send test email</Button>
           </div>
           <div className="settings-current">
             <p className="meta">Sends one email to your own address, to check that delivery works. The provider and sender are set when Kainow is installed and are shown above.</p>
           </div>
-        </section>
+        </Box>
       </section>
     </main>
   );

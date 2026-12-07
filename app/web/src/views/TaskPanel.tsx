@@ -3,9 +3,11 @@ import type { RequestView } from '../changes.ts';
 import { taskHref } from '../taskPage.ts';
 import { leaveGuard } from '../ui/leaveGuard.ts';
 import { useLeaveGuard } from '../ui/useLeaveGuard.ts';
-import { TaskDetailParts, type TaskDetailProps } from './TaskDetailParts.tsx';
+import { TaskFacts, TaskMain, type TaskDetailProps } from './TaskDetailParts.tsx';
 import { type Records, TaskLabels } from './Work.tsx';
 import { useTaskDetail } from './useTaskDetail.ts';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 /** Asked before what was typed in the panel is thrown away by closing it, opening another box or changing the view. */
 export const PANEL_UNSAVED = 'What you typed in the task panel has not been saved and will be lost. Continue?';
@@ -83,27 +85,42 @@ export function TaskPanel({
         <h3 id={headingId} ref={heading} tabIndex={-1}>{t ? t.title : 'Task'}</h3>
         <div className="task-panel-links">
           <a href={taskHref(projectId, taskId)}>Open full page<span className="visually-hidden">{t ? `: ${t.title}` : ''}</span></a>
-          <button type="button" onClick={close}>Close<span className="visually-hidden"> the task panel</span></button>
+          <Button type="button" onClick={close}>Close<span className="visually-hidden"> the task panel</span></Button>
         </div>
       </div>
       {t && <TaskLabels t={t} />}
-      {error && <p role="alert" className="error">{error}</p>}
-      {loadError && <p role="alert" className="error">{loadError}</p>}
-      {notice && <p role="status" className="meta" ref={message} tabIndex={-1}>{notice}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {loadError && <Notice tone="error">{loadError}</Notice>}
+      <div ref={message} tabIndex={-1} role="status" className="status-region">{notice && <Notice tone="success" live={false}>{notice}</Notice>}</div>
       {data ? (
-        <TaskDetailParts
-          detail={data}
-          projectId={projectId}
-          {...rest}
-          act={act}
-          propose={propose}
-          changed={changed}
-          actionsHeading={actionsHeading}
-          actionsHeadingId={`${id}-actions`}
-          level={4}
-        />
+        <>
+          {/* The narrow form: the facts stack above the main parts, and the panel is not a second column. */}
+          <div className="facts-panel task-panel-facts">
+            <TaskFacts
+              detail={data}
+              projectId={projectId}
+              {...rest}
+              act={act}
+              propose={propose}
+              changed={changed}
+              actionsHeading={actionsHeading}
+              actionsHeadingId={`${id}-actions`}
+              level={4}
+            />
+          </div>
+          <TaskMain
+            detail={data}
+            projectId={projectId}
+            people={rest.people}
+            roles={rest.roles}
+            status={rest.status}
+            meId={rest.meId}
+            changed={changed}
+            level={4}
+          />
+        </>
       ) : refused !== null ? (
-        notice === null && <p role="alert" className="error">{refused}</p>
+        notice === null && <Notice tone="error">{refused}</Notice>
       ) : (
         !loadError && <p className="loading">Loading</p>
       )}

@@ -6,6 +6,10 @@ import { NewProjectLessons } from './NewProjectLessons.tsx';
 import { projectsChanged } from '../ui/menu.ts';
 import type { StageTemplate } from '../ui/stages.ts';
 import { StageList } from './StageTemplates.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { DateField } from '../ui/DateField.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 export function NewProjectForm({ onCreated, guided = false, offerGuide = true, focusName = false }: { onCreated: (p: Project) => void; guided?: boolean; /** False for the organisation's first project, which is set up from this form (D172). */ offerGuide?: boolean; /** Opened from the guide's "Skip the guide": focus goes to the form's first field (D172). */ focusName?: boolean }) {
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -22,7 +26,7 @@ export function NewProjectForm({ onCreated, guided = false, offerGuide = true, f
   const contract = useContractStep();
   const [madeId, setMadeId] = useState<string | null>(null);
   // Focus goes to the outcome: a refusal (or the contract warning) is read out where it is shown.
-  const alertLine = useRef<HTMLParagraphElement>(null);
+  const alertLine = useRef<HTMLDivElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (focusName) nameField.current?.focus();
@@ -74,7 +78,7 @@ export function NewProjectForm({ onCreated, guided = false, offerGuide = true, f
   }
 
   return (
-    <section className="panel" aria-label="New project">
+    <Box label="New project">
       <form className="stack" onSubmit={submit}>
         <label>
           Name
@@ -131,10 +135,7 @@ export function NewProjectForm({ onCreated, guided = false, offerGuide = true, f
             <NewProjectLessons typeId={templateId} typeName={chosen?.name} />
           </div>
         )}
-        <label>
-          Planned end (optional)
-          <input type="date" value={plannedEnd} onChange={(e) => setPlannedEnd(e.target.value)} />
-        </label>
+        <DateField label="Planned end (optional)" value={plannedEnd} onChange={(e) => setPlannedEnd(e.target.value)} />
         {guided ? (
           <p className="meta">
             Setting up a parent of sub-projects? <a href="#/projects?new=plain">Use the plain form</a>.
@@ -150,11 +151,11 @@ export function NewProjectForm({ onCreated, guided = false, offerGuide = true, f
           </div>
         )}
         {!isParent && <ContractStep step={contract} />}
-        {departments.length === 0 && <p className="warn">No departments yet. An administrator adds them under Departments.</p>}
-        {error && <p ref={alertLine} tabIndex={-1} role="alert" className="error">{error}</p>}
+        {departments.length === 0 && <Notice tone="warning" live={false}>No departments yet. An administrator adds them under Departments.</Notice>}
+        {error && <Notice tone="error" focusRef={alertLine}>{error}</Notice>}
         {madeId && <p><a href={`#/projects/${madeId}`}>Open the new project</a></p>}
         {!isParent && <p><strong>Importing tasks.</strong> {IMPORT_NOTICE_NEW}</p>}
-        <button className="primary" disabled={busy || madeId !== null}>{guided ? 'Save and continue' : 'Create project'}</button>
+        <Button variant="main" type="submit" disabled={busy || madeId !== null}>{guided ? 'Save and continue' : 'Create project'}</Button>
         <p className="meta">
           {isParent
             ? 'You become its Project Manager. It starts as a Draft; appoint an Owner or Sponsor before making it Planned, then create its sub-projects.'
@@ -166,6 +167,6 @@ export function NewProjectForm({ onCreated, guided = false, offerGuide = true, f
           </p>
         )}
       </form>
-    </section>
+    </Box>
   );
 }

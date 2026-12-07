@@ -9,6 +9,10 @@ import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { SettingsPage } from '../ui/SettingsPage.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -136,9 +140,9 @@ function AccessForm({ data, onSaved }: { data: Loaded; onSaved: () => void }) {
       {archiveChanged && (
         <section aria-labelledby="archive-preview" aria-live="polite">
           <h4 id="archive-preview">Closed projects this would change</h4>
-          {previewError && <p role="alert" className="error">{previewError}</p>}
+          {previewError && <Notice tone="error">{previewError}</Notice>}
           {!previewError && !previewReady && !problem && <p className="loading">Checking which projects change</p>}
-          {previewReady && preview && preview.rows.length === 0 && <p className="meta">No Closed project changes its archive state.</p>}
+          {previewReady && preview && preview.rows.length === 0 && <Empty>No Closed project changes its archive state.</Empty>}
           {previewReady && preview && preview.rows.length > 0 && (
             <ul className="plain">
               {preview.rows.map((p) => (
@@ -152,13 +156,13 @@ function AccessForm({ data, onSaved }: { data: Loaded; onSaved: () => void }) {
         </section>
       )}
 
-      {problem && <p role="alert" className="error">{problem}</p>}
-      {error && <p role="alert" className="error">{error}</p>}
+      {problem && <Notice tone="error">{problem}</Notice>}
+      {error && <Notice tone="error">{error}</Notice>}
       <label>
         Reason for the change
         <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      <button className="primary" disabled={busy || unchanged || problem !== null || !previewReady || previewError !== null}>Save</button>
+      <Button variant="main" type="submit" disabled={busy || unchanged || problem !== null || !previewReady || previewError !== null}>Save</Button>
     </form>
   );
 }
@@ -211,17 +215,17 @@ function OutsideForm({ allowed, onSaved }: { allowed: boolean; onSaved: () => vo
       {turningOff && (
         <section aria-labelledby="outside-preview" aria-live="polite">
           <h4 id="outside-preview">What turning it Off does</h4>
-          {previewError && <p role="alert" className="error">{previewError}</p>}
+          {previewError && <Notice tone="error">{previewError}</Notice>}
           {!previewError && !preview && <p className="loading">Counting external partners</p>}
           {preview && <p>{switchOffSummary(preview)} Their project leaders can remove them if they wish; nothing is removed automatically.</p>}
         </section>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <label>
         Reason for the change
         <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      <button className="primary" disabled={busy || next === allowed || (turningOff && !preview)}>Save</button>
+      <Button variant="main" type="submit" disabled={busy || next === allowed || (turningOff && !preview)}>Save</Button>
     </form>
   );
 }
@@ -263,15 +267,16 @@ export function AccessSettings() {
     return (
       <main className="page">
         <PageHeader {...header} />
-        {error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>}
+        {error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>}
       </main>
     );
   }
   const s = data.settings;
   const glance = (
     <>
-      {error && <p role="alert" className="error">{error}</p>}
-      <p role="status" className="ok">{notice ?? ''}</p>
+      {error && <Notice tone="error">{error}</Notice>}
+      {/* Always mounted, so a screen reader announces the text when it appears. */}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       <div className="stat-grid">
         {ACCESS_ROWS.map((r) => (
           <StatTile key={r.key} label={r.label} value={plural(s[r.key], r.unit.replace(/s$/, ''))} note={`Default ${data.defaults[r.key]}`} />
@@ -322,8 +327,8 @@ export function AccessSettings() {
                   opener: 'Details',
                   current: outsideError ? (
                     <>
-                      <p role="alert" className="error">The External partners setting could not be loaded: {outsideError}</p>
-                      <button type="button" onClick={load}>Retry</button>
+                      <Notice tone="error">The External partners setting could not be loaded: {outsideError}</Notice>
+                      <Button type="button" onClick={load}>Retry</Button>
                     </>
                   ) : (
                     <p className="loading">Loading</p>

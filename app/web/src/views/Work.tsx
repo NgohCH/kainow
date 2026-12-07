@@ -12,6 +12,7 @@ import { boxFor, focusAfterClose, offBoardText, panelTarget, withProject } from 
 import { ApiError, api } from '../api.ts';
 import { type EvidenceSource, evidenceView } from '../discussion.ts';
 import { formatWhen } from '../format.ts';
+import { dayLabel } from '../dashboard.ts';
 import {
   DECISION_STATUS_LABEL,
   QUESTION_STATUS_LABEL,
@@ -39,7 +40,9 @@ import type { ProjectRole, ProjectStatus } from '../projects.ts';
 import { DeleteAction } from './DeleteRestore.tsx';
 import { ImportEntry } from './ImportTasks.tsx';
 import { RepeatingTasks } from './RepeatingTasks.tsx';
-import { QuarantineBar } from './ReportSecret.tsx';
+import { QuarantineBar, ReportSecret } from './ReportSecret.tsx';
+import { createPortal } from 'react-dom';
+import { Button } from '../ui/Button.tsx';
 import { Assignee, type Person, who } from './AuthoriseForm.tsx';
 import { ModeLabel } from './ProjectCalendar.tsx';
 import { type RequestView } from '../changes.ts';
@@ -57,6 +60,11 @@ import { AddSubtaskForm, AmendForm, CancelForm, FollowUpForm, PlannedStartField,
 import { PANEL_UNSAVED, TaskPanel } from './TaskPanel.tsx';
 import { PersonName } from '../ui/PersonName.tsx';
 import { markOfField, personLabel, type PersonMark } from '../person.ts';
+import { Box } from '../ui/Box.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 interface ReviewFlag {
   id: string;
@@ -347,7 +355,7 @@ export function Work({
     [setRequests],
   );
 
-  if (!records) return error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>;
+  if (!records) return error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>;
   const hasChildren = new Set(records.tasks.map((t) => t.parentId).filter(Boolean));
   const work: WorkContext = { people, tasks: records.tasks, decisions: records.decisions, questions: records.questions, risks: records.risks, hoursPerDay: records.hoursPerDay };
   // Waiting requests: those the viewer may approve first, then the ones they can revise, then the rest.
@@ -389,6 +397,7 @@ export function Work({
     {
       key: 'task',
       header: 'Task',
+      rowHeader: true,
       sortValue: (t) => t.title.toLowerCase(),
       cell: (t) => (
         <span className={`work-title depth-${t.depth}`}>
@@ -409,8 +418,8 @@ export function Work({
         </span>
       ),
     },
-    { key: 'start', header: 'Start', sortValue: (t) => t.plannedStart ?? '', cell: (t) => (t.plannedStart ? <span>{t.plannedStart}</span> : <span className="meta">No start date</span>) },
-    { key: 'due', header: 'Due', sortValue: (t) => t.dueOn, cell: (t) => <span>{t.dueOn}<ModeLabel /></span> },
+    { key: 'start', header: 'Start', sortValue: (t) => t.plannedStart ?? '', cell: (t) => (t.plannedStart ? <span>{dayLabel(t.plannedStart)}</span> : <span className="meta">No start date</span>) },
+    { key: 'due', header: 'Due', sortValue: (t) => t.dueOn, cell: (t) => <span>{dayLabel(t.dueOn)}<ModeLabel /></span> },
     {
       key: 'details',
       header: 'Details and actions',
@@ -469,19 +478,19 @@ export function Work({
 
   return (
     <>
-      {error && <p role="alert" className="error">{error}</p>}
-      {notice && <p role="status" className="meta">{notice}</p>}
-      <section aria-labelledby="waiting-heading" className="box">
+      {error && <Notice tone="error">{error}</Notice>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
+      <Box labelledBy="waiting-heading">
         <h2 id="waiting-heading" className="box-title">Waiting for authorisation</h2>
         {waiting.length === 0 ? (
-          <p className="meta">Nothing is waiting for authorisation.</p>
+          <Empty>Nothing is waiting for authorisation.</Empty>
         ) : (
           groupWaiting(waiting).map((g) =>
             g.batchId && g.heading ? (
-              <section key={g.batchId} className="box" aria-labelledby={`batch-${g.batchId}`}>
+              <Box key={g.batchId} labelledBy={`batch-${g.batchId}`}>
                 <div className="settings-box-head">
                   <h3 id={`batch-${g.batchId}`} className="box-title">{g.isImport ? g.heading : `${g.heading} (${g.requests.length})`}</h3>
-                  {g.mayApprove && !g.isImport && <button type="button" className="approve" onClick={() => void approveAll(g.batchId as string)}>Approve all</button>}
+                  {g.mayApprove && !g.isImport && <Button type="button" variant="main" onClick={() => void approveAll(g.batchId as string)}>Approve all</Button>}
                 </div>
                 {g.isImport ? (
                   // An import is approved as one, in the order its tasks start after each other, with Review import.
@@ -495,14 +504,14 @@ export function Work({
                     {g.requests.map((r) => <ChangeRequestPanel key={`${r.id}:${r.version}`} request={r} work={work} onChanged={changed} projectId={projectId} level={4} />)}
                   </details>
                 )}
-              </section>
+              </Box>
             ) : (
               g.requests.map((r) => <ChangeRequestPanel key={`${r.id}:${r.version}`} request={r} work={work} onChanged={changed} projectId={projectId} />)
             ),
           )
         )}
-      </section>
-      <section aria-labelledby="tasks-heading" className="box">
+      </Box>
+      <Box labelledBy="tasks-heading">
         <h2 id="tasks-heading" className="box-title" tabIndex={-1}>Tasks</h2>
         <ImportEntry projectId={projectId} roles={roles} />
         <ExportControls projectId={projectId} kind="tasks" policy={policy} onSaved={exported} />
@@ -533,7 +542,7 @@ export function Work({
           </div>
         )}
         {records.tasks.length === 0 ? (
-          <p className="empty">No tasks yet. Authorise an action on the review screen to create one.</p>
+          <Empty>No tasks yet. Authorise an action on the review screen to create one.</Empty>
         ) : view === 'list' ? (
           <>
             {mayBulk && (
@@ -548,7 +557,7 @@ export function Work({
                   {SELECT_ALL_LABEL}
                 </label>
                 {ticked.length > 0 && (
-                  <button type="button" className="primary" data-opener="bulk-change" onClick={() => setChanging(true)}>{changeSelectedLabel(ticked.length)}</button>
+                  <Button type="button" variant="main" data-opener="bulk-change" onClick={() => setChanging(true)}>{changeSelectedLabel(ticked.length)}</Button>
                 )}
                 {atLimit && <span className="hint" role="status">{LIMIT_TEXT}</span>}
               </div>
@@ -579,7 +588,7 @@ export function Work({
               {offBoard && (
                 <p className="meta work-off-board">
                   {offBoard}.{' '}
-                  <button type="button" className="link-button" onClick={() => choose({ work: 'list' })}>Open the list view</button>
+                  <Button type="button" variant="quiet" size="small" onClick={() => choose({ work: 'list' })}>Open the list view</Button>
                 </p>
               )}
             </div>
@@ -603,35 +612,35 @@ export function Work({
             )}
           </div>
         )}
-      </section>
+      </Box>
       <RepeatingTasks projectId={projectId} people={people} hoursPerDay={records.hoursPerDay} focusId={focusId} />
-      <section aria-labelledby="questions-heading" className="box">
+      <Box labelledBy="questions-heading">
         <h2 id="questions-heading" className="box-title">Questions</h2>
         <ExportControls projectId={projectId} kind="questions" policy={policy} onSaved={exported} />
         {records.questions.length === 0 ? (
-          <p className="meta">No questions yet.</p>
+          <Empty>No questions yet.</Empty>
         ) : (
           <DataTable caption="Questions" columns={questionColumns} rows={records.questions} rowKey={(q) => q.id} rowId={itemId} empty="No questions yet." />
         )}
-      </section>
-      <section aria-labelledby="decisions-heading" className="box">
+      </Box>
+      <Box labelledBy="decisions-heading">
         <h2 id="decisions-heading" className="box-title">Decisions</h2>
         <ExportControls projectId={projectId} kind="decisions" policy={policy} onSaved={exported} />
         {records.decisions.length === 0 ? (
-          <p className="meta">No decisions yet.</p>
+          <Empty>No decisions yet.</Empty>
         ) : (
           <DataTable caption="Decisions" columns={decisionColumns} rows={records.decisions} rowKey={(d) => d.id} rowId={itemId} empty="No decisions yet." />
         )}
-      </section>
-      <section aria-labelledby="risks-heading" className="box">
+      </Box>
+      <Box labelledBy="risks-heading">
         <h2 id="risks-heading" className="box-title">Risks</h2>
         <ExportControls projectId={projectId} kind="risks" policy={policy} onSaved={exported} />
         {records.risks.length === 0 ? (
-          <p className="meta">No risks yet.</p>
+          <Empty>No risks yet.</Empty>
         ) : (
           <DataTable caption="Risks" columns={riskColumns} rows={records.risks} rowKey={(r) => r.id} rowId={itemId} empty="No risks yet." />
         )}
-      </section>
+      </Box>
     </>
   );
 }
@@ -664,7 +673,7 @@ function Flags({ flags, canClear }: { flags: ReviewFlag[]; canClear: boolean }) 
           <StatusLabel meaning="review" word="Review: decision changed" />{' '}
           <span className="meta">{flagSentence(f.decision)}</span>
           {canClear && open !== f.id && (
-            <button className="link-button" onClick={() => { setOpen(f.id); setError(null); }}>Clear</button>
+            <Button variant="quiet" size="small" onClick={() => { setOpen(f.id); setError(null); }}>Clear</Button>
           )}
           {open === f.id && (
             <form
@@ -685,9 +694,9 @@ function Flags({ flags, canClear }: { flags: ReviewFlag[]; canClear: boolean }) 
               <label>
                 Note: what was reviewed <input required value={note} onChange={(e) => setNote(e.target.value)} />
               </label>
-              <button className="primary">Clear</button>
-              <button type="button" onClick={() => setOpen(null)}>Cancel</button>
-              {error && <span role="alert" className="error">{error}</span>}
+              <Button type="submit" variant="main">Clear</Button>
+              <Button type="button" onClick={() => setOpen(null)}>Cancel</Button>
+              {error && <span role="alert" className="field-error">{error}</span>}
             </form>
           )}
         </li>
@@ -703,8 +712,8 @@ export function Evidence({ source, projectId }: { source: EvidenceSource; projec
   return (
     <>
       <blockquote className="quote">{ev.quote}</blockquote>
-      {ev.flag && <p className="warn" role="note">{ev.flag}</p>}
-      {!('restricted' in source) && source.quoteChanged && <p className="warn" role="note">{source.quoteChanged}</p>}
+      {ev.flag && <Notice tone="warning" live={false}>{ev.flag}</Notice>}
+      {!('restricted' in source) && source.quoteChanged && <Notice tone="warning" live={false}>{source.quoteChanged}</Notice>}
       {ev.from && <p className="meta">{ev.href ? <a href={ev.href}>{ev.from}</a> : ev.from}</p>}
     </>
   );
@@ -713,8 +722,9 @@ export function Evidence({ source, projectId }: { source: EvidenceSource; projec
 /** The proposal a record came from, when the reader may open it (the server gives it only then). */
 export function ProposalLink({ proposal, projectId, title }: { proposal: ProposalRef | null | undefined; projectId: string; title: string }) {
   if (!proposal) return null;
+  // A link the reader acts on, so it is at body size, not in the small grey meta type.
   return (
-    <p className="meta">
+    <p>
       <a href={proposalHref(projectId, proposal)}>Open its proposal<span className="visually-hidden">: {title}</span></a>
     </p>
   );
@@ -750,8 +760,15 @@ function TaskDetails(props: TaskActionsProps) {
 
 /** A task's report button, review flags, actions and their forms: in its row of the Work tab (with its history) and on its page. */
 export function TaskActions({
-  projectId, t, hasChildren, work, act, propose, roles, status, meId, canClear, mayDelete, onChanged, withHistory = false,
-}: TaskActionsProps & { withHistory?: boolean }) {
+  projectId, t, hasChildren, work, act, propose, roles, status, meId, canClear, mayDelete, onChanged, withHistory = false, panel,
+}: TaskActionsProps & {
+  withHistory?: boolean;
+  /**
+   * The task page's facts panel: the actions are stacked buttons (Delete in danger, "Report a suspected secret" quiet and last),
+   * and an open form is drawn in `formTarget` (the main column) instead of in the panel.
+   */
+  panel?: { formTarget: HTMLElement | null };
+}) {
   const [open, setOpen] = useState<TaskForm | null>(null);
   const [note, setNote] = useState('');
   const [override, setOverride] = useState('');
@@ -807,39 +824,7 @@ export function TaskActions({
   const mayAssign = Boolean(t.mayAssign);
   const mayOwnDates = Boolean(t.sharedItemId) && proposer && !finished && !t.changeWaiting;
   const cancel = () => setOpen(null);
-  return (
-    <>
-      <QuarantineBar projectId={projectId} kind="task" id={t.id} label={`task “${t.title}”`} quarantineLabel={t.quarantineLabel} onReported={() => onChanged('Reported. The task is held while the text is removed.')} />
-      <Flags flags={t.reviewFlags} canClear={canClear} />
-      {open === null && (
-        <div className="decision">
-          {t.mayAct.map((a) => (
-            <button key={a} data-opener={opener(a)} onClick={() => void run(a)}>
-              {TASK_ACTION_LABEL[a]}
-            </button>
-          ))}
-          {mayAssign && <button className="primary" data-opener={opener('assign')} onClick={() => setOpen('assign')}>Assign</button>}
-          {mayProposeChange && <button className="link-button" data-opener={opener('amend')} onClick={() => setOpen('amend')}>Propose a change</button>}
-          {mayOwnDates && <button className="link-button" data-opener={opener('own-dates')} onClick={() => setOpen('own-dates')}>Propose its own due date</button>}
-          {mayAddSubtask && <button className="link-button" data-opener={opener('subtask')} onClick={() => setOpen('subtask')}>Add subtask</button>}
-          {mayProposeChange && <button className="link-button" data-opener={opener('cancel')} onClick={() => setOpen('cancel')}>Propose cancellation</button>}
-          {mayFollowUp && <button className="link-button" data-opener={opener('followup')} onClick={() => setOpen('followup')}>Propose follow-up task</button>}
-          {withHistory && (
-            <button className="link-button" aria-expanded={history !== null} onClick={() => void toggleHistory()}>
-              {history ? 'Hide history' : 'History'}
-            </button>
-          )}
-          {mayDelete && <DeleteAction kind="task" id={t.id} label={`task “${t.title}”`} onDone={onChanged} />}
-        </div>
-      )}
-      {historyError && <p role="alert" className="error">{historyError}</p>}
-      {history && (
-        <ol className="history" aria-label={`History of ${t.title}`}>
-          {history.map((h, i) => (
-            <li key={i}>{historyLine(h)}</li>
-          ))}
-        </ol>
-      )}
+  const forms = (
       <div ref={formBox}>
         {isAction(open) && (
           <form className="inline-form stack change-form" onSubmit={submit} aria-label={`${TASK_ACTION_LABEL[open]} task`}>
@@ -853,8 +838,8 @@ export function TaskActions({
               </label>
             )}
             <div className="decision">
-              <button className="primary">{TASK_ACTION_LABEL[open]}</button>
-              <button type="button" onClick={cancel}>Cancel</button>
+              <Button type="submit" variant="main">{TASK_ACTION_LABEL[open]}</Button>
+              <Button type="button" onClick={cancel}>Cancel</Button>
             </div>
           </form>
         )}
@@ -887,6 +872,67 @@ export function TaskActions({
           />
         )}
       </div>
+  );
+  if (panel) {
+    return (
+      <>
+        {t.quarantineLabel && <Notice tone="warning" live={false}>{t.quarantineLabel}</Notice>}
+        <Flags flags={t.reviewFlags} canClear={canClear} />
+        {open === null && (
+          <div className="task-actions">
+            {t.mayAct.map((a) => (
+              <Button key={a} data-opener={opener(a)} onClick={() => void run(a)}>{TASK_ACTION_LABEL[a]}</Button>
+            ))}
+            {mayAssign && <Button variant="main" data-opener={opener('assign')} onClick={() => setOpen('assign')}>Assign</Button>}
+            {mayProposeChange && <Button data-opener={opener('amend')} onClick={() => setOpen('amend')}>Propose a change</Button>}
+            {mayOwnDates && <Button data-opener={opener('own-dates')} onClick={() => setOpen('own-dates')}>Propose its own due date</Button>}
+            {mayAddSubtask && <Button data-opener={opener('subtask')} onClick={() => setOpen('subtask')}>Add subtask</Button>}
+            {mayProposeChange && <Button data-opener={opener('cancel')} onClick={() => setOpen('cancel')}>Propose cancellation</Button>}
+            {mayFollowUp && <Button data-opener={opener('followup')} onClick={() => setOpen('followup')}>Propose follow-up task</Button>}
+            {mayDelete && <DeleteAction danger kind="task" id={t.id} label={`task “${t.title}”`} onDone={onChanged} />}
+          </div>
+        )}
+        <div className="task-actions">
+          <ReportSecret quiet projectId={projectId} kind="task" id={t.id} label={`task “${t.title}”`} onReported={() => onChanged('Reported. The task is held while the text is removed.')} />
+        </div>
+        {panel.formTarget ? createPortal(forms, panel.formTarget) : forms}
+      </>
+    );
+  }
+  return (
+    <>
+      <QuarantineBar projectId={projectId} kind="task" id={t.id} label={`task “${t.title}”`} quarantineLabel={t.quarantineLabel} onReported={() => onChanged('Reported. The task is held while the text is removed.')} />
+      <Flags flags={t.reviewFlags} canClear={canClear} />
+      {open === null && (
+        <div className="decision">
+          {t.mayAct.map((a) => (
+            <Button key={a} data-opener={opener(a)} onClick={() => void run(a)}>
+              {TASK_ACTION_LABEL[a]}
+            </Button>
+          ))}
+          {mayAssign && <Button variant="main" data-opener={opener('assign')} onClick={() => setOpen('assign')}>Assign</Button>}
+          {mayProposeChange && <Button variant="quiet" size="small" data-opener={opener('amend')} onClick={() => setOpen('amend')}>Propose a change</Button>}
+          {mayOwnDates && <Button variant="quiet" size="small" data-opener={opener('own-dates')} onClick={() => setOpen('own-dates')}>Propose its own due date</Button>}
+          {mayAddSubtask && <Button variant="quiet" size="small" data-opener={opener('subtask')} onClick={() => setOpen('subtask')}>Add subtask</Button>}
+          {mayProposeChange && <Button variant="quiet" size="small" data-opener={opener('cancel')} onClick={() => setOpen('cancel')}>Propose cancellation</Button>}
+          {mayFollowUp && <Button variant="quiet" size="small" data-opener={opener('followup')} onClick={() => setOpen('followup')}>Propose follow-up task</Button>}
+          {withHistory && (
+            <Button variant="quiet" size="small" aria-expanded={history !== null} onClick={() => void toggleHistory()}>
+              {history ? 'Hide history' : 'History'}
+            </Button>
+          )}
+          {mayDelete && <DeleteAction danger kind="task" id={t.id} label={`task “${t.title}”`} onDone={onChanged} />}
+        </div>
+      )}
+      {historyError && <Notice tone="error">{historyError}</Notice>}
+      {history && (
+        <ol className="history" aria-label={`History of ${t.title}`}>
+          {history.map((h, i) => (
+            <li key={i}>{historyLine(h)}</li>
+          ))}
+        </ol>
+      )}
+      {forms}
     </>
   );
 }
@@ -903,8 +949,8 @@ function AssignForm({ projectId, task, people, onSubmit, onCancel }: { projectId
       <p className="meta">This task is shared from the parent project and has no assignee yet. Giving it its first one needs no approval; a later change does.</p>
       <Assignee label="Assignee" people={people} value={value} onChange={setValue} email={email} onEmail={setEmail} projectId={projectId} />
       <div className="decision">
-        <button className="primary">Assign</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <Button type="submit" variant="main">Assign</Button>
+        <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );
@@ -926,15 +972,13 @@ function OwnDatesForm({ task, onSubmit, onCancel }: { task: TaskView; onSubmit: 
       onSubmit={(e) => { e.preventDefault(); void onSubmit({ dueOn, ...(plannedStart !== startNow ? { plannedStart: plannedStart || null } : {}), reason }); }}
     >
       {task.plannedStart !== undefined && <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={dueOn} changed={plannedStart !== startNow} ownDatesFrom={startNow} />}
-      <label>
-        Due date for this sub-project <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
-      </label>
+      <DateField label="Due date for this sub-project" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
       <label>
         Reason <input required maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
       <div className="decision">
-        <button className="primary">Propose</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <Button type="submit" variant="main">Propose</Button>
+        <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );
@@ -956,9 +1000,9 @@ function DecisionDetails({ projectId, d, work, propose, mayDelete, onChanged }: 
       <QuarantineBar projectId={projectId} kind="decision" id={d.id} label={`decision “${d.statement}”`} quarantineLabel={d.quarantineLabel} onReported={() => onChanged('Reported. The decision is held while the text is removed.')} />
       {open === null && ((d.mayAct.length > 0 && !d.changeWaiting) || mayDelete) && (
         <div className="decision">
-          {!d.changeWaiting && d.mayAct.includes('supersede') && <button className="link-button" onClick={() => setOpen('supersede')}>Propose a replacement</button>}
-          {!d.changeWaiting && d.mayAct.includes('withdraw') && <button className="link-button" onClick={() => setOpen('withdraw')}>Propose withdrawal</button>}
-          {mayDelete && <DeleteAction kind="decision" id={d.id} label={`decision “${d.statement}”`} onDone={onChanged} />}
+          {!d.changeWaiting && d.mayAct.includes('supersede') && <Button variant="quiet" size="small" onClick={() => setOpen('supersede')}>Propose a replacement</Button>}
+          {!d.changeWaiting && d.mayAct.includes('withdraw') && <Button variant="quiet" size="small" onClick={() => setOpen('withdraw')}>Propose withdrawal</Button>}
+          {mayDelete && <DeleteAction danger kind="decision" id={d.id} label={`decision “${d.statement}”`} onDone={onChanged} />}
         </div>
       )}
       {open === 'supersede' && <SupersedeForm decision={d} work={work} onSubmit={send('supersede_decision')} onCancel={() => setOpen(null)} />}
@@ -998,11 +1042,11 @@ function QuestionDetails({ projectId, q, act, canClear, mayDelete, onChanged }: 
       {open === null ? (
         <div className="decision">
           {q.mayAct.map((a) => (
-            <button key={a} onClick={() => (Q_FIELD[a] ? setOpen(a) : void act(`/records/questions/${q.id}/${a}`, {}, `${Q_LABEL[a]}: done.`))}>
+            <Button key={a} onClick={() => (Q_FIELD[a] ? setOpen(a) : void act(`/records/questions/${q.id}/${a}`, {}, `${Q_LABEL[a]}: done.`))}>
               {Q_LABEL[a]}
-            </button>
+            </Button>
           ))}
-          {mayDelete && <DeleteAction kind="question" id={q.id} label={`question “${q.text}”`} onDone={onChanged} />}
+          {mayDelete && <DeleteAction danger kind="question" id={q.id} label={`question “${q.text}”`} onDone={onChanged} />}
         </div>
       ) : (
         <form
@@ -1021,8 +1065,8 @@ function QuestionDetails({ projectId, q, act, canClear, mayDelete, onChanged }: 
             {Q_FIELD[open]?.prompt} <input required value={value} onChange={(e) => setValue(e.target.value)} />
           </label>
           <div className="decision">
-            <button className="primary">{Q_LABEL[open]}</button>
-            <button type="button" onClick={() => setOpen(null)}>Cancel</button>
+            <Button type="submit" variant="main">{Q_LABEL[open]}</Button>
+            <Button type="button" onClick={() => setOpen(null)}>Cancel</Button>
           </div>
         </form>
       )}
@@ -1054,11 +1098,11 @@ function RiskDetails({ projectId, r, people, act, canClear, mayDelete, onChanged
       {open === null ? (
         <div className="decision">
           {r.mayAct.map((a) => (
-            <button key={a} onClick={() => setOpen(a)}>
+            <Button key={a} onClick={() => setOpen(a)}>
               {R_LABEL[a]}
-            </button>
+            </Button>
           ))}
-          {mayDelete && <DeleteAction kind="risk" id={r.id} label={`risk “${r.description}”`} onDone={onChanged} />}
+          {mayDelete && <DeleteAction danger kind="risk" id={r.id} label={`risk “${r.description}”`} onDone={onChanged} />}
         </div>
       ) : (
         <form
@@ -1093,14 +1137,12 @@ function RiskDetails({ projectId, r, people, act, canClear, mayDelete, onChanged
                   ))}
                 </select>
               </label>
-              <label>
-                Review date{open === 'accept' ? ' (required)' : ''} <input type="date" required={open === 'accept'} value={reviewOn} onChange={(e) => setReviewOn(e.target.value)} />
-              </label>
+              <DateField label={`Review date${open === 'accept' ? ' (required)' : ''}`} required={open === 'accept'} value={reviewOn} onChange={(e) => setReviewOn(e.target.value)} />
             </>
           )}
           <div className="decision">
-            <button className="primary">{R_LABEL[open]}</button>
-            <button type="button" onClick={() => setOpen(null)}>Cancel</button>
+            <Button type="submit" variant="main">{R_LABEL[open]}</Button>
+            <Button type="button" onClick={() => setOpen(null)}>Cancel</Button>
           </div>
         </form>
       )}

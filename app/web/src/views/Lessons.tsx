@@ -4,6 +4,11 @@ import { formatWhen } from '../format.ts';
 import { KIND_HINT, KIND_LABEL, type Lesson, type LessonKind, type LessonLinkKind, type LessonsView, historyLine, linkHref, passOnConfirmation } from '../lessons.ts';
 import { PersonName } from '../ui/PersonName.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Box } from '../ui/Box.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -62,18 +67,18 @@ export function LessonsSection({ project, headingLevel = 2, intro, onCount }: { 
   }
 
   return (
-    <section aria-labelledby={heading} className="box">
+    <Box labelledBy={heading}>
       <H id={heading} className="box-title">Lessons learned</H>
       {intro && <p>{intro}</p>}
-      {error && <p role="alert" className="error">{error}</p>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {!view && !error && <p className="loading">Loading</p>}
       {view && (
         <>
           {view.openUntil && <p className="meta">Lessons can be added and changed until {formatWhen(view.openUntil)}. After that they are read-only.</p>}
           {!view.open && view.closedReason && <p className="meta">{view.closedReason}</p>}
           {view.lessons.length === 0 ? (
-            <p className="meta">No lessons yet.</p>
+            <Empty>No lessons yet.</Empty>
           ) : (
             <ul className="plain stack">
               {view.lessons.map((l) => (
@@ -92,22 +97,24 @@ export function LessonsSection({ project, headingLevel = 2, intro, onCount }: { 
           {view.may.passOn && passable.length > 0 && view.typeName && (
             <div className="stack">
               {!confirming ? (
-                <button disabled={chosen.length === 0} onClick={() => setConfirming(true)}>
+                <Button disabled={chosen.length === 0} onClick={() => setConfirming(true)}>
                   Pass on to future projects{chosen.length > 0 ? ` (${chosen.length})` : ''}
-                </button>
+                </Button>
               ) : (
-                <div role="group" aria-label="Confirm passing lessons on" className="box edge-left m-attention stack">
+                <Box meaning="attention">
+                <div role="group" aria-label="Confirm passing lessons on" className="stack">
                   <p>{passOnConfirmation(view.typeName)}</p>
                   <div className="decision">
-                    <button className="primary" onClick={() => void passOn()}>Pass on</button>
-                    <button onClick={() => setConfirming(false)}>Cancel</button>
+                    <Button variant="main" onClick={() => void passOn()}>Pass on</Button>
+                    <Button onClick={() => setConfirming(false)}>Cancel</Button>
                   </div>
                 </div>
+                </Box>
               )}
               {chosen.length === 0 && <p className="hint">Tick the lessons to pass on.</p>}
             </div>
           )}
-          {view.may.add && (adding ? <AddLesson project={project} run={run} onDone={() => setAdding(false)} /> : <button onClick={() => setAdding(true)}>Add a lesson</button>)}
+          {view.may.add && (adding ? <AddLesson project={project} run={run} onDone={() => setAdding(false)} /> : <Button onClick={() => setAdding(true)}>Add a lesson</Button>)}
           {view.history.length > 0 && (
             <details>
               <summary>Lessons history ({view.history.length})</summary>
@@ -122,7 +129,7 @@ export function LessonsSection({ project, headingLevel = 2, intro, onCount }: { 
           )}
         </>
       )}
-    </section>
+    </Box>
   );
 }
 
@@ -156,12 +163,12 @@ function LessonItem({ lesson, project, view, run, chosen, onChoose }: { lesson: 
       </p>
       {mode === 'view' && (canEdit || canDelete || (view.may.passOn && lesson.passedOn)) && (
         <div className="decision">
-          {canEdit && <button onClick={() => setMode('edit')}>Change</button>}
-          {canDelete && <button onClick={() => setMode('delete')}>Delete</button>}
+          {canEdit && <Button onClick={() => setMode('edit')}>Change</Button>}
+          {canDelete && <Button variant="danger" onClick={() => setMode('delete')}>Delete</Button>}
           {view.may.passOn && lesson.passedOn && (
-            <button onClick={() => void run(() => api.post(`/projects/${project.id}/lessons/withdraw`, { lessonIds: [lesson.id] }), 'The lesson is no longer passed on.')}>
+            <Button onClick={() => void run(() => api.post(`/projects/${project.id}/lessons/withdraw`, { lessonIds: [lesson.id] }), 'The lesson is no longer passed on.')}>
               Stop passing on
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -229,8 +236,8 @@ function AddLesson({ project, run, onDone }: { project: Project; run: Run; onDon
         </label>
       )}
       <div className="decision">
-        <button className="primary">Add the lesson</button>
-        <button type="button" onClick={onDone}>Cancel</button>
+        <Button variant="main" type="submit">Add the lesson</Button>
+        <Button type="button" onClick={onDone}>Cancel</Button>
       </div>
     </form>
   );
@@ -253,8 +260,8 @@ function EditLesson({ lesson, project, run, onDone }: { lesson: Lesson; project:
       </label>
       {lesson.passedOn && <p className="meta">This lesson has been passed on. Changing it stops passing it on until it is passed on again.</p>}
       <div className="decision">
-        <button className="primary">Save</button>
-        <button type="button" onClick={onDone}>Cancel</button>
+        <Button variant="main" type="submit">Save</Button>
+        <Button type="button" onClick={onDone}>Cancel</Button>
       </div>
     </form>
   );
@@ -273,8 +280,8 @@ function DeleteLesson({ lesson, project, run, onDone }: { lesson: Lesson; projec
         <textarea required={!lesson.mine} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
       <div className="decision">
-        <button className="primary">Delete the lesson</button>
-        <button type="button" onClick={onDone}>Cancel</button>
+        <Button variant="danger" type="submit">Delete the lesson</Button>
+        <Button type="button" onClick={onDone}>Cancel</Button>
       </div>
     </form>
   );

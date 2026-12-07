@@ -5,6 +5,18 @@ import {
   referenceProblem, relationLabel, sectionControls, requestText, writeSectionOpen,
 } from '../contracts.ts';
 import { InlineForm, errText } from './ContractForms.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+
+/**
+ * A project's contract, or null while the register is Off (or for an external partner). The register is asked first,
+ * because the project's own address answers 404 then, and the browser would log that as an error on every project page.
+ */
+export async function loadProjectContract(projectId: string): Promise<ProjectContractView | null> {
+  const me = await api.get<{ enabled: boolean }>('/contracts/me');
+  return me.enabled === true ? api.get<ProjectContractView>(`/projects/${projectId}/contract`) : null;
+}
 
 type Form = 'request' | 'link' | 'unlink' | null;
 
@@ -30,7 +42,7 @@ export function ProjectContract({ projectId, canPropose, onPropose }: {
 
   const load = useCallback(() => {
     // 404 (the register is Off, or an external partner) and any other refusal: nothing is shown.
-    api.get<ProjectContractView>(`/projects/${projectId}/contract`).then(setView, () => setView(null));
+    loadProjectContract(projectId).then(setView, () => setView(null));
   }, [projectId]);
   useEffect(load, [load]);
   useEffect(() => {
@@ -74,13 +86,13 @@ export function ProjectContract({ projectId, canPropose, onPropose }: {
   }
 
   return (
-    <section className="box" aria-labelledby="pc-heading">
+    <Box labelledBy="pc-heading">
       <h2 id="pc-heading" className="box-title">
         <button type="button" className="disclosure" aria-expanded={open} aria-controls="pc-body" onClick={toggle}>Contract</button>
       </h2>
       <div id="pc-body" hidden={!open}>
         <p ref={status} role="status" tabIndex={-1} className="status-line">{notice}</p>
-        {problem && <p role="alert" className="error">{problem}</p>}
+        {problem && <Notice tone="error">{problem}</Notice>}
 
         {c && section && (
           <>
@@ -98,9 +110,9 @@ export function ProjectContract({ projectId, canPropose, onPropose }: {
               <div><dt>Next obligation</dt><dd>{c.nextObligation ? `${c.nextObligation.title}, due ${longDay(c.nextObligation.dueOn)}` : 'None open'}</dd></div>
             </dl>
             <div className="inline-form" role="group" aria-label="Contract actions">
-              {next && canPropose && <button type="button" onClick={() => onPropose(next)}>Propose as task</button>}
+              {next && canPropose && <Button type="button" onClick={() => onPropose(next)}>Propose as task</Button>}
               {ctl.unlink && (
-                <button type="button" aria-expanded={form === 'unlink'} aria-controls="pc-form" onClick={() => { setNotice(''); setForm('unlink'); }}>Unlink</button>
+                <Button type="button" aria-expanded={form === 'unlink'} aria-controls="pc-form" onClick={() => { setNotice(''); setForm('unlink'); }}>Unlink</Button>
               )}
             </div>
             {form === 'unlink' && (
@@ -123,7 +135,7 @@ export function ProjectContract({ projectId, canPropose, onPropose }: {
           <>
             <p><strong>{requestText(request)}</strong></p>
             <p className="meta">You asked for &quot;{request.reference}&quot; as: {relationLabel(request.relation)}, on {longDay(String(request.requestedAt).slice(0, 10))}.</p>
-            {ctl.withdraw && <button type="button" disabled={busy} onClick={() => void withdraw()}>Withdraw request</button>}
+            {ctl.withdraw && <Button variant="danger" type="button" disabled={busy} onClick={() => void withdraw()}>Withdraw request</Button>}
           </>
         )}
 
@@ -133,10 +145,10 @@ export function ProjectContract({ projectId, canPropose, onPropose }: {
             {section?.inherited && <p className="meta">This project may name its own contract instead of its parent&apos;s.</p>}
             <div className="inline-form" role="group" aria-label="Link a contract">
               {ctl.link && (
-                <button type="button" aria-expanded={form === 'link'} aria-controls="pc-form" onClick={() => { setNotice(''); setForm(form === 'link' ? null : 'link'); }}>Link contract</button>
+                <Button type="button" aria-expanded={form === 'link'} aria-controls="pc-form" onClick={() => { setNotice(''); setForm(form === 'link' ? null : 'link'); }}>Link contract</Button>
               )}
               {ctl.requestLink && (
-                <button type="button" aria-expanded={form === 'request'} aria-controls="pc-form" onClick={() => { setNotice(''); setForm(form === 'request' ? null : 'request'); }}>Request link</button>
+                <Button type="button" aria-expanded={form === 'request'} aria-controls="pc-form" onClick={() => { setNotice(''); setForm(form === 'request' ? null : 'request'); }}>Request link</Button>
               )}
             </div>
             <div id="pc-form">
@@ -146,7 +158,7 @@ export function ProjectContract({ projectId, canPropose, onPropose }: {
           </>
         )}
       </div>
-    </section>
+    </Box>
   );
 }
 
@@ -174,7 +186,7 @@ function LinkContractForm({ projectId, onDone, onCancel }: { projectId: string; 
       onDone={onDone}
       onCancel={onCancel}
     >
-      {loadError && <p role="alert" className="error">{loadError}</p>}
+      {loadError && <Notice tone="error">{loadError}</Notice>}
       <label>
         Contract
         <select required value={contractId} onChange={(e) => setContractId(e.target.value)}>

@@ -1,6 +1,8 @@
 import { memo, useCallback, useMemo } from 'react';
 import { type DupState, MAX_DESCRIPTION, MAX_WORDING, type Offer, type OfferedTask, type TaskDraft, allTasks, chooseAllTasks, chooseTask, fieldOf } from '../duplicate.ts';
 import { CarriedField, type PartProps, type Update } from './DuplicateFields.tsx';
+import { Button } from '../ui/Button.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 type Server = DupState['serverTerms'][string] | undefined;
 
@@ -50,10 +52,9 @@ const TaskRow = memo(function TaskRow({ task, depth, draft, offer, terms, titleT
               </label>
             )}
           </CarriedField>
-          <label className="dup-due">
-            New due date (optional)
-            <input type="date" value={draft.due} onChange={(e) => edit({ due: e.target.value })} />
-          </label>
+          <div className="dup-due">
+            <DateField label="New due date (optional)" value={draft.due} onChange={(e) => edit({ due: e.target.value })} />
+          </div>
         </div>
       )}
     </li>
@@ -78,8 +79,8 @@ export const DuplicateTasks = memo(function DuplicateTasks({ offer, state, terms
         Each ticked task becomes a proposal in the new project, with its subtasks. An Owner or Sponsor authorises it there and gives it a person. Old dates, people, progress and evidence are not copied.
       </p>
       <div className="dup-tools">
-        <button type="button" onClick={() => update((s) => chooseAllTasks(s, offer, true))}>Select all</button>
-        <button type="button" onClick={() => update((s) => chooseAllTasks(s, offer, false))}>Select none</button>
+        <Button type="button" onClick={() => update((s) => chooseAllTasks(s, offer, true))}>Select all</Button>
+        <Button type="button" onClick={() => update((s) => chooseAllTasks(s, offer, false))}>Select none</Button>
         <span role="status">{chosen.toLocaleString('en-US')} of {rows.length.toLocaleString('en-US')} tasks and subtasks chosen</span>
       </div>
       <ul className="plain dup-tree">

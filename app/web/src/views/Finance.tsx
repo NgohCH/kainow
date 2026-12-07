@@ -29,6 +29,11 @@ import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { ChangeRequestPanel, useRequests } from './ChangeRequest.tsx';
 import { useReturnFocus } from './useReturnFocus.ts';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -56,13 +61,13 @@ export function FinanceSection({
   if (!('figures' in summary)) {
     if (summary.tracking === 'enabled') {
       return (
-        <section aria-labelledby="finance-heading" className="box">
+        <Box labelledBy="finance-heading">
           <div className="settings-box-head">
             <h2 id="finance-heading" className="box-title">Finance</h2>
             <StatusLabel meaning="active" word="Tracking enabled" />
           </div>
           <p>{NON_READER_SENTENCE}</p>
-        </section>
+        </Box>
       );
     }
     return <NotRequired projectId={projectId} onChanged={onChanged} />;
@@ -87,7 +92,7 @@ function NotRequired({ projectId, onChanged }: { projectId: string; onChanged: (
     };
   }, [projectId]);
   return (
-    <section aria-labelledby="finance-heading" className="box">
+    <Box labelledBy="finance-heading">
       <div className="settings-box-head">
         <h2 id="finance-heading" className="box-title">Finance</h2>
         <StatusLabel meaning="off" word={NOT_REQUIRED} />
@@ -95,9 +100,9 @@ function NotRequired({ projectId, onChanged }: { projectId: string; onChanged: (
       <p>Financial tracking: {NOT_REQUIRED}</p>
       {history && (
         <>
-          <button type="button" className="quiet" data-opener="finance-history" aria-expanded={showing} onClick={() => setShowing((s) => !s)}>
+          <Button type="button" variant="quiet" data-opener="finance-history" aria-expanded={showing} onClick={() => setShowing((s) => !s)}>
             {showing ? 'Hide finance history' : 'Finance history'}
-          </button>
+          </Button>
           {showing && <FinanceDetail view={history} actions={null} currency={history.currency} requests={[]} onChanged={() => undefined} />}
         </>
       )}
@@ -113,7 +118,7 @@ function NotRequired({ projectId, onChanged }: { projectId: string; onChanged: (
               }}
             />
           ))}
-    </section>
+    </Box>
   );
 }
 
@@ -158,7 +163,7 @@ function FinanceReader({
   const ai = view ? aiSpendText(view.aiSpendThisMonth) : null;
 
   return (
-    <section aria-labelledby="finance-heading" className="box">
+    <Box labelledBy="finance-heading">
       <div className="settings-box-head">
         <h2 id="finance-heading" className="box-title">Finance ({currency})</h2>
         <span className="meta">Updated {formatWhen(computedAt)}</span>
@@ -177,15 +182,15 @@ function FinanceReader({
       </div>
       {actions.proposeBudget && (
         <p>
-          <button type="button" className="quiet" data-opener="budget" aria-expanded={panel === 'budget'} onClick={() => setPanel(panel === 'budget' ? null : 'budget')}>
+          <Button type="button" variant="quiet" data-opener="budget" aria-expanded={panel === 'budget'} onClick={() => setPanel(panel === 'budget' ? null : 'budget')}>
             Propose change<span className="visually-hidden"> to the budget</span>
-          </button>
+          </Button>
         </p>
       )}
       {figuresLines(figures, currency).filter((l) => !l.startsWith(BALANCE_LABEL)).map((l) => (
-        <p key={l} className={l.startsWith('Over budget') || l.includes('(advisory)') ? 'warn' : 'meta'}>
-          {l}
-        </p>
+        l.startsWith('Over budget') || l.includes('(advisory)')
+          ? <Notice key={l} tone="warning" live={false}>{l}</Notice>
+          : <p key={l} className="meta">{l}</p>
       ))}
       {figures.budget === null && <p className="meta">No budget is approved yet. Balance based on recorded expenditure is not shown without one.</p>}
       {notInTotalsLines(figures).map((l) => (
@@ -200,16 +205,16 @@ function FinanceReader({
       {budgetRequests.map((r) => (
         <ChangeRequestPanel key={r.id} request={{ ...r, currentTerms: { currency } }} onChanged={changed} />
       ))}
-      {loadError && <p role="alert" className="error">{loadError}</p>}
+      {loadError && <Notice tone="error">{loadError}</Notice>}
       <div className="decision">
         {actions.recordSpending && (
-          <button type="button" data-opener="spending" aria-expanded={panel === 'spending'} onClick={() => setPanel(panel === 'spending' ? null : 'spending')}>
+          <Button type="button" data-opener="spending" aria-expanded={panel === 'spending'} onClick={() => setPanel(panel === 'spending' ? null : 'spending')}>
             Record spending
-          </button>
+          </Button>
         )}
-        <button type="button" data-opener="list" aria-expanded={panel === 'list'} onClick={() => setPanel(panel === 'list' ? null : 'list')}>
+        <Button type="button" data-opener="list" aria-expanded={panel === 'list'} onClick={() => setPanel(panel === 'list' ? null : 'list')}>
           Spending list
-        </button>
+        </Button>
       </div>
       {panel === 'spending' && <RecordSpendingForm projectId={projectId} currency={currency} onSaved={changed} onCancel={() => setPanel(null)} />}
       {panel === 'budget' && <BudgetForm projectId={projectId} currency={currency} onSaved={changed} onCancel={() => setPanel(null)} />}
@@ -223,7 +228,7 @@ function FinanceReader({
           onChanged={changed}
         />
       )}
-    </section>
+    </Box>
   );
 }
 
@@ -294,7 +299,7 @@ function FinanceDetail({
   return (
     <div className="finance-detail">
       <h3>{view.historyOnly ? 'Finance history' : 'Spending list'}</h3>
-      {view.notice && <p role="status">{view.notice}</p>}
+      <StatusRegion>{view.notice && <p>{view.notice}</p>}</StatusRegion>
       {view.budgetVersions.length > 0 && (
         <DataTable caption="Budget versions" columns={versionColumns} rows={view.budgetVersions} rowKey={(b) => b.id} empty="No budget versions." />
       )}
@@ -335,9 +340,9 @@ function EntryItem({
       {e.pending && <StatusLabel meaning="review" word={pendingLabel(e.pending)} />}
       {request && <ChangeRequestPanel request={{ ...request, currentTerms: reporting ? { currency: reporting } : {} }} onChanged={onChanged} />}
       {canAdjust && !e.pending && reporting && (
-        <button type="button" className="quiet" data-opener={`adjust-${e.id}`} aria-expanded={adjusting} onClick={onAdjust}>
+        <Button type="button" variant="quiet" data-opener={`adjust-${e.id}`} aria-expanded={adjusting} onClick={onAdjust}>
           {adjusting ? 'Close' : 'Propose correction, refund or conversion'}
-        </button>
+        </Button>
       )}
       {adjusting && projectId && reporting && <AdjustForm projectId={projectId} entry={e} currency={reporting} onSaved={onChanged} onCancel={onAdjust} />}
     </div>
@@ -349,7 +354,7 @@ function Feedback({ saving, error }: { saving: boolean; error: string | null }) 
   return (
     <>
       <p role="status" aria-live="polite" className="meta">{saving ? 'Saving' : ''}</p>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
     </>
   );
 }
@@ -391,13 +396,10 @@ function RecordSpendingForm({ projectId, currency, onSaved, onCancel }: { projec
     }
   }
   return (
-    <form className="box stack change-form" aria-label="Record spending" onSubmit={(e) => void submit(e)}>
+    <Box className="change-form"><form className="stack" aria-label="Record spending" onSubmit={(e) => void submit(e)}>
       <h3 className="form-box-title">Record spending</h3>
       <p className="meta">Recorded straight away. Later changes are proposed as a correction, refund or conversion, and need approval.</p>
-      <label>
-        Spent on
-        <input type="date" value={spentOn} onChange={(e) => setSpentOn(e.target.value)} required />
-      </label>
+      <DateField label="Spent on" value={spentOn} onChange={(e) => setSpentOn(e.target.value)} required />
       <label>
         Amount
         <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
@@ -421,10 +423,10 @@ function RecordSpendingForm({ projectId, currency, onSaved, onCancel }: { projec
       </label>
       <Feedback saving={saving} error={error} />
       <div className="decision">
-        <button type="submit" className="primary" disabled={saving}>Record spending</button>
-        <button type="button" onClick={onCancel} disabled={saving}>Cancel</button>
+        <Button type="submit" variant="main" disabled={saving}>Record spending</Button>
+        <Button type="button" onClick={onCancel} disabled={saving}>Cancel</Button>
       </div>
-    </form>
+    </form></Box>
   );
 }
 
@@ -448,7 +450,7 @@ function BudgetForm({ projectId, currency, onSaved, onCancel }: { projectId: str
     }
   }
   return (
-    <form className="box stack change-form" aria-label="Propose a budget change" onSubmit={(e) => void submit(e)}>
+    <Box className="change-form"><form className="stack" aria-label="Propose a budget change" onSubmit={(e) => void submit(e)}>
       <h3 className="form-box-title">Propose a budget change</h3>
       <p className="meta">The budget changes only once the change is approved. An amount of 0 is an approved budget of zero, not a missing one.</p>
       <label>
@@ -461,10 +463,10 @@ function BudgetForm({ projectId, currency, onSaved, onCancel }: { projectId: str
       </label>
       <Feedback saving={saving} error={error} />
       <div className="decision">
-        <button type="submit" className="primary" disabled={saving}>Propose change</button>
-        <button type="button" onClick={onCancel} disabled={saving}>Cancel</button>
+        <Button type="submit" variant="main" disabled={saving}>Propose change</Button>
+        <Button type="button" onClick={onCancel} disabled={saving}>Cancel</Button>
       </div>
-    </form>
+    </form></Box>
   );
 }
 
@@ -523,17 +525,11 @@ function AdjustForm({ projectId, entry, currency, onSaved, onCancel }: { project
             Rate
             <input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} required />
           </label>
-          <label>
-            Rate date
-            <input type="date" value={rateOn} onChange={(e) => setRateOn(e.target.value)} required />
-          </label>
+          <DateField label="Rate date" value={rateOn} onChange={(e) => setRateOn(e.target.value)} required />
         </>
       )}
       {type === 'refund' && (
-        <label>
-          Refund date
-          <input type="date" value={refundOn} onChange={(e) => setRefundOn(e.target.value)} required />
-        </label>
+        <DateField label="Refund date" value={refundOn} onChange={(e) => setRefundOn(e.target.value)} required />
       )}
       <label>
         Reason
@@ -541,8 +537,8 @@ function AdjustForm({ projectId, entry, currency, onSaved, onCancel }: { project
       </label>
       <Feedback saving={saving} error={error} />
       <div className="decision">
-        <button type="submit" className="primary" disabled={saving}>Propose</button>
-        <button type="button" onClick={onCancel} disabled={saving}>Cancel</button>
+        <Button type="submit" variant="main" disabled={saving}>Propose</Button>
+        <Button type="button" onClick={onCancel} disabled={saving}>Cancel</Button>
       </div>
     </form>
   );

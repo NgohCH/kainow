@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.ts';
 import { type CalendarSettings, NOT_WORKING_DAY, isWorkingDayClient, modeLabel } from '../calendar.ts';
+import { Notice } from '../ui/Notice.tsx';
 
 interface CalendarValue { settings: CalendarSettings | null; refresh: () => void }
 const Ctx = createContext<CalendarValue>({ settings: null, refresh: () => undefined });
@@ -47,9 +48,9 @@ export function NonWorkingDayNote({ date, id }: { date: string; id?: string }) {
   const cal = useProjectCalendar();
   const show = useMemo(() => cal !== null && date !== '' && !isWorkingDayClient(cal, date), [cal, date]);
   return (
-    <p id={id} className={show ? 'warn' : 'visually-hidden'} role="status">
-      {show ? NOT_WORKING_DAY : ''}
-    </p>
+    <div id={id} role="status">
+      {show && <Notice tone="warning" live={false}>{NOT_WORKING_DAY}</Notice>}
+    </div>
   );
 }
 

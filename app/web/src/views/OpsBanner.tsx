@@ -49,7 +49,7 @@ export function OpsBanner({ hash, isAdmin, settingUp = false }: { hash: string; 
         const recovery = l === banner.admin?.recovery;
         const adminLine = recovery || l === banner.admin?.text;
         return (
-          <p key={l} className={recovery ? 'error' : undefined}>
+          <p key={l}>
             {l === BANNER_EVERYONE || l === UPDATE_TEXT ? <><StatusLabel meaning="attention" word="Read-only" />{' '}</> : null}
             {recovery ? <><StatusLabel meaning="failing" word="Update failed" />{' '}</> : null}
             {!adminLine && l !== BANNER_EVERYONE && l !== UPDATE_TEXT ? <><StatusLabel meaning="dueSoon" word="Update planned" />{' '}</> : null}

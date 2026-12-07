@@ -20,6 +20,10 @@ import { QuarantineNote } from './ReportSecret.tsx';
 import { PersonName } from '../ui/PersonName.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -65,10 +69,10 @@ export function ReasonForm({
         {legend} (reason required)
         <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={MAX_REASON} required autoFocus aria-invalid={error !== null} />
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <span className="actions">
-        <button className="primary" disabled={busy || reason.trim() === ''}>{submitLabel}</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <Button type="submit" variant="main" disabled={busy || reason.trim() === ''}>{submitLabel}</Button>
+        <Button type="button" onClick={onCancel}>Cancel</Button>
       </span>
     </form>
   );
@@ -137,9 +141,9 @@ export function AssistReview({ projectId, roles }: { projectId: string; roles: s
 
   if (answerActions.length === 0 && summaryActions.length === 0)
     return (
-      <p className="empty box">
+      <Empty>
         Nothing here is for your role to review. A summary you drafted is opened from the <a href={`#/projects/${projectId}/notes`}>note</a> or <a href={`#/projects/${projectId}/discussion`}>meeting</a> it came from.
-      </p>
+      </Empty>
     );
 
   return (
@@ -156,12 +160,12 @@ export function AssistReview({ projectId, roles }: { projectId: string; roles: s
       </div>
 
       {answerActions.length > 0 && (
-        <section aria-labelledby="review-answers-heading" className="box">
+        <Box labelledBy="review-answers-heading">
           <h3 id="review-answers-heading" className="box-title" tabIndex={-1} ref={heading}>Answers and drafts to review</h3>
           <p className="meta">Shared AI answers and drafts that used something since removed. Until you decide, only the Project Manager and Deputies see them.</p>
-          {itemsError && <p role="alert" className="error">{itemsError}</p>}
+          {itemsError && <Notice tone="error">{itemsError}</Notice>}
           {items === null && !itemsError && <p className="loading">Loading</p>}
-          {items?.length === 0 && !itemsError && <p className="empty">Nothing is waiting for review.</p>}
+          {items?.length === 0 && !itemsError && <Empty>Nothing is waiting for review.</Empty>}
           <ul className="ask-list">
             {items?.map((i) => {
               const key = `${i.kind}:${i.id}`;
@@ -188,9 +192,9 @@ export function AssistReview({ projectId, roles }: { projectId: string; roles: s
                   ) : (
                     <div className="actions">
                       {answerActions.map((a) => (
-                        <button key={a} type="button" ref={a === 'clear' ? reg(key) : undefined} aria-describedby={`help-${a}`} onClick={() => setPending({ key, action: a as 'clear' | 'withdraw' })}>
+                        <Button key={a} type="button" ref={a === 'clear' ? reg(key) : undefined} aria-describedby={`help-${a}`} onClick={() => setPending({ key, action: a as 'clear' | 'withdraw' })}>
                           {ACTION_WORD[a]}<span className="visually-hidden"> {i.title}</span>
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   )}
@@ -199,16 +203,16 @@ export function AssistReview({ projectId, roles }: { projectId: string; roles: s
             })}
           </ul>
           <p className="hint"><span id="help-clear">{ACTION_HELP.clear}</span> <span id="help-withdraw">{ACTION_HELP.withdraw}</span></p>
-        </section>
+        </Box>
       )}
 
       {summaryActions.length > 0 && (
-        <section aria-labelledby="review-summaries-heading" className="box">
+        <Box labelledBy="review-summaries-heading">
           <h3 id="review-summaries-heading" className="box-title" tabIndex={-1} ref={summariesHeading}>Summaries to review</h3>
           <p className="meta">Shareable summaries of restricted sources and meetings: drafts waiting for approval, and approved ones whose access needs a check.</p>
-          {summariesError && <p role="alert" className="error">{summariesError}</p>}
+          {summariesError && <Notice tone="error">{summariesError}</Notice>}
           {summaries === null && !summariesError && <p className="loading">Loading</p>}
-          {summaries?.length === 0 && !summariesError && <p className="empty">No summaries are waiting.</p>}
+          {summaries?.length === 0 && !summariesError && <Empty>No summaries are waiting.</Empty>}
           <ul className="ask-list">
             {summaries?.map((s) => {
               const key = `summary:${s.id}`;
@@ -242,9 +246,9 @@ export function AssistReview({ projectId, roles }: { projectId: string; roles: s
                     ) : (
                       <div className="actions">
                         {summaryActions.map((a) => (
-                          <button key={a} type="button" ref={a === 'confirm' ? reg(key) : undefined} onClick={() => setPending({ key, action: a as 'confirm' | 'withdraw' })}>
+                          <Button key={a} type="button" ref={a === 'confirm' ? reg(key) : undefined} onClick={() => setPending({ key, action: a as 'confirm' | 'withdraw' })}>
                             {ACTION_WORD[a]}<span className="visually-hidden"> {s.original.title}</span>
-                          </button>
+                          </Button>
                         ))}
                       </div>
                     ))}
@@ -253,7 +257,7 @@ export function AssistReview({ projectId, roles }: { projectId: string; roles: s
             })}
           </ul>
           <p className="hint"><span>{ACTION_HELP.confirm}</span> <span>{ACTION_HELP.withdraw}</span></p>
-        </section>
+        </Box>
       )}
     </section>
   );

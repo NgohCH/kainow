@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEv
 import type { HomeItemKey } from '../homeItems.ts';
 import { moveKey } from '../homeLayout.ts';
 import { announce, dropIndex, dropped, keyStep, pickedUp, putBack } from './arrange.ts';
+import { Button } from './Button.tsx';
 
 export type ArrangeItem = { key: HomeItemKey; label: string; node: ReactNode };
 
@@ -277,18 +278,18 @@ export function ArrangeBand({ id, heading, className, items, onMove, onRemove, e
                       <span aria-hidden="true" className="arrange-grip">⠿</span> Move<span className="visually-hidden"> {item.label}</span>
                     </button>
                     <span className="arrange-buttons">
-                      <button type="button" id={earlierId(key)} className="quiet" disabled={index === 0 || !!picked} onClick={() => moveBy(key, -1)}>
+                      <Button id={earlierId(key)} variant="quiet" disabled={index === 0 || !!picked} onClick={() => moveBy(key, -1)}>
                         Move earlier<span className="visually-hidden"> {item.label}</span>
-                      </button>
-                      <button type="button" id={laterId(key)} className="quiet" disabled={index === order.length - 1 || !!picked} onClick={() => moveBy(key, 1)}>
+                      </Button>
+                      <Button id={laterId(key)} variant="quiet" disabled={index === order.length - 1 || !!picked} onClick={() => moveBy(key, 1)}>
                         Move later<span className="visually-hidden"> {item.label}</span>
-                      </button>
+                      </Button>
                       {needsYou ? (
                         <span className="arrange-always">Always shown</span>
                       ) : (
-                        <button type="button" className="quiet" disabled={!!picked} onClick={() => remove(key)}>
+                        <Button variant="quiet" disabled={!!picked} onClick={() => remove(key)}>
                           Remove<span className="visually-hidden"> {item.label}</span>
-                        </button>
+                        </Button>
                       )}
                     </span>
                   </div>

@@ -10,6 +10,9 @@ import { SEVERITY_LABEL, type Severity, defaultDueOn, likelyAssignee, splitNames
 import { personLabel } from '../person.ts';
 import { REPEATING_LIMITS } from '../series.ts';
 import { OutsideAddressNotice } from '../ui/OutsideInviteNotice.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 export interface Person {
   userId: string;
@@ -192,7 +195,7 @@ export function AuthoriseForm({
   }
 
   return (
-    <form className="box stack authorise-form" onSubmit={submit} aria-label="Authorise this proposal">
+    <Box className="authorise-form"><form className="stack" onSubmit={submit} aria-label="Authorise this proposal">
       <p className="form-box-title">Authorise this proposal</p>
       <p className="meta">Authorising makes it a record on the Work tab. Where the project needs more than one approval, it waits for the others first.</p>
       {kind === 'action' && (
@@ -212,10 +215,7 @@ export function AuthoriseForm({
               <PlannedStartField value={repeats ? '' : plannedStart} onChange={setPlannedStart} dueOn={dueOn} warnPast={false} />
             </fieldset>
           )}
-          <label>
-            {repeats ? 'First due date' : 'Due date'}
-            <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
-          </label>
+          <DateField label={repeats ? 'First due date' : 'Due date'} required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
           <NonWorkingDayNote date={dueOn} />
           {tasks && (
             <fieldset className="plain-fieldset" disabled={!!repeats} aria-describedby={repeats ? 'authorise-repeats' : undefined}>
@@ -257,10 +257,7 @@ export function AuthoriseForm({
                   email={s.email}
                   onEmail={(v) => setSubs(subs.map((x, j) => (j === i ? { ...x, email: v } : x)))}
                 />
-                <label>
-                  Due date
-                  <input type="date" required value={s.dueOn} onChange={(e) => setSubs(subs.map((x, j) => (j === i ? { ...x, dueOn: e.target.value } : x)))} />
-                </label>
+                <DateField label="Due date" required value={s.dueOn} onChange={(e) => setSubs(subs.map((x, j) => (j === i ? { ...x, dueOn: e.target.value } : x)))} />
                 <NonWorkingDayNote date={s.dueOn} />
                 <EstimateField value={s.estimate} onChange={(v) => setSubs(subs.map((x, j) => (j === i ? { ...x, estimate: v } : x)))} hoursPerDay={hoursPerDay} />
               </fieldset>
@@ -313,13 +310,13 @@ export function AuthoriseForm({
         </label>
       )}
       <div className="decision">
-        <button className="primary" disabled={busy}>
+        <Button type="submit" variant="main" disabled={busy}>
           Authorise
-        </button>
-        <button type="button" onClick={onCancel}>
+        </Button>
+        <Button type="button" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
-    </form>
+    </form></Box>
   );
 }

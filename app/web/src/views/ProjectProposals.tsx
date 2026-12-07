@@ -7,6 +7,7 @@ import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { HumanProposals } from './HumanProposals.tsx';
 import { ImportBatches } from './ImportBatches.tsx';
 import type { Person } from './AuthoriseForm.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 /** One extraction run of the project, as `GET /projects/:projectId/proposal-runs` lists it. */
 interface ProposalRun extends SourceAddress { runId: string; sourceTitle: string; finishedAt: string; waiting: number; total: number }
@@ -74,7 +75,7 @@ export function ProjectProposals({
       <section aria-labelledby="ai-proposals-heading">
         <h2 id="ai-proposals-heading">Proposals from AI</h2>
         <p className="meta">The AI proposes decisions, actions, questions and risks from the notes and the discussions it has analysed. Nothing becomes a record until a person authorises it.</p>
-        {error && <p role="alert" className="error">{error}</p>}
+        {error && <Notice tone="error">{error}</Notice>}
         <DataTable
           caption="Waiting for review"
           columns={columns}

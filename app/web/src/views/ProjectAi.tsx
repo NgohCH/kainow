@@ -30,6 +30,10 @@ import { reasonProblem } from '../history.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { ProjectUsageView } from './AiUsage.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 /** The server's check messages sometimes end with a full stop. */
@@ -38,9 +42,9 @@ const sentence = (m: string) => `${m.replace(/[.\s]+$/, '')}.`;
 export function KeyWarning({ loaded }: { loaded: boolean }) {
   if (loaded) return null;
   return (
-    <p className="warn" role="status">
+    <Notice tone="warning" live={false}>
       Waiting for the protected key. AI keys cannot be saved, checked or used until the protected key is installed. See INSTALL.md.
-    </p>
+    </Notice>
   );
 }
 
@@ -84,7 +88,7 @@ function AddConnection({ projectId, list, onDone }: { projectId: string; list: C
   const set = (k: keyof AddForm) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const none = list.models.length === 0;
   return (
-    <form className="box stack change-form" onSubmit={submit} aria-label="Add connection">
+    <Box className="change-form"><form className="stack" onSubmit={submit} aria-label="Add connection">
       <h3 className="form-box-title">Add a connection</h3>
       <p className="meta">Kainow checks the key as soon as it is saved. The new connection goes last in the order.</p>
       {none && <p className="meta">The Administrator has not approved any AI model yet, so there is nothing to connect to.</p>}
@@ -108,9 +112,9 @@ function AddConnection({ projectId, list, onDone }: { projectId: string; list: C
         <input required maxLength={1000} value={form.reason} onChange={set('reason')} />
         <span className="hint">Recorded in the project History with your name.</span>
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
-      <button className="primary" disabled={busy || none}>Add connection</button>
-    </form>
+      {error && <Notice tone="error">{error}</Notice>}
+      <Button type="submit" variant="main" disabled={busy || none}>Add connection</Button>
+    </form></Box>
   );
 }
 
@@ -144,10 +148,10 @@ function ReplaceKey({ projectId, c, onDone, onCancel }: { projectId: string; c: 
         Reason
         <input required maxLength={1000} value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} />
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="actions">
-        <button className="primary" disabled={busy}>Replace key</button>
-        <button type="button" className="quiet" onClick={onCancel}>Cancel</button>
+        <Button type="submit" variant="main" disabled={busy}>Replace key</Button>
+        <Button type="button" variant="quiet" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );
@@ -194,7 +198,7 @@ function ConnectionsSection({ projectId }: { projectId: string }) {
     }
   }
 
-  if (!list) return error ? <p role="alert" className="error">{error}</p> : <p className="loading" role="status">Loading</p>;
+  if (!list) return error ? <Notice tone="error">{error}</Notice> : <p className="loading" role="status">Loading</p>;
   const ids = list.connections.map((c) => c.id);
   const r = reason.trim();
   const move = (c: ConnectionView, dir: 'up' | 'down') => {
@@ -238,16 +242,16 @@ function ConnectionsSection({ projectId }: { projectId: string }) {
             <div className="actions">
               {list.editable && (
                 <>
-                  <button type="button" disabled={busy || i === 0} onClick={() => move(c, 'up')} aria-label={`Move ${c.label} up`}>Move up</button>
-                  <button type="button" disabled={busy || i === ids.length - 1} onClick={() => move(c, 'down')} aria-label={`Move ${c.label} down`}>Move down</button>
-                  <button type="button" disabled={busy} aria-expanded={replacing === c.id} onClick={() => setReplacing(replacing === c.id ? null : c.id)} aria-label={`Replace key of ${c.label}`}>Replace key</button>
-                  <button type="button" disabled={busy} onClick={() => void change(() => api.post<{ check: CheckResult }>(`${connectionsPath(projectId)}/${c.id}/check`, { reason: r }), (x) => `${c.label}: ${sentence(x.check.message)}`)} aria-label={`Check key of ${c.label}`}>Check key</button>
+                  <Button type="button" disabled={busy || i === 0} onClick={() => move(c, 'up')} aria-label={`Move ${c.label} up`}>Move up</Button>
+                  <Button type="button" disabled={busy || i === ids.length - 1} onClick={() => move(c, 'down')} aria-label={`Move ${c.label} down`}>Move down</Button>
+                  <Button type="button" disabled={busy} aria-expanded={replacing === c.id} onClick={() => setReplacing(replacing === c.id ? null : c.id)} aria-label={`Replace key of ${c.label}`}>Replace key</Button>
+                  <Button type="button" disabled={busy} onClick={() => void change(() => api.post<{ check: CheckResult }>(`${connectionsPath(projectId)}/${c.id}/check`, { reason: r }), (x) => `${c.label}: ${sentence(x.check.message)}`)} aria-label={`Check key of ${c.label}`}>Check key</Button>
                 </>
               )}
               {c.storedState === 'disabled' ? (
-                list.editable && (<button type="button" disabled={busy} onClick={() => void change(() => api.post(`${connectionsPath(projectId)}/${c.id}/enable`, { reason: r }), () => `${c.label} enabled.`)} aria-label={`Enable ${c.label}`}>Enable</button>)
+                list.editable && (<Button type="button" disabled={busy} onClick={() => void change(() => api.post(`${connectionsPath(projectId)}/${c.id}/enable`, { reason: r }), () => `${c.label} enabled.`)} aria-label={`Enable ${c.label}`}>Enable</Button>)
               ) : (
-                list.mayDisable && (<button type="button" disabled={busy} onClick={() => void change(() => api.post(`${connectionsPath(projectId)}/${c.id}/disable`, { reason: r }), () => `${c.label} disabled.`)} aria-label={`Disable ${c.label}`}>Disable</button>)
+                list.mayDisable && (<Button variant="danger" type="button" disabled={busy} onClick={() => void change(() => api.post(`${connectionsPath(projectId)}/${c.id}/disable`, { reason: r }), () => `${c.label} disabled.`)} aria-label={`Disable ${c.label}`}>Disable</Button>)
               )}
             </div>
             {list.editable && replacing === c.id && (
@@ -269,7 +273,7 @@ function ConnectionsSection({ projectId }: { projectId: string }) {
   }
 
   return (
-    <section aria-labelledby="connections-heading" className="box">
+    <Box labelledBy="connections-heading">
       <h2 id="connections-heading" className="box-title">Connections</h2>
       <p className="meta">Each connection is one approved model with one of this project’s own keys. AI requests try them in this order and move on to the next when one is unavailable.</p>
       <KeyWarning loaded={list.protectedKeyLoaded} />
@@ -289,8 +293,8 @@ function ConnectionsSection({ projectId }: { projectId: string }) {
       ) : (
         <DataTable caption="Connections, in the order AI requests try them" columns={columns} rows={list.connections} rowKey={(c) => c.id} empty="No connections." />
       )}
-      {error && <p role="alert" className="error">{error}</p>}
-      {notice && <p role="status" className="ok">{notice}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {list.editable && (
         <AddConnection
           projectId={projectId}
@@ -302,7 +306,7 @@ function ConnectionsSection({ projectId }: { projectId: string }) {
           }}
         />
       )}
-    </section>
+    </Box>
   );
 }
 
@@ -379,13 +383,13 @@ function LimitsSection({ projectId }: { projectId: string }) {
     }
   }
 
-  if (!view || !form) return error ? <p role="alert" className="error">{error}</p> : <p className="loading" role="status">Loading</p>;
+  if (!view || !form) return error ? <Notice tone="error">{error}</Notice> : <p className="loading" role="status">Loading</p>;
   const set = (patch: Partial<LimitsForm>) => setForm((f) => (f ? { ...f, ...patch } : f));
   const org = view.organisation;
   const edit = view.editable;
   const ceiling = view.ceiling.mode === 'limit' ? `The Administrator’s ceiling for a project’s monthly limit is ${formatMyr(view.ceiling.limitMyr)}.` : 'The Administrator has set no ceiling on a project’s monthly limit.';
   return (
-    <section aria-labelledby="limits-heading" className="box">
+    <Box labelledBy="limits-heading">
       <h2 id="limits-heading" className="box-title">Limits</h2>
       <p className="meta">What this project may spend on AI. The organisation’s own limits apply as well. Blank or zero means no allowance, never unlimited. Months and days follow UTC+8.</p>
       {!view.project.saved && (
@@ -453,11 +457,11 @@ function LimitsSection({ projectId }: { projectId: string }) {
             </label>
           )}
         </fieldset>
-        {error && <p role="alert" className="error">{error}</p>}
-        {saved && <p role="status" className="ok">Saved. The change is in the audit trail and applies to requests made from now on.</p>}
-        {edit && <button className="primary" disabled={busy}>Save limits</button>}
+        {error && <Notice tone="error">{error}</Notice>}
+        <StatusRegion>{saved && <Notice tone="success" live={false}>Saved. The change is in the audit trail and applies to requests made from now on.</Notice>}</StatusRegion>
+        {edit && <Button type="submit" variant="main" disabled={busy}>Save limits</Button>}
       </form>
-    </section>
+    </Box>
   );
 }
 
@@ -468,11 +472,11 @@ export function ProjectAi({ projectId, mayViewUsage }: { projectId: string; mayV
       <ConnectionsSection projectId={projectId} />
       <LimitsSection projectId={projectId} />
       {mayViewUsage && (
-        <section aria-labelledby="usage-heading" className="box">
+        <Box labelledBy="usage-heading">
           <h2 id="usage-heading" className="box-title">Usage</h2>
           <p className="meta">Counts and amounts only. No prompt, question, source title or answer is shown.</p>
           <ProjectUsageView projectId={projectId} />
-        </section>
+        </Box>
       )}
     </div>
   );

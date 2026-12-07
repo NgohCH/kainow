@@ -1,13 +1,11 @@
-import { Fragment, type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, type ChildMemberParent, type InvitationRow, type Membership, type Project, isChildMemberView } from '../api.ts';
-import { formatWhen, plural } from '../format.ts';
+import { plural } from '../format.ts';
 import {
-  type ClosureOutcome,
   type ProjectRole,
   OUTCOME_LABEL,
   accessLabel,
   STATUS_LABEL,
-  type TransitionOption,
   canManage,
   formatExpiry,
   sentExpiry,
@@ -16,6 +14,7 @@ import {
   membershipStateLabel,
   roleLabel,
   transitionsFor,
+  canArchive,
   PROPOSALS_START,
   proposalsStopped,
 } from '../projects.ts';
@@ -25,58 +24,59 @@ import { todayUtc8 } from '../changes.ts';
 import { taskHref } from '../taskPage.ts';
 import { TASK_STATUS_LABEL, TASK_STATUS_MEANING, type TaskStatus } from '../records.ts';
 import { addDays, copiedDraftWait, dueWithin, projectAttention, taskStatusParts } from '../overview.ts';
-import { stageFlowFrom, stageTiming, type ProjectStage } from '../ui/stages.ts';
+import { stageFlowFrom, stageTiming } from '../ui/stages.ts';
 import { AttentionQueue } from '../ui/AttentionQueue.tsx';
 import { BinderTabs } from '../ui/BinderTabs.tsx';
 import { projectsChanged } from '../ui/menu.ts';
 import { Box } from '../ui/Box.tsx';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StackedBar } from '../ui/StackedBar.tsx';
-import { STOPPED_LABEL } from '../ui/graphics.ts';
 import { StageFlow } from '../ui/StageFlow.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { projectMeaning } from '../ui/meanings.ts';
-import { projectTabs, projectViewFor, tabForHash } from '../ui/projectTabs.ts';
+import { projectTabs, projectViewFor, splitTabs, tabForHash } from '../ui/projectTabs.ts';
 import { ProjectProposals } from './ProjectProposals.tsx';
 import { Review } from './Review.tsx';
-import { ProjectApprovals } from './ApprovalSettings.tsx';
-import { Closing, DelegationControl, type ClosedSummary, type ClosureView } from './Closing.tsx';
+import { Closing, type ClosedSummary, type ClosureView } from './Closing.tsx';
 import { DeadlineReview } from './DeadlineReview.tsx';
 import { AskPanel } from './AskPanel.tsx';
 import { AssistReview } from './AssistReview.tsx';
 import { Drafts } from './Drafts.tsx';
 import { Discussion, Notes } from './Discussion.tsx';
 import { TaskPage } from './TaskPage.tsx';
+import { ProjectHeader } from './ProjectHeader.tsx';
 import { Work } from './Work.tsx';
 import { ProjectOutputs } from './ProjectOutputs.tsx';
 import { CopiedFromLabel } from './CopiedFromLabel.tsx';
 import { Resources } from './Resources.tsx';
 import { ResourcesReport } from './ResourcesReport.tsx';
-import { DeliveryHistory } from './Deliveries.tsx';
-import { DigestSend, EscalationFlags } from './DigestSend.tsx';
 import { Feedback } from './Feedback.tsx';
 import { ProjectSettings } from './ProjectSettings.tsx';
 import { ProjectAi } from './ProjectAi.tsx';
 import { mayViewAiTab, mayViewAiUsage } from '../ai.ts';
 import { ProjectCalendarProvider } from './ProjectCalendar.tsx';
 import { DeletedItemsList } from './DeletedItems.tsx';
-import { ProjectFigures, type DashboardState, useProjectDashboard } from './ProjectFigures.tsx';
+import { ProjectFigures, RisksAndDecisions, type DashboardState, useProjectDashboard } from './ProjectFigures.tsx';
+import { EDIT_DETAILS, ManageForm, ProjectManage, focusFirst } from './ProjectManage.tsx';
+import { manageActions, showDelegationLine } from '../manage.ts';
+import { Button, ButtonLink } from '../ui/Button.tsx';
+import { DetailLayout } from '../ui/DetailLayout.tsx';
+import { FactsPanel } from '../ui/FactsPanel.tsx';
+import { TileRow } from '../ui/TileRow.tsx';
 import { Timeline } from './Timeline.tsx';
 import type { Prefs } from '../prefs.ts';
-import { DeletionDelegationPanel } from './DeleteRestore.tsx';
-import { DeletionsList, ProjectEventsList } from './HistoryList.tsx';
+import { ProjectHistory } from './ProjectHistory.tsx';
 import { LessonsSection } from './Lessons.tsx';
 import { ProjectContract } from './ProjectContract.tsx';
 import type { ProposalPrefill } from '../contracts.ts';
 import { CopiesAwaitingList, HeldForReviewList } from './HeldReview.tsx';
-import { type Act, ArchivePanel, DepartmentMove, GrantsSection, HandoverForm, HoldActions } from './ProjectAccessPanels.tsx';
+import { type Act, ArchiveNote, GrantsSection, HandoverForm, HoldActions } from './ProjectAccessPanels.tsx';
 import { Announcements } from './Announcements.tsx';
 import { ParentGrid } from './ParentGrid.tsx';
 import { ParentOverview } from './ParentOverview.tsx';
 import { SharedItems, SharedItemsCommon } from './SharedItems.tsx';
 import { SubProjects } from './SubProjects.tsx';
-import { forecastLine } from './Gantt.tsx';
 import { type MilestoneSummary, overviewMilestoneLines } from '../milestones.ts';
 import { PEOPLE_EFFORT_NOTE, formatDays, overviewEffortLine } from '../estimate.ts';
 import { PersonName } from '../ui/PersonName.tsx';
@@ -84,9 +84,12 @@ import { rolesFor, secondCheckText, type PersonMark } from '../person.ts';
 import { RoleRequests, type InvitePrefill } from './RoleRequests.tsx';
 import { clearSetupNotice, inviteRoles, peekSetupNotice, resumeFrom, setupHref, showsSetupBox } from '../projectSetup.ts';
 import { OutsideInviteNotice, useAddressCheck } from '../ui/OutsideInviteNotice.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 /** What the address shows: a tab's key (`resources/report` sits under Resources), `run`, one run's review under Proposals, or `task`, one task's page under Work. */
-export type ProjectView = 'overview' | 'grid' | 'sub-projects' | 'shared-items' | 'announcements' | 'resources' | 'resources/report' | 'people' | 'discussion' | 'notes' | 'proposals' | 'work' | 'drafts' | 'review' | 'settings' | 'ai' | 'feedback' | 'closing' | 'deadline-review' | 'deleted' | 'timeline' | 'outputs' | 'run' | 'task';
+export type ProjectView = 'overview' | 'grid' | 'sub-projects' | 'shared-items' | 'announcements' | 'resources' | 'resources/report' | 'people' | 'discussion' | 'notes' | 'proposals' | 'work' | 'drafts' | 'review' | 'settings' | 'ai' | 'feedback' | 'closing' | 'deadline-review' | 'deleted' | 'history' | 'timeline' | 'outputs' | 'run' | 'task';
 
 /** What the binder tabs' badges and lifecycle tabs need. */
 interface TabCounts { waiting: number; overdue: number; mayPrepare: boolean; deadlineTasks: number }
@@ -111,10 +114,15 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
   // "Propose as task" on the Contract section opens the Proposals tab's form with these first fields filled in.
   const [proposePrefill, setProposePrefill] = useState<ProposalPrefill | null>(null);
 
+  // Counts failed reads of the project, so the Overview knows a read after a change did not come back.
+  const [loadFailures, setLoadFailures] = useState(0);
   const load = useCallback(() => {
     api.get<{ project: Project | ChildMemberParent }>(`/projects/${projectId}`).then(
       (r) => setProject(r.project),
-      (e: Error) => setError(e.message),
+      (e: Error) => {
+        setError(e.message);
+        setLoadFailures((n) => n + 1);
+      },
     );
   }, [projectId]);
   useEffect(load, [load]);
@@ -189,7 +197,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
   if (!project) {
     return (
       <main className="page narrow">
-        {error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>}
+        {error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>}
         <a href="#/">My Projects</a>
       </main>
     );
@@ -230,99 +238,40 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
   ];
   const open = ['draft', 'planned', 'active'].includes(project.status);
   const base = `#/projects/${project.id}`;
+  const { main, more } = splitTabs(tabs, isParent);
+  const tabLink = (t: (typeof tabs)[number]) => ({ ...t, href: t.key === 'overview' ? base : `${base}/${t.key}` });
   const copiedWait = copiedDraftWait(project, roles.length, counts.waiting);
   // Notes are imported straight away by the managing roles; a Member submits them for one of those to publish.
   const canAddNotes = roles.some((r) => r !== 'member') && open && !isParent;
   const canSubmitNotes = roles.length > 0 && !roles.some((r) => r !== 'member') && open && !isParent;
-  const pms = project.memberships.filter((m) => m.role === 'pm' && (m.state === 'active' || m.state === 'on_hold'));
 
   return (
     <ProjectCalendarProvider projectId={project.id}>
     <main className="page">
-      <header className="page-header project-header">
-        <nav aria-label="Breadcrumb" className="crumbs no-print">
-          <ol><li><a href="#/projects">Projects</a></li></ol>
-        </nav>
-        <div className="page-header-row">
-          <div className="project-title">
-            <h1 ref={titleHeading} tabIndex={-1}>{project.name}</h1>
-            <StatusLabel meaning={projectMeaning(project.status)} word={STATUS_LABEL[project.status]} />
-            {project.archived && <StatusLabel meaning="off" word="Archived" />}
-          </div>
-          {contentAllowed && (
-            <div className="page-action decision no-print">
-              {roles.includes('pm') && !isParent && !project.parent && <a className="button secondary" href={`${base}/duplicate`}>Duplicate project</a>}
-              <button type="button" ref={askButton} aria-expanded={asking} onClick={() => setAsking((v) => !v)}>Ask about this project</button>
-              {(canAddNotes || canSubmitNotes) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAddNotes((n) => n + 1);
-                    if (view !== 'notes') go(`${base}/notes`);
-                  }}
-                >
-                  {canAddNotes ? 'Add notes' : 'Submit notes'}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-        <dl className="project-facts">
-          <div><dt>Owning department</dt><dd>{project.owningDepartment.name}</dd></div>
-          {project.contributingDepartments.length > 0 && (
-            <div><dt>Participating departments</dt><dd>{project.contributingDepartments.map((d) => d.name).join(', ')}</dd></div>
-          )}
-          <div><dt>Project Manager</dt><dd>{pms.length > 0 ? pms.map((m, i) => <Fragment key={m.id}>{i > 0 && ', '}<PersonName person={m} /></Fragment>) : 'Not appointed'}</dd></div>
-          {isParent && <div><dt>Sub-projects</dt><dd>{contentAllowed ? <a href={`${base}/sub-projects`}>{plural(project.subProjectCount ?? 0, 'sub-project')}</a> : plural(project.subProjectCount ?? 0, 'sub-project')}</dd></div>}
-          {project.parent && (
-            <div>
-              <dt>Part of</dt>
-              <dd>
-                {leadsFromParent ? <a href={`#/projects/${project.parent.id}`}>{project.parent.name}</a> : project.parent.name}
-                {!leadsFromParent && roles.length > 0 && <> · <a href={`#/projects/${project.parent.id}/announcements`}>Its announcements</a></>}
-              </dd>
-            </div>
-          )}
-          {project.parent && project.lead !== undefined && (
-            <div>
-              <dt>Sub-project lead</dt>
-              <dd>{project.lead ? (project.lead.marked ? <PersonName person={project.lead} /> : <>No lead — <PersonName person={project.lead} /> stands in</>) : 'No lead'}</dd>
-            </div>
-          )}
-          {project.copiedFrom && <div><dt>Origin</dt><dd><CopiedFromLabel from={project.copiedFrom} /></dd></div>}
-          {project.stageTemplate && <div><dt>Stages</dt><dd>{project.stageTemplate.name}</dd></div>}
-          {project.stage && (
-            <div><dt>Stage</dt><dd>{`${project.stage.stage}${project.stage.substage ? `: ${project.stage.substage}` : ''} (${stageTiming(project.stage, new Date())})`}</dd></div>
-          )}
-          {(roles.length > 0 || project.access || project.isAdmin) && (
-            <div>
-              <dt>You</dt>
-              <dd>
-                {roles.length > 0
-                  ? roles.map(roleLabel).join(', ')
-                  : project.access
-                    ? `${accessLabel(project.access)} (read-only)`
-                    : 'You manage appointments as an administrator'}
-              </dd>
-            </div>
-          )}
-        </dl>
-        {project.onHold && (
-          <p className="warn" role="status">
-            A member is On Hold — investigation needed. <a href={`#/projects/${project.id}/people`}>Open People</a>
-          </p>
-        )}
-        {project.missingAccountability && (
-          <p className="warn" role="status">
-            This project is missing {project.missingRoles.join(' and ')}. Existing work continues, but proposals cannot be approved until the role is filled.
-          </p>
-        )}
-        <EscalationFlags projectId={project.id} />
-      </header>
+      <ProjectHeader
+        project={project}
+        base={base}
+        titleRef={titleHeading}
+        showFacts={view !== 'overview'}
+        titleIsHeading={view !== 'task'}
+        workHref={view === 'task' && itemId ? `${base}/work/${itemId}` : undefined}
+        contentAllowed={contentAllowed}
+        isParent={isParent}
+        leadsFromParent={leadsFromParent}
+        notesLabel={canAddNotes ? 'Add notes' : canSubmitNotes ? 'Submit notes' : null}
+        asking={asking}
+        askButton={askButton}
+        onAsk={() => setAsking((v) => !v)}
+        onNotes={() => {
+          setAddNotes((n) => n + 1);
+          if (view !== 'notes') go(`${base}/notes`);
+        }}
+      />
       <BinderTabs
         label="Project"
         current={current}
-        tabs={tabs.map((t) => ({ ...t, href: t.key === 'overview' ? base : `${base}/${t.key}` }))}
+        tabs={main.map(tabLink)}
+        more={more.map(tabLink)}
       />
       {asking && contentAllowed && (
         <AskPanel
@@ -330,15 +279,14 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           onClose={() => setAsking(false)}
         />
       )}
-      {error && <p role="alert" className="error">{error}</p>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {/* The Overview keeps its boxes; the other tabs are divided by thin rules (11a.2 spec 7). */}
       <div className={view === 'overview' ? 'project-tab' : 'project-tab ruled'}>
       {view === 'overview' && copiedWait && (
-        <p className="warn">{copiedWait} <a href={`${base}/proposals`}>Proposals</a>. {PROPOSALS_START}</p>
+        <Notice tone="warning" live={false}>{copiedWait} <a href={`${base}/proposals`}>Proposals</a>. {PROPOSALS_START}</Notice>
       )}
-      {view === 'overview' && isParent && contentAllowed && <ParentOverview projectId={project.id} />}
-      {view === 'overview' && <Overview project={project} act={act} contentAllowed={contentAllowed} onPropose={(p) => { setProposePrefill(p); window.location.hash = `#/projects/${project.id}/proposals`; }} />}
+      {view === 'overview' && <Overview project={project} act={act} contentAllowed={contentAllowed} leadsFromParent={leadsFromParent} loadFailures={loadFailures} onPropose={(p) => { setProposePrefill(p); window.location.hash = `#/projects/${project.id}/proposals`; }} />}
       {view === 'grid' && isParent && contentAllowed && <ParentGrid projectId={project.id} />}
       {view === 'sub-projects' && isParent && contentAllowed && <SubProjects project={project} />}
       {view === 'shared-items' && isParent && contentAllowed && <SharedItems project={project} />}
@@ -367,7 +315,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
       {view === 'drafts' && contentAllowed && <Drafts projectId={project.id} draftId={itemId} />}
       {view === 'review' && contentAllowed && <AssistReview projectId={project.id} roles={roles} />}
       {view === 'feedback' && contentAllowed && <Feedback projectId={project.id} />}
-      {view === 'settings' && <ProjectSettings project={project} reload={load} showFinance={project.isAdmin || roles.some((r) => ['pm', 'deputy_pm', 'owner', 'sponsor'].includes(r))} />}
+      {view === 'settings' && <ProjectSettings project={project} reload={load} act={act} showFinance={project.isAdmin || roles.some((r) => ['pm', 'deputy_pm', 'owner', 'sponsor'].includes(r))} />}
       {view === 'outputs' && contentAllowed && (
         <ProjectOutputs
           key={itemId ?? 'register'}
@@ -386,6 +334,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
       {view === 'deleted' && project.inspectDeleted && <DeletedItemsList projectId={project.id} />}
       {view === 'resources' && <Resources projectId={project.id} roles={roles} status={project.status} />}
       {view === 'resources/report' && <ResourcesReport projectId={project.id} />}
+      {view === 'history' && <ProjectHistory project={project} />}
       {view === 'closing' && <Closing project={project} act={act} />}
       {view === 'deadline-review' && <DeadlineReview project={project} />}
       {view === 'people' && <People project={project} act={act} meId={meId} />}
@@ -398,7 +347,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
         />
       )}
       {view === 'notes' && contentAllowed && !isParent && <Notes projectId={project.id} canAdd={canAddNotes} canSubmit={canSubmitNotes} addRequest={addNotes} onAddHandled={() => setAddNotes(0)} />}
-      {view === 'proposals' && contentAllowed && !isParent && proposalsStopped(project.status) && <p className="warn">{proposalsStopped(project.status)}</p>}
+      {view === 'proposals' && contentAllowed && !isParent && proposalsStopped(project.status) && <Notice tone="warning" live={false}>{proposalsStopped(project.status)}</Notice>}
       {view === 'proposals' && contentAllowed && !isParent && (
         <ProjectProposals
           projectId={project.id}
@@ -500,7 +449,7 @@ export function RunInProject({ runId, itemId, meId, prefs, prefsReady, prefsFail
   if (!projectId) {
     return (
       <main className="page narrow">
-        {error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>}
+        {error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>}
         <a href="#/projects">Projects</a>
       </main>
     );
@@ -508,510 +457,385 @@ export function RunInProject({ runId, itemId, meId, prefs, prefsReady, prefsFail
   return <ProjectPage key={projectId} projectId={projectId} tab="run" runId={runId} itemId={itemId} meId={meId} prefs={prefs} prefsReady={prefsReady} prefsFailed={prefsFailed} onPrefs={onPrefs} />;
 }
 
-function Overview({ project, act, contentAllowed, onPropose }: { project: Project; act: Act; contentAllowed: boolean; onPropose: (p: ProposalPrefill) => void }) {
-  const options = transitionsFor(project.status, project.myRoles, project.isAdmin);
-  const [chosen, setChosen] = useState<TransitionOption | null>(null);
-  const canEdit = project.myRoles.some((r) => r === 'pm' || r === 'owner' || r === 'sponsor') && ['draft', 'planned', 'active'].includes(project.status);
-  const canStage = project.myRoles.includes('pm') && project.status === 'active';
-  const [editing, setEditing] = useState(false);
-  const [staging, setStaging] = useState(false);
-  const [closure, setClosure] = useState<ClosureView | null>(null);
-  const [markedTasks, setMarkedTasks] = useState(0);
-  const [atClosure, setAtClosure] = useState<ClosedSummary | null>(null);
-  const [tick, setTick] = useState(0);
-  // Shared by the action-item email and the Email delivery list: a sent digest shows up in the list at once.
-  const [deliveriesKey, setDeliveriesKey] = useState(0);
-  const closable = ['planned', 'active', 'deferred'].includes(project.status);
-  const isOS = project.myRoles.some((r) => r === 'owner' || r === 'sponsor');
-  const isPmOrDeputy = project.myRoles.some((r) => r === 'pm' || r === 'deputy_pm');
-  const isEmailManager = project.myRoles.some((r) => r === 'pm' || r === 'owner' || r === 'sponsor');
-  useEffect(() => {
-    if (!closable || project.myRoles.length === 0) return setClosure(null);
-    api.get<ClosureView>(`/projects/${project.id}/closure`).then(setClosure, () => setClosure(null));
-  }, [project.id, project.status, project.myRoles.length, closable, tick]);
-  useEffect(() => {
-    if (project.status !== 'closed') return setAtClosure(null);
-    api.get<ClosureView>(`/projects/${project.id}/closure`).then((v) => setAtClosure(v.closedSummary ?? null), () => setAtClosure(null));
-  }, [project.id, project.status]);
-  useEffect(() => {
-    if (!(isPmOrDeputy || project.myRoles.some((r) => r === 'owner' || r === 'sponsor')) || !['active', 'deferred', 'closed'].includes(project.status)) return setMarkedTasks(0);
-    api.get<{ tasks: unknown[] }>(`/projects/${project.id}/deadline-review`).then((r) => setMarkedTasks(r.tasks.length), () => setMarkedTasks(0));
-  }, [project.id, project.status, isPmOrDeputy, project.myRoles.length]);
-  const flags = project.openReviewFlags ?? 0;
-  const dashboard = useProjectDashboard(project.id, contentAllowed);
-
-  return (
-    <>
-      {showsSetupBox(project) && <SetupBox project={project} act={act} />}
-      {!project.isParent && <OverviewGlance project={project} contentAllowed={contentAllowed} dashboard={dashboard} />}
-      <section aria-labelledby="about-heading" className="box">
-        <div className="settings-box-head">
-          <h2 id="about-heading" className="box-title">About</h2>
-          {canEdit && (
-            <button className="quiet" onClick={() => setEditing((e) => !e)} aria-expanded={editing}>
-              {editing ? 'Close' : 'Edit details'}
-            </button>
-          )}
-        </div>
-        {editing ? (
-          <EditDetails project={project} act={act} onDone={() => setEditing(false)} />
-        ) : (
-          <dl className="facts">
-            <dt>Purpose</dt>
-            <dd>{project.purpose}</dd>
-            <dt>Owning department</dt>
-            <dd>{project.owningDepartment.name}</dd>
-            {project.contributingDepartments.length > 0 && (
-              <>
-                <dt>Contributing departments</dt>
-                <dd>{project.contributingDepartments.map((d) => d.name).join(', ')}</dd>
-              </>
-            )}
-            <dt>Planned end</dt>
-            <dd>{project.plannedEnd ?? 'Not set'}</dd>
-            {project.closureOutcome && (
-              <>
-                <dt>Closure outcome</dt>
-                <dd>{OUTCOME_LABEL[project.closureOutcome]}</dd>
-              </>
-            )}
-          </dl>
-        )}
-      </section>
-      {contentAllowed && !project.isParent && <ProjectFigures projectId={project.id} canReadWork={contentAllowed} state={dashboard} />}
-
-      {atClosure && (atClosure.kept.length > 0 || atClosure.unresolved.length > 0) && (
-        <section aria-labelledby="at-closure-heading" className="box">
-          <h2 id="at-closure-heading" className="box-title">At closure</h2>
-          {atClosure.kept.length > 0 && (
-            <>
-              <h3>Tasks kept outstanding</h3>
-              <ul className="plain">
-                {atClosure.kept.map((k) => (
-                  <li key={k.id}><strong>{k.title}</strong>: {k.reason}</li>
-                ))}
-              </ul>
-            </>
-          )}
-          {atClosure.unresolved.length > 0 && (
-            <>
-              <h3>Questions left unresolved</h3>
-              <ul className="plain">
-                {atClosure.unresolved.map((q) => (
-                  <li key={q.id}>
-                    <strong>{q.text}</strong>: {q.reason}
-                    {q.affectsDelivery ? ' (affects delivery acceptance)' : ''}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </section>
-      )}
-
-      {(options.length > 0 || canStage) && (
-        <section aria-labelledby="change-heading" className="box">
-          <h2 id="change-heading" className="box-title">Change the project</h2>
-          <div className="decision">
-            {options.map((o) =>
-              o.to === 'closed' ? (
-                <a key={`${o.to}-${o.label}`} className="button" href={`#/projects/${project.id}/closing`}>
-                  {o.label}
-                </a>
-              ) : (
-                <button key={`${o.to}-${o.label}`} onClick={() => setChosen(o)} aria-expanded={chosen === o}>
-                  {o.label}
-                </button>
-              ),
-            )}
-            {canStage && (
-              <button onClick={() => setStaging((s) => !s)} aria-expanded={staging}>
-                Change stage
-              </button>
-            )}
-          </div>
-          {chosen && <TransitionForm project={project} option={chosen} act={act} onDone={() => setChosen(null)} />}
-          {staging && <StageForm project={project} act={act} onDone={() => setStaging(false)} />}
-        </section>
-      )}
-
-      {(closure?.mayPrepare || markedTasks > 0 || flags > 0 || (isOS && closable)) && (
-        <section aria-labelledby="records-heading" className="box">
-          <h2 id="records-heading" className="box-title">Closing and reviews</h2>
-          {flags > 0 && (
-            <p className="review-flags">
-              {flags} {flags === 1 ? 'item is' : 'items are'} flagged for review after a decision changed. <a href={`#/projects/${project.id}/work`}>Open Work</a>
-            </p>
-          )}
-          {markedTasks > 0 && (
-            <p>
-              {markedTasks} {markedTasks === 1 ? 'task needs' : 'tasks need'} a new authorised due date. <a href={`#/projects/${project.id}/deadline-review`}>Deadline review</a>
-            </p>
-          )}
-          {closure?.mayPrepare && <a className="button" href={`#/projects/${project.id}/closing`}>Prepare closure</a>}
-          {isOS && closable && closure && (
-            <DelegationControl
-              project={project}
-              view={closure}
-              run={async (work, done) => {
-                const ok = await act(work, done);
-                setTick((n) => n + 1);
-                return ok;
-              }}
-            />
-          )}
-          {closure?.delegation && <p className="meta">{closure.delegation.pm} may close this project. Allowed by {closure.delegation.by}: {closure.delegation.reason}</p>}
-        </section>
-      )}
-
-      {contentAllowed && project.status !== 'draft' && <LessonsSection project={project} />}
-
-      {contentAllowed && !project.isParent && (
-        <ProjectContract
-          projectId={project.id}
-          canPropose={(project.myRoles.includes('pm') || project.myRoles.includes('deputy_pm')) && !proposalsStopped(project.status)}
-          onPropose={onPropose}
-        />
-      )}
-
-      <DeletionDelegationPanel project={project} act={act} />
-
-      {project.myRoles.some((r) => r === 'pm' || r === 'owner' || r === 'sponsor') && <HeldForReviewList projectId={project.id} />}
-
-      {project.myRoles.some((r) => r === 'pm' || r === 'deputy_pm') && <CopiesAwaitingList projectId={project.id} />}
-
-      <ProjectApprovals projectId={project.id} />
-
-      {isEmailManager && project.status === 'active' && <DigestSend projectId={project.id} onSent={() => setDeliveriesKey((n) => n + 1)} />}
-      {isEmailManager && (
-        <section aria-labelledby="deliveries-heading" className="box">
-          <h2 id="deliveries-heading" className="box-title">Email delivery</h2>
-          <DeliveryHistory path={`/projects/${project.id}/deliveries`} reloadKey={deliveriesKey} />
-        </section>
-      )}
-
-      <ArchivePanel project={project} act={act} />
-      <DepartmentMove project={project} act={act} />
-
-      <section aria-labelledby="history-heading" className="box">
-        <h2 id="history-heading" className="box-title">History</h2>
-        <h3>Stages</h3>
-        <ul className="plain">
-          {project.stagePeriods.map((s, i) => (
-            <li key={i}>
-              {s.stage}
-              {s.substage ? `: ${s.substage}` : ''} — from {formatWhen(s.startedAt)}
-              {s.endedAt ? ` to ${formatWhen(s.endedAt)}` : ' (current)'}
-              {s.stopped ? ` (${STOPPED_LABEL[s.stopped].toLowerCase()})` : ''}
-              {s.reason ? ` — ${s.reason}` : ''}
-            </li>
-          ))}
-        </ul>
-        <ProjectEventsList projectId={project.id} />
-        <DeletionsList projectId={project.id} />
-        <h3>Status changes</h3>
-        {project.transitions.length === 0 ? (
-          <p className="meta">None yet. The project was created as a Draft.</p>
-        ) : (
-          <ul className="plain">
-            {project.transitions.map((t, i) => (
-              <li key={i}>
-                {formatWhen(t.at)}: {STATUS_LABEL[t.from]} → {STATUS_LABEL[t.to]}
-                {t.fastTrack ? ' (fast track)' : ''}
-                {t.outcome ? `, ${OUTCOME_LABEL[t.outcome]}` : ''} by {t.actor}
-                {t.reason ? ` — ${t.reason}` : ''}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </>
-  );
-}
-
 /** A task as the Overview reads it from `GET /projects/:id/records`. */
 interface OverviewTask { id: string; title: string; dueOn: string; status: TaskStatus; assignee: { displayName: string } & PersonMark }
 
-/**
- * The top of the Overview (spec 7.5): on the left what needs this person's attention in this project; on the right the
- * stage flow, the task-status split and the tasks due in the next 14 days.
- */
-function OverviewGlance({ project, contentAllowed, dashboard }: { project: Project; contentAllowed: boolean; dashboard: DashboardState }) {
-  const [attention, setAttention] = useState<NeedsYouItem[] | null>(null);
+/** What the Overview reads besides the project: this person's items in it, its tasks and its milestone summary. */
+interface OverviewReads {
+  /** Undefined when not read (a parent). */
+  attention: NeedsYouItem[] | null | undefined;
+  attentionError: string | null;
+  tasks: OverviewTask[] | null;
+  tasksError: string | null;
+  /** The next milestone and how many are missed; null when the summary cannot be read. */
+  milestones: MilestoneSummary | null;
+}
+
+function useOverviewReads(projectId: string, readAttention: boolean, readTasks: boolean): OverviewReads {
+  const [attention, setAttention] = useState<NeedsYouItem[] | null | undefined>(readAttention ? null : undefined);
   const [attentionError, setAttentionError] = useState<string | null>(null);
   const [tasks, setTasks] = useState<OverviewTask[] | null>(null);
   const [tasksError, setTasksError] = useState<string | null>(null);
-  // The next milestone and how many are missed; left out when the summary cannot be read.
   const [milestones, setMilestones] = useState<MilestoneSummary | null>(null);
   useEffect(() => {
+    if (!readAttention) return setAttention(undefined);
     let stale = false;
     setAttention(null);
     setAttentionError(null);
     api.get<PersonalDashboard>('/dashboard/me?includeArchived=1&showCompleted=0').then(
-      (r) => !stale && setAttention(projectAttention(r.needsYou, project.id)),
+      (r) => !stale && setAttention(projectAttention(r.needsYou, projectId)),
       (e: Error) => !stale && setAttentionError(e.message),
     );
     return () => {
       stale = true;
     };
-  }, [project.id]);
+  }, [projectId, readAttention]);
   useEffect(() => {
-    if (!contentAllowed) return;
+    if (!readTasks) return;
     let stale = false;
     setTasks(null);
     setTasksError(null);
-    api.get<{ tasks: OverviewTask[] }>(`/projects/${project.id}/records`).then(
+    api.get<{ tasks: OverviewTask[] }>(`/projects/${projectId}/records`).then(
       (r) => !stale && setTasks(r.tasks),
       (e: Error) => !stale && setTasksError(e.message),
     );
     return () => {
       stale = true;
     };
-  }, [project.id, contentAllowed]);
+  }, [projectId, readTasks]);
   useEffect(() => {
-    if (!contentAllowed) return;
+    if (!readTasks) return;
     let stale = false;
     setMilestones(null);
-    api.get<MilestoneSummary>(`/projects/${project.id}/task-summary`).then(
+    api.get<MilestoneSummary>(`/projects/${projectId}/task-summary`).then(
       (r) => !stale && setMilestones(r),
       () => !stale && setMilestones(null),
     );
     return () => {
       stale = true;
     };
-  }, [project.id, contentAllowed]);
+  }, [projectId, readTasks]);
+  return { attention, attentionError, tasks, tasksError, milestones };
+}
+
+/** The people holding one role now (On Hold included, as the header names them), or null when nobody does. */
+function holders(project: Project, role: ProjectRole): ReactNode {
+  const ms = project.memberships.filter((m) => m.role === role && (m.state === 'active' || m.state === 'on_hold'));
+  if (ms.length === 0) return null;
+  return ms.map((m, i) => <Fragment key={m.id}>{i > 0 && ', '}<PersonName person={m} /></Fragment>);
+}
+
+/**
+ * The project's Overview (spec 7.2, D175): a main column and a facts panel. The main column has the figures, what needs
+ * attention, the boxes that ask the leadership to act, what is due, risks and decisions, the other figures, lessons and
+ * the contract register; any form opened from the panel opens at its top. The panel has the stage, the project's facts,
+ * "Edit details", what a closed project left at closure and "Manage this project".
+ */
+function Overview({ project, act, contentAllowed, leadsFromParent, loadFailures, onPropose }: { project: Project; act: Act; contentAllowed: boolean; leadsFromParent: boolean; loadFailures: number; onPropose: (p: ProposalPrefill) => void }) {
+  const roles = project.myRoles;
+  const isParent = project.isParent === true;
+  const base = `#/projects/${project.id}`;
+  const options = transitionsFor(project.status, roles, project.isAdmin);
+  const canEdit = roles.some((r) => r === 'pm' || r === 'owner' || r === 'sponsor') && ['draft', 'planned', 'active'].includes(project.status);
+  const canStage = roles.includes('pm') && project.status === 'active';
+  // The form open at the top of the main column: a Manage action's key or "Edit details".
+  const [opened, setOpened] = useState<string | null>(null);
+  const [closure, setClosure] = useState<ClosureView | null>(null);
+  const [markedTasks, setMarkedTasks] = useState(0);
+  const [atClosure, setAtClosure] = useState<ClosedSummary | null>(null);
+  const [tick, setTick] = useState(0);
+  const closable = ['planned', 'active', 'deferred'].includes(project.status);
+  const isOS = roles.some((r) => r === 'owner' || r === 'sponsor');
+  const isPmOrDeputy = roles.some((r) => r === 'pm' || r === 'deputy_pm');
+  useEffect(() => {
+    if (!closable || roles.length === 0) return setClosure(null);
+    api.get<ClosureView>(`/projects/${project.id}/closure`).then(setClosure, () => setClosure(null));
+  }, [project.id, project.status, roles.length, closable, tick]);
+  useEffect(() => {
+    if (project.status !== 'closed') return setAtClosure(null);
+    api.get<ClosureView>(`/projects/${project.id}/closure`).then((v) => setAtClosure(v.closedSummary ?? null), () => setAtClosure(null));
+  }, [project.id, project.status]);
+  useEffect(() => {
+    if (!(isPmOrDeputy || isOS) || !['active', 'deferred', 'closed'].includes(project.status)) return setMarkedTasks(0);
+    api.get<{ tasks: unknown[] }>(`/projects/${project.id}/deadline-review`).then((r) => setMarkedTasks(r.tasks.length), () => setMarkedTasks(0));
+  }, [project.id, project.status, isPmOrDeputy, isOS]);
+  const flags = project.openReviewFlags ?? 0;
+  const dashboard = useProjectDashboard(project.id, contentAllowed);
+  const reads = useOverviewReads(project.id, !isParent, contentAllowed && !isParent);
+
+  /** Letting the PM close the project, or taking that back: the change, then the closure view read again. */
+  const run = useCallback(
+    async (work: () => Promise<unknown>, done: string) => {
+      const ok = await act(work, done);
+      setTick((n) => n + 1);
+      return ok;
+    },
+    [act],
+  );
+  const actions = manageActions({
+    projectId: project.id,
+    transitions: options,
+    mayChangeStage: canStage,
+    mayPrepare: Boolean(closure?.mayPrepare),
+    mayDelegate: isOS && closable && closure !== null,
+    delegated: Boolean(closure?.delegation),
+    mayArchive: canArchive(project.status, roles),
+    archived: project.archived,
+  });
+
+  // Focus when a form closes: on Cancel, back to the button that opened it; after a change, once the project has been
+  // read again, to that button if it is still offered, otherwise to the "Manage this project" heading or the page's title.
+  const wasOpen = useRef<string | null>(null);
+  const afterSave = useRef<string | null>(null);
+  useEffect(() => {
+    const was = wasOpen.current;
+    wasOpen.current = opened;
+    if (was !== null && opened === null && afterSave.current === null) focusFirst([was], ['#manage-heading', 'main h1']);
+  }, [opened]);
+  useEffect(() => {
+    const key = afterSave.current;
+    if (key === null) return;
+    afterSave.current = null;
+    focusFirst([key], ['#manage-heading', 'main h1']);
+  }, [project]);
+  // A read after a change that failed leaves nothing to wait for: a later, unrelated reload must not move focus.
+  useEffect(() => {
+    afterSave.current = null;
+  }, [loadFailures]);
+  // A form whose action is no longer offered (the closure view not read, the permission already given) closes.
+  const formOffered = opened === null || (opened === EDIT_DETAILS ? canEdit : actions.some((a) => a.key === opened && a.kind === 'form'));
+  useEffect(() => {
+    if (!formOffered) setOpened(null);
+  }, [formOffered]);
+  const close = (saved: boolean) => {
+    if (saved) afterSave.current = opened;
+    setOpened(null);
+  };
+  const toggle = (key: string) => setOpened((o) => (o === key ? null : key));
+  const takeBack = (key: string) => {
+    if (key === 'delegate-close') void run(() => api.post(`/projects/${project.id}/closure/delegation/revoke`), 'The Project Manager can no longer close this project.');
+  };
 
   const today = todayUtc8();
   const flow = stageFlowFrom(project.stages, project.stagePeriods, new Date());
   // A closed project shows where it stopped (D138); with no stopped stage recorded, every stage as done.
   const steps = project.status === 'closed' && !flow.some((s) => s.state === 'stopped') ? flow.map((s) => ({ name: s.name, state: 'done' as const })) : flow;
-  const cancelled = (tasks ?? []).filter((t) => t.status === 'cancelled').length;
-  const due = dueWithin(tasks ?? [], today, 14);
   const plannedEnd = dashboard.d ? plannedEndLabel(dashboard.d.measures.plannedEnd) : null;
-  // The forecast finish beside the planned end (11a.4): a forecast, never a commitment; left out when there is none.
-  const forecast = dashboard.d ? forecastLine({ forecastFinish: dashboard.d.measures.forecastFinish ?? null, plannedEnd: project.plannedEnd ?? null }) : null;
-  const dueColumns: Column<OverviewTask>[] = [
-    { key: 'task', header: 'Task', sortValue: (t) => t.title.toLowerCase(), cell: (t) => <a href={taskHref(project.id, t.id)}>{t.title}</a> },
+  // The forecast finish (11a.4): a forecast, never a commitment; left out when there is none.
+  const forecastFinish = dashboard.d?.measures.forecastFinish ?? null;
+  const extras = flags > 0 || markedTasks > 0 ? (
+    <ul className="overview-extra">
+      {flags > 0 && (
+        <li className="review-flags">
+          {flags} {flags === 1 ? 'item is' : 'items are'} flagged for review after a decision changed. <a href={`${base}/work`}>Open Work</a>
+        </li>
+      )}
+      {markedTasks > 0 && (
+        <li>
+          {markedTasks} {markedTasks === 1 ? 'task needs' : 'tasks need'} a new authorised due date. <a href={`${base}/deadline-review`}>Deadline review</a>
+        </li>
+      )}
+    </ul>
+  ) : null;
+
+  const facts = [
+    { term: 'Stage', value: project.stage ? `${project.stage.stage}${project.stage.substage ? `: ${project.stage.substage}` : ''} (${stageTiming(project.stage, new Date())})` : null },
+    {
+      term: 'Planned end',
+      value: (
+        <>
+          {project.plannedEnd ? dayLabel(project.plannedEnd) : 'Not set'}
+          {project.plannedEnd && plannedEnd && <span className="meta"> ({plannedEnd})</span>}
+        </>
+      ),
+    },
+    { term: 'Forecast finish', value: forecastFinish ? <>{dayLabel(forecastFinish)} <a className="meta" href={`${base}/timeline`}>See the Gantt chart</a></> : null },
+    { term: 'Project Manager', value: holders(project, 'pm') ?? 'Not appointed' },
+    { term: 'Owner', value: holders(project, 'owner') },
+    { term: 'Sponsor', value: holders(project, 'sponsor') },
+    { term: 'Owning department', value: project.owningDepartment.name },
+    { term: 'Participating departments', value: project.contributingDepartments.length > 0 ? project.contributingDepartments.map((d) => d.name).join(', ') : null },
+    { term: 'Sub-projects', value: isParent ? (contentAllowed ? <a href={`${base}/sub-projects`}>{plural(project.subProjectCount ?? 0, 'sub-project')}</a> : plural(project.subProjectCount ?? 0, 'sub-project')) : null },
+    {
+      term: 'Part of',
+      value: project.parent ? (
+        <>
+          {leadsFromParent ? <a href={`#/projects/${project.parent.id}`}>{project.parent.name}</a> : project.parent.name}
+          {!leadsFromParent && roles.length > 0 && <> · <a href={`#/projects/${project.parent.id}/announcements`}>Its announcements</a></>}
+        </>
+      ) : null,
+    },
+    {
+      term: 'Sub-project lead',
+      value: project.parent && project.lead !== undefined
+        ? project.lead ? (project.lead.marked ? <PersonName person={project.lead} /> : <>No lead — <PersonName person={project.lead} /> stands in</>) : 'No lead'
+        : null,
+    },
+    { term: 'Origin', value: project.copiedFrom ? <CopiedFromLabel from={project.copiedFrom} /> : null },
+    { term: 'Stages', value: project.stageTemplate?.name ?? null },
+    {
+      term: 'You',
+      value: roles.length > 0 ? roles.map(roleLabel).join(', ') : project.access ? `${accessLabel(project.access)} (read-only)` : project.isAdmin ? 'You manage appointments as an administrator' : null,
+    },
+    { term: 'Purpose', value: project.purpose },
+    { term: 'Closure outcome', value: project.closureOutcome ? OUTCOME_LABEL[project.closureOutcome] : null },
+  ];
+
+  const panel = (
+    <>
+      <h2 className="box-title">About</h2>
+      {project.stages.length > 0 && <StageFlow stages={steps} compact />}
+      <FactsPanel facts={facts}>
+        {canEdit && (
+          <Button data-opener={EDIT_DETAILS} aria-expanded={opened === EDIT_DETAILS} onClick={() => toggle(EDIT_DETAILS)}>
+            Edit details
+          </Button>
+        )}
+        {atClosure && (atClosure.kept.length > 0 || atClosure.unresolved.length > 0) && (
+          <section aria-labelledby="at-closure-heading" className="facts-panel-part">
+            <h2 id="at-closure-heading" className="box-title">At closure</h2>
+            {atClosure.kept.length > 0 && (
+              <>
+                <h3>Tasks kept outstanding</h3>
+                <ul className="plain">
+                  {atClosure.kept.map((k) => (
+                    <li key={k.id}><strong>{k.title}</strong>: {k.reason}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {atClosure.unresolved.length > 0 && (
+              <>
+                <h3>Questions left unresolved</h3>
+                <ul className="plain">
+                  {atClosure.unresolved.map((q) => (
+                    <li key={q.id}>
+                      <strong>{q.text}</strong>: {q.reason}
+                      {q.affectsDelivery ? ' (affects delivery acceptance)' : ''}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+        )}
+        {project.status === 'closed' && (
+          <div className="facts-panel-part">
+            <ArchiveNote project={project} />
+          </div>
+        )}
+        <ProjectManage actions={actions} opened={opened} onOpen={toggle} onAction={takeBack} />
+        {closure?.delegation && showDelegationLine({ delegated: true, mayPrepare: closure.mayPrepare, markedTasks, flags, ownerOrSponsor: isOS, closable }) && (
+          <p className="meta facts-panel-part">{closure.delegation.pm} may close this project. Allowed by {closure.delegation.by}: {closure.delegation.reason}</p>
+        )}
+      </FactsPanel>
+    </>
+  );
+
+  const main = (
+    <>
+      {showsSetupBox(project) && <SetupBox project={project} act={act} />}
+      {opened && formOffered && <ManageForm key={opened} formKey={opened} actions={actions} project={project} closure={closure} act={act} run={run} onDone={close} />}
+      {isParent && contentAllowed && <ParentOverview projectId={project.id} subProjects={project.subProjectCount ?? 0} waiting={dashboard.d ? (dashboard.d.proposals?.waiting ?? 0) : null} />}
+      {!isParent && contentAllowed && <OverviewTiles base={base} reads={reads} dashboard={dashboard} today={today} />}
+      {(!isParent || extras) && (
+        <Box title="Needs attention in this project">
+          {reads.attentionError ? (
+            <Notice tone="error">{reads.attentionError}</Notice>
+          ) : reads.attention === null ? (
+            <p className="loading">Loading</p>
+          ) : reads.attention && (reads.attention.length > 0 || !extras) ? (
+            <AttentionQueue items={reads.attention} empty="Nothing in this project needs you now." inProject />
+          ) : null}
+          {extras}
+        </Box>
+      )}
+      {roles.some((r) => r === 'pm' || r === 'owner' || r === 'sponsor') && <HeldForReviewList projectId={project.id} />}
+      {isPmOrDeputy && <CopiesAwaitingList projectId={project.id} />}
+      {!isParent && contentAllowed && <DueSoon projectId={project.id} reads={reads} today={today} />}
+      {!isParent && contentAllowed && <RisksAndDecisions state={dashboard} />}
+      {!isParent && contentAllowed && <ProjectFigures projectId={project.id} canReadWork={contentAllowed} state={dashboard} />}
+      {contentAllowed && project.status !== 'draft' && <LessonsSection project={project} />}
+      {contentAllowed && !isParent && (
+        <ProjectContract
+          projectId={project.id}
+          canPropose={isPmOrDeputy && !proposalsStopped(project.status)}
+          onPropose={onPropose}
+        />
+      )}
+    </>
+  );
+
+  return <DetailLayout main={main} panel={panel} panelLabel="About" />;
+}
+
+/**
+ * The Overview's tile row (spec 7.2): tasks done with the status split, overdue, waiting for review and due in 14 days,
+ * each linked to the list it counts; then the notes the Tasks box had (cancelled tasks, milestones, estimated effort).
+ * Overdue and Waiting for review come from the project's figures and are left out when those cannot be read.
+ */
+function OverviewTiles({ base, reads, dashboard, today }: { base: string; reads: OverviewReads; dashboard: DashboardState; today: string }) {
+  const { tasks, tasksError, milestones } = reads;
+  if (tasksError) return <Notice tone="error">{tasksError}</Notice>;
+  if (tasks === null) return <p className="loading">Loading</p>;
+  const done = tasks.filter((t) => t.status === 'completed').length;
+  const counted = tasks.filter((t) => t.status !== 'cancelled').length;
+  const cancelled = tasks.length - counted;
+  const due = dueWithin(tasks, today, 14).length;
+  const d = dashboard.d;
+  const overdue = d?.measures.overdue ?? 0;
+  const waiting = d?.proposals?.waiting ?? 0;
+  const lines = milestones ? overviewMilestoneLines(milestones) : null;
+  return (
+    <>
+      <TileRow>
+        <StatTile label="Tasks done" value={`${done} of ${counted}`} href={`${base}/work`}>
+          <StackedBar parts={taskStatusParts(tasks)} />
+        </StatTile>
+        {d && <StatTile label="Overdue" value={String(overdue)} meaning={overdue > 0 ? 'overdue' : undefined} word={overdue > 0 ? 'Overdue' : undefined} href={`${base}/work`} />}
+        {d && <StatTile label="Waiting for review" value={String(waiting)} meaning={waiting > 0 ? 'review' : undefined} word={waiting > 0 ? 'Needs review' : undefined} href={`${base}/proposals`} />}
+        <StatTile label="Due in 14 days" value={String(due)} meaning={due > 0 ? 'dueSoon' : undefined} word={due > 0 ? 'Due soon' : undefined} href={`${base}/work`} />
+      </TileRow>
+      {cancelled > 0 && <p className="meta">{cancelled} cancelled, not counted.</p>}
+      {lines && (lines.next || lines.missed) && (
+        <p className="meta">
+          {lines.next}
+          {lines.next && lines.missed && <br />}
+          {lines.missed && <a href={`${base}/work?filter=missed-milestones`}>{lines.missed}</a>}
+        </p>
+      )}
+      {milestones?.effort && (milestones.effort.openHours > 0 || milestones.effort.doneHours > 0 || milestones.effort.withoutEstimate > 0) && (
+        <p className="meta">{overviewEffortLine(milestones.effort, milestones.hoursPerDay ?? 8)}</p>
+      )}
+    </>
+  );
+}
+
+/** "Due in the next 14 days": the unfinished tasks due from today, soonest first. */
+function DueSoon({ projectId, reads, today }: { projectId: string; reads: OverviewReads; today: string }) {
+  const { tasks, tasksError } = reads;
+  const columns: Column<OverviewTask>[] = [
+    { key: 'task', header: 'Task', sortValue: (t) => t.title.toLowerCase(), cell: (t) => <a href={taskHref(projectId, t.id)}>{t.title}</a> },
     { key: 'due', header: 'Due', sortValue: (t) => t.dueOn, cell: (t) => (t.dueOn === today ? `Today, ${dayLabel(t.dueOn)}` : dayLabel(t.dueOn)) },
     { key: 'assignee', header: 'Assignee', sortValue: (t) => t.assignee.displayName.toLowerCase(), cell: (t) => <PersonName person={t.assignee} /> },
     { key: 'status', header: 'Status', sortValue: (t) => TASK_STATUS_LABEL[t.status], cell: (t) => <StatusLabel meaning={TASK_STATUS_MEANING[t.status]} word={TASK_STATUS_LABEL[t.status]} /> },
   ];
-
   return (
-    <div className="overview-top">
-      <Box title="Needs attention in this project">
-        {attentionError ? (
-          <p role="alert" className="error">{attentionError}</p>
-        ) : attention === null ? (
-          <p className="loading">Loading</p>
-        ) : (
-          <AttentionQueue items={attention} empty="Nothing in this project needs you now." inProject />
-        )}
-      </Box>
-      <div className="overview-side">
-        <Box title="Stage">
-          <StageFlow stages={steps} />
-          <dl className="facts">
-            {project.stage?.substage && (
-              <>
-                <dt>Substage</dt>
-                <dd>{project.stage.substage}</dd>
-              </>
-            )}
-            <dt>Planned end</dt>
-            <dd>
-              {project.plannedEnd ? dayLabel(project.plannedEnd) : 'Not set'}
-              {project.plannedEnd && plannedEnd && <span className="meta"> ({plannedEnd})</span>}
-            </dd>
-            {forecast && (
-              <>
-                <dt>Forecast</dt>
-                <dd>{forecast} <a className="meta" href={`#/projects/${project.id}/timeline`}>See the Gantt chart</a></dd>
-              </>
-            )}
-          </dl>
-        </Box>
-        {contentAllowed && (
-          <Box title="Tasks">
-            {tasksError ? (
-              <p role="alert" className="error">{tasksError}</p>
-            ) : tasks === null ? (
-              <p className="loading">Loading</p>
-            ) : (
-              <>
-                <StackedBar parts={taskStatusParts(tasks)} />
-                {cancelled > 0 && <p className="meta">{cancelled} cancelled, not counted.</p>}
-                {milestones && (() => {
-                  const lines = overviewMilestoneLines(milestones);
-                  return (
-                    <p className="meta">
-                      {lines.next}
-                      {lines.next && lines.missed && <br />}
-                      {lines.missed && <a href={`#/projects/${project.id}/work?filter=missed-milestones`}>{lines.missed}</a>}
-                    </p>
-                  );
-                })()}
-                {milestones?.effort && (milestones.effort.openHours > 0 || milestones.effort.doneHours > 0 || milestones.effort.withoutEstimate > 0) && (
-                  <p className="meta">{overviewEffortLine(milestones.effort, milestones.hoursPerDay ?? 8)}</p>
-                )}
-                <p className="meta"><a href={`#/projects/${project.id}/work`}>Open Work</a></p>
-              </>
-            )}
-          </Box>
-        )}
-        {contentAllowed && (
-          <Box title="Due in the next 14 days">
-            {tasksError ? (
-              <p className="meta">Not available: the tasks could not be read.</p>
-            ) : (
-              <DataTable
-                caption={`Unfinished tasks due by ${dayLabel(addDays(today, 14))}`}
-                columns={dueColumns}
-                rows={due}
-                rowKey={(t) => t.id}
-                loading={tasks === null}
-                empty="No unfinished task is due in the next 14 days."
-                initialSort={{ key: 'due', dir: 'asc' }}
-              />
-            )}
-          </Box>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** The stages a person may move the project into: the active ones, in the project's order. */
-const activeStages = (project: Project): ProjectStage[] => project.stages.filter((s) => s.status === 'active');
-
-function TransitionForm({ project, option, act, onDone }: { project: Project; option: TransitionOption; act: Act; onDone: () => void }) {
-  const [reason, setReason] = useState('');
-  const [outcome, setOutcome] = useState<ClosureOutcome | ''>(option.outcomes?.length === 1 ? option.outcomes[0] : '');
-  const choices = activeStages(project);
-  const [stage, setStage] = useState(choices.find((s) => s.name === project.stage?.stage)?.name ?? choices[0]?.name ?? '');
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    const ok = await act(
-      () =>
-        api.post(`/projects/${project.id}/transition`, {
-          to: option.to,
-          reason: reason || null,
-          outcome: option.needs.outcome ? outcome || null : null,
-          objectivesMet: false,
-          stage: option.needs.stage ? stage : null,
-        }),
-      `${option.label}: done.`,
-    );
-    if (ok) onDone();
-  }
-
-  return (
-    <form className="panel stack" onSubmit={submit} aria-label={option.label}>
-      {option.needs.outcome && (
-        <label>
-          Closure outcome
-          <select required value={outcome} onChange={(e) => setOutcome(e.target.value as ClosureOutcome)}>
-            <option value="">Choose an outcome</option>
-            {(option.outcomes ?? []).map((o) => (
-              <option key={o} value={o}>
-                {OUTCOME_LABEL[o]}
-              </option>
-            ))}
-          </select>
-        </label>
+    <Box title="Due in the next 14 days">
+      {tasksError ? (
+        <p className="meta">Not available: the tasks could not be read.</p>
+      ) : (
+        <DataTable
+          caption={`Unfinished tasks due by ${dayLabel(addDays(today, 14))}`}
+          columns={columns}
+          rows={dueWithin(tasks ?? [], today, 14)}
+          rowKey={(t) => t.id}
+          loading={tasks === null}
+          empty="No unfinished task is due in the next 14 days."
+          initialSort={{ key: 'due', dir: 'asc' }}
+        />
       )}
-      {option.needs.stage && (
-        <label>
-          Stage to continue in
-          <select value={stage} onChange={(e) => setStage(e.target.value)}>
-            {choices.map((s) => (
-              <option key={s.id}>{s.name}</option>
-            ))}
-          </select>
-        </label>
-      )}
-      <label>
-        Reason{option.needs.reason ? '' : ' (optional)'}
-        <textarea rows={2} required={option.needs.reason} value={reason} onChange={(e) => setReason(e.target.value)} />
-      </label>
-      <div className="decision">
-        <button className="primary">{option.label}</button>
-        <button type="button" onClick={onDone}>Cancel</button>
-      </div>
-    </form>
-  );
-}
-
-function StageForm({ project, act, onDone }: { project: Project; act: Act; onDone: () => void }) {
-  const choices = activeStages(project);
-  const [stage, setStage] = useState(choices.find((s) => s.name === project.stage?.stage)?.name ?? choices[0]?.name ?? '');
-  const [substage, setSubstage] = useState('');
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (await act(() => api.post(`/projects/${project.id}/stage`, { stage, substage: substage || null }), 'Stage changed.')) onDone();
-  }
-  return (
-    <form className="panel stack" onSubmit={submit} aria-label="Change stage">
-      <label>
-        Stage
-        <select value={stage} onChange={(e) => { setStage(e.target.value); setSubstage(''); }}>
-          {choices.map((s) => (
-            <option key={s.id}>{s.name}</option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Substage (optional)
-        <select value={substage} onChange={(e) => setSubstage(e.target.value)}>
-          <option value="">None</option>
-          {(choices.find((c) => c.name === stage)?.substages ?? []).map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-      </label>
-      <div className="decision">
-        <button className="primary">Change stage</button>
-        <button type="button" onClick={onDone}>Cancel</button>
-      </div>
-    </form>
-  );
-}
-
-function EditDetails({ project, act, onDone }: { project: Project; act: Act; onDone: () => void }) {
-  const [name, setName] = useState(project.name);
-  const [purpose, setPurpose] = useState(project.purpose);
-  const [plannedEnd, setPlannedEnd] = useState(project.plannedEnd ?? '');
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    const ok = await act(
-      () => api.post(`/projects/${project.id}/edit`, { name, purpose, plannedEnd: plannedEnd || null }),
-      'Details saved.',
-    );
-    if (ok) onDone();
-  }
-  return (
-    <form className="panel stack" onSubmit={submit} aria-label="Edit details">
-      <label>
-        Name
-        <input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
-      </label>
-      <label>
-        Purpose
-        <textarea required rows={3} value={purpose} onChange={(e) => setPurpose(e.target.value)} />
-      </label>
-      <p className="meta">
-        Owning department: {project.owningDepartment.name}. Only an Enterprise Administrator can move a project to another department.
-      </p>
-      <label>
-        Planned end (optional)
-        <input type="date" value={plannedEnd} onChange={(e) => setPlannedEnd(e.target.value)} />
-      </label>
-      <div className="decision">
-        <button className="primary">Save</button>
-        <button type="button" onClick={onDone}>Cancel</button>
-      </div>
-    </form>
+    </Box>
   );
 }
 
@@ -1037,14 +861,13 @@ function SetupBox({ project, act }: { project: Project; act: Act }) {
     }
   }
   return (
-    <section aria-labelledby="setup-box-heading" className="box">
-      <h2 id="setup-box-heading" className="box-title">Set up this project</h2>
+    <Box title="Set up this project">
       <p>The setup guide helps you appoint the people the project needs and file its first commitments, and says what is still missing before it can be Planned.</p>
       <div className="decision">
-        <a href={setupHref(project.id, step)}>Continue setup</a>
-        <button type="button" onClick={() => void hide()}>Hide<span className="visually-hidden"> the setup guide</span></button>
+        <ButtonLink href={setupHref(project.id, step)}>Continue setup</ButtonLink>
+        <Button onClick={() => void hide()}>Hide<span className="visually-hidden"> the setup guide</span></Button>
       </div>
-    </section>
+    </Box>
   );
 }
 
@@ -1095,7 +918,7 @@ function People({ project, act, meId }: { project: Project; act: Act; meId: stri
         </span>
       ),
     },
-    { key: 'dates', header: 'Dates', sortValue: (m) => m.startsOn, cell: (m) => `from ${m.startsOn}${m.expiresOn ? ` to ${m.expiresOn}` : ''}` },
+    { key: 'dates', header: 'Dates', sortValue: (m) => m.startsOn, cell: (m) => `from ${dayLabel(m.startsOn)}${m.expiresOn ? ` to ${dayLabel(m.expiresOn)}` : ''}` },
     ...(effort?.effort
       ? [{
           key: 'effort',
@@ -1121,7 +944,7 @@ function People({ project, act, meId }: { project: Project; act: Act; meId: stri
   const pastColumns: Column<Membership>[] = [
     { key: 'person', header: 'Person', sortValue: (m) => m.displayName.toLowerCase(), cell: (m) => <PersonName person={m} /> },
     { key: 'role', header: 'Role', sortValue: (m) => roleLabel(m.role), cell: (m) => roleLabel(m.role) },
-    { key: 'from', header: 'From', sortValue: (m) => m.startsOn, cell: (m) => m.startsOn },
+    { key: 'from', header: 'From', sortValue: (m) => m.startsOn, cell: (m) => dayLabel(m.startsOn) },
     { key: 'state', header: 'State', cell: () => <StatusLabel meaning="off" word="Revoked" /> },
   ];
   const invitationColumns: Column<InvitationRow>[] = [
@@ -1151,8 +974,7 @@ function People({ project, act, meId }: { project: Project; act: Act; meId: stri
         return (
           <span className="decision">
             {resend && (
-              <button
-                className="link-button"
+              <Button variant="quiet" size="small"
                 onClick={() =>
                   void act(
                     () => api.post(`/invitations/${i.id}/resend`),
@@ -1161,12 +983,12 @@ function People({ project, act, meId }: { project: Project; act: Act; meId: stri
                 }
               >
                 Send again<span className="visually-hidden"> to {i.email}</span>
-              </button>
+              </Button>
             )}
             {canWithdraw && (
-              <button className="link-button" onClick={() => void act(() => api.post(`/invitations/${i.id}/revoke`), 'Invitation withdrawn.')}>
+              <Button variant="danger" size="small" onClick={() => void act(() => api.post(`/invitations/${i.id}/revoke`), 'Invitation withdrawn.')}>
                 Withdraw<span className="visually-hidden"> the invitation to {i.email}</span>
-              </button>
+              </Button>
             )}
           </span>
         );
@@ -1181,7 +1003,7 @@ function People({ project, act, meId }: { project: Project; act: Act; meId: stri
         <StatTile label="Invitations waiting" value={String(waitingInvitations)} />
         {project.grants.length > 0 && <StatTile label="Audit and Oversight access" value={String(project.grants.filter((g) => g.state === 'active').length)} note="Active now" />}
       </div>
-      <section aria-labelledby="members-heading" className="box">
+      <Box labelledBy="members-heading">
         <h2 id="members-heading" className="box-title">People</h2>
         <DataTable caption="Everyone who holds a role in this project" columns={memberColumns} rows={current} rowKey={(m) => m.id} empty="No one holds a role yet." />
         {past.length > 0 && (
@@ -1190,22 +1012,22 @@ function People({ project, act, meId }: { project: Project; act: Act; meId: stri
             <DataTable caption="Earlier appointments" columns={pastColumns} rows={past} rowKey={(m) => m.id} empty="None." />
           </details>
         )}
-      </section>
+      </Box>
 
       <RoleRequests project={project} act={act} meId={meId} onInvite={invitable.length > 0 ? (p) => setPrefill({ ...p }) : undefined} />
       <HandoverForm project={project} act={act} />
       <GrantsSection project={project} act={act} />
 
       {invitable.length > 0 && (
-        <section aria-labelledby="invite-heading" className="box">
+        <Box labelledBy="invite-heading">
           <h2 id="invite-heading" className="box-title">Invite someone</h2>
           <InviteForm project={project} roles={invitable} act={act} prefill={prefill} />
-        </section>
+        </Box>
       )}
-      <section aria-labelledby="invitations-heading" className="box">
+      <Box labelledBy="invitations-heading">
         <h2 id="invitations-heading" className="box-title">Invitations</h2>
         <DataTable caption="Invitations to this project" columns={invitationColumns} rows={project.invitations} rowKey={(i) => i.id} empty="No invitations yet." />
-      </section>
+      </Box>
     </>
   );
 }
@@ -1224,8 +1046,8 @@ function MemberActions({ m, project, act }: { m: Membership; project: Project; a
       {m.state === 'on_hold' && <HoldActions m={m} project={project} act={act} canRestore={manage} />}
       {manage && mode === 'none' && (
         <span className="decision">
-          <button className="link-button" onClick={() => setMode('extend')}>Change expiry<span className="visually-hidden"> for {m.displayName}</span></button>
-          <button className="link-button" onClick={() => setMode('revoke')}>Remove<span className="visually-hidden"> {m.displayName} as {roleLabel(m.role)}</span></button>
+          <Button variant="quiet" size="small" onClick={() => setMode('extend')}>Change expiry<span className="visually-hidden"> for {m.displayName}</span></Button>
+          <Button variant="danger" size="small" onClick={() => setMode('revoke')}>Remove<span className="visually-hidden"> {m.displayName} as {roleLabel(m.role)}</span></Button>
         </span>
       )}
       {mode === 'extend' && (
@@ -1237,12 +1059,10 @@ function MemberActions({ m, project, act }: { m: Membership; project: Project; a
             if (await act(() => api.post(`/memberships/${m.id}/extend`, { expiresOn: date }), 'Expiry changed.')) setMode('none');
           }}
         >
-          <label>
-            New expiry <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-          </label>
+          <DateField label="New expiry" required value={date} onChange={(e) => setDate(e.target.value)} />
           <div className="decision">
-            <button className="primary">Save</button>
-            <button type="button" onClick={() => setMode('none')}>Cancel</button>
+            <Button variant="main" type="submit">Save</Button>
+            <Button type="button" onClick={() => setMode('none')}>Cancel</Button>
           </div>
         </form>
       )}
@@ -1260,8 +1080,8 @@ function MemberActions({ m, project, act }: { m: Membership; project: Project; a
             Reason <input required value={reason} onChange={(e) => setReason(e.target.value)} />
           </label>
           <div className="decision">
-            <button className="reject">Remove</button>
-            <button type="button" onClick={() => setMode('none')}>Cancel</button>
+            <Button variant="danger" type="submit">Remove</Button>
+            <Button type="button" onClick={() => setMode('none')}>Cancel</Button>
           </div>
         </form>
       )}
@@ -1323,17 +1143,11 @@ export function InviteForm({ project, roles, act, prefill }: { project: Project;
             ))}
           </select>
         </label>
-        <label>
-          Starts on
-          <input type="date" required value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
-        </label>
-        <label>
-          Expires on (optional)
-          <input type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
-        </label>
+        <DateField label="Starts on" required value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
+        <DateField label="Expires on (optional)" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
       </div>
       <OutsideInviteNotice check={asked} />
-      <button className="primary">Send invitation</button>
+      <Button variant="main" type="submit">Send invitation</Button>
       <p className="meta">The person signs in, then accepts. An external partner signs in with a Microsoft or Google account that uses this email address.{asked?.outside && asked.allowed ? '' : ' Unless external partners are allowed, only addresses in an eligible organisation domain can be invited.'}</p>
     </form>
   );

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { barGeometry, cellText, chartTable, chartTableLinks, chartText, columnLines, isEmpty, legendItems, linkAction, markName } from './chart.ts';
+import { CHART_HEIGHT, barGeometry, cellText, chartLayout, chartTable, chartTableLinks, chartText, columnLines, isEmpty, legendItems, linkAction, markName, shortLabel } from './chart.ts';
 import type { ChartValue } from './homeValues.ts';
 
 const progress: ChartValue = {
@@ -175,10 +175,10 @@ test('a stack leaves a 2 px gap between its segments, and a zero segment takes n
   assert.ok(Math.abs(end.x + end.w - 300) < 0.01);
 });
 
-test('columns stand upright when their labels fit, and lie down as bars when they do not', () => {
+test('columns stand upright, and lie down as bars only when their slots are under 24 px', () => {
   const wide = barGeometry(weeks, 600);
   assert.equal(wide.layout, 'vertical');
-  const narrow = barGeometry({ ...weeks, rows: Array.from({ length: 12 }, (_, i) => ({ label: `${i + 1} Sep – ${i + 7} Oct`, cells: [{ value: i, link: null }] })) }, 300);
+  const narrow = barGeometry({ ...weeks, rows: Array.from({ length: 12 }, (_, i) => ({ label: `${i + 1} Sep – ${i + 7} Oct`, cells: [{ value: i, link: null }] })) }, 270);
   assert.equal(narrow.layout, 'horizontal');
 });
 
@@ -226,6 +226,46 @@ test('legendItems turns a single stack into linked words with counts, each with 
   assert.equal(items[2].name, 'Blocked, 0, show these tasks');
   assert.equal(items[3].link, '#/my-tasks?show=completed');
   assert.deepEqual(legendItems(depts).map((i) => [i.text, i.link]), [['Overdue', null], ['Blocked', null]]);
+});
+
+const weekly = (n = 12): ChartValue => ({
+  ...weeks,
+  title: 'Tasks that became overdue each week',
+  period: 'Last 12 weeks',
+  series: [{ key: 'became_overdue', label: 'Became overdue', tone: 'overdue' }],
+  rows: Array.from({ length: n }, (_, i) => ({ label: i % 2 ? `${i + 1}–${i + 7} Oct` : `${i + 20} Sep – ${i + 26} Sep`, cells: [{ value: i % 5, link: null }] })),
+});
+
+test('chartLayout: a series of weeks is vertical, a list of names is horizontal', () => {
+  assert.equal(chartLayout(weekly()), 'vertical');
+  assert.equal(chartLayout(progress), 'horizontal');
+  assert.equal(chartLayout({ ...progress, title: 'Projects by state' }), 'horizontal');
+  assert.equal(chartLayout(depts), 'horizontal');
+  assert.equal(chartLayout(states), 'horizontal');
+});
+
+test('twelve weekly columns stay upright and inside the width from 311 px (a 375 px phone) up', () => {
+  for (const w of [311, 343, 600]) {
+    const g = barGeometry(weekly(), w);
+    assert.equal(g.layout, 'vertical', `${w}`);
+    for (const t of g.texts) assert.ok(t.x >= 0 && t.x <= w, `${t.text} at ${t.x} of ${w}`);
+    assert.equal(g.height, CHART_HEIGHT);
+  }
+});
+
+test('abbreviated week labels keep the month and a start day', () => {
+  assert.equal(shortLabel('30 Nov – 6 Dec'), '30 Nov');
+  assert.equal(shortLabel('7–13 Dec'), '7 Dec');
+  assert.equal(shortLabel('Overdue'), 'Overdue');
+});
+
+test('a single-series bar has its label and its value on one line', () => {
+  const g = barGeometry(progress, 320);
+  const label = g.texts.find((t) => t.kind === 'label' && t.text === 'Campus Wi-Fi')!;
+  const value = g.texts.find((t) => t.kind === 'value')!;
+  assert.equal(value.y, label.y);
+  assert.equal(value.anchor, 'end');
+  assert.equal(value.x, 320);
 });
 
 test('isEmpty is true only for a non-blank empty text, and chartText agrees', () => {

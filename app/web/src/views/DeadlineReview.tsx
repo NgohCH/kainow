@@ -7,6 +7,13 @@ import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { NonWorkingDayNote } from './ProjectCalendar.tsx';
 import { ChangeRequestPanel, useRequests } from './ChangeRequest.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Box } from '../ui/Box.tsx';
+import { dayLabel } from '../dashboard.ts';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -110,7 +117,7 @@ export function DeadlineReview({ project }: { project: Project }) {
         <span className="label-stack">
           <span>{t.status} · {t.assignee.displayName}</span>
           {flagged(t.membershipState) && <StatusLabel meaning={t.membershipState === 'none' ? 'attention' : MEMBERSHIP_MEANING[t.membershipState as MembershipState]} word={stateText(t.membershipState)} />}
-          <span className="meta">Was due {t.previousDueOn}</span>
+          <span className="meta">Was due {dayLabel(t.previousDueOn)}</span>
         </span>
       ),
     },
@@ -122,24 +129,21 @@ export function DeadlineReview({ project }: { project: Project }) {
         const date = dates[t.id] ?? '';
         return (
           <div className="work-details">
-            <label>
-              New due date<span className="visually-hidden"> for {t.title}</span>
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => setDates({ ...dates, [t.id]: e.target.value })}
-                aria-describedby={`dr-hint-${t.id} dr-nwd-${t.id}`}
-              />
-            </label>
+            <DateField
+              label={<>New due date<span className="visually-hidden"> for {t.title}</span></>}
+              value={date}
+              onChange={(e) => setDates({ ...dates, [t.id]: e.target.value })}
+              aria-describedby={`dr-hint-${t.id} dr-nwd-${t.id}`}
+            />
             <NonWorkingDayNote date={date} id={`dr-nwd-${t.id}`} />
             <span id={`dr-hint-${t.id}`} className="hint">
               {date !== '' && date === t.previousDueOn && 'This is the date it already has. Choose a different one.'}
-              {date !== '' && isPastDay(date) && `This date is before today (${todayUtc8()}).`}
-              {date !== '' && t.parentDueOn && date > t.parentDueOn && `Later than its parent task, due ${t.parentDueOn}. It will be flagged, not changed.`}
+              {date !== '' && isPastDay(date) && `This date is before today (${dayLabel(todayUtc8())}).`}
+              {date !== '' && t.parentDueOn && date > t.parentDueOn && `Later than its parent task, due ${dayLabel(t.parentDueOn)}. It will be flagged, not changed.`}
             </span>
-            <button type="button" className="link-button" aria-expanded={reconciling === t.id} onClick={() => setReconciling(reconciling === t.id ? null : t.id)}>
+            <Button variant="quiet" size="small" type="button" aria-expanded={reconciling === t.id} onClick={() => setReconciling(reconciling === t.id ? null : t.id)}>
               This work was finished during the pause<span className="visually-hidden">: {t.title}</span>
-            </button>
+            </Button>
             {reconciling === t.id && <ReconcileForm projectId={project.id} task={t} onDone={(m) => { setReconciling(null); changed(m); }} />}
           </div>
         );
@@ -155,11 +159,11 @@ export function DeadlineReview({ project }: { project: Project }) {
         These tasks were left unfinished when the project paused or closed. Each needs a new, authorised due date before it can restart, or
         confirmation that the work was finished.{!mayPrepare && ' The project manager prepares the new dates; you can approve them here.'}
       </p>
-      {error && <p role="alert" className="error">{error}</p>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {!review && !error && <p className="loading">Loading</p>}
-      {review && review.tasks.length === 0 && <p className="empty">No tasks are waiting for a deadline review.</p>}
-      {review && review.tasks.length > 0 && !mayPrepare && waiting.length === 0 && <p className="empty">Nothing is waiting for your approval here.</p>}
+      {review && review.tasks.length === 0 && <Empty>No tasks are waiting for a deadline review.</Empty>}
+      {review && review.tasks.length > 0 && !mayPrepare && waiting.length === 0 && <Empty>Nothing is waiting for your approval here.</Empty>}
       {review && review.tasks.length > 0 && mayPrepare && (
         <div className="stat-grid">
           <StatTile label="Need a new date" value={String(open.length)} meaning={open.length > 0 ? 'review' : undefined} />
@@ -168,11 +172,11 @@ export function DeadlineReview({ project }: { project: Project }) {
       )}
 
       {waiting.length > 0 && (
-        <section aria-labelledby="dr-waiting" className="box">
+        <Box labelledBy="dr-waiting">
           <div className="settings-box-head">
             <h3 id="dr-waiting" className="box-title">Waiting for authorisation</h3>
             {batches.map((b) => (
-              <button key={b} className="primary" onClick={() => void approveAll(b)}>Approve all</button>
+              <Button variant={batches.length === 1 ? 'main' : undefined} key={b} onClick={() => void approveAll(b)}>Approve all</Button>
             ))}
           </div>
           {waiting.map((r) => (
@@ -181,19 +185,21 @@ export function DeadlineReview({ project }: { project: Project }) {
               <ChangeRequestPanel request={r} onChanged={changed} />
             </div>
           ))}
-        </section>
+        </Box>
       )}
 
       {review && open.length > 0 && (
-        <form className="box stack" onSubmit={submit} aria-label="New due dates">
-          <h3 className="box-title">New due dates</h3>
-          <p className="meta">Each new date is a request: the task restarts with it once it is authorised.</p>
-          <DataTable caption="Tasks that need a new due date" columns={columns} rows={open} rowKey={(t) => t.id} empty="No tasks need a new date." />
-          <div className="decision">
-            <button className="primary" disabled={!anyDate} aria-describedby={anyDate ? undefined : 'dr-send-why'}>Send for authorisation</button>
-            {!anyDate && <span id="dr-send-why" className="hint">Enter at least one new date first.</span>}
-          </div>
-        </form>
+        <Box>
+          <form className="stack" onSubmit={submit} aria-label="New due dates">
+            <h3 className="box-title">New due dates</h3>
+            <p className="meta">Each new date is a request: the task restarts with it once it is authorised.</p>
+            <DataTable caption="Tasks that need a new due date" columns={columns} rows={open} rowKey={(t) => t.id} empty="No tasks need a new date." />
+            <div className="decision">
+              <Button variant="main" type="submit" disabled={!anyDate} aria-describedby={anyDate ? undefined : 'dr-send-why'}>Send for authorisation</Button>
+              {!anyDate && <span id="dr-send-why" className="hint">Enter at least one new date first.</span>}
+            </div>
+          </form>
+        </Box>
       )}
     </>
   );
@@ -222,10 +228,7 @@ function ReconcileForm({ projectId, task, onDone }: { projectId: string; task: M
   }
   return (
     <form className="change-form stack" onSubmit={submit} aria-label={`Confirm that ${task.title} was finished`}>
-      <label>
-        Finished on
-        <input type="date" required max={todayUtc8()} value={completedOn} onChange={(e) => setCompletedOn(e.target.value)} />
-      </label>
+      <DateField label="Finished on" required max={todayUtc8()} value={completedOn} onChange={(e) => setCompletedOn(e.target.value)} />
       <label>
         How it was finished
         <textarea required rows={2} value={explanation} onChange={(e) => setExplanation(e.target.value)} />
@@ -234,8 +237,8 @@ function ReconcileForm({ projectId, task, onDone }: { projectId: string; task: M
         Evidence (optional text or link)
         <input value={evidence} onChange={(e) => setEvidence(e.target.value)} />
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
-      <button className="primary">Send for authorisation</button>
+      {error && <Notice tone="error">{error}</Notice>}
+      <Button variant="main" type="submit">Send for authorisation</Button>
     </form>
   );
 }

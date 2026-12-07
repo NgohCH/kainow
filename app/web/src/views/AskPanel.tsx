@@ -25,6 +25,9 @@ import { QuarantineNote, ReportSecret } from './ReportSecret.tsx';
 import { FeedbackButton } from './Feedback.tsx';
 import { SharingNotice } from '../ui/SharingNotice.tsx';
 import { PersonName } from '../ui/PersonName.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -165,7 +168,7 @@ export function AskPanel({ projectId, onClose }: { projectId: string; onClose: (
     <aside ref={aside} className="ask-panel" aria-labelledby="ask-heading">
       <div className="row">
         <h2 id="ask-heading" tabIndex={-1} ref={heading}>Ask about this project</h2>
-        <button type="button" onClick={onClose}>Close</button>
+        <Button type="button" onClick={onClose}>Close</Button>
       </div>
       <p className="meta">Answers use only what you can read in this project. Each one is AI output: check the sources.</p>
       <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{announce}</div>
@@ -175,13 +178,13 @@ export function AskPanel({ projectId, onClose }: { projectId: string; onClose: (
           <textarea value={text} onChange={(e) => { setText(e.target.value); setProblem(null); }} rows={3} aria-describedby="ask-count" aria-invalid={problem ? true : undefined} />
         </label>
         <span id="ask-count" className="hint">{questionCounter(text)} (1 to {MAX_QUESTION} characters). Do not paste passwords or keys.</span>
-        {problem && <p role="alert" className="error">{problem}</p>}
-        {error && <p role="alert" className="error">{error}</p>}
-        <button className="primary" disabled={sending}>{sending ? 'Sending' : 'Ask'}</button>
+        {problem && <Notice tone="error">{problem}</Notice>}
+        {error && <Notice tone="error">{error}</Notice>}
+        <Button type="submit" variant="main" disabled={sending}>{sending ? 'Sending' : 'Ask'}</Button>
       </form>
       <h3>Your questions</h3>
       {!loaded && <p className="loading">Loading</p>}
-      {loaded && items.length === 0 && <p className="empty">You have not asked anything here yet.</p>}
+      {loaded && items.length === 0 && <Empty>You have not asked anything here yet.</Empty>}
       <ul className="ask-list">
         {items.map((a) => (
           <AskCard key={a.id} a={a} projectId={projectId} threads={threads} onNew={add} onChanged={replace} />
@@ -233,13 +236,17 @@ function AskCard({ a, projectId, threads, onNew, onChanged }: { a: AnswerView; p
         {a.model ? ` · ${a.model}` : ''}
       </p>
       {a.question !== null && <p className="answer-question"><strong>Question:</strong> {a.question}</p>}
-      <p className={a.status === 'failed' || a.status === 'blocked' ? 'warn' : 'meta'} role={isActive(a) ? 'status' : undefined}>
-        {done ? ANSWER_LABEL : statusText(a)}
-      </p>
+      {a.status === 'failed' || a.status === 'blocked' ? (
+        <Notice tone="warning" live={isActive(a)}>{done ? ANSWER_LABEL : statusText(a)}</Notice>
+      ) : (
+        <p className="meta" role={isActive(a) ? 'status' : undefined}>
+          {done ? ANSWER_LABEL : statusText(a)}
+        </p>
+      )}
       <AiSettingsLink projectId={projectId} show={a.status === 'blocked'} />
       {a.status === 'not_found' && a.searchedWords.length > 0 && <p className="meta">Searched for: {a.searchedWords.join(', ')}</p>}
       <QuarantineNote text={a.quarantineLabel} />
-      {a.notice && done && <p className="notice">{a.notice}</p>}
+      {a.notice && done && <Notice tone="info" live={false}>{a.notice}</Notice>}
       {a.answerMarkdown !== null && <AnswerBody id={a.id} scope="panel" markdown={a.answerMarkdown} sources={a.sources} droppedCount={a.droppedCount} />}
       {a.answerMarkdown === null && (a.sources.length > 0 || a.droppedCount > 0) && <AnswerBody id={a.id} scope="panel" markdown={null} sources={a.sources} droppedCount={a.droppedCount} />}
       {done && <FeedbackButton projectId={projectId} targetKind="answer" targetId={a.id} label="Give feedback on this AI answer" />}
@@ -262,14 +269,14 @@ function AskCard({ a, projectId, threads, onNew, onChanged }: { a: AnswerView; p
             </select>
           </label>
           {threadId && <SharingNotice projectId={projectId} />}
-          <button disabled={busy || !threadId}>Share</button>
+          <Button type="submit" disabled={busy || !threadId}>Share</Button>
         </form>
       )}
       {refusal && (
-        <div role="alert" className="error">
+        <Notice tone="error">
           <p>{refusal.message}</p>
-          {refusal.canReanswer && <button type="button" disabled={busy} onClick={() => void reanswer()}>{REANSWER_LABEL}</button>}
-        </div>
+          {refusal.canReanswer && <Button type="button" disabled={busy} onClick={() => void reanswer()}>{REANSWER_LABEL}</Button>}
+        </Notice>
       )}
     </li>
   );

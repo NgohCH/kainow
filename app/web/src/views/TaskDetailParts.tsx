@@ -1,14 +1,18 @@
-import type { RefObject } from 'react';
-import type { RequestView } from '../changes.ts';
+import type { ReactNode, RefObject } from 'react';
+import { type RequestView } from '../changes.ts';
 import { dayLabel } from '../dashboard.ts';
 import { taskEstimateLine } from '../estimate.ts';
 import { formatWhen } from '../format.ts';
 import { mayDeleteRecord } from '../history.ts';
 import type { ProjectRole, ProjectStatus } from '../projects.ts';
 import { TASK_STATUS_LABEL, TASK_STATUS_MEANING, historyLine } from '../records.ts';
-import { NO_DESCRIPTION, blockedLine, historyChanges, mayChangeEvidence, statusMeaning, taskHref } from '../taskPage.ts';
+import { type TaskFactsExtra, taskFacts } from '../taskFacts.ts';
+import { NO_DESCRIPTION, blockedLine, historyChanges, mayChangeEvidence, taskHref } from '../taskPage.ts';
 import { startLinkWords } from '../ui/startsAfterPicker.ts';
 import { Box } from '../ui/Box.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { FactsPanel } from '../ui/FactsPanel.tsx';
+import { Notice } from '../ui/Notice.tsx';
 import { slackLabel } from '../ui/ganttLayout.ts';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Person } from './AuthoriseForm.tsx';
@@ -28,24 +32,14 @@ export interface TaskDetailProps {
   meId: string;
 }
 
-/**
- * The body of one task, shared by the task page and the Work tab's side panel: status and dates, description, source,
- * subtasks, waiting requests, actions with their forms, and history. `level` is the level of each part's heading.
- */
-export function TaskDetailParts({
-  detail, projectId, people, canClear, roles, status, delegated, meId, act, propose, changed, actionsHeading, actionsHeadingId, level = 3,
-}: TaskDetailProps & {
-  detail: TaskDetail; act: Act; propose: Propose; changed: (message: string) => void;
-  actionsHeading: RefObject<HTMLHeadingElement | null>; actionsHeadingId: string; level?: 3 | 4;
-}) {
-  const { reply, records, requests, schedule } = detail;
+/** What both halves of the task's detail need: the reply, the viewer's roles and the project. */
+type Shared = TaskDetailProps & { detail: TaskDetail };
+
+/** The task's work context for its forms and its waiting requests. */
+function workContext(detail: TaskDetail, people: Person[]): WorkContext {
+  const { reply, records } = detail;
   const t = reply.task;
-  // The forecast and slack, only when the schedule has this task (11a.4); slack only while critical marks are shown.
-  const planned = schedule?.rows.find((r) => r.id === t.id) ?? null;
-  const open = t.status !== 'completed' && t.status !== 'cancelled';
-  const days = (n: number) => `${n} working ${n === 1 ? 'day' : 'days'}`;
-  const estimateLine = taskEstimateLine({ effortHours: t.effortHours ?? null }, reply.subtasks.map((s) => ({ effortHours: s.effortHours ?? null, status: s.status })), records.hoursPerDay);
-  const work: WorkContext = {
+  return {
     people,
     tasks: records.tasks.map((x) => (x.id === t.id ? { ...x, description: t.description } : x)),
     decisions: records.decisions,
@@ -53,111 +47,41 @@ export function TaskDetailParts({
     risks: records.risks,
     hoursPerDay: records.hoursPerDay,
   };
+}
+
+/**
+ * The main column of one task: the change waiting on it, description, source, evidence, subtasks, the slot where an open form
+ * is drawn, and its history folded at the bottom. `level` is the level of each part's heading (2 on the task page, 4 in the
+ * board's side panel).
+ */
+export function TaskMain({
+  detail, projectId, people, roles, status, meId, changed, onFormSlot, level = 2,
+}: Omit<Shared, 'canClear' | 'delegated'> & {
+  changed: (message: string) => void; level?: 2 | 4;
+  /** Receives the element an open form is drawn in (the task page's panel buttons open forms here). */
+  onFormSlot?: (el: HTMLDivElement | null) => void;
+}) {
+  const { reply, requests } = detail;
+  const t = reply.task;
+  const work = workContext(detail, people);
   // Approvals first, as on the Work tab.
   const rank = (r: RequestView) => (r.mayApprove ? 0 : r.mayRevise ? 1 : 2);
   const waiting = requests.filter((r) => r.target.kind === 'task' && r.target.id === t.id).sort((a, b) => rank(a) - rank(b));
   const names = Object.fromEntries([...people.map((p) => [p.userId, p.displayName]), ...(t.assignee.id ? [[t.assignee.id, t.assignee.displayName]] : [])]);
-  const related = (r: { id: string | null; title: string }) => (r.id ? <a href={taskHref(projectId, r.id)}>{r.title}</a> : r.title);
-  const ActionsHeading = `h${level}` as 'h3';
-
+  const H = `h${level}` as 'h2';
   return (
     <>
-      <Box title="Status and dates" headingLevel={level} meaning={TASK_STATUS_MEANING[t.status]}>
-        <p>{statusMeaning(t.status)}</p>
-        {reply.blocked && <p>{blockedLine(reply.blocked)}</p>}
-        <dl className="facts">
-          <dt>Assignee</dt>
-          <dd>
-            {t.notAssigned ? <StatusLabel meaning="attention" word="Not assigned" /> : <PersonName person={t.assignee} />}
-            {t.notAssigned && <span className="meta work-parent">It cannot be started until the sub-project&apos;s lead or Project Manager assigns it.</span>}
-            {t.ownerAsWritten && <span className="meta work-parent">The notes say: {t.ownerAsWritten}</span>}
-          </dd>
-          <dt>Due</dt>
-          <dd>
-            {dayLabel(t.dueOn)}
-            {t.ownDates && <> <StatusLabel meaning="review" word="Own dates" /></>}
-            <ModeLabel />
-          </dd>
-          {estimateLine && (
-            <>
-              <dt>Estimate</dt>
-              <dd>{estimateLine}</dd>
-            </>
-          )}
-          <dt>Planned start</dt>
-          <dd>{t.plannedStart ? dayLabel(t.plannedStart) : <span className="meta">No start date</span>}</dd>
-          <dt>Starts after</dt>
-          <dd>
-            {(t.startsAfter ?? []).length === 0 ? (
-              <span className="meta">No other task</span>
-            ) : (
-              <ul className="plain">
-                {(t.startsAfter ?? []).map((l, i) => (
-                  <li key={l.id ?? `unseen-${i}`}>{l.id && l.state !== 'deleted' ? <a href={taskHref(projectId, l.id)}>{startLinkWords(l)}</a> : startLinkWords(l)}</li>
-                ))}
-              </ul>
-            )}
-          </dd>
-          {planned && open && (
-            <>
-              <dt>Forecast finish</dt>
-              <dd>
-                {dayLabel(planned.forecastFinish)}
-                {planned.lateDays > 0 && <span className="meta"> ({days(planned.lateDays)} late)</span>}
-              </dd>
-            </>
-          )}
-          {planned && open && schedule && slackLabel(planned, schedule.criticalShown, schedule.today) !== null && (
-            <>
-              <dt>Slack</dt>
-              <dd>
-                {planned.dueOn < schedule.today
-                  ? slackLabel(planned, schedule.criticalShown, schedule.today)
-                  : planned.critical ? '◆ Critical: it cannot slip without moving the project finish' : slackLabel(planned, schedule.criticalShown, schedule.today)}
-              </dd>
-            </>
-          )}
-          {t.sharedItemId && (
-            <>
-              <dt>Shared item</dt>
-              <dd>Shared from the parent project: its wording and due date are set there{t.ownDates ? ", except this sub-project's own due date" : ''}.</dd>
-            </>
-          )}
-          {t.series && (
-            <>
-              <dt>Repeats</dt>
-              <dd>
-                Part of a repeating task: <a href={`#/projects/${projectId}/work/${t.series.id}`}>{t.series.description}<span className="visually-hidden"> (open the repeating task {t.series.title})</span></a>
-              </dd>
-            </>
-          )}
-          <dt>Authorised by</dt>
-          <dd>{reply.authorised.by}, {formatWhen(reply.authorised.at)}</dd>
-          {reply.parent && (
-            <>
-              <dt>Subtask of</dt>
-              <dd>{related(reply.parent)}</dd>
-            </>
-          )}
-          {t.follows && (
-            <>
-              <dt>Follows</dt>
-              <dd>{related(t.follows)}</dd>
-            </>
-          )}
-          {t.followedBy && (
-            <>
-              <dt>Followed by</dt>
-              <dd>{related(t.followedBy)}</dd>
-            </>
-          )}
-        </dl>
-      </Box>
+      {waiting.length > 0 && (
+        <Notice tone="review">
+          <H className="box-title">Waiting for authorisation</H>
+          {waiting.map((r) => <ChangeRequestPanel key={`${r.id}:${r.version}`} request={r} work={work} onChanged={changed} projectId={projectId} level={level === 4 ? 5 : 3} />)}
+        </Notice>
+      )}
       <Box title="Description" headingLevel={level}>
-        {t.description ? <p className="task-description">{t.description}</p> : <p className="meta">{NO_DESCRIPTION}</p>}
+        {t.description ? <p className="task-description">{t.description}</p> : <Empty>{NO_DESCRIPTION}</Empty>}
       </Box>
       <Box title="Source" headingLevel={level}>
-        {t.source ? <Evidence source={t.source} projectId={projectId} /> : <p className="meta">No quote from a note or discussion.</p>}
+        {t.source ? <Evidence source={t.source} projectId={projectId} /> : <Empty>No quote from a note or discussion.</Empty>}
         <ProposalLink proposal={reply.proposal} projectId={projectId} title={t.title} />
       </Box>
       <Box title="Evidence" headingLevel={level}>
@@ -165,7 +89,7 @@ export function TaskDetailParts({
       </Box>
       <Box title="Subtasks" headingLevel={level}>
         {reply.subtasks.length === 0 ? (
-          <p className="meta">No subtasks.</p>
+          <Empty>No subtasks.</Empty>
         ) : (
           <ul className="plain task-subtasks">
             {reply.subtasks.map((s) => (
@@ -177,29 +101,9 @@ export function TaskDetailParts({
           </ul>
         )}
       </Box>
-      {waiting.length > 0 && (
-        <Box title="Waiting for authorisation" headingLevel={level}>
-          {waiting.map((r) => <ChangeRequestPanel key={`${r.id}:${r.version}`} request={r} work={work} onChanged={changed} projectId={projectId} level={level === 4 ? 5 : 3} />)}
-        </Box>
-      )}
-      <section className="box" aria-labelledby={actionsHeadingId}>
-        <ActionsHeading id={actionsHeadingId} className="box-title" tabIndex={-1} ref={actionsHeading}>Actions</ActionsHeading>
-        <TaskActions
-          projectId={projectId}
-          t={t}
-          hasChildren={reply.subtasks.length > 0}
-          work={work}
-          act={act}
-          propose={propose}
-          roles={roles}
-          status={status}
-          meId={meId}
-          canClear={canClear}
-          mayDelete={mayDeleteRecord(roles, status, delegated)}
-          onChanged={changed}
-        />
-      </section>
-      <Box title="History" headingLevel={level}>
+      {onFormSlot && <div className="task-form-slot" ref={onFormSlot} />}
+      <details className="task-history-fold">
+        <summary>History</summary>
         <ol className="task-history">
           {reply.history.map((h, i) => {
             const changes = historyChanges(h.detail, names);
@@ -224,7 +128,103 @@ export function TaskDetailParts({
             );
           })}
         </ol>
-      </Box>
+      </details>
     </>
+  );
+}
+
+/**
+ * The facts of one task and its actions, for a facts panel: status meaning, assignee, dates, schedule, then the action buttons.
+ * `formTarget` is the element an opened form is drawn in (the main column's slot); without one the form opens under the buttons.
+ */
+export function TaskFacts({
+  detail, projectId, people, canClear, roles, status, delegated, meId, act, propose, changed, actionsHeading, actionsHeadingId, formTarget = null, level = 2,
+}: Shared & {
+  act: Act; propose: Propose; changed: (message: string) => void;
+  actionsHeading: RefObject<HTMLHeadingElement | null>; actionsHeadingId: string;
+  formTarget?: HTMLElement | null; level?: 2 | 4;
+}) {
+  const { reply, records, schedule } = detail;
+  const t = reply.task;
+  // The forecast and slack, only when the schedule has this task (11a.4); slack only while critical marks are shown.
+  const planned = schedule?.rows.find((r) => r.id === t.id) ?? null;
+  const open = t.status !== 'completed' && t.status !== 'cancelled';
+  const showPlan = planned !== null && open;
+  const slack = showPlan && schedule && slackLabel(planned, schedule.criticalShown, schedule.today) !== null
+    ? planned.dueOn < schedule.today
+      ? slackLabel(planned, schedule.criticalShown, schedule.today)
+      : planned.critical ? '◆ Critical: it cannot slip without moving the project finish' : slackLabel(planned, schedule.criticalShown, schedule.today)
+    : null;
+  const extra: TaskFactsExtra = {
+    forecastFinish: showPlan ? planned.forecastFinish : null,
+    lateDays: showPlan ? planned.lateDays : 0,
+    slack,
+    estimate: taskEstimateLine({ effortHours: t.effortHours ?? null }, reply.subtasks.map((s) => ({ effortHours: s.effortHours ?? null, status: s.status })), records.hoursPerDay),
+    authorisedBy: `${reply.authorised.by}, ${formatWhen(reply.authorised.at)}`,
+  };
+  const work = workContext(detail, people);
+  const related = (r: { id: string | null; title: string }) => (r.id ? <a href={taskHref(projectId, r.id)}>{r.title}</a> : r.title);
+
+  // The words come from taskFacts; the value is dressed where it carries a label, a note or a link.
+  const dress: Record<string, (words: string) => ReactNode> = {
+    Assignee: () => (
+      <>
+        {t.notAssigned ? <StatusLabel meaning="attention" word="Not assigned" /> : <PersonName person={t.assignee} />}
+        {t.notAssigned && <span className="meta work-parent">It cannot be started until the sub-project&apos;s lead or Project Manager assigns it.</span>}
+        {t.ownerAsWritten && <span className="meta work-parent">The notes say: {t.ownerAsWritten}</span>}
+      </>
+    ),
+    Due: (words) => (
+      <>
+        {words}
+        {t.ownDates && <> <StatusLabel meaning="review" word="Own dates" /></>}
+        <ModeLabel />
+      </>
+    ),
+    'Starts after': () => (
+      <ul className="plain">
+        {(t.startsAfter ?? []).map((l, i) => (
+          <li key={l.id ?? `unseen-${i}`}>{l.id && l.state !== 'deleted' ? <a href={taskHref(projectId, l.id)}>{startLinkWords(l)}</a> : startLinkWords(l)}</li>
+        ))}
+      </ul>
+    ),
+    Series: (words) => (t.series ? (
+      <>
+        Part of a repeating task: <a href={`#/projects/${projectId}/work/${t.series.id}`}>{words}<span className="visually-hidden"> (open the repeating task {t.series.title})</span></a>
+      </>
+    ) : words),
+  };
+  const facts: { term: string; value: ReactNode }[] = taskFacts(t, extra).map((f) => ({ term: f.term, value: dress[f.term] ? dress[f.term](f.value) : f.value }));
+  // Where the task sits among others, which the plain words cannot link.
+  const after: { term: string; value: ReactNode }[] = [
+    { term: 'Shared item', value: t.sharedItemId ? `Shared from the parent project: its wording and due date are set there${t.ownDates ? ", except this sub-project's own due date" : ''}.` : null },
+    { term: 'Subtask of', value: reply.parent ? related(reply.parent) : null },
+    { term: 'Follows', value: t.follows ? related(t.follows) : null },
+    { term: 'Followed by', value: t.followedBy ? related(t.followedBy) : null },
+  ];
+  const H = `h${level}` as 'h2';
+
+  return (
+    <FactsPanel facts={[...facts, ...after]}>
+      {reply.blocked && <p>{blockedLine(reply.blocked)}</p>}
+      <section className="facts-panel-part" aria-labelledby={actionsHeadingId}>
+        <H id={actionsHeadingId} className="box-title" tabIndex={-1} ref={actionsHeading}>Actions</H>
+        <TaskActions
+          projectId={projectId}
+          t={t}
+          hasChildren={reply.subtasks.length > 0}
+          work={work}
+          act={act}
+          propose={propose}
+          roles={roles}
+          status={status}
+          meId={meId}
+          canClear={canClear}
+          mayDelete={mayDeleteRecord(roles, status, delegated)}
+          onChanged={changed}
+          panel={{ formTarget }}
+        />
+      </section>
+    </FactsPanel>
   );
 }

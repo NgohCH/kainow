@@ -9,7 +9,12 @@ import { descriptionNow } from '../taskPage.ts';
 import { useTaskDescription } from './useTaskDescription.ts';
 import { AddSubtaskForm, AmendForm, CancelForm, SupersedeForm, type WorkContext, WithdrawForm } from './ChangeForms.tsx';
 import { markOfField, personSpokenName } from '../person.ts';
+import { DataTable } from '../ui/DataTable.tsx';
 import { PersonName } from '../ui/PersonName.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Box } from '../ui/Box.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 /** A project's waiting change requests (newest first), reloaded on demand. Failing to load them leaves the list empty. */
 export function useRequests(projectId: string | undefined): { requests: RequestView[]; reload: () => void; setRequests: (requests: RequestView[]) => void } {
@@ -129,9 +134,11 @@ export function ChangeRequestPanel({ request, work, current, onChanged, projectI
   }
 
   return (
-    <article
-      className={`box change-request edge-left m-${STATE[request.status]?.meaning ?? 'review'}`}
-      aria-label={`${kindLabel(request.kind)}, proposed by ${personSpokenName(markOfField(request, 'submittedBy'))}`}
+    <Box
+      as="article"
+      className="change-request"
+      meaning={STATE[request.status]?.meaning ?? 'review'}
+      label={`${kindLabel(request.kind)}, proposed by ${personSpokenName(markOfField(request, 'submittedBy'))}`}
     >
       <div className="settings-box-head">
         <Title className="box-title">{kindLabel(request.kind)}</Title>
@@ -157,28 +164,22 @@ export function ChangeRequestPanel({ request, work, current, onChanged, projectI
               'An output version you cannot read'
             )}
           </p>
-          <p className="warn" role="note">{approvalNoticeFor(request)}</p>
+          <Notice tone="warning" live={false}>{approvalNoticeFor(request)}</Notice>
         </>
       )}
       {rows.length > 0 && (
-        <table className="table terms">
-          <thead>
-            <tr>
-              <th scope="col">What</th>
-              <th scope="col">Now</th>
-              <th scope="col">Proposed</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={i}>
-                <th scope="row">{r.label}</th>
-                <td>{r.from || '—'}</td>
-                <td>{r.to}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <DataTable
+          caption="What the change would alter"
+          captionHidden
+          columns={[
+            { key: 'what', header: 'What', cell: (r: (typeof rows)[number] & { at: number }) => r.label },
+            { key: 'now', header: 'Now', cell: (r) => r.from || '—' },
+            { key: 'proposed', header: 'Proposed', cell: (r) => r.to },
+          ]}
+          rows={rows.map((r, at) => ({ ...r, at }))}
+          rowKey={(r) => `${r.at}-${r.label}`}
+          empty="Nothing changes."
+        />
       )}
       {request.reason && <p>Reason: {request.reason}</p>}
       <p className="meta">{approvalsLine(request)}</p>
@@ -188,20 +189,20 @@ export function ChangeRequestPanel({ request, work, current, onChanged, projectI
           {request.outcomeReason ? `: ${request.outcomeReason}` : ''}
         </p>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {pending && mode === null && (
         <div className="decision">
           {request.mayApprove && !needsAcceptanceTerms && (
-            <button className="approve" disabled={busy} onClick={() => void approve()}>Approve</button>
+            <Button variant="main" disabled={busy} onClick={() => void approve()}>Approve</Button>
           )}
           {request.mayApprove && needsAcceptanceTerms && (
-            <button className="approve" onClick={() => setMode('accept')}>Accept the risk</button>
+            <Button variant="main" onClick={() => setMode('accept')}>Accept the risk</Button>
           )}
           {request.mayApprove && (
-            <button className="reject" onClick={() => setMode('reject')}>{needsAcceptanceTerms ? 'Decline' : 'Reject'}</button>
+            <Button onClick={() => setMode('reject')}>{needsAcceptanceTerms ? 'Decline' : 'Reject'}</Button>
           )}
-          {mayReviseHere && <button onClick={() => setMode('revise')}>Revise</button>}
-          {request.mayWithdraw && <button onClick={() => setMode('withdraw')}>Withdraw</button>}
+          {mayReviseHere && <Button onClick={() => setMode('revise')}>Revise</Button>}
+          {request.mayWithdraw && <Button variant="danger" onClick={() => setMode('withdraw')}>Withdraw</Button>}
           {!anyAction && request.why && <span className="meta">{request.why}</span>}
         </div>
       )}
@@ -223,11 +224,9 @@ export function ChangeRequestPanel({ request, work, current, onChanged, projectI
               ))}
             </select>
           </label>
-          <label>
-            Review date <input type="date" required value={reviewOn} onChange={(e) => setReviewOn(e.target.value)} />
-          </label>
-          <button className="primary" disabled={busy}>Accept</button>
-          <button type="button" onClick={() => setMode(null)}>Cancel</button>
+          <DateField label="Review date" required value={reviewOn} onChange={(e) => setReviewOn(e.target.value)} />
+          <Button type="submit" variant="main" disabled={busy}>Accept</Button>
+          <Button type="button" onClick={() => setMode(null)}>Cancel</Button>
         </form>
       )}
       {(mode === 'reject' || mode === 'withdraw') && (
@@ -239,11 +238,11 @@ export function ChangeRequestPanel({ request, work, current, onChanged, projectI
           <label>
             Reason <input required value={reason} onChange={(e) => setReason(e.target.value)} />
           </label>
-          <button className={mode === 'reject' ? 'reject' : 'primary'} disabled={busy}>{mode === 'reject' ? 'Reject' : 'Withdraw'}</button>
-          <button type="button" onClick={() => setMode(null)}>Cancel</button>
+          <Button type="submit" variant={mode === 'reject' ? 'plain' : 'danger'} disabled={busy}>{mode === 'reject' ? 'Reject' : 'Withdraw'}</Button>
+          <Button type="button" onClick={() => setMode(null)}>Cancel</Button>
         </form>
       )}
       {mode === 'revise' && reviseForm()}
-    </article>
+    </Box>
   );
 }

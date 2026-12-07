@@ -20,6 +20,8 @@ import { Box } from '../ui/Box.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { projectMeaning } from '../ui/meanings.ts';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 export const isSearchHash = (hash: string): boolean => hash === '#/search' || hash.startsWith('#/search?');
 
@@ -66,8 +68,8 @@ function ResultItem({ r, words }: { r: SearchResult; words: string[] }) {
   return (
     <li className={ai ? 'search-result ai-proposed' : 'search-result'}>
       <a href={r.href}>
-        <span className="badge">{KIND_LABELS[r.kind]}</span>
-        {ai && <span className="badge ai-label">AI proposed</span>}{' '}
+        <span className="tag">{KIND_LABELS[r.kind]}</span>
+        {ai && <span className="ai-label">AI proposed</span>}{' '}
         <strong><Marked text={r.title} words={words} /></strong>
         {r.status && <span className="meta inline"> · {statusLabel(r.kind, r.status)}</span>}
         {r.snippet && !snippetRepeatsTitle(r.title, r.snippet) && <span className="snippet"><Marked text={r.snippet} words={words} /></span>}
@@ -186,8 +188,8 @@ export function Search({ hash }: { hash: string }) {
             aria-describedby={badInput ? 'search-error' : undefined}
           />
         </label>
-        {badInput && error && <p id="search-error" role="alert" className="error">{error.message}</p>}
-        <button className="primary" disabled={draft.trim() === ''}>Search</button>
+        {badInput && error && <p id="search-error" role="alert" className="field-error">{error.message}</p>}
+        <Button type="submit" variant="main" disabled={draft.trim() === ''}>Search</Button>
       </form>
 
       <details className="search-filters" open={filtersOpenAtStart}>
@@ -213,16 +215,16 @@ export function Search({ hash }: { hash: string }) {
         <p className="chips">
           <span className="chip">
             Only {onlyName}
-            <button type="button" className="quiet" aria-label={`Remove the filter: only ${onlyName}`} onClick={() => to({ project: null })}>
+            <Button type="button" variant="quiet" aria-label={`Remove the filter: only ${onlyName}`} onClick={() => to({ project: null })}>
               Remove
-            </button>
+            </Button>
           </span>
         </p>
       )}
 
       {loading && <p className="loading" role="status">Searching</p>}
-      {unavailable && error && <p role="alert" className="error"><strong>Unavailable.</strong> {error.message}</p>}
-      {error && !unavailable && !badInput && <p role="alert" className="error">{error.message}</p>}
+      {unavailable && error && <Notice tone="error"><strong>Unavailable.</strong> {error.message}</Notice>}
+      {error && !unavailable && !badInput && <Notice tone="error">{error.message}</Notice>}
 
       <p aria-live="polite" className="count">
         {data && !loading ? (total === 0 ? 'No matches in the projects you can see.' : `${total} ${total === 1 ? 'match' : 'matches'}`) : ''}
@@ -234,7 +236,7 @@ export function Search({ hash }: { hash: string }) {
             const shown = [...p.results, ...(state.project === p.id ? extra : [])];
             const access = accessText(p);
             return (
-              <section key={p.id} className="search-project box" aria-labelledby={`sp-${p.id}`}>
+              <Box key={p.id} className="search-project" labelledBy={`sp-${p.id}`}>
                 <h2 id={`sp-${p.id}`} className="box-title">{p.name}</h2>
                 <p className="meta">
                   <StatusLabel meaning={projectMeaning(p.status)} word={STATUS_LABEL[p.status]} />
@@ -249,11 +251,11 @@ export function Search({ hash }: { hash: string }) {
                 </ul>
                 {p.total > shown.length &&
                   (state.project === p.id ? (
-                    <button type="button" disabled={more} onClick={() => void showMore(p)}>Show more</button>
+                    <Button type="button" disabled={more} onClick={() => void showMore(p)}>Show more</Button>
                   ) : (
                     <a href={'#' + searchPath({ q: state.q, kinds: state.kinds, archived: state.archived, project: p.id })}>Show all {p.total} in this project</a>
                   ))}
-              </section>
+              </Box>
             );
           })}
         </>

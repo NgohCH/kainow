@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, api, type Department } from '../api.ts';
 import { departmentOptions, departmentToSave, type PersonDepartment } from '../profile.ts';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 /**
  * Choosing a person's department from the central list, or none (D134): on My profile and on the Administrators and
@@ -49,8 +51,8 @@ export function DepartmentForm({ held, label, save, onDone }: {
         </select>
         <span className="hint">For information only. It gives no access to any project.</span>
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
-      <button className="primary" disabled={busy || !active}>Save department</button>
+      {error && <Notice tone="error">{error}</Notice>}
+      <Button variant="main" type="submit" disabled={busy || !active}>Save department</Button>
     </form>
   );
 }

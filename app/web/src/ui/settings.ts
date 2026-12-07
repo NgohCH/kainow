@@ -4,7 +4,9 @@ import type { Meaning } from './meanings.ts';
 export type SettingKey =
   | 'organisation' | 'administrators' | 'departments' | 'domains' | 'leadership' | 'approvals' | 'reminders' | 'access' | 'taskSettings' | 'signIn'
   | 'resources' | 'reportTypes' | 'stageTemplates' | 'ai' | 'emailDelivery' | 'storage' | 'operations' | 'goLive'
-  | 'escalatedFeedback' | 'securityReview';
+  | 'escalatedFeedback' | 'securityReview'
+  /** D173: a link only; the server sends no summary for it. */
+  | 'setupGuide';
 
 export type SettingState = 'ok' | 'attention' | 'failing' | 'off' | 'unknown';
 
@@ -44,6 +46,7 @@ export const SETTINGS_CATALOGUE: SettingEntry[] = [
   { key: 'storage', group: 'Connections', title: 'Storage', purpose: 'Where files and backups are kept.', href: '#/storage' },
   { key: 'operations', group: 'Running Kainow', title: 'Operations', purpose: 'Backups, disk space and the health of Kainow.', href: '#/admin/operations' },
   { key: 'goLive', group: 'Running Kainow', title: 'Go-live checklist', purpose: 'What is left to do before people use Kainow.', href: '#/go-live' },
+  { key: 'setupGuide', group: 'Running Kainow', title: 'Setup guide', purpose: 'From setup to go-live, step by step, with the 14 days for backups.', href: '#/setup-guide' },
   { key: 'escalatedFeedback', group: 'Running Kainow', title: 'Escalated feedback', purpose: 'Feedback passed up to administrators.', href: '#/escalated-feedback' },
   { key: 'securityReview', group: 'Running Kainow', title: 'Security review', purpose: 'Held cases and grant requests for designated reviewers.', href: '#/security/cases', reviewerOnly: true },
 ];

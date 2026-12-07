@@ -1,7 +1,7 @@
 // Automated accessibility pass (axe-core in headless Chrome) over every screen. See README.md.
 // It signs in with a code read from the API log, so the API must run with LOG_SIGN_IN_CODES=true on a scratch database.
 import puppeteer from 'puppeteer-core';
-import { existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,10 +52,37 @@ function watch(page, expected = []) {
   });
   return page;
 }
+let shotCount = 0;
 async function check(name, page) {
   lastState = name;
   const seen = await page.evaluate(() => ({ h: [...document.querySelectorAll('h1,h2')].map((e) => e.textContent.trim()).slice(0, 3), buttons: document.querySelectorAll('button').length, inputs: document.querySelectorAll('input,textarea,select').length, len: document.body.innerText.length }));
   console.log('RENDERED', name, JSON.stringify(seen));
+  // KAINOW_SHOTS=<folder>: also save a full-page screenshot of every audited state (design reviews, before and after).
+  if (process.env.KAINOW_SHOTS) {
+    shotCount += 1;
+    const file = `${String(shotCount).padStart(3, '0')}-${name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 90)}.jpg`;
+    await page.screenshot({ path: join(process.env.KAINOW_SHOTS, file), fullPage: true, type: 'jpeg', quality: 70 });
+    // What each kind of element actually looks like on this state: the design audit counts the differences.
+    const styles = await page.evaluate(() => {
+      const kinds = { h1: 'h1', h2: 'h2', h3: 'h3', h4: 'h4', p: 'main p', label: 'main label', th: 'th', td: 'td', button: 'main button', link: 'main a', meta: '.meta', hint: '.hint', status: '.status-label', boxTitle: '.box-title', empty: '.empty-line' };
+      const out = {};
+      for (const [k, sel] of Object.entries(kinds)) {
+        const seen = {};
+        for (const e of document.querySelectorAll(sel)) {
+          if (!e.offsetParent && getComputedStyle(e).position !== 'fixed') continue;
+          const c = getComputedStyle(e);
+          const key = [c.fontFamily.split(',')[0].replace(/["']/g, ''), c.fontSize, c.fontWeight, c.color, k === 'button' ? `${c.paddingTop} ${c.paddingLeft} r${c.borderRadius} bg ${c.backgroundColor}` : k === 'th' || k === 'td' ? `${c.paddingTop} ${c.paddingLeft} bg ${c.backgroundColor}` : ''].join(' | ');
+          const cls = (typeof e.className === 'string' ? e.className : '').split(/\s+/).filter(Boolean).slice(0, 2).join('.');
+          seen[key] ??= { n: 0, cls: {} };
+          seen[key].n += 1;
+          seen[key].cls[cls] = (seen[key].cls[cls] ?? 0) + 1;
+        }
+        out[k] = seen;
+      }
+      return { theme: document.documentElement.dataset.theme, accent: document.documentElement.dataset.accent, width: innerWidth, hash: location.hash, out };
+    });
+    appendFileSync(join(process.env.KAINOW_SHOTS, 'styles.jsonl'), JSON.stringify({ name, file, ...styles }) + String.fromCharCode(10));
+  }
   await page.evaluate(axe);
   const r = await page.evaluate(() => axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } }));
   const violations = r.violations.map((x) => ({ id: x.id, impact: x.impact, help: x.help, nodes: x.nodes.map((n) => n.target.join(' ') + ' :: ' + (n.failureSummary || '').split('\n').slice(1, 3).join(' ')) }));
@@ -71,6 +98,8 @@ async function check(name, page) {
     violations.push({ id: 'page-scrolls-sideways', impact: 'serious', help: `the page is ${width.scroll} px wide in a ${width.inner} px window`, nodes: wide });
   }
   results.push({ name, violations });
+  // Said at once as well as in the report, so a long run shows its problems while it runs.
+  if (violations.length) console.log('VIOLATIONS', name, violations.map((x) => `${x.id} (${x.nodes.slice(0, 2).join(' / ')})`).join(', '));
 }
 function report() {
   let total = 0;
@@ -665,7 +694,10 @@ for (const [theme, width] of [['wide', 1200], ['narrow', 375]]) {
     ['deadline review (waiting request and new due dates)', `#/projects/${reviewProject}/deadline-review`],
     ['deferred project overview (deadline review link)', `#/projects/${reviewProject}`],
     ['timeline with bars (a stage from before the window, the current stage and markers)', `#/projects/${barsProject}/timeline`],
-    ['overview with closing, delegation and project approvals (a 120-character name)', `#/projects/${closeB}`],
+    ['overview with closing and delegation in its facts panel (a 120-character name)', `#/projects/${closeB}`],
+    // Approvals, Owning department and Record deletion moved from the Overview to the project's Settings (spec 7.2).
+    ['project settings with project approvals, department and record deletion (a 120-character name)', `#/projects/${closeB}/settings`],
+    ['project history tab', `#/projects/${closeB}/history`],
   ];
   // The timeline screen below is the Bars view (D132); since D145 a person's Timeline opens on the Gantt unless they chose Bars.
   must('bars view', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false, views: { timeline: 'bars' } }));
@@ -750,15 +782,20 @@ for (const [theme, width] of [['wide', 1200], ['narrow', 375]]) {
     if ((await b.evaluate((e) => e.textContent)) === 'Defer') { await b.click(); break; }
   }
   await wait(300);
-  await check(`${theme}: defer form open`, page);
-  // Forms on the People tab: handover, grant request; and the department move on the Overview. The task forms open on the
+  // Defer is under "Manage this project" in the facts panel; its form opens at the top of the main column (spec 7.2).
+  if (!(await page.$('main .detail-main form[aria-label="Defer"]'))) throw new Error('Defer in the facts panel does not open its form in the main column');
+  await check(`${theme}: defer form open (from the facts panel)`, page);
+  // Forms on the People tab: handover, grant request; and the boxes moved to the project's Settings. The task forms open on the
   // rows of the Work tab's list (the board's side panel is checked above).
   must('list view', await prefsWith({ views: { work: 'list' } }));
   for (const [label, hash, button] of [
     ['handover form open', `#/projects/${projectId}/people`, 'Hand over the project'],
     ['grant request form open', `#/projects/${projectId}/people`, 'Record a request'],
     ['finding form open', `#/projects/${projectId}/people`, 'Record finding'],
-    ['department move form open', `#/projects/${projectId}`, 'Change owning department'],
+    // The boxes moved to the project's Settings: each one's Change form (spec 7.2).
+    ['project approvals form open', `#/projects/${closeB}/settings`, 'main button[data-opener="approvals"]'],
+    ['department move form open', `#/projects/${projectId}/settings`, 'main button[data-opener="department"]'],
+    ['record deletion form open', `#/projects/${projectId}/settings`, 'main button[data-opener="record-deletion"]'],
     ['propose form open', `#/projects/${recordsId}/proposals`, 'Propose something'],
     ['authorise form open (split into subtasks)', `#/projects/${recordsId}/proposals`, 'Authorise'],
     ['task complete form open', `#/projects/${recordsId}/work`, 'Complete'],
@@ -774,7 +811,9 @@ for (const [theme, width] of [['wide', 1200], ['narrow', 375]]) {
   ]) {
     await page.goto(`${base}/${hash}`, { waitUntil: 'networkidle0' });
     await page.reload({ waitUntil: 'networkidle0' });
-    if (!(await clickButton(page, button))) throw new Error(`no "${button}" button for ${label}`);
+    // A button named by a selector (a settings box's opener), else by its words.
+    const pressed = button.startsWith('main ') ? await page.$(button).then((b) => b && b.click().then(() => true)) : await clickButton(page, button);
+    if (!pressed) throw new Error(`no "${button}" button for ${label}`);
     await wait(400);
     await check(`${theme}: ${label}`, page);
   }

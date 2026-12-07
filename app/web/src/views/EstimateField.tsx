@@ -11,7 +11,7 @@ export function EstimateField({ value, onChange, hoursPerDay, hint = 'In hours o
       <label htmlFor={id}>Estimate</label>
       <input id={id} value={value} maxLength={30} aria-invalid={error ? true : undefined} aria-describedby={describedBy} onChange={(e) => onChange(e.target.value)} />
       <p id={`${id}-hint`} className="hint">{hint}</p>
-      <p id={`${id}-read`} className={error ? 'error' : 'meta'} aria-live="polite">
+      <p id={`${id}-read`} className={error ? 'field-error' : 'meta'} aria-live="polite">
         {error ?? (hours !== null ? `That is ${formatEstimate(hours, hoursPerDay)}.` : '')}
       </p>
     </div>

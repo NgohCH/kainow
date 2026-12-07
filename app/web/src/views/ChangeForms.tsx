@@ -10,6 +10,11 @@ import { useTaskDescription } from './useTaskDescription.ts';
 import { personLabel } from '../person.ts';
 import { OutsideAddressNotice } from '../ui/OutsideInviteNotice.tsx';
 import { MILESTONE_BOX_HELP, MILESTONE_BOX_LABEL, MILESTONE_NO_START_HINT, milestoneBoxBlocked } from '../milestones.ts';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 export interface WorkTask {
   id: string;
@@ -70,20 +75,20 @@ function Form({ label, children, onSubmit, onCancel, action, consequence = NEEDS
     }
   }
   return (
-    <form className="box stack change-form" onSubmit={submit} aria-label={label}>
+    <Box className="change-form"><form className="stack" onSubmit={submit} aria-label={label}>
       <p className="form-box-title">{label}</p>
       <p className="meta">{consequence}</p>
       {children}
       <div className="decision">
-        <button className="primary" disabled={busy}>{action}</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <Button type="submit" variant="main" disabled={busy}>{action}</Button>
+        <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
-    </form>
+    </form></Box>
   );
 }
 
 export function PastWarning({ day }: { day: string }) {
-  return isPastDay(day) ? <p className="warn" role="status">This date is already past, so the task will be overdue as soon as the change is authorised.</p> : null;
+  return isPastDay(day) ? <Notice tone="warning">This date is already past, so the task will be overdue as soon as the change is authorised.</Notice> : null;
 }
 
 /**
@@ -103,13 +108,16 @@ export function PlannedStartField({ value, onChange, dueOn, changed = true, warn
   const refusal = own ? own.refusal : startAfterDue(value, dueOn);
   return (
     <>
-      <label>
-        Planned start (optional)
-        <input type="date" value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={refusal ? `${id}-after` : undefined} aria-invalid={refusal ? true : undefined} />
-        <span className="hint">Blank: no start date. The task then counts as one working day, ending on its due date.</span>
-      </label>
-      {refusal && <p id={`${id}-after`} className="error" role="alert">{refusal}</p>}
-      {own?.note && <p className="meta" role="status">{own.note}</p>}
+      <DateField
+        label="Planned start (optional)"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-describedby={refusal ? `${id}-after` : undefined}
+        aria-invalid={refusal ? true : undefined}
+        hint={<span className="hint">Blank: no start date. The task then counts as one working day, ending on its due date.</span>}
+      />
+      {refusal && <p id={`${id}-after`} className="field-error" role="alert">{refusal}</p>}
+      <StatusRegion>{own?.note && <p className="meta">{own.note}</p>}</StatusRegion>
       {changed && warnPast && value !== '' && <PastWarning day={value} />}
       {changed && value !== '' && <NonWorkingDayNote date={value} />}
     </>
@@ -140,7 +148,7 @@ export function StartsAfterField({ tasks, selfId, chosen, onChange }: { tasks: r
         <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} aria-describedby={`${id}-hint`} />
       </label>
       <p className="meta" id={`${id}-count`} aria-live="polite">{chosenText(chosen.length)}</p>
-      {refused && !full && <p className="warn">{refused}</p>}
+      {refused && !full && <Notice tone="warning" live={false}>{refused}</Notice>}
       {choices.length === 0 ? (
         <p className="meta">{filter.trim() ? 'No task matches.' : 'No other tasks yet.'}</p>
       ) : (
@@ -283,12 +291,12 @@ export function AmendForm({ task, people, tasks, initial, projectId, hoursPerDay
     >
       <label>Wording <input required value={title} onChange={(e) => setTitle(e.target.value)} /></label>
       {description.known && <DescriptionField value={description.value} onChange={setTyped} hint="Clear it to remove the task's description." />}
-      {!description.known && <p className="meta" role="status">{failed ? 'The description could not be read, so it stays as it is.' : 'Reading the description'}</p>}
+      <StatusRegion>{!description.known && <p className="meta">{failed ? 'The description could not be read, so it stays as it is.' : 'Reading the description'}</p>}</StatusRegion>
       <PersonField label="Assignee" people={people} value={assignee} email={email} onChange={setAssignee} onEmail={setEmail} keepLabel={`Keep ${task.assignee.displayName}`} projectId={projectId} />
       {knowsMilestone && <MilestoneField checked={milestone} onChange={setMilestone} blocked={blocked} />}
       {knowsStart && !milestone && <PlannedStartField value={plannedStart} onChange={setPlannedStart} dueOn={dueOn} changed={plannedStart !== startNow} />}
       {knowsStart && milestone && <NoStartForMilestone />}
-      <label>Due date <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} /></label>
+      <DateField label="Due date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
       {dueOn !== task.dueOn && <PastWarning day={dueOn} />}
       {dueOn !== task.dueOn && <NonWorkingDayNote date={dueOn} />}
       {picks && <StartsAfterField tasks={tasks} selfId={task.id} chosen={links} onChange={setLinks} />}
@@ -322,7 +330,7 @@ export function AddSubtaskForm({ task, people, initial, projectId, hoursPerDay, 
       <label>Wording <input required value={title} onChange={(e) => setTitle(e.target.value)} /></label>
       <DescriptionField value={description} onChange={setDescription} />
       <PersonField label="Assignee" people={people} value={assignee} email={email} onChange={setAssignee} onEmail={setEmail} projectId={projectId} />
-      <label>Due date <input type="date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} /></label>
+      <DateField label="Due date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
       <PastWarning day={dueOn} />
       <NonWorkingDayNote date={dueOn} />
       <EstimateField value={estimate} onChange={setEstimate} hoursPerDay={hoursPerDay} />

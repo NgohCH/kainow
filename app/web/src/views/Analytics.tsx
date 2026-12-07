@@ -30,6 +30,11 @@ import type { OperationsPanelData } from '../operations.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { analyticsFilter, parseRoute } from '../route.ts';
 import { CsvLink, Drill, type DrillTarget, ProblemsView, ProgressView, SystemView, TrendsView } from './analytics/Panels.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -78,8 +83,8 @@ function OrderList({ legend, order, hidden, labels, fixed, onChange }: {
               />
               <span>{labels[k]}</span>
             </label>
-            <button type="button" disabled={i === 0} aria-label={`Move up: ${labels[k]}`} onClick={() => onChange(moveItem(order, k, -1), hidden)}>Move up</button>
-            <button type="button" disabled={i === order.length - 1} aria-label={`Move down: ${labels[k]}`} onClick={() => onChange(moveItem(order, k, 1), hidden)}>Move down</button>
+            <Button type="button" disabled={i === 0} aria-label={`Move up: ${labels[k]}`} onClick={() => onChange(moveItem(order, k, -1), hidden)}>Move up</Button>
+            <Button type="button" disabled={i === order.length - 1} aria-label={`Move down: ${labels[k]}`} onClick={() => onChange(moveItem(order, k, 1), hidden)}>Move down</Button>
           </li>
         ))}
       </ol>
@@ -236,7 +241,7 @@ export function Analytics({ hash = '#/admin/analytics' }: { hash?: string }) {
     }
     const state = p === 'progress' ? progress : p === 'problems' ? problems : p === 'system' ? system : p === 'resources' ? resources : p === 'operations' ? operations : trends;
     if (!state || (!state.data && !state.error)) return <p className="loading">Loading</p>;
-    if (state.error) return <p role="alert" className="error">{state.error}</p>;
+    if (state.error) return <Notice tone="error">{state.error}</Notice>;
     const updated = <p className="meta">{updatedLabel((state.data as { computedAt: string }).computedAt)}</p>;
     if (p === 'progress' && progress?.data)
       return <>{updated}<ProgressView data={progress.data} columns={visibleColumns('progress')} mode={config.charts['progress.onTime'] ?? 'chart'} onMode={(m) => setChart('progress.onTime', m)} onDrill={openDrill('progress')} csv={csv('progress')} />{drillFor('progress')}</>;
@@ -260,7 +265,7 @@ export function Analytics({ hash = '#/admin/analytics' }: { hash?: string }) {
         action={<a href="#/admin/analytics/definitions">Definitions</a>}
       />
 
-      <form className="box stack" aria-label="Filters" onSubmit={(e) => e.preventDefault()}>
+      <Box><form className="stack" aria-label="Filters" onSubmit={(e) => e.preventDefault()}>
         <h2 className="box-title">Filters</h2>
         <div className="grid-2">
           <label>
@@ -305,12 +310,12 @@ export function Analytics({ hash = '#/admin/analytics' }: { hash?: string }) {
           Include archived
         </label>
         <p className="hint">The period changes trends and "in the period" counts. Progress and problems always show the projects as they stand now.</p>
-      </form>
+      </form></Box>
 
-      <section className="box stack" aria-labelledby="views-heading">
+      <Box className="stack" labelledBy="views-heading">
         <h2 id="views-heading" className="box-title">Saved views</h2>
-        {viewError && <p role="alert" className="error">{viewError}</p>}
-        {notice && <p role="status" className="ok">{notice}</p>}
+        {viewError && <Notice tone="error">{viewError}</Notice>}
+        <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
         <label>
           Saved view
           <select value={viewId} onChange={(e) => choose(e.target.value)}>
@@ -323,17 +328,17 @@ export function Analytics({ hash = '#/admin/analytics' }: { hash?: string }) {
             View name
             <input value={viewName} maxLength={100} onChange={(e) => setViewName(e.target.value)} />
           </label>
-          {viewId && <button className="primary" disabled={busy}>Save changes to this view</button>}
+          {viewId && <Button type="submit" variant="main" disabled={busy}>Save changes to this view</Button>}
           {viewId ? (
-            <button type="button" disabled={busy} onClick={() => void saveView(true)}>Save as a new view</button>
+            <Button type="button" disabled={busy} onClick={() => void saveView(true)}>Save as a new view</Button>
           ) : (
-            <button className="primary" disabled={busy}>Save as a new view</button>
+            <Button type="submit" variant="main" disabled={busy}>Save as a new view</Button>
           )}
-          {viewId && <button type="button" disabled={busy} onClick={() => void removeView()}>Delete this view</button>}
-          <button type="button" className="quiet" onClick={reset}>Reset</button>
+          {viewId && <Button variant="danger" type="button" disabled={busy} onClick={() => void removeView()}>Delete this view</Button>}
+          <Button type="button" variant="quiet" onClick={reset}>Reset</Button>
         </form>
         <p className="hint">A view keeps your filters and layout. It never shows more than you can see without it.</p>
-        <button type="button" className="quiet" aria-expanded={layoutOpen} onClick={() => setLayoutOpen((o) => !o)}>Arrange panels and columns</button>
+        <Button type="button" variant="quiet" aria-expanded={layoutOpen} onClick={() => setLayoutOpen((o) => !o)}>Arrange panels and columns</Button>
         {layoutOpen && (
           <div className="grid-2">
             <OrderList
@@ -347,14 +352,14 @@ export function Analytics({ hash = '#/admin/analytics' }: { hash?: string }) {
             <OrderList legend="Project problems columns" order={config.columns.problems.order} hidden={config.columns.problems.hidden} labels={COLUMN_LABELS} fixed="name" onChange={(o, h) => setColumns('problems', o, h)} />
           </div>
         )}
-      </section>
+      </Box>
 
-      {panels.length === 0 && <p className="empty">Every panel is hidden. Show one under Arrange panels and columns, or choose Reset.</p>}
+      {panels.length === 0 && <Empty>Every panel is hidden. Show one under Arrange panels and columns, or choose Reset.</Empty>}
       {panels.map((p) => (
-        <section key={p} className="box analytics-panel" aria-labelledby={`panel-${p}`}>
+        <Box key={p} className="analytics-panel" labelledBy={`panel-${p}`}>
           <h2 id={`panel-${p}`} className="box-title">{PANEL_LABELS[p]}</h2>
           {body(p)}
-        </section>
+        </Box>
       ))}
     </main>
   );

@@ -13,6 +13,9 @@ import {
 } from '../projectSetup.ts';
 import { projectsChanged } from '../ui/menu.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 import { NewProjectForm } from './NewProjectForm.tsx';
 import type { Act } from './ProjectAccessPanels.tsx';
 import { type SetupProposal, StepCommitments, StepResponsibility, StepReview } from './setup/SetupSteps.tsx';
@@ -119,7 +122,7 @@ function ProjectSteps({ projectId, step, meId }: { projectId: string; step: Setu
 
   const project = loaded && !isChildMemberView(loaded) ? loaded : null;
   if (!loaded) {
-    return <Plain>{loadError ? <p role="alert" className="error">{loadError}</p> : <p className="loading" role="status">Loading</p>}</Plain>;
+    return <Plain>{loadError ? <Notice tone="error">{loadError}</Notice> : <p className="loading" role="status">Loading</p>}</Plain>;
   }
   if (!project || !mayUseGuide(project)) {
     return (
@@ -158,13 +161,13 @@ function ProjectSteps({ projectId, step, meId }: { projectId: string; step: Setu
       <nav aria-label="Setup" className="decision">
         {step > 2 && <a href={setupHref(project.id, (step - 1) as SetupStep)}>Back</a>}
         {step < 4 ? (
-          <button type="button" className="primary" onClick={() => go(setupHref(project.id, (step + 1) as SetupStep))}>Continue</button>
+          <Button variant="main" onClick={() => go(setupHref(project.id, (step + 1) as SetupStep))}>Continue</Button>
         ) : (
-          <button type="button" className="primary" disabled={busy} onClick={() => void close('finished')}>Finish setup</button>
+          <Button variant="main" disabled={busy} onClick={() => void close('finished')}>Finish setup</Button>
         )}
         <a href={base}>Finish later</a>
         {project.setup.closed === null && (
-          <button type="button" disabled={busy} onClick={() => void close('hidden')}>Hide setup for this project</button>
+          <Button disabled={busy} onClick={() => void close('hidden')}>Hide setup for this project</Button>
         )}
       </nav>
     </Shell>
@@ -174,7 +177,7 @@ function ProjectSteps({ projectId, step, meId }: { projectId: string; step: Setu
 /** One main: the page title, the step list, the step's own heading (focused on arrival), its outcome lines and content. */
 function Shell({ project, step, error, notice, children }: { project: Project | null; step: SetupStep; error: { text: string } | null; notice: string | null; children: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const alert = useRef<HTMLParagraphElement>(null);
+  const alert = useRef<HTMLDivElement>(null);
   useEffect(() => {
     heading.current?.focus();
   }, []);
@@ -207,8 +210,8 @@ function Shell({ project, step, error, notice, children }: { project: Project | 
       <h2 ref={heading} tabIndex={-1}>
         Step {step}: {name}
       </h2>
-      {error && <p ref={alert} tabIndex={-1} role="alert" className="error">{error.text}</p>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      {error && <Notice tone="error" focusRef={alert}>{error.text}</Notice>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {children}
     </main>
   );

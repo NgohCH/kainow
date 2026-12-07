@@ -27,13 +27,13 @@ export function useContractStep(parentId?: string) {
       (r) => {
         if (stale) return;
         setEnabled(r.enabled === true);
-        if (r.enabled === true) api.get<Handled[]>('/contracts/handled').then((h) => !stale && setHandled(h), () => undefined);
+        if (r.enabled !== true) return;
+        api.get<Handled[]>('/contracts/handled').then((h) => !stale && setHandled(h), () => undefined);
+        // The parent's contract is asked only while the register is On: it answers 404 when the register is Off.
+        if (parentId) api.get<{ required: boolean }>(`/projects/${parentId}/contract`).then((p) => !stale && setRequired(subProjectDefault(p)), () => undefined);
       },
       () => !stale && setEnabled(false),
     );
-    if (parentId) {
-      api.get<{ required: boolean }>(`/projects/${parentId}/contract`).then((r) => !stale && setRequired(subProjectDefault(r)), () => undefined);
-    }
     return () => {
       stale = true;
     };
