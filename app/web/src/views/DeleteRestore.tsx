@@ -71,11 +71,8 @@ export function ReasonDialog({
   }
 
   return (
-    <Box className="delete-dialog change-form"><form
+    <Box className="delete-dialog change-form" role="dialog" aria-modal="false" labelledBy={`${id}-title`}><form
       className="stack"
-      role="dialog"
-      aria-modal="false"
-      aria-labelledby={`${id}-title`}
       noValidate
       onSubmit={submit}
       onKeyDown={(e) => {

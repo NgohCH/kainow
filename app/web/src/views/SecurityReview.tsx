@@ -213,11 +213,8 @@ function RevealOriginal({ c, item }: { c: SecurityCase; item: { kind: ItemKind; 
         </Button>
       )}
       {asking && !shown && (
-        <Box className="delete-dialog"><form
+        <Box className="delete-dialog" role="dialog" aria-modal="false" labelledBy={`${uid}-t`}><form
           className="stack"
-          role="dialog"
-          aria-modal="false"
-          aria-labelledby={`${uid}-t`}
           onSubmit={show}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {

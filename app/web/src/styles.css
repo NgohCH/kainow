@@ -414,8 +414,8 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 /* Lists */
 .list { list-style: none; margin: var(--space-4) 0; padding: 0; border-top: 1px solid var(--rule); }
 .list > li { border-bottom: 1px solid var(--rule); }
-.list > li > a { display: grid; gap: calc(var(--space-1) / 2); padding: var(--space-3) var(--space-1); text-decoration: none; color: inherit; }
-.list > li > a:hover strong { text-decoration: underline; }
+.list > li > a:not(.btn) { display: grid; gap: calc(var(--space-1) / 2); padding: var(--space-3) var(--space-1); text-decoration: none; color: inherit; }
+.list > li > a:not(.btn):hover strong { text-decoration: underline; }
 .list strong { font-family: var(--serif); font-size: var(--text-box); font-weight: var(--weight-strong); }
 .versions { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); align-items: center; margin-bottom: var(--space-4); }
 .versions a { padding: var(--space-1) 0; text-decoration: none; border-bottom: 3px solid transparent; }
@@ -909,6 +909,8 @@ details > summary { cursor: pointer; font-weight: var(--weight-strong); }
 
 .status-label { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; font-size: var(--text-small); font-weight: var(--weight-strong); line-height: var(--leading-box); color: var(--mc); background: var(--mw); border-radius: var(--radius-control); padding: calc(var(--space-1) / 2) var(--space-2); }
 .status-label.filled { background: var(--mc); color: var(--surface); }
+/* A label that is a sentence (a proposal's "Needs a date: …") wraps: unbroken, it widened the review page at 375 px. */
+.due-line .status-label { white-space: normal; }
 .status-symbol { font-size: 0.95em; }
 
 .box { background: var(--surface); border: var(--border) solid var(--muted-wash); border-radius: var(--radius-box); padding: var(--space-3) var(--space-4); margin: 0 0 var(--space-4); }
@@ -952,6 +954,8 @@ a.stat-tile.linked:hover { border-color: var(--accent); }
 /* Positioned, so words hidden for screen readers in its far columns scroll with the table instead of widening the page. */
 .data-table-scroll { max-width: 100%; overflow-x: auto; position: relative; }
 .data-table-scroll:focus-visible { outline-offset: -3px; }
+/* A table kept for screen readers only (inside .visually-hidden) is no scroll box: the wrapper already clips it. */
+.visually-hidden .data-table-scroll { overflow: visible; }
 /* One table look. The shared rules below are used by DataTable and by the older tables that keep their own layout. */
 .data-table, .group-table, .chart-table, .parent-grid, .md-table-grid { width: 100%; border-collapse: collapse; background: var(--surface); }
 .data-table th, .data-table td, .group-table th, .group-table td, .chart-table th, .chart-table td, .parent-grid th, .parent-grid td, .md-table-grid th, .md-table-grid td { text-align: left; vertical-align: top; padding: var(--space-2) var(--space-3); }

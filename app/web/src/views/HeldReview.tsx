@@ -172,12 +172,9 @@ function MarkMore({ caseId, onDone }: { caseId: string; onDone: () => void }) {
       </Button>
       {result && <p role="status" className="meta">{result}</p>}
       {open && (
-        <Box>
+        <Box role="dialog" aria-modal="false" labelledBy={`${uid}-title`}>
         <form
           className="stack delete-dialog"
-          role="dialog"
-          aria-modal="false"
-          aria-labelledby={`${uid}-title`}
           noValidate
           onSubmit={submit}
           onKeyDown={(e) => {

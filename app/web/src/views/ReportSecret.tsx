@@ -137,11 +137,8 @@ export function ReportSecret({
         </p>
       )}
       {open && (
-        <Box className="delete-dialog"><form
+        <Box className="delete-dialog" role="dialog" aria-modal="false" labelledBy={`${uid}-title`}><form
           className="stack"
-          role="dialog"
-          aria-modal="false"
-          aria-labelledby={`${uid}-title`}
           noValidate
           onSubmit={submit}
           onKeyDown={(e) => {
