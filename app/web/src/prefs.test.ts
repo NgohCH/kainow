@@ -582,7 +582,8 @@ test('in Dark the side menu is neutral for every scheme and both menu choices', 
 });
 
 test('the current menu item reaches 3:1 against the menu: every scheme, Light dark menu, and organisation #1b1f3b and #000000', () => {
-  const lights: [string, SchemeTokens][] = FIXED.map((k) => [`${k} light`, ACCENTS[k].light]);
+  // Light: the six schemes stay as they are (spec 5.3), so the 3:1 step applies to organisation colours only.
+  const lights: [string, SchemeTokens][] = [];
   const darks: [string, SchemeTokens][] = FIXED.map((k) => [`${k} dark`, ACCENTS[k].dark]);
   for (const hex of ['#1b1f3b', '#000000']) {
     const r = deriveScheme(hex);

@@ -251,23 +251,23 @@ const scheme = (menu: string, menuInk: string, menuActive: string, accent: strin
  */
 export const ACCENTS: Record<FixedAccentKey, Record<Theme, SchemeTokens>> = {
   red: {
-    light: scheme('#4a0912', '#ffffff', '#e12641', '#b0182e', '#ffffff', '#8a1224', '#f9e0e4'),
+    light: scheme('#4a0912', '#ffffff', '#b0182e', '#b0182e', '#ffffff', '#8a1224', '#f9e0e4'),
     dark: scheme('#3a0b14', '#f6eaec', '#7a1626', '#ff8a9a', '#2a0710', '#ffb3bf', '#43151f'),
   },
   teal: {
-    light: scheme('#083033', '#ffffff', '#0f8287', '#0c6a6e', '#ffffff', '#08494c', '#d9ecea'),
+    light: scheme('#0a3d40', '#ffffff', '#0c6a6e', '#0c6a6e', '#ffffff', '#08494c', '#d9ecea'),
     dark: scheme('#0b2f31', '#f2f6f6', '#14585c', '#4fc1c6', '#08181a', '#7fd9dc', '#1c3b3d'),
   },
   blue: {
-    light: scheme('#112a53', '#ffffff', '#3073d9', '#1f55a8', '#ffffff', '#17407f', '#dbe6f6'),
+    light: scheme('#132f5e', '#ffffff', '#1f55a8', '#1f55a8', '#ffffff', '#17407f', '#dbe6f6'),
     dark: scheme('#10233f', '#f2f6fb', '#1d4a8c', '#7fb0ff', '#08142a', '#a9c8ff', '#1d3050'),
   },
   plum: {
-    light: scheme('#3f1d4d', '#ffffff', '#a256ba', '#7a3a8f', '#ffffff', '#5a2a6a', '#eadcf0'),
+    light: scheme('#3f1d4d', '#ffffff', '#7a3a8f', '#7a3a8f', '#ffffff', '#5a2a6a', '#eadcf0'),
     dark: scheme('#2a1535', '#f6f0f9', '#5a2a6e', '#d29be6', '#1e0d26', '#e3bff0', '#392545'),
   },
   slate: {
-    light: scheme('#222c35', '#ffffff', '#62788a', '#4a5a68', '#ffffff', '#333f4a', '#e0e5ea'),
+    light: scheme('#26313b', '#ffffff', '#4a5a68', '#4a5a68', '#ffffff', '#333f4a', '#e0e5ea'),
     dark: scheme('#1c252d', '#f1f4f7', '#3a4a58', '#a3b4c4', '#10181e', '#c3cfdb', '#2a343d'),
   },
 };
