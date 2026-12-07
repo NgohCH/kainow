@@ -41,7 +41,7 @@ export function TaskPage({
     <div className="task-page">
       {back}
       <div className="task-page-head">
-        <h2>{t.title}</h2>
+        <h1>{t.title}</h1>
         <TaskLabels t={t} />
       </div>
       {messages}

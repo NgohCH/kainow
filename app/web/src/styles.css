@@ -1224,7 +1224,7 @@ button.stat-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow:
 /* Task page (11a.1) */
 .task-page { overflow-wrap: anywhere; min-width: 0; }
 .task-page-head { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; align-items: center; margin: 0 0 0.6rem; }
-.task-page-head h2 { margin: 0; min-width: 0; }
+.task-page-head h1, .task-page-head h1, .task-page-head h2 { margin: 0; min-width: 0; }
 .task-page .box-title { margin-top: 0; }
 .task-page .facts { margin: 0.4rem 0 0; }
 .task-description { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -1601,3 +1601,7 @@ button.chart-toggle[aria-pressed="true"] { font-weight: 700; }
 .field:has(> input[type='checkbox']), .field:has(> input[type='radio']) { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); }
 .field:has(> input[type='checkbox']) > input, .field:has(> input[type='radio']) > input { order: -1; }
 .field:has(> input[type='checkbox']) > .field-hint, .field:has(> input[type='radio']) > .field-hint, .field:has(> input[type='checkbox']) > .field-error, .field:has(> input[type='radio']) > .field-error { flex-basis: 100%; order: 1; }
+
+/* The project's name on a task page, where the task's title is the page's heading. */
+.t-page-sub { margin: 0; font: 400 var(--text-body)/1.5 var(--sans); color: var(--muted); overflow-wrap: anywhere; }
+.project-header .notice { margin: 0.6rem 0 0; }

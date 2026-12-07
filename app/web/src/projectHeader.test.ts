@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+const page = readFileSync(new URL('./views/ProjectPage.tsx', import.meta.url), 'utf8');
+const header = readFileSync(new URL('./views/ProjectHeader.tsx', import.meta.url), 'utf8');
+const task = readFileSync(new URL('./views/TaskPage.tsx', import.meta.url), 'utf8');
+
+test('the header renders its facts line only when showFacts', () => {
+  assert.match(header, /\{showFacts && \(\s*<dl className="project-facts">/);
+});
+
+test('the Overview call passes showFacts false, every other tab true', () => {
+  assert.match(page, /showFacts=\{view !== 'overview'\}/);
+});
+
+test('the task page call passes titleIsHeading false; the name is then a t-page-sub link, not the h1', () => {
+  assert.match(page, /titleIsHeading=\{view !== 'task'\}/);
+  assert.match(header, /titleIsHeading \? <h1>\{project\.name\}<\/h1> : <p className="t-page-sub"><a href=\{base\}>/);
+});
+
+test('the task page has the task title as its one h1', () => {
+  assert.match(task, /<h1>\{t\.title\}<\/h1>/);
+  assert.ok(!/<h2>\{t\.title\}<\/h2>/.test(task));
+});
+
+test('the header buttons are Button and ButtonLink; the warnings are Notice warning', () => {
+  assert.match(header, /<ButtonLink variant="plain"[^>]*>Duplicate project<\/ButtonLink>/);
+  assert.match(header, /<Button variant="plain"[^>]*>Ask about this project<\/Button>/);
+  assert.match(header, /<Button variant="plain"[^>]*>\{notesLabel\}<\/Button>/);
+  assert.equal((header.match(/<Notice tone="warning">/g) ?? []).length, 2);
+  assert.ok(!/className="warn"/.test(header));
+});

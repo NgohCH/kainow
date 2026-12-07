@@ -48,6 +48,7 @@ import { AssistReview } from './AssistReview.tsx';
 import { Drafts } from './Drafts.tsx';
 import { Discussion, Notes } from './Discussion.tsx';
 import { TaskPage } from './TaskPage.tsx';
+import { ProjectHeader } from './ProjectHeader.tsx';
 import { Work } from './Work.tsx';
 import { ProjectOutputs } from './ProjectOutputs.tsx';
 import { CopiedFromLabel } from './CopiedFromLabel.tsx';
@@ -223,91 +224,27 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
   // Notes are imported straight away by the managing roles; a Member submits them for one of those to publish.
   const canAddNotes = roles.some((r) => r !== 'member') && open && !isParent;
   const canSubmitNotes = roles.length > 0 && !roles.some((r) => r !== 'member') && open && !isParent;
-  const pms = project.memberships.filter((m) => m.role === 'pm' && (m.state === 'active' || m.state === 'on_hold'));
 
   return (
     <ProjectCalendarProvider projectId={project.id}>
     <main className="page">
-      <header className="page-header project-header">
-        <nav aria-label="Breadcrumb" className="crumbs no-print">
-          <ol><li><a href="#/projects">Projects</a></li></ol>
-        </nav>
-        <div className="page-header-row">
-          <div className="project-title">
-            <h1>{project.name}</h1>
-            <StatusLabel meaning={projectMeaning(project.status)} word={STATUS_LABEL[project.status]} />
-            {project.archived && <StatusLabel meaning="off" word="Archived" />}
-          </div>
-          {contentAllowed && (
-            <div className="page-action decision no-print">
-              {roles.includes('pm') && !isParent && !project.parent && <a className="button secondary" href={`${base}/duplicate`}>Duplicate project</a>}
-              <button type="button" ref={askButton} aria-expanded={asking} onClick={() => setAsking((v) => !v)}>Ask about this project</button>
-              {(canAddNotes || canSubmitNotes) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAddNotes((n) => n + 1);
-                    if (view !== 'notes') go(`${base}/notes`);
-                  }}
-                >
-                  {canAddNotes ? 'Add notes' : 'Submit notes'}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-        <dl className="project-facts">
-          <div><dt>Owning department</dt><dd>{project.owningDepartment.name}</dd></div>
-          {project.contributingDepartments.length > 0 && (
-            <div><dt>Participating departments</dt><dd>{project.contributingDepartments.map((d) => d.name).join(', ')}</dd></div>
-          )}
-          <div><dt>Project Manager</dt><dd>{pms.length > 0 ? pms.map((m, i) => <Fragment key={m.id}>{i > 0 && ', '}<PersonName person={m} /></Fragment>) : 'Not appointed'}</dd></div>
-          {isParent && <div><dt>Sub-projects</dt><dd>{contentAllowed ? <a href={`${base}/sub-projects`}>{plural(project.subProjectCount ?? 0, 'sub-project')}</a> : plural(project.subProjectCount ?? 0, 'sub-project')}</dd></div>}
-          {project.parent && (
-            <div>
-              <dt>Part of</dt>
-              <dd>
-                {leadsFromParent ? <a href={`#/projects/${project.parent.id}`}>{project.parent.name}</a> : project.parent.name}
-                {!leadsFromParent && roles.length > 0 && <> · <a href={`#/projects/${project.parent.id}/announcements`}>Its announcements</a></>}
-              </dd>
-            </div>
-          )}
-          {project.parent && project.lead !== undefined && (
-            <div>
-              <dt>Sub-project lead</dt>
-              <dd>{project.lead ? (project.lead.marked ? <PersonName person={project.lead} /> : <>No lead — <PersonName person={project.lead} /> stands in</>) : 'No lead'}</dd>
-            </div>
-          )}
-          {project.copiedFrom && <div><dt>Origin</dt><dd><CopiedFromLabel from={project.copiedFrom} /></dd></div>}
-          {project.stageTemplate && <div><dt>Stages</dt><dd>{project.stageTemplate.name}</dd></div>}
-          {project.stage && (
-            <div><dt>Stage</dt><dd>{`${project.stage.stage}${project.stage.substage ? `: ${project.stage.substage}` : ''} (${stageTiming(project.stage, new Date())})`}</dd></div>
-          )}
-          {(roles.length > 0 || project.access || project.isAdmin) && (
-            <div>
-              <dt>You</dt>
-              <dd>
-                {roles.length > 0
-                  ? roles.map(roleLabel).join(', ')
-                  : project.access
-                    ? `${accessLabel(project.access)} (read-only)`
-                    : 'You manage appointments as an administrator'}
-              </dd>
-            </div>
-          )}
-        </dl>
-        {project.onHold && (
-          <p className="warn" role="status">
-            A member is On Hold — investigation needed. <a href={`#/projects/${project.id}/people`}>Open People</a>
-          </p>
-        )}
-        {project.missingAccountability && (
-          <p className="warn" role="status">
-            This project is missing {project.missingRoles.join(' and ')}. Existing work continues, but proposals cannot be approved until the role is filled.
-          </p>
-        )}
-        <EscalationFlags projectId={project.id} />
-      </header>
+      <ProjectHeader
+        project={project}
+        base={base}
+        showFacts={view !== 'overview'}
+        titleIsHeading={view !== 'task'}
+        contentAllowed={contentAllowed}
+        isParent={isParent}
+        leadsFromParent={leadsFromParent}
+        notesLabel={canAddNotes ? 'Add notes' : canSubmitNotes ? 'Submit notes' : null}
+        asking={asking}
+        askButton={askButton}
+        onAsk={() => setAsking((v) => !v)}
+        onNotes={() => {
+          setAddNotes((n) => n + 1);
+          if (view !== 'notes') go(`${base}/notes`);
+        }}
+      />
       <BinderTabs
         label="Project"
         current={current}
