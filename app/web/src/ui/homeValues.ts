@@ -8,7 +8,8 @@ import type { HomeGroups, HomeItemKey } from '../homeItems.ts';
 import { statusWord } from './home.ts';
 import type { Meaning } from './meanings.ts';
 
-export type Tone = 'overdue' | 'dueSoon' | 'blocked' | 'done' | 'review' | 'none';
+/** `attention`: significant risks, which are not late (they were shown as Overdue, U02). */
+export type Tone = 'overdue' | 'dueSoon' | 'blocked' | 'done' | 'review' | 'attention' | 'none';
 export type TileValue = { kind: 'tile'; value: number; unit?: 'percent'; note: string; link: string; tone: Tone };
 export type ChartCell = { value: number | null; text?: string; link: string | null };
 export type ChartValue = {
@@ -40,6 +41,7 @@ const TONE: Record<Exclude<Tone, 'none'>, { meaning: Meaning; word: string }> = 
   // Completed tasks show as `ok` everywhere else (records.ts), worded as done.
   done: { meaning: 'ok', word: 'Done' },
   review: { meaning: 'review', word: 'Needs review' },
+  attention: { meaning: 'attention', word: 'Needs attention' },
 };
 
 /** The meaning (colour and symbol) of a tone; none has none. */

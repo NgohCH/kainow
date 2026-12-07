@@ -23,6 +23,7 @@ import {
   STATE_KEYS,
   barLabel,
   countTile,
+  REVIEW_KINDS,
   dueWeeksChart,
   leadTile,
   listOf,
@@ -44,8 +45,6 @@ import { type OrgSource, type OrgTrend, type OrgUnit, orgItems } from './home-or
 const CURRENT: readonly ProjectStatus[] = ['draft', 'planned', 'active'];
 /** The roles that make a project one the person leads (the management figures, PO 30 November 2026). */
 const LEAD_ROLES: readonly ProjectRole[] = ['pm', 'deputy_pm', 'owner', 'sponsor'];
-/** Needs you kinds in the web's "review" group (web/src/ui/attention.ts KIND_GROUP): what the Reviews page lists. */
-const REVIEW_KINDS: ReadonlySet<string> = new Set(['approval', 'minutes', 'question', 'deadline_review']);
 
 /**
  * One of the person's current projects as Home counts it. A sub-project whose parent the person also reads is folded

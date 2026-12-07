@@ -125,7 +125,7 @@ export function orgItems(source: OrgSource, units: OrgUnit[], trend: OrgTrend | 
     'org.active': active,
     'org.overdue': countTile(sum((u) => u.overdue), where, to.problems, 'overdue'),
     'org.blocked': countTile(sum((u) => u.blocked), where, to.problems, 'blocked'),
-    'org.risks': countTile(sum((u) => u.risks), 'Open High and Critical risks', to.problems, 'overdue'),
+    'org.risks': countTile(sum((u) => u.risks), 'Open High and Critical risks', to.problems, 'attention'),
     'org.byState': byState,
     'org.byDept': byDept,
     'org.onTimeByDept': onTimeByDept,
