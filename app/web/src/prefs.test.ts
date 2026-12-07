@@ -207,6 +207,7 @@ test('styles.css agrees with the token values in prefs.ts', () => {
     paper: '--paper', surface: '--surface', ink: '--ink', muted: '--muted', rust: '--rust', rustWash: '--rust-wash', rustInk: '--rust-ink',
     rustContrast: '--rust-contrast', controlBorder: '--control-border', marker: '--marker', markerWash: '--marker-wash',
     accentWashStrong: '--accent-wash-strong', mutedWash: '--muted-wash', markerInk: '--marker-ink', well: '--well',
+    danger: '--danger', dangerWash: '--danger-wash',
   };
   const same = (a: string | undefined, b: string) => assert.equal(a?.toLowerCase(), b.toLowerCase());
   for (const theme of ['light', 'dark'] as const) {
@@ -229,6 +230,34 @@ test('styles.css agrees with the token values in prefs.ts', () => {
   same(root['--accent'], ACCENTS.red.light.accent);
   same(root['--accent-contrast'], ACCENTS.red.light.accentContrast);
   same(root['--menu'], ACCENTS.red.light.menu);
+});
+
+test('type, spacing and shape tokens are in :root with the spec values', () => {
+  const root = rule(':root');
+  const want: Record<string, string> = {
+    '--text-page': '28px', '--text-section': '22px', '--text-box': '18px', '--text-sub': '16px', '--text-body': '16px',
+    '--text-small': '13px', '--text-tiny': '12px', '--text-figure': '28px',
+    '--space-1': '4px', '--space-2': '8px', '--space-3': '12px', '--space-4': '16px', '--space-5': '20px', '--space-6': '24px', '--space-7': '32px', '--space-8': '48px',
+    '--radius-box': '6px', '--radius-control': '4px', '--radius-round': '999px', '--border': '1px', '--edge': '4px',
+  };
+  for (const [k, v] of Object.entries(want)) assert.equal(root[k], v, k);
+  for (const c of ['t-page', 't-section', 't-box', 't-sub', 't-small', 't-tiny', 't-figure']) assert.match(css, new RegExp(String.raw`\.${c}\b`), c);
+  const compact = rule('[data-density="compact"]');
+  assert.equal(compact['--space-8'], 'var(--space-7)');
+  assert.equal(compact['--space-2'], 'var(--space-1)');
+});
+
+test('danger reads 4.5:1 on its wash, the surface and the page, Light and Dark', () => {
+  assert.equal(THEME_TOKENS.light.danger.toLowerCase(), '#9b1c1c');
+  assert.equal(THEME_TOKENS.light.dangerWash.toLowerCase(), '#fbe4e4');
+  assert.equal(THEME_TOKENS.dark.danger.toLowerCase(), '#ff9b9b');
+  assert.equal(THEME_TOKENS.dark.dangerWash.toLowerCase(), '#3d1717');
+  for (const t of ['light', 'dark'] as const) {
+    const k = THEME_TOKENS[t];
+    for (const [name, bg] of [['wash', k.dangerWash], ['surface', k.surface], ['page', k.paper]]) {
+      assert.ok(contrastRatio(k.danger, bg) >= 4.5, `${t}: danger on the ${name}`);
+    }
+  }
 });
 
 test('no colour is hard-coded outside the token blocks, and the AI-proposed rules stay dashed', () => {

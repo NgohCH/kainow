@@ -194,6 +194,9 @@ export type ThemeTokens = {
   rustWash: string;
   rustInk: string;
   rustContrast: string;
+  /** Danger, fixed whatever the scheme: errors and destructive actions. */
+  danger: string;
+  dangerWash: string;
 };
 
 export const THEME_TOKENS: Record<Theme, ThemeTokens> = {
@@ -213,6 +216,8 @@ export const THEME_TOKENS: Record<Theme, ThemeTokens> = {
     rustWash: '#f7dde2',
     rustInk: '#6e1020',
     rustContrast: '#ffffff',
+    danger: '#9b1c1c',
+    dangerWash: '#fbe4e4',
   },
   dark: {
     paper: '#0f1a1d',
@@ -230,6 +235,8 @@ export const THEME_TOKENS: Record<Theme, ThemeTokens> = {
     rustWash: '#4a1a24',
     rustInk: '#ffd0d8',
     rustContrast: '#2a0710',
+    danger: '#ff9b9b',
+    dangerWash: '#3d1717',
   },
 };
 
