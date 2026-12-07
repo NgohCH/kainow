@@ -118,3 +118,15 @@ test('the missing-key warning names AI keys; a loaded key only counts waiting ca
   assert.match(missing[0], /2 cases are held/);
   assert.deepEqual(protectedKeyLines({ loaded: true, casesWaiting: 1 }), ['1 case is held and waiting to be cleaned.']);
 });
+
+import { grantActions, type Grant } from './quarantine.ts';
+const grant = (status: Grant['status'], requesterId: string) => ({ status, requesterId }) as Grant;
+test('grant actions: nobody decides their own request; extend is for another Administrator; revoke is for a current grant', () => {
+  assert.deepEqual(grantActions(grant('waiting', 'a'), 'b'), { decide: true, ownWaiting: false, extend: false, revoke: false });
+  assert.deepEqual(grantActions(grant('waiting', 'a'), 'a'), { decide: false, ownWaiting: true, extend: false, revoke: false });
+  assert.deepEqual(grantActions(grant('current', 'a'), 'b'), { decide: false, ownWaiting: false, extend: true, revoke: true });
+  assert.deepEqual(grantActions(grant('current', 'a'), 'a'), { decide: false, ownWaiting: false, extend: false, revoke: true });
+  assert.deepEqual(grantActions(grant('expired', 'a'), 'b'), { decide: false, ownWaiting: false, extend: true, revoke: false });
+  assert.deepEqual(grantActions(grant('expired', 'a'), 'a'), { decide: false, ownWaiting: false, extend: false, revoke: false });
+  for (const s of ['declined', 'revoked'] as const) assert.deepEqual(grantActions(grant(s, 'a'), 'b'), { decide: false, ownWaiting: false, extend: false, revoke: false });
+});

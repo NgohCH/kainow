@@ -292,6 +292,19 @@ export interface ProtectedKeyStatus {
   warning: string | null;
 }
 
+/**
+ * Which actions a grant request offers `meId`. Nobody decides their own request (two-person rule); an extension is
+ * for a current or expired grant that is not their own; a current grant can be revoked.
+ */
+export function grantActions(g: Pick<Grant, 'status' | 'requesterId'>, meId: string): { decide: boolean; ownWaiting: boolean; extend: boolean; revoke: boolean } {
+  return {
+    decide: g.status === 'waiting' && g.requesterId !== meId,
+    ownWaiting: g.status === 'waiting' && g.requesterId === meId,
+    extend: (g.status === 'current' || g.status === 'expired') && g.requesterId !== meId,
+    revoke: g.status === 'current',
+  };
+}
+
 export const GRANT_STATUS_TEXT: Record<Grant['status'], string> = {
   waiting: 'Waiting for an Administrator to decide',
   declined: 'Declined',

@@ -1,5 +1,5 @@
-/** The one form open below a table of rows (Authorise, Reject or Report a suspected secret), and where focus goes. */
-export type RowFormKind = 'authorise' | 'reject' | 'report';
+/** The one form open below a table of rows (Authorise, Reject, Report a suspected secret, or a grant request's Approve, Decline, Extend and Revoke), and where focus goes. */
+export type RowFormKind = 'authorise' | 'reject' | 'report' | 'approve' | 'decline' | 'extend' | 'revoke';
 export type RowForm = { kind: RowFormKind; id: string } | null;
 /** Where focus goes: the element, or its row when that element is gone. */
 export type FocusBack = { to: 'opener' | 'row'; elementId: string; fallbackId: string } | null;
@@ -23,3 +23,6 @@ export function closeRowForm(current: RowForm, closing: { kind: RowFormKind; id:
     focus: outcome === 'done' ? { to: 'row', elementId: `item-${closing.id}`, fallbackId: `item-${closing.id}` } : { to: 'opener', elementId: openerId(closing.kind, closing.id), fallbackId: `item-${closing.id}` },
   };
 }
+
+/** The title of a form that acts on one row: the action, then the row it acts on. */
+export const rowActionTitle = (action: string, rowName: string): string => `${action}: ${rowName}`;

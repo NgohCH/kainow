@@ -48,8 +48,24 @@ function useSavedNotice() {
   return { notice, setNotice, ref };
 }
 
-/** Administration → Organisation: the organisation's values and the delegation switch. Enterprise Administrator only. */
-export function OrganisationAnalysisSettings() {
+/** What the Automatic analysis setting shows now: the sentence for the organisation's values and who may change them. Reloads when `version` changes. */
+export function OrganisationAnalysisCurrent({ version = 0 }: { version?: number }) {
+  const [view, setView] = useState<OrgAnalysisView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    getOrganisationAnalysis().then(setView, (e) => setError(errText(e)));
+  }, [version]);
+  if (!view) return error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>;
+  return (
+    <>
+      <p className="meta">{explanationSentence(view)} Projects use this unless you let them set their own. Changes never reprocess past messages.</p>
+      <p>{view.automatic ? 'On' : 'Off'} · quiet period {view.quietMinutes} minutes · projects {view.projectsMayChange ? 'may' : 'may not'} change it</p>
+    </>
+  );
+}
+
+/** Administration → Organisation: the organisation's values and the delegation switch. Enterprise Administrator only. `bare` leaves the heading to the settings box around it. */
+export function OrganisationAnalysisSettings({ bare = false, onSaved }: { bare?: boolean; onSaved?: () => void } = {}) {
   const [view, setView] = useState<OrgAnalysisView | null>(null);
   const [draft, setDraft] = useState(orgDraftFrom({ automatic: true, quietMinutes: 5, projectsMayChange: false, history: [] }));
   const [reason, setReason] = useState('');
@@ -79,6 +95,7 @@ export function OrganisationAnalysisSettings() {
       show(await putOrganisationAnalysis(body));
       setReason('');
       saved.setNotice('Saved. The change applies from the next check.');
+      onSaved?.();
     } catch (err) {
       setError(errText(err));
     }
@@ -86,8 +103,8 @@ export function OrganisationAnalysisSettings() {
 
   return (
     <form className="stack" onSubmit={save} aria-label="Automatic analysis for the organisation">
-      <h2>Automatic analysis</h2>
-      <p className="meta">{explanationSentence(view)} Projects use this unless you let them set their own. Changes never reprocess past messages.</p>
+      {!bare && <h2>Automatic analysis</h2>}
+      {!bare && <p className="meta">{explanationSentence(view)} Projects use this unless you let them set their own. Changes never reprocess past messages.</p>}
       <fieldset className="panel stack settings-group">
         <legend>Organisation values</legend>
         <label className="check">

@@ -1653,3 +1653,8 @@ button.chart-toggle[aria-pressed="true"] { font-weight: 600; }
 .report-host:empty { display: none; }
 .row-form-box { margin: 0; min-width: 0; }
 .row-form-box:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* A case's Details in the Quarantine cases table. */
+.case-details { margin-top: var(--space-1); }
+.case-details > summary { cursor: pointer; color: var(--accent-deep); }
+.case-details > .stack { margin-top: var(--space-2); }

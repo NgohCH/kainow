@@ -1,8 +1,8 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { type Branding, type LogoShape, type OrganisationProfile as Profile, SHAPE_HELP, logoUploadError, previewPlaces } from '../branding.ts';
-import { OrganisationAnalysisSettings } from './AnalysisSettings.tsx';
-import { GrantRequestsSection, ProtectedKeyWarning, QuarantineCasesSection, SecurityReviewersSection } from './SecurityReview.tsx';
+import { OrganisationAnalysisCurrent, OrganisationAnalysisSettings } from './AnalysisSettings.tsx';
+import { GrantRequestsSection, ProtectedKeyWarning, QuarantineCasesSection, ReviewersCurrent, ReviewersForm, useSecurityReviewers } from './SecurityReview.tsx';
 import { deriveScheme } from '../ui/colour.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { SettingsPage } from '../ui/SettingsPage.tsx';
@@ -277,6 +277,8 @@ export function OrganisationScreen({ onBrandingChanged, meId }: { onBrandingChan
   const { profile, error, reload } = useOrganisationProfile();
   const [colour, setColour] = useState<string | null>(null);
   const [custodian, setCustodian] = useState<Custodian | null>(null);
+  const [analysisVersion, setAnalysisVersion] = useState(0);
+  const security = useSecurityReviewers(meId);
   const loadExtras = useCallback(() => {
     api.get<Branding>('/organisation/branding').then((b) => setColour(b.colour), () => setColour(null));
     api.get<Custodian>('/organisation/recovery-custodian').then(setCustodian, () => setCustodian(null));
@@ -325,10 +327,10 @@ export function OrganisationScreen({ onBrandingChanged, meId }: { onBrandingChan
           { key: 'logos', title: 'Logos', current: <p>{LOGO_WORD[logos]}</p>, form: () => <LogoUploads bare profile={profile} onChanged={changed} /> },
           { key: 'colour', title: 'Organisation colour', current: <p>{colour ?? 'Not set'}</p>, form: (close) => <OrganisationColour current={colour} onSaved={() => { changed(); close(); }} /> },
           { key: 'custodian', title: 'Recovery custodian', current: <p>{recorded ? `${recorded.name}, ${recorded.contact}` : 'Not recorded yet.'}</p>, form: (close) => <RecoveryCustodian bare onSaved={() => { loadExtras(); close(); }} /> },
+          { key: 'analysis', title: 'Automatic analysis', current: <OrganisationAnalysisCurrent version={analysisVersion} />, form: () => <OrganisationAnalysisSettings bare onSaved={() => setAnalysisVersion((v) => v + 1)} /> },
+          { key: 'reviewers', title: 'Security reviewers', current: <ReviewersCurrent reviewers={security.reviewers} error={security.error} />, form: () => <ReviewersForm meId={meId} reviewers={security.reviewers} options={security.options} load={security.load} /> },
         ]}
       />
-      <OrganisationAnalysisSettings />
-      <SecurityReviewersSection meId={meId} />
       <QuarantineCasesSection />
       <GrantRequestsSection meId={meId} />
     </main>
