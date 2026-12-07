@@ -1,6 +1,6 @@
 # 3. UI/UX improvement roadmap (Phase B proposal)
 
-**Status: approved by the Product Owner on 7 December 2026, with the recommended answers (D177 option A, D178 yes, D179 yes, on by default). Slices 1, 2, 3, 4 and 5.2 built by 8 December 2026; slice 5.1 not built yet.**
+**Status: approved by the Product Owner on 7 December 2026, with the recommended answers (D177 option A, D178 yes, D179 yes, on by default). All five slices built by 8 December 2026.**
 
 Implementation (Phase C) starts only when both of these are true:
 1. the design-system PR (branch `TheLord/ui-design-audit`, D174–D176) is merged into `main`, and merged into this branch;
@@ -160,7 +160,7 @@ Full detail and wireframes are in [06 Role-based experience](06-role-based-exper
 
 ### Slice 5: Phone and speed
 
-**5.1 Task first on a phone (U09).** Below 768 px, the project header shrinks to one line (project name and a "Tabs ›" button that opens the tab list) on task pages. The task's title, status and main action appear within the first screen. **Risk:** low to medium; the a11y walk at phone size covers it.
+**5.1 Task first on a phone (U09).** *Built 8 December 2026: on a 390 px phone the task's title moved from 439 px to 150 px down and Start from 966 px to 308 px. The facts and the project's buttons fold under "Tabs" with the tabs.* Below 768 px, the project header shrinks to one line (project name and a "Tabs ›" button that opens the tab list) on task pages. The task's title, status and main action appear within the first screen. **Risk:** low to medium; the a11y walk at phone size covers it.
 
 **5.2 Remove repeated API calls (U11).** Work reads its pending changes 4 times; the Overview reads closure, deadline review and dashboard twice each; Proposals reads twice. One read per screen, shared through the existing data hooks. **Risk:** low. Measured before and after in [09](09-performance-comparison.md).
 

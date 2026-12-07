@@ -19,7 +19,7 @@ Every proposed change was checked against the parts in `app/web/src/ui/`. Most n
 | 4.4 Work tab tidied | `PageHeader`, existing date formatting; "Mine" is a `Button` that stays pressed (`aria-pressed`), and `FilterChip` shows it once on |
 | 4.5 Administrator's Projects page | `DataTable`, `FilterChip`, `Empty` |
 | 4.6 Analytics folded | `Box`, given an optional open/close heading (a small, additive option; the same button pattern `ProjectGroups` already uses) |
-| 5.1 Phone task page | `DetailLayout`, `BinderTabs` (a compact "Tabs ›" mode) |
+| 5.1 Phone task page | `DetailLayout`, `FactsPanel` (a `lead` slot, so the actions come first), `ProjectHeader` (a `compact` mode with a "Tabs" button that shows `BinderTabs`), `useMedia` |
 
 ## 4.2 New parts
 

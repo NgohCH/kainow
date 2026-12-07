@@ -951,6 +951,9 @@ details > summary { cursor: pointer; font-weight: var(--weight-strong); }
 .facts-panel .stage-flow { margin: 0 0 var(--space-3); }
 .facts-panel-part { border-top: var(--border) solid var(--muted-wash); margin: var(--space-3) 0 0; padding-top: var(--space-3); overflow-wrap: anywhere; }
 .facts-panel-part > :last-child { margin-bottom: 0; }
+.facts-panel > .facts-panel-part:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+/* Actions first (a phone's task page, 5.1): the rule then sits between the actions and the facts. */
+.facts-panel-part + .facts { border-top: var(--border) solid var(--muted-wash); padding-top: var(--space-3); }
 .manage-actions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .manage-actions .btn { width: 100%; }
 .overview-extra { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
@@ -1119,6 +1122,7 @@ a.tab:focus-visible { z-index: 2; }
 .project-header .page-header-row > div:first-child { min-width: 0; }
 .project-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
 .project-title h1 { overflow-wrap: anywhere; }
+.project-title .tabs-toggle { margin-inline-start: auto; }
 .project-header .page-action { margin: 0; }
 .project-facts { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-6); margin: var(--space-2) 0 0; font-size: var(--text-small); }
 .project-facts div { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); min-width: 0; }

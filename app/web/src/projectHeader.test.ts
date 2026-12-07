@@ -6,8 +6,19 @@ const page = readFileSync(new URL('./views/ProjectPage.tsx', import.meta.url), '
 const header = readFileSync(new URL('./views/ProjectHeader.tsx', import.meta.url), 'utf8');
 const task = readFileSync(new URL('./views/TaskPage.tsx', import.meta.url), 'utf8');
 
-test('the header renders its facts line only when showFacts', () => {
-  assert.match(header, /\{showFacts && \(\s*<dl className="project-facts">/);
+test('the header renders its facts line only when showFacts, and not while folded on a phone task page', () => {
+  assert.match(header, /\{showFacts && !folded && \(\s*<dl className="project-facts">/);
+  assert.match(header, /const folded = compact !== undefined && !compact\.open;/);
+  assert.match(header, /\{contentAllowed && !folded && \(/);
+});
+
+test('on a phone task page the header is one line with a Tabs button that shows the tabs (5.1, U09)', () => {
+  assert.match(page, /const compact = phone && view === 'task';/);
+  assert.match(page, /compact=\{compact \? \{ open: tabsOpen, controls: tabsId, onToggle: [^}]+\} : undefined\}/);
+  assert.match(page, /<div id=\{tabsId\} hidden=\{compact && !tabsOpen\}>\s*<BinderTabs/);
+  assert.match(header, /aria-expanded=\{compact\.open\} aria-controls=\{compact\.controls\}/);
+  // The actions come before the facts on a phone, so the main action is on the first screen.
+  assert.match(task, /actionsFirst=\{phone\}/);
 });
 
 test('the Overview call passes showFacts false, every other tab true', () => {

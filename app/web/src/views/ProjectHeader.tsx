@@ -17,12 +17,17 @@ import { EscalationFlags } from './DigestSend.tsx';
  * `titleIsHeading` is false on a task page: the task's title is the page's h1 there, and the project's name is a link.
  */
 export function ProjectHeader({
-  project, base, showFacts, titleIsHeading, workHref, contentAllowed, isParent, leadsFromParent, notesLabel, asking, askButton, onAsk, onNotes,
+  project, base, showFacts, titleIsHeading, compact, workHref, contentAllowed, isParent, leadsFromParent, notesLabel, asking, askButton, onAsk, onNotes,
 }: {
   project: Project;
   base: string;
   showFacts: boolean;
   titleIsHeading: boolean;
+  /**
+   * On a phone's task page (5.1, U09): the header is the breadcrumb and one line, with a "Tabs" button that shows the
+   * project's tabs (the element `controls` names), its buttons and its facts. Undefined elsewhere.
+   */
+  compact?: { open: boolean; controls: string; onToggle: () => void };
   /** On a task page: the Work tab's address. The breadcrumb then reads Projects › the project › Work, and the name line is plain text (the link is in the breadcrumb). */
   workHref?: string;
   contentAllowed: boolean;
@@ -36,6 +41,8 @@ export function ProjectHeader({
   onNotes: () => void;
 }) {
   const roles = project.myRoles;
+  // Folded on a phone's task page: the facts and buttons show only once "Tabs" is open.
+  const folded = compact !== undefined && !compact.open;
   const pms = project.memberships.filter((m) => m.role === 'pm' && (m.state === 'active' || m.state === 'on_hold'));
   return (
     <header className="page-header project-header">
@@ -52,8 +59,13 @@ export function ProjectHeader({
           {titleIsHeading ? <h1>{project.name}</h1> : <p className="t-page-sub">{workHref ? project.name : <a href={base}>{project.name}</a>}</p>}
           <StatusLabel meaning={projectMeaning(project.status)} word={STATUS_LABEL[project.status]} />
           {project.archived && <StatusLabel meaning="off" word="Archived" />}
+          {compact && (
+            <Button variant="plain" size="small" className="tabs-toggle no-print" aria-expanded={compact.open} aria-controls={compact.controls} onClick={compact.onToggle}>
+              Tabs<span className="visually-hidden"> and project details</span> <span aria-hidden="true">{compact.open ? '▴' : '›'}</span>
+            </Button>
+          )}
         </div>
-        {contentAllowed && (
+        {contentAllowed && !folded && (
           <div className="page-action decision no-print">
             {roles.includes('pm') && !isParent && !project.parent && <ButtonLink variant="plain" href={`${base}/duplicate`}>Duplicate project</ButtonLink>}
             <Button variant="plain" ref={askButton} aria-expanded={asking} onClick={onAsk}>Ask about this project</Button>
@@ -61,7 +73,7 @@ export function ProjectHeader({
           </div>
         )}
       </div>
-      {showFacts && (
+      {showFacts && !folded && (
         <dl className="project-facts">
           <div><dt>Owning department</dt><dd>{project.owningDepartment.name}</dd></div>
           {project.contributingDepartments.length > 0 && (

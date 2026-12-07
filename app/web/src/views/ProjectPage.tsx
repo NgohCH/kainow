@@ -1,4 +1,4 @@
-import { Fragment, type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, type FormEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ApiError, api, type ChildMemberParent, type InvitationRow, type Membership, type Project, isChildMemberView } from '../api.ts';
 import { plural } from '../format.ts';
 import {
@@ -48,6 +48,7 @@ import { Drafts } from './Drafts.tsx';
 import { Discussion, Notes } from './Discussion.tsx';
 import { TaskPage } from './TaskPage.tsx';
 import { ProjectHeader } from './ProjectHeader.tsx';
+import { PHONE_MEDIA, useMedia } from '../ui/useMedia.ts';
 import { Work } from './Work.tsx';
 import { ProjectOutputs } from './ProjectOutputs.tsx';
 import { CopiedFromLabel } from './CopiedFromLabel.tsx';
@@ -103,6 +104,11 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const askButton = useRef<HTMLButtonElement>(null);
+  // On a phone's task page the header is one line, and the tabs and the project's buttons open from "Tabs" (5.1, U09).
+  const phone = useMedia(PHONE_MEDIA);
+  const [tabsOpen, setTabsOpen] = useState(false);
+  const tabsId = useId();
+  useEffect(() => setTabsOpen(false), [tab, itemId]);
   // Focus goes back to the Ask button only after the panel has unmounted (the page behind it is inert until then).
   const wasAsking = useRef(false);
   useEffect(() => {
@@ -230,6 +236,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
   const base = `#/projects/${project.id}`;
   const { main, more } = splitTabs(tabs, isParent);
   const tabLink = (t: (typeof tabs)[number]) => ({ ...t, href: t.key === 'overview' ? base : `${base}/${t.key}` });
+  const compact = phone && view === 'task';
   const copiedWait = copiedDraftWait(project, roles.length, counts.waiting);
   // Notes are imported straight away by the managing roles; a Member submits them for one of those to publish.
   const canAddNotes = roles.some((r) => r !== 'member') && open && !isParent;
@@ -243,6 +250,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
         base={base}
         showFacts={view !== 'overview'}
         titleIsHeading={view !== 'task'}
+        compact={compact ? { open: tabsOpen, controls: tabsId, onToggle: () => setTabsOpen((v) => !v) } : undefined}
         workHref={view === 'task' && itemId ? `${base}/work/${itemId}` : undefined}
         contentAllowed={contentAllowed}
         isParent={isParent}
@@ -256,12 +264,14 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           if (view !== 'notes') go(`${base}/notes`);
         }}
       />
-      <BinderTabs
-        label="Project"
-        current={current}
-        tabs={main.map(tabLink)}
-        more={more.map(tabLink)}
-      />
+      <div id={tabsId} hidden={compact && !tabsOpen}>
+        <BinderTabs
+          label="Project"
+          current={current}
+          tabs={main.map(tabLink)}
+          more={more.map(tabLink)}
+        />
+      </div>
       {asking && contentAllowed && (
         <AskPanel
           projectId={project.id}

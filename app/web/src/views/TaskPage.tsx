@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ProjectRole, ProjectStatus } from '../projects.ts';
 import { DetailLayout } from '../ui/DetailLayout.tsx';
+import { PHONE_MEDIA, useMedia } from '../ui/useMedia.ts';
 import type { Person } from './AuthoriseForm.tsx';
 import { TaskFacts, TaskMain } from './TaskDetailParts.tsx';
 import { TaskLabels } from './Work.tsx';
@@ -21,6 +22,7 @@ export function TaskPage({
   const [formSlot, setFormSlot] = useState<HTMLElement | null>(null);
   // "Propose a follow-up task" (U05) says it was sent here, beside the task's own messages.
   const [proposed, setProposed] = useState<string | null>(null);
+  const phone = useMedia(PHONE_MEDIA);
 
   const messages = (
     <>
@@ -81,6 +83,7 @@ export function TaskPage({
             actionsHeading={actionsHeading}
             actionsHeadingId="task-actions-heading"
             formTarget={formSlot}
+            actionsFirst={phone}
           />
         )}
       />

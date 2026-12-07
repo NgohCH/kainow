@@ -65,6 +65,8 @@ Open a task by its title, or choose **Open full page** in the side panel. The pa
 
 ![A task's page: status and dates, description, source, evidence, subtasks, actions and history](images/task-page.png)
 
+**On a phone** (a screen narrower than 768 px), the task comes first. The project's header is one line: the project's name, its state and a **Tabs** button. **Tabs** shows the project's tabs, its buttons (such as **Ask about this project**) and its facts; select it again to hide them. The task's **Actions**, with its main action, come straight after its title, then its status and dates.
+
 1. **Status and dates**:
    - what the status means (for example "Blocked: the work cannot continue. The due date has not moved.");
    - for a blocked task, the reason, who blocked it and when;

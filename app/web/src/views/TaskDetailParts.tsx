@@ -144,11 +144,13 @@ export function TaskMain({
  * `formTarget` is the element an opened form is drawn in (the main column's slot); without one the form opens under the buttons.
  */
 export function TaskFacts({
-  detail, projectId, people, canClear, roles, status, delegated, meId, act, propose, changed, actionsHeading, actionsHeadingId, formTarget = null, level = 2,
+  detail, projectId, people, canClear, roles, status, delegated, meId, act, propose, changed, actionsHeading, actionsHeadingId, formTarget = null, level = 2, actionsFirst = false,
 }: Shared & {
   act: Act; propose: Propose; changed: (message: string) => void;
   actionsHeading: RefObject<HTMLHeadingElement | null>; actionsHeadingId: string;
   formTarget?: HTMLElement | null; level?: 2 | 4;
+  /** On a phone's task page the actions come before the facts, so the main action is on the first screen (5.1, U09). */
+  actionsFirst?: boolean;
 }) {
   const { reply, records, schedule } = detail;
   const t = reply.task;
@@ -210,8 +212,8 @@ export function TaskFacts({
   ];
   const H = `h${level}` as 'h2';
 
-  return (
-    <FactsPanel facts={[...facts, ...after]}>
+  const actions = (
+    <>
       {reply.blocked && <p>{blockedLine(reply.blocked)}</p>}
       <section className="facts-panel-part" aria-labelledby={actionsHeadingId}>
         <H id={actionsHeadingId} className="box-title" tabIndex={-1} ref={actionsHeading}>Actions</H>
@@ -231,6 +233,9 @@ export function TaskFacts({
           panel={{ formTarget }}
         />
       </section>
-    </FactsPanel>
+    </>
   );
+  return actionsFirst
+    ? <FactsPanel facts={[...facts, ...after]} lead={actions} />
+    : <FactsPanel facts={[...facts, ...after]}>{actions}</FactsPanel>;
 }
