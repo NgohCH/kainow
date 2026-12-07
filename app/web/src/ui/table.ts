@@ -14,3 +14,16 @@ export function sortRows<T>(rows: T[], column: { sortValue?: (row: T) => string 
     .sort((x, y) => sign * compare(x.v, y.v) || x.i - y.i)
     .map((x) => x.row);
 }
+
+/** The rows split by a key, groups in the order their key first appears, rows in the order given. */
+export function groupRows<T>(rows: T[], key: (r: T) => string): { key: string; rows: T[] }[] {
+  const out: { key: string; rows: T[] }[] = [];
+  const at = new Map<string, { key: string; rows: T[] }>();
+  for (const row of rows) {
+    const k = key(row);
+    let g = at.get(k);
+    if (!g) { g = { key: k, rows: [] }; at.set(k, g); out.push(g); }
+    g.rows.push(row);
+  }
+  return out;
+}

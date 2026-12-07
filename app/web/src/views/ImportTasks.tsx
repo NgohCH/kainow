@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { FILE_TOO_LARGE, MAX_IMPORT_BYTES, windowLine } from '../imports.ts';
 import { plural } from '../format.ts';
+import { DataTable, type Column } from '../ui/DataTable.tsx';
 
 interface CheckedRow { line: number; ref: string | null; title: string; status: 'ready' | 'needs_fixing'; reasons: string[]; note: string | null; isMilestone: boolean }
 interface Preview { rows: CheckedRow[]; ready: number; needsFixing: number; summary: string }
@@ -11,24 +12,13 @@ const message = (e: unknown): string => (e instanceof ApiError ? e.message : 'Th
 
 /** The rows as a table: the line is the row header. */
 function RowsTable({ file, rows }: { file: string; rows: CheckedRow[] }) {
-  return (
-    <table className="data">
-      <caption>Rows in {file}</caption>
-      <thead>
-        <tr><th scope="col">Line</th><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Reason</th></tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.line}>
-            <th scope="row">{r.line}</th>
-            <td>{r.isMilestone ? <><strong>Milestone</strong>: </> : null}{r.title}</td>
-            <td>{r.status === 'ready' ? 'Ready' : 'Needs fixing'}</td>
-            <td>{r.reasons.length > 0 ? r.reasons.join('; ') : r.note ?? ''}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
+  const columns: Column<CheckedRow>[] = [
+    { key: 'line', header: 'Line', cell: (r) => r.line },
+    { key: 'task', header: 'Task', cell: (r) => <>{r.isMilestone ? <><strong>Milestone</strong>: </> : null}{r.title}</> },
+    { key: 'status', header: 'Status', cell: (r) => (r.status === 'ready' ? 'Ready' : 'Needs fixing') },
+    { key: 'reason', header: 'Reason', cell: (r) => (r.reasons.length > 0 ? r.reasons.join('; ') : r.note ?? '') },
+  ];
+  return <DataTable caption={`Rows in ${file}`} columns={columns} rows={rows} rowKey={(r) => String(r.line)} empty="No rows." />;
 }
 
 /** Upload a task list, see every row checked, then import the ready rows as one batch for the Owner or a Sponsor to authorise (D161). */

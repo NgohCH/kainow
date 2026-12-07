@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { DataTable } from '../ui/DataTable.tsx';
 import { ApiError, api } from '../api.ts';
 import {
   type ProjectDashboard,
@@ -133,23 +134,17 @@ export function ProjectFigures({ projectId, canReadWork, state }: { projectId: s
         </Box>
 
         <Box title="Risks" headingLevel={3}>
-          <table className="table">
-            <caption className="visually-hidden">Open and mitigating risks by severity</caption>
-            <thead>
-              <tr>
-                <th scope="col">Severity</th>
-                <th scope="col">Open or mitigating</th>
-              </tr>
-            </thead>
-            <tbody>
-              {SEVERITIES.map((s) => (
-                <tr key={s}>
-                  <th scope="row">{SEVERITY_LABEL[s]}</th>
-                  <td>{m.risks.bySeverity[s]}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <DataTable
+            caption="Open and mitigating risks by severity"
+            captionHidden
+            columns={[
+              { key: 'severity', header: 'Severity', cell: (s: (typeof SEVERITIES)[number]) => SEVERITY_LABEL[s] },
+              { key: 'count', header: 'Open or mitigating', cell: (s) => m.risks.bySeverity[s] },
+            ]}
+            rows={[...SEVERITIES]}
+            rowKey={(s) => s}
+            empty="No risks."
+          />
           <p className="meta">{plural(m.risks.overdueReviews, 'review')} overdue</p>
           {d.risks.significant.length > 0 && (
             <ul className="plain">

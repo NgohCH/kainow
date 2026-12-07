@@ -4,6 +4,7 @@ import { NOT_IN_TOTALS, NOT_PROVIDED, NOT_REQUIRED, OVER_BUDGET, money } from '.
 import { dayLabel } from '../../dashboard.ts';
 import { plural } from '../../format.ts';
 import { AI_SEPARATE_TITLE, sharePercent } from '../../resourceScreens.ts';
+import { DataTable, type Column } from '../../ui/DataTable.tsx';
 import { Bars } from '../Bars.tsx';
 
 const LINE_COLUMNS: Array<[keyof ResourceLineRow, string]> = [
@@ -15,15 +16,11 @@ const LINE_COLUMNS: Array<[keyof ResourceLineRow, string]> = [
   ['overlapping', 'Lines with overlaps'],
 ];
 
-function LineCells({ row }: { row: ResourceLineRow }) {
-  return (
-    <>
-      {LINE_COLUMNS.map(([k, label]) => (
-        <td key={k} data-label={label}>{row[k]}</td>
-      ))}
-    </>
-  );
-}
+interface LineRow { key: string; head: ReactNode; counts: ResourceLineRow }
+const lineColumns: Column<LineRow>[] = [
+  { key: 'who', header: 'Organisation, department or project', cell: (r) => r.head },
+  ...LINE_COLUMNS.map(([k, label]): Column<LineRow> => ({ key: k, header: label, cell: (r) => r.counts[k] })),
+];
 
 function budgetText(budget: string | null, currency: FinanceGroup['currency']): string {
   return budget === null ? NOT_PROVIDED : money(budget, currency);
@@ -72,35 +69,22 @@ function FinanceGroupView({ g, mode, onMode }: { g: FinanceGroup; mode: ChartMod
           }))}
         />
       ) : (
-        <div className="table-scroll">
-          <table className="table usage-table">
-            <caption className="visually-hidden">Finance by project, {g.currency}</caption>
-            <thead>
-              <tr>
-                <th scope="col">Project</th>
-                <th scope="col">Owning department</th>
-                <th scope="col">Budget</th>
-                <th scope="col">Spent</th>
-                <th scope="col">Used</th>
-                <th scope="col">Warning</th>
-                <th scope="col">{NOT_IN_TOTALS}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {g.projects.map((p) => (
-                <tr key={p.id}>
-                  <th scope="row" data-label="Project">{p.name}</th>
-                  <td data-label="Owning department">{p.owningDepartment}</td>
-                  <td data-label="Budget">{budgetText(p.budget, g.currency)}</td>
-                  <td data-label="Spent">{money(p.spent, g.currency)}</td>
-                  <td data-label="Used">{usedText(p)}</td>
-                  <td data-label="Warning">{warningText(p.level, p.overBudget)}</td>
-                  <td data-label={NOT_IN_TOTALS}>{p.notInTotals.length === 0 ? 'None' : p.notInTotals.map((n) => money(n.amount, n.currency)).join(', ')}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          caption={`Finance by project, ${g.currency}`}
+          captionHidden
+          columns={[
+            { key: 'project', header: 'Project', cell: (p: FinanceGroup['projects'][number]) => p.name },
+            { key: 'dept', header: 'Owning department', cell: (p) => p.owningDepartment },
+            { key: 'budget', header: 'Budget', cell: (p) => budgetText(p.budget, g.currency) },
+            { key: 'spent', header: 'Spent', cell: (p) => money(p.spent, g.currency) },
+            { key: 'used', header: 'Used', cell: (p) => usedText(p) },
+            { key: 'warning', header: 'Warning', cell: (p) => warningText(p.level, p.overBudget) },
+            { key: 'notin', header: NOT_IN_TOTALS, cell: (p) => (p.notInTotals.length === 0 ? 'None' : p.notInTotals.map((n) => money(n.amount, n.currency)).join(', ')) },
+          ]}
+          rows={g.projects}
+          rowKey={(p) => p.id}
+          empty="No projects."
+        />
       )}
     </section>
   );
@@ -108,40 +92,16 @@ function FinanceGroupView({ g, mode, onMode }: { g: FinanceGroup; mode: ChartMod
 
 /** Panel 5: Resources and finance (spec 7). Counts, item references and summary figures only; never entries. */
 export function ResourcesView({ data, csv, modes, onMode }: { data: ResourcesPanel; csv: (table: ResourcesTable) => ReactNode; modes: Record<string, ChartMode>; onMode: (key: string, m: ChartMode) => void }) {
-  const o = data.lines.organisation;
+  const lineRows: LineRow[] = [
+    { key: 'org', head: 'Organisation', counts: data.lines.organisation },
+    ...data.lines.departments.map((d): LineRow => ({ key: d.id, head: <>{d.name} <span className="meta">({plural(d.projects, 'project')})</span></>, counts: d })),
+    ...data.lines.projects.map((p): LineRow => ({ key: p.id, head: <><a href={`#/projects/${p.id}`}>{p.name}</a> <span className="meta">{p.owningDepartment}</span></>, counts: p })),
+  ];
   return (
     <>
       <section aria-labelledby="res-lines">
         <h3 id="res-lines">Resource lines</h3>
-        <div className="table-scroll">
-          <table className="table usage-table">
-            <caption className="visually-hidden">Resource lines by status, for the organisation, each department and each project</caption>
-            <thead>
-              <tr>
-                <th scope="col">Organisation, department or project</th>
-                {LINE_COLUMNS.map(([k, label]) => <th key={k} scope="col">{label}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row" data-label="Level">Organisation</th>
-                <LineCells row={o} />
-              </tr>
-              {data.lines.departments.map((d) => (
-                <tr key={d.id}>
-                  <th scope="row" data-label="Department">{d.name} <span className="meta">({plural(d.projects, 'project')})</span></th>
-                  <LineCells row={d} />
-                </tr>
-              ))}
-              {data.lines.projects.map((p) => (
-                <tr key={p.id}>
-                  <th scope="row" data-label="Project"><a href={`#/projects/${p.id}`}>{p.name}</a> <span className="meta">{p.owningDepartment}</span></th>
-                  <LineCells row={p} />
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable caption="Resource lines by status, for the organisation, each department and each project" captionHidden columns={lineColumns} rows={lineRows} rowKey={(r) => r.key} empty="No resource lines." />
         <p className="meta">The period applies to Finished in the period only. Every other count is as it stands now.</p>
         {csv('lines')}
       </section>
@@ -151,27 +111,18 @@ export function ResourcesView({ data, csv, modes, onMode }: { data: ResourcesPan
         {data.sharedItems.length === 0 ? (
           <p className="empty">No catalogue item is recorded by more than one project in overlapping periods.</p>
         ) : (
-          <div className="table-scroll">
-            <table className="table usage-table">
-              <caption className="visually-hidden">Catalogue items recorded by more than one project in overlapping periods</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Item</th>
-                  <th scope="col">Projects</th>
-                  <th scope="col">Earliest overlapping date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.sharedItems.map((i) => (
-                  <tr key={i.itemId}>
-                    <th scope="row" data-label="Item">{i.reference} · {i.name}</th>
-                    <td data-label="Projects">{i.projects}</td>
-                    <td data-label="Earliest overlapping date">{dayLabel(i.earliestOverlap)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            caption="Catalogue items recorded by more than one project in overlapping periods"
+            captionHidden
+            columns={[
+              { key: 'item', header: 'Item', cell: (i: ResourcesPanel['sharedItems'][number]) => `${i.reference} · ${i.name}` },
+              { key: 'projects', header: 'Projects', cell: (i) => i.projects },
+              { key: 'earliest', header: 'Earliest overlapping date', cell: (i) => dayLabel(i.earliestOverlap) },
+            ]}
+            rows={data.sharedItems}
+            rowKey={(i) => i.itemId}
+            empty="No catalogue item is recorded by more than one project in overlapping periods."
+          />
         )}
         <p className="meta">Usage records, not bookings.</p>
         {csv('sharedItems')}

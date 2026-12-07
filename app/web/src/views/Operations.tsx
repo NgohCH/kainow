@@ -146,27 +146,17 @@ export function GrowthChart({ rows, location, id }: { rows: GrowthRow[]; locatio
           })}
         </svg>
       ) : (
-        <div className="table-scroll">
-          <table className="table">
-            <caption>{label}: largest used and smallest free space, by day</caption>
-            <thead>
-              <tr>
-                <th scope="col">Day</th>
-                <th scope="col">Used (largest)</th>
-                <th scope="col">Free (smallest)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {t.map((r) => (
-                <tr key={r.day}>
-                  <th scope="row">{r.day}</th>
-                  <td data-label="Used (largest)">{r.used}</td>
-                  <td data-label="Free (smallest)">{r.free}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          caption={`${label}: largest used and smallest free space, by day`}
+          columns={[
+            { key: 'day', header: 'Day', cell: (r: (typeof t)[number]) => r.day },
+            { key: 'used', header: 'Used (largest)', cell: (r) => r.used },
+            { key: 'free', header: 'Free (smallest)', cell: (r) => r.free },
+          ]}
+          rows={t}
+          rowKey={(r) => r.day}
+          empty="No daily figures yet."
+        />
       )}
     </section>
   );

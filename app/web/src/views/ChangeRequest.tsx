@@ -9,6 +9,7 @@ import { descriptionNow } from '../taskPage.ts';
 import { useTaskDescription } from './useTaskDescription.ts';
 import { AddSubtaskForm, AmendForm, CancelForm, SupersedeForm, type WorkContext, WithdrawForm } from './ChangeForms.tsx';
 import { markOfField, personSpokenName } from '../person.ts';
+import { DataTable } from '../ui/DataTable.tsx';
 import { PersonName } from '../ui/PersonName.tsx';
 
 /** A project's waiting change requests (newest first), reloaded on demand. Failing to load them leaves the list empty. */
@@ -161,24 +162,18 @@ export function ChangeRequestPanel({ request, work, current, onChanged, projectI
         </>
       )}
       {rows.length > 0 && (
-        <table className="table terms">
-          <thead>
-            <tr>
-              <th scope="col">What</th>
-              <th scope="col">Now</th>
-              <th scope="col">Proposed</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={i}>
-                <th scope="row">{r.label}</th>
-                <td>{r.from || '—'}</td>
-                <td>{r.to}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <DataTable
+          caption="What the change would alter"
+          captionHidden
+          columns={[
+            { key: 'what', header: 'What', cell: (r: (typeof rows)[number] & { at: number }) => r.label },
+            { key: 'now', header: 'Now', cell: (r) => r.from || '—' },
+            { key: 'proposed', header: 'Proposed', cell: (r) => r.to },
+          ]}
+          rows={rows.map((r, at) => ({ ...r, at }))}
+          rowKey={(r) => `${r.at}-${r.label}`}
+          empty="Nothing changes."
+        />
       )}
       {request.reason && <p>Reason: {request.reason}</p>}
       <p className="meta">{approvalsLine(request)}</p>
