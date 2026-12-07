@@ -79,3 +79,27 @@ test('leadership query keeps the default statuses off the wire', () => {
   assert.equal(leadershipQuery({ statuses: ['planned', 'active', 'deferred'], department: '', includeArchived: false }), '');
   assert.equal(leadershipQuery({ statuses: ['active', 'closed'], department: 'd1', includeArchived: true }), '?status=active%2Cclosed&department=d1&includeArchived=1');
 });
+
+test('a card gives its attention facts; a hidden field stays unknown (D177)', async () => {
+  const { cardFacts } = await import('./leadership.ts');
+  const { attentionStatement } = await import('./attentionStatement.ts');
+  const full = cardFacts({
+    id: 'p',
+    link: true,
+    overdue: 38,
+    blocked: 0,
+    significantRisks: { count: 3, items: [] },
+    nextDates: { nextTaskDue: null, nextRiskReview: null, milestones: [{ title: 'A', dueOn: '2026-11-01', state: 'missed' }, { title: 'B', dueOn: '2027-01-01', state: 'upcoming' }] },
+    attentionFlags: { missingRole: false, noIndependentEscalation: true, deadlineReview: false },
+  });
+  assert.equal(attentionStatement(full), 'Needs attention: 38 overdue tasks, 1 missed milestone, 3 significant risks, no independent escalation route.');
+  assert.equal(attentionStatement(cardFacts({ id: 'q', link: false, overdue: 0, blocked: 0 })), 'Nothing needs attention in the figures shown.');
+});
+
+test('the folded filters read as one line', async () => {
+  const { filtersSummary } = await import('./leadership.ts');
+  const depts = [{ id: 'd1', name: 'Operations' }];
+  assert.equal(filtersSummary({ statuses: ['planned', 'active', 'deferred'], department: '', includeArchived: false }, depts), 'all departments · Planned, Active, Deferred');
+  assert.equal(filtersSummary({ statuses: ['closed', 'draft', 'planned', 'active', 'deferred'], department: 'd1', includeArchived: true }, depts), 'Operations · every status · archived included');
+  assert.equal(filtersSummary({ statuses: [], department: 'zz', includeArchived: false }, depts), 'a department not in your scope · no status chosen');
+});

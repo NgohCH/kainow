@@ -1,6 +1,6 @@
 # 6. Role-based experience specification (Phase B proposal)
 
-**Status: approved by the Product Owner on 7 December 2026 (D177 option A, D178, D179). Not built yet.**
+**Status: approved by the Product Owner on 7 December 2026 (D177 option A, D178, D179). Sections 6.2–6.5 built on 8 December 2026 (slice 3); the Audit page's "Recent governance activity" list was not built (it needs a new endpoint), and the PM page keeps 8 tiles (D146), leaving "My current projects" to be added by hand.**
 
 This document says what each role should see first, what it answers, and what it is built from. It answers findings U04, U08, U10, U15 and U16 of the [audit report](01-uiux-audit-report.md).
 

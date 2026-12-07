@@ -77,6 +77,7 @@ import { type Act, ArchiveNote, GrantsSection, HandoverForm, HoldActions } from 
 import { Announcements } from './Announcements.tsx';
 import { ParentGrid } from './ParentGrid.tsx';
 import { ParentOverview } from './ParentOverview.tsx';
+import { AttentionLine } from '../ui/AttentionLine.tsx';
 import { SharedItems, SharedItemsCommon } from './SharedItems.tsx';
 import { SubProjects } from './SubProjects.tsx';
 import { type MilestoneSummary, overviewMilestoneLines } from '../milestones.ts';
@@ -775,6 +776,21 @@ function OverviewTiles({ base, reads, dashboard, today, canAuthorise }: { base: 
   const lines = milestones ? overviewMilestoneLines(milestones) : null;
   return (
     <>
+      {d && (
+        <AttentionLine
+          className="overview-attention"
+          facts={{
+            overdue: d.measures.overdue,
+            blocked: d.measures.blocked,
+            missedMilestones: milestones ? milestones.milestones.missed : undefined,
+            significantRisks: d.measures.risks.significant,
+            missingRole: d.measures.flags.missingRole,
+            noIndependentEscalation: d.measures.flags.noIndependentEscalation,
+            deadlineReview: d.measures.flags.deadlineReview,
+          }}
+          links={{ overdue: `${base}/work`, blocked: `${base}/work`, missedMilestones: `${base}/work?filter=missed-milestones`, missingRole: `${base}/people`, deadlineReview: `${base}/deadline-review` }}
+        />
+      )}
       <TileRow>
         <StatTile label="Tasks done" value={`${done} of ${counted}`} href={`${base}/work`}>
           <StackedBar parts={taskStatusParts(tasks)} />

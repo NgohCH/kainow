@@ -45,6 +45,8 @@ import { type OrgSource, type OrgTrend, type OrgUnit, orgItems } from './home-or
 const CURRENT: readonly ProjectStatus[] = ['draft', 'planned', 'active'];
 /** The roles that make a project one the person leads (the management figures, PO 30 November 2026). */
 const LEAD_ROLES: readonly ProjectRole[] = ['pm', 'deputy_pm', 'owner', 'sponsor'];
+/** The roles that authorise and decide, which give the decisions-first starting page (D178). */
+const DECIDE_ROLES: readonly ProjectRole[] = ['owner', 'sponsor'];
 
 /**
  * One of the person's current projects as Home counts it. A sub-project whose parent the person also reads is folded
@@ -59,6 +61,10 @@ export interface ProjectFigure {
   onHold: boolean;
   /** PM, Deputy, Owner or Sponsor here (or, for a parent's row, in any project folded into it). */
   led: boolean;
+  /** Owner or Sponsor here (or in any project folded into it): they authorise and decide (D178). */
+  decides: boolean;
+  /** Reads here through an Audit or Oversight grant alone, with no role (or in any project folded into it; D178). */
+  audits: boolean;
   /** Tasks at any level, as the project figures count them. */
   overdue: number;
   blocked: number;
@@ -87,6 +93,8 @@ const blankRow = (c: { ctx: ProjectContext; name: string }, onHold: boolean): Pr
   isParent: c.ctx.project.isParent === true,
   onHold,
   led: false,
+  decides: false,
+  audits: false,
   overdue: 0,
   blocked: 0,
   risks: 0,
@@ -127,7 +135,14 @@ export class HomeService {
     const today = todayUtc8(now);
     const [me, figures, org] = await Promise.all([this.personal.get(user, { includeArchived: false, showCompleted: true }), this.projectFigures(user), this.organisation(user, today)]);
     const rows = figures.rows;
-    const groups: HomeGroups = { my: true, projects: rows.length > 0, lead: rows.some((r) => r.led), org: org?.source ?? null };
+    const groups: HomeGroups = {
+      my: true,
+      projects: rows.length > 0,
+      lead: rows.some((r) => r.led),
+      decides: rows.some((r) => r.decides && !r.onHold),
+      audits: rows.some((r) => r.audits && !r.onHold),
+      org: org?.source ?? null,
+    };
     const all = {
       ...myItems(me, today),
       ...(groups.projects ? projectItems(rows, today) : {}),
@@ -241,6 +256,8 @@ export class HomeService {
       const m = measures.get(id) as ProjectMeasures;
       const leads = c.ctx.roles.some((r) => LEAD_ROLES.includes(r));
       row.led ||= leads;
+      row.decides ||= c.ctx.roles.some((r) => DECIDE_ROLES.includes(r));
+      row.audits ||= c.ctx.roles.length === 0 && c.ctx.grantKinds.length > 0;
       row.overdue += m.overdue;
       row.blocked += m.blocked;
       if (leads) {
@@ -373,11 +390,12 @@ function projectItems(all: ProjectFigure[], today: string): Partial<Record<HomeI
 
 function listItems(me: PersonalDashboard, rows: ProjectFigure[]): Partial<Record<HomeItemKey, HomeValue>> {
   const current = new Set(rows.map((r) => r.id));
-  // Current projects as Home's table lists them, header only. A sub-project folded under its parent is listed by itself
-  // there, so it stays here too.
+  // Current projects as Home's table lists them, header only, plus the two facts the row's attention statement and its
+  // Audit links need (D177, D178): significant risks, and the grant a person without a role reads it through. A
+  // sub-project folded under its parent is listed by itself there, so it stays here too.
   const projects = me.projects
     .filter((p) => (p.header ? CURRENT.includes(p.header.status) : current.has(p.id)))
-    .map(({ expanded: _e, ...p }) => p);
+    .map(({ expanded, ...p }) => (expanded ? { ...p, significantRisks: expanded.significantRisks, grant: expanded.grant } : p));
   // Deferred and Closed projects are under History on the Projects page; Home links there with their number (D138).
   const history = me.projects.filter((p) => p.header && !CURRENT.includes(p.header.status)).length;
   return {

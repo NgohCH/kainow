@@ -16,7 +16,7 @@ type Value =
   | { kind: 'tile'; value: number; unit?: 'percent'; note: string; link: string; tone: string }
   | { kind: 'chart'; shape: string; title: string; period: string; series: { key: string; label: string; tone: string }[]; rows: { label: string; cells: Cell[] }[]; more: number; unit: string; empty?: string }
   | { kind: 'list'; total: number; rows: Array<Record<string, unknown>>; history?: number };
-type Reply = { computedAt: string; groups: { my: true; projects: boolean; lead: boolean; org: string | null }; items: Record<string, Value> };
+type Reply = { computedAt: string; groups: { my: true; projects: boolean; lead: boolean; decides: boolean; audits: boolean; org: string | null }; items: Record<string, Value> };
 
 const tile = (r: Reply, key: string) => {
   const v = r.items[key];
@@ -123,7 +123,7 @@ describe('home dashboard endpoint', { skip: SKIP_NO_DB }, () => {
 
   test('team member groups', async () => {
     const r = await home(people.mem);
-    assert.deepEqual(r.groups, { my: true, projects: true, lead: false, org: null });
+    assert.deepEqual(r.groups, { my: true, projects: true, lead: false, decides: false, audits: false, org: null });
     assert.equal(r.items['proj.risks'], undefined);
     assert.equal(r.items['proj.questions'], undefined);
     assert.equal(r.items['proj.onTimeChart'], undefined);
@@ -159,6 +159,19 @@ describe('home dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     assert.equal(list(r, 'list.needsYou').rows.length <= 5, true);
   });
 
+  test('an Owner or Sponsor decides; a PM leads without deciding (D178)', async () => {
+    // loner is Owner of Quay lights, which has a High risk; mem becomes Sponsor of Harbour works besides a Member of Quay.
+    await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'owner', '2026-11-01')`, [uuidv7(), quay, ids.loner]);
+    await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'sponsor', '2026-11-01')`, [uuidv7(), harbour, ids.mem]);
+    await risk(quay, 'high');
+    const owner = await home(people.loner);
+    assert.deepEqual(owner.groups, { my: true, projects: true, lead: true, decides: true, audits: false, org: null }, 'owner');
+    const row = list(owner, 'list.myProjects').rows[0] as { id: string; grant?: string | null; significantRisks?: number };
+    assert.deepEqual([row.id, row.grant ?? null, row.significantRisks], [quay, null, 1], 'the row carries the significant risks for its attention statement (D177)');
+    assert.equal((await home(people.mem)).groups.decides, true, 'sponsor');
+    assert.equal((await home(people.lead)).groups.decides, false, 'the PM leads but does not decide');
+  });
+
   test('lead sees management items over led projects only', async () => {
     // The lead is a plain Member of Quay lights, which has a Critical risk and an open question of its own.
     await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'member', '2026-11-01')`, [uuidv7(), quay, ids.lead]);
@@ -166,7 +179,7 @@ describe('home dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     await question(quay, 'answered');
     await risk(harbour, 'low');
     const r = await home(people.lead);
-    assert.deepEqual(r.groups, { my: true, projects: true, lead: true, org: null });
+    assert.deepEqual(r.groups, { my: true, projects: true, lead: true, decides: false, audits: false, org: null });
     assert.deepEqual(tile(r, 'proj.risks'), { kind: 'tile', value: 1, note: 'in the 1 project you lead', link: '#/projects?has=risks', tone: 'attention' });
     assert.deepEqual(tile(r, 'proj.questions'), { kind: 'tile', value: 1, note: 'in the 1 project you lead', link: '#/projects?has=questions', tone: 'review' });
     const onTime = chart(r, 'proj.onTimeChart');
@@ -219,7 +232,7 @@ describe('home dashboard endpoint', { skip: SKIP_NO_DB }, () => {
 
   test('outsider sees nothing', async () => {
     const r = await home(people.loner);
-    assert.deepEqual(r.groups, { my: true, projects: false, lead: false, org: null });
+    assert.deepEqual(r.groups, { my: true, projects: false, lead: false, decides: false, audits: false, org: null });
     assert.deepEqual(Object.keys(r.items).filter((k) => !k.startsWith('my.') && !k.startsWith('list.')), []);
     for (const k of ['my.overdue', 'my.dueSoon', 'my.reviews', 'my.questions', 'my.riskReviews', 'my.blocked', 'my.done30']) assert.equal(tile(r, k).value, 0, k);
     const json = JSON.stringify(r);
@@ -335,7 +348,9 @@ describe('home dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     for (const kind of ['audit', 'oversight'] as const) {
       const id = await grant(harbour, ids.loner, { kind });
       const r = await home(people.loner);
-      assert.deepEqual(r.groups, { my: true, projects: true, lead: false, org: null }, kind);
+      assert.deepEqual(r.groups, { my: true, projects: true, lead: false, decides: false, audits: true, org: null }, kind);
+      const row = list(r, 'list.myProjects').rows[0] as { id: string; grant?: string | null; significantRisks?: number };
+      assert.deepEqual([row.id, row.grant, row.significantRisks], [harbour, kind, 1], `${kind}: the row names the grant it is read through (D178)`);
       assert.equal(tile(r, 'proj.count').value, 1, kind);
       assert.equal(tile(r, 'proj.overdue').value, 2, `${kind}: mem's 5 Nov task and the PM's 2 Nov task`);
       assert.equal(tile(r, 'proj.blocked').value, 1, kind);

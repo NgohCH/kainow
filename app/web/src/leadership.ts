@@ -6,6 +6,7 @@
 import { LEADERSHIP_FIELDS, type Prefs } from './prefs.ts';
 import type { Currency } from './finance.ts';
 import type { Completion, MeasuredStage, OnTime, PlannedEnd, Severity } from './dashboard.ts';
+import type { AttentionFacts } from './attentionStatement.ts';
 
 export { LEADERSHIP_FIELDS };
 
@@ -158,4 +159,32 @@ export function leadershipQuery(f: { statuses: readonly string[]; department: st
   if (f.includeArchived) q.set('includeArchived', '1');
   const s = q.toString();
   return s ? `?${s}` : '';
+}
+
+/**
+ * A card's attention facts (D177): only the fields the person shows (a hidden field is unknown, so the statement then
+ * says "in the figures shown" rather than claiming nothing needs attention).
+ */
+export function cardFacts(c: LeadershipCard): AttentionFacts {
+  const milestones = c.nextDates?.milestones;
+  return {
+    overdue: c.overdue,
+    blocked: c.blocked,
+    missedMilestones: milestones ? milestones.filter((m) => m.state === 'missed').length : undefined,
+    significantRisks: c.significantRisks?.count,
+    missingRole: c.attentionFlags?.missingRole,
+    noIndependentEscalation: c.attentionFlags?.noIndependentEscalation,
+    deadlineReview: c.attentionFlags?.deadlineReview,
+  };
+}
+
+const STATUS_WORD: Record<string, string> = { draft: 'Draft', planned: 'Planned', active: 'Active', deferred: 'Deferred', closed: 'Closed' };
+const STATUS_ORDER = ['draft', 'planned', 'active', 'deferred', 'closed'];
+
+/** The folded filters in one line: "all departments · Planned, Active, Deferred" (U04). */
+export function filtersSummary(f: { statuses: readonly string[]; department: string; includeArchived: boolean }, departments: ReadonlyArray<{ id: string; name: string }>): string {
+  const dept = f.department ? (departments.find((d) => d.id === f.department)?.name ?? 'a department not in your scope') : 'all departments';
+  const shown = STATUS_ORDER.filter((s) => f.statuses.includes(s)).map((s) => STATUS_WORD[s]);
+  const statuses = shown.length === 0 ? 'no status chosen' : shown.length === STATUS_ORDER.length ? 'every status' : shown.join(', ');
+  return [dept, statuses, ...(f.includeArchived ? ['archived included'] : [])].join(' · ');
 }

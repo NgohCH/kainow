@@ -92,13 +92,15 @@ For Leadership access, "the organisation" means the projects your access covers;
 
 ## Your starting page
 
-Until you arrange Home yourself, Kainow shows a starting page that suits your roles, with at most 8 boxes and 4 charts, and all three lists:
+Until you arrange Home yourself, Kainow shows a starting page that suits your roles, with at most 8 boxes and 4 charts. If you hold several roles, the one with the most responsibility decides, in the order of this table:
 
 | You are… | You start with |
 | --- | --- |
-| A team member | Your overdue, due soon, blocked and finished tasks, and what waits for your review; your tasks by state and week by week |
-| Leading at least one project | Your overdue, due soon and review boxes; blocked, current projects, on time, significant risks and open questions in your projects; the progress, tasks due and tasks by state charts |
-| Holding Leadership access, or an Administrator | The four Organisation boxes, then your overdue, due soon and review boxes, and your current projects if you have any; projects by state, by department, and on time by department (Administrators: tasks that became overdue instead), and the progress of your projects if you have any |
+| Holding Leadership access, or an Administrator | The four Organisation boxes, then your overdue, due soon and review boxes, and your current projects if you have any; projects by state, by department, and on time by department (Administrators: tasks that became overdue instead), and the progress of your projects if you have any. All three lists. |
+| Owner or Sponsor of at least one project | What waits for your review or decision first, then questions for you, significant risks, overdue, blocked and on time in your projects, and your current projects; on time by project and the progress of your projects. The lists **Needs you** and **My projects**. |
+| Project Manager or Deputy | Your overdue, due soon and review boxes; overdue, blocked, on time, significant risks and open questions in your projects; the progress, tasks due and tasks by state charts. All three lists. |
+| Reading a project through Audit or Oversight access only | Your current projects, and overdue, blocked and on time in them; their progress and tasks by state. The lists **Needs you** and **My projects**, where each such project links straight to its proposals and decisions, its work and its change history. Nothing about tasks of your own, because you have none there. |
+| A team member | Your overdue, due soon, blocked and finished tasks, and what waits for your review; your tasks by state and week by week. All three lists. |
 
 If you gain a role later, your starting page grows to match, as long as you have not arranged it yourself.
 
@@ -157,7 +159,7 @@ When you have none: "No open tasks are assigned to you."
 
 ### My projects
 
-Your current projects (Draft, Planned and Active), each with its status and a progress bar. A project where your membership is on hold shows its name and "Your membership is on hold", and nothing more. **All … ›** opens the Projects page. When you also have Deferred or Closed projects, a link such as "2 in History" opens them.
+Your current projects (Draft, Planned and Active), each with its status, a progress bar and one sentence saying what needs attention, such as "! Needs attention: 23 overdue tasks, 7 blocked tasks, 2 significant risks." The sentence is built only from figures Kainow already shows (overdue and blocked tasks, significant risks, an empty required role, no independent escalation route, a deadline review due). With none of them it says "Nothing needs attention in the figures shown.", because missed milestones are counted on the project's own Overview, not here. A project you read only through Audit or Oversight access also says so ("Audit access (read-only)") and links to **Proposals and decisions**, **Work** and **Change history**. A project where your membership is on hold shows its name and "Your membership is on hold", and nothing more. **All … ›** opens the Projects page. When you also have Deferred or Closed projects, a link such as "2 in History" opens them.
 
 The fuller figures of each project (on-time completion, open questions, significant risks and more) are on the project's own **Overview**; your role there is shown in the project's header.
 

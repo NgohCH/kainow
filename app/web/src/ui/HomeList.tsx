@@ -8,6 +8,7 @@ import { Box } from './Box.tsx';
 import { type ListValue, type TaskGroup, type Unavailable, taskUrgency } from './homeValues.ts';
 import { projectMeaning } from './meanings.ts';
 import { ProgressBar } from './ProgressBar.tsx';
+import { AttentionLine } from './AttentionLine.tsx';
 import { meaningVar, StatusLabel } from './StatusLabel.tsx';
 
 /**
@@ -62,7 +63,13 @@ function TaskRows({ tasks, today }: { tasks: (MyTask & { group?: TaskGroup })[];
   );
 }
 
-/** My projects, compact: name, state and progress. The detail is on the project's own Figures. */
+const GRANT_WORD: Record<string, string> = { audit: 'Audit access (read-only)', oversight: 'Oversight access (read-only)' };
+
+/**
+ * My projects, compact: name, state, progress and the attention statement (D177). A project read through an Audit or
+ * Oversight grant alone also says so and links straight to its records (D178, U16): the proposals and their decisions,
+ * the work with its decisions, and the change history. The detail is on the project's own Figures.
+ */
 function ProjectRows({ projects }: { projects: PersonalProject[] }) {
   return (
     <ul className="home-list-rows">
@@ -74,6 +81,30 @@ function ProjectRows({ projects }: { projects: PersonalProject[] }) {
             {p.onHold || !p.header ? <StatusLabel meaning="attention" word="Your membership is on hold" /> : <StatusLabel meaning={projectMeaning(p.header.status as ProjectStatus)} />}
           </span>
           {p.header && !p.onHold && <ProgressBar completion={p.header.completion} />}
+          {p.header && !p.onHold && (
+            <AttentionLine
+              as="span"
+              className="home-list-attention"
+              facts={{
+                overdue: p.header.flags.overdue,
+                blocked: p.header.flags.blocked,
+                significantRisks: p.significantRisks,
+                missingRole: p.header.flags.missingRole,
+                noIndependentEscalation: p.header.flags.noIndependentEscalation,
+                deadlineReview: p.header.flags.deadlineReview,
+              }}
+            />
+          )}
+          {p.header && !p.onHold && p.grant && (
+            <span className="home-list-audit">
+              <span className="meta">{GRANT_WORD[p.grant] ?? 'Read-only access'}</span>
+              <span className="link-row">
+                <a href={`#/projects/${p.id}/proposals`}>Proposals and decisions ›</a>
+                <a href={`#/projects/${p.id}/work`}>Work ›</a>
+                <a href={`#/projects/${p.id}/history`}>Change history ›</a>
+              </span>
+            </span>
+          )}
         </li>
       ))}
     </ul>

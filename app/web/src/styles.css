@@ -1237,6 +1237,10 @@ button.stat-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow:
 .task-history-fold { margin: var(--space-3) 0 0; }
 .task-history-fold > summary { cursor: pointer; font: var(--weight-strong) var(--text-sub)/var(--leading-box) var(--sans); padding: var(--space-1) 0; }
 .task-history-fold[open] > summary { margin-bottom: var(--space-2); }
+/* Leadership's filters folded into one line (U04): the summary says what is chosen; opening it shows the controls. */
+.filters-fold { background: var(--surface); border: var(--border) solid var(--muted-wash); border-radius: var(--radius-box); padding: var(--space-2) var(--space-4); margin: 0 0 var(--space-3); }
+.filters-fold > summary { font-weight: var(--weight-regular); }
+.filters-fold[open] > summary { margin-bottom: var(--space-2); }
 .task-panel-facts { margin: var(--space-3) 0; }
 .task-page .notice, .task-panel .notice { margin: 0 0 var(--space-3); }
 .task-description { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -1506,6 +1510,17 @@ button.chart-toggle[aria-pressed="true"] { font-weight: var(--weight-strong); }
 .home-list-rows li:first-child { border-top: 0; padding-top: 0; }
 .home-list-head { font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 .home-list-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+/* The project attention statement (D177): one sentence, status label first, the parts as plain words or links. */
+.attention-line { margin: 0; overflow-wrap: anywhere; }
+.attention-line .status-label { margin-right: 0; }
+/* A table's row-naming button (Leadership): reads as the project's name, left-aligned, wrapping like text. */
+.table-open { text-align: left; white-space: normal; padding: 0; min-height: 0; }
+@media (min-width: 768px) { .leadership-page .data-table th[scope="row"] { min-width: 10rem; } .leadership-page .data-table td[data-label="Attention"] { min-width: 14rem; } }
+.overview-attention { margin-bottom: var(--space-3); }
+.home-list-attention { font-size: var(--text-small); }
+/* A project read through an Audit or Oversight grant alone: what access it is, and its records one step away (D178). */
+.home-list-audit { display: flex; flex-direction: column; gap: calc(var(--space-1) / 2); }
+.link-row { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 .home-list-needs .attention-group { padding: var(--space-2) var(--space-3); }
 .home-list-needs .attention-what { overflow-wrap: anywhere; }
 .home-list-all { margin: var(--space-2) 0 0; text-align: right; font-weight: var(--weight-strong); }

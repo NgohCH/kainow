@@ -105,6 +105,9 @@ export interface PersonalProject {
     completion: Completion;
     flags: { overdue: number; blocked: number; missingRole: boolean; noIndependentEscalation: boolean; deadlineReview: boolean };
   };
+  /** Home's My projects rows only (D177, D178): the significant risks, and the grant read through when the person has no role. */
+  significantRisks?: number;
+  grant?: string | null;
   expanded?: {
     roles: string[];
     grant: string | null;
