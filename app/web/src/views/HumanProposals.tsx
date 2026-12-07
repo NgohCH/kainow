@@ -1,5 +1,6 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Box } from '../ui/Box.tsx';
+import { type FocusBack, type RowForm, type RowFormKind, closeRowForm, openRowForm } from '../ui/rowForm.ts';
 import { Button } from '../ui/Button.tsx';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
@@ -105,8 +106,7 @@ export function HumanProposals({
   const [recurrence, setRecurrence] = useState<RecurrenceForm>(emptyRecurrence());
   // The project's tasks, to choose what an action starts after and to name the links proposed (never a raw id).
   const [tasks, setTasks] = useState<PickerTask[]>([]);
-  const [authorising, setAuthorising] = useState<string | null>(null);
-  const [rejecting, setRejecting] = useState<string | null>(null);
+  const [rowForm, setRowForm] = useState<RowForm>(null);
   const [reason, setReason] = useState('');
   const { requests, reload: reloadRequests } = useRequests(projectId);
 
@@ -143,19 +143,31 @@ export function HumanProposals({
   }
 
   // A form opens below the table, titled with its row: focus moves to it, and back to the row's button (or the row) after.
-  const returnFocus = useRef<{ id: string; to: 'authorise' | 'reject' | 'row' } | null>(null);
+  // Only one form is open at a time (ui/rowForm.ts); opening another closes the first.
+  const returnFocus = useRef<FocusBack>(null);
+  const openForm = (kind: RowFormKind, id: string) => {
+    setReason('');
+    setRowForm((f) => openRowForm(f, kind, id));
+  };
+  const closeForm = (kind: RowFormKind, id: string, outcome: 'cancel' | 'done') => {
+    const closed = closeRowForm(rowForm, { kind, id }, outcome);
+    returnFocus.current = closed.focus;
+    setRowForm(closed.form);
+  };
+  const authorising = rowForm?.kind === 'authorise' ? rowForm.id : null;
+  const rejecting = rowForm?.kind === 'reject' ? rowForm.id : null;
+  const reporting = rowForm?.kind === 'report' ? rowForm.id : null;
   useEffect(() => {
-    const id = authorising ?? rejecting;
-    if (id) {
-      document.getElementById(`row-form-${id}`)?.focus();
+    if (rowForm) {
+      // The report form moves focus into itself.
+      if (rowForm.kind !== 'report') document.getElementById(`row-form-${rowForm.id}`)?.focus();
       return;
     }
     const back = returnFocus.current;
     if (!back) return;
     returnFocus.current = null;
-    const target = back.to === 'row' ? null : document.getElementById(`${back.to}-${back.id}`);
-    (target ?? document.getElementById(`item-${back.id}`))?.focus();
-  }, [authorising, rejecting]);
+    (document.getElementById(back.elementId) ?? document.getElementById(back.fallbackId))?.focus();
+  }, [rowForm]);
 
   const columns: Column<Proposal>[] = [
     { key: 'kind', header: 'Kind', cell: (p) => <span className={`kind kind-${p.kind}`}>{KIND_LABEL[p.kind]}</span> },
@@ -198,7 +210,7 @@ export function HumanProposals({
         p.reviewStatus === 'rejected' ? (
           <>
             <StatusLabel meaning="failing" word="Rejected" />
-            <span className="meta">rejected: {p.rejectReason}</span>
+            <span className="meta">{p.rejectReason}</span>
           </>
         ) : p.reviewStatus === 'approved' ? (
           <>
@@ -206,7 +218,7 @@ export function HumanProposals({
             {p.record && !p.recordOpens && <span className="meta">authorised (see the Work tab)</span>}
           </>
         ) : (
-          <StatusLabel meaning="review" word="Pending" />
+          <StatusLabel meaning="review" />
         ),
     },
     {
@@ -215,15 +227,23 @@ export function HumanProposals({
         <div className="row-actions">
           {canReview && p.reviewStatus === 'pending' && authorising !== p.id && rejecting !== p.id && !pendingAuthorisation(requests, p.id) && (
             <>
-              <Button id={`authorise-${p.id}`} size="small" onClick={() => setAuthorising(p.id)}>Authorise<span className="visually-hidden"> “{p.text}”</span></Button>
-              <Button id={`reject-${p.id}`} size="small" variant="danger" onClick={() => setRejecting(p.id)}>Reject<span className="visually-hidden"> “{p.text}”</span></Button>
+              <Button id={`authorise-${p.id}`} size="small" onClick={() => openForm('authorise', p.id)}>Authorise<span className="visually-hidden"> “{p.text}”</span></Button>
+              <Button id={`reject-${p.id}`} size="small" variant="danger" onClick={() => openForm('reject', p.id)}>Reject<span className="visually-hidden"> “{p.text}”</span></Button>
             </>
           )}
-          <RowMore title={p.text}>
-            {p.record && p.recordOpens && (
-              <li><a href={recordHref(projectId, p.record)}>authorised: open the {p.record.kind}<span className="visually-hidden"> “{p.text}”</span></a></li>
+          <RowMore id={`more-${p.id}`} title={p.text}>
+            {(close) => (
+              <>
+                {p.record && p.recordOpens && (
+                  <li><a href={recordHref(projectId, p.record)}>authorised: open the {p.record.kind}<span className="visually-hidden"> “{p.text}”</span></a></li>
+                )}
+                <li>
+                  <Button variant="quiet" aria-label="Report a suspected secret in this proposal" onClick={() => { close(); openForm('report', p.id); }}>
+                    Report a suspected secret
+                  </Button>
+                </li>
+              </>
             )}
-            <li><ReportSecret projectId={projectId} kind="human_proposal" id={p.id} label="this proposal" formHostId={`report-host-${p.id}`} onReported={() => void load()} /></li>
           </RowMore>
         </div>
       ),
@@ -390,16 +410,10 @@ export function HumanProposals({
                               () => api.post<{ request?: RequestView }>(`/proposals/${p.id}/authorise`, body),
                               (r) => ((r as { request?: RequestView }).request ? `${waitingLine((r as { request: RequestView }).request)}. Another Owner or Sponsor can approve it here.` : 'Authorised: it is now on the Work tab.'),
                             );
-                            if (ok) {
-                              returnFocus.current = { id: p.id, to: 'row' };
-                              setAuthorising(null);
-                            }
+                            if (ok) closeForm('authorise', p.id, 'done');
                             return ok;
                           }}
-                          onCancel={() => {
-                            returnFocus.current = { id: p.id, to: 'authorise' };
-                            setAuthorising(null);
-                          }}
+                          onCancel={() => closeForm('authorise', p.id, 'cancel')}
                         />
                       </Box>
                     </div>
@@ -412,8 +426,7 @@ export function HumanProposals({
                           onSubmit={async (e) => {
                             e.preventDefault();
                             if (await run(() => api.post(`/proposals/${p.id}/reject`, { reason }), 'Rejected.')) {
-                              returnFocus.current = { id: p.id, to: 'row' };
-                              setRejecting(null);
+                              closeForm('reject', p.id, 'done');
                               setReason('');
                             }
                           }}
@@ -423,10 +436,7 @@ export function HumanProposals({
                           </label>
                           <Button type="submit" variant="danger">Reject</Button>
                           <Button
-                            onClick={() => {
-                              returnFocus.current = { id: p.id, to: 'reject' };
-                              setRejecting(null);
-                            }}
+                            onClick={() => closeForm('reject', p.id, 'cancel')}
                           >
                             Cancel
                           </Button>
@@ -434,7 +444,20 @@ export function HumanProposals({
                       </Box>
                     </div>
                   )}
-                  <div id={`report-host-${p.id}`} className="report-host" />
+                  {/* Held here, not in the ⋯ list, so the form and its confirmation outlast the list closing. */}
+                  <div className="report-host">
+                    {reporting === p.id && <p className="meta"><strong>{p.text}</strong></p>}
+                    <ReportSecret
+                      projectId={projectId}
+                      kind="human_proposal"
+                      id={p.id}
+                      label="this proposal"
+                      hideButton
+                      open={reporting === p.id}
+                      onOpenChange={(o) => (o ? openForm('report', p.id) : closeForm('report', p.id, 'cancel'))}
+                      onReported={() => void load()}
+                    />
+                  </div>
                 </div>
               );
             })}
@@ -446,7 +469,7 @@ export function HumanProposals({
 }
 
 /** The "⋯" disclosure of a row: a button that shows or hides a short list (not a menu). Escape closes it and returns focus to the button. */
-function RowMore({ title, children }: { title: string; children: ReactNode }) {
+function RowMore({ id, title, children }: { id: string; title: string; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const listId = useId();
@@ -460,10 +483,10 @@ function RowMore({ title, children }: { title: string; children: ReactNode }) {
         }
       }}
     >
-      <Button ref={button} size="small" variant="quiet" aria-expanded={open} aria-controls={open ? listId : undefined} aria-label={`More for ${title}`} onClick={() => setOpen((o) => !o)}>
+      <Button id={id} ref={button} size="small" variant="quiet" aria-expanded={open} aria-controls={open ? listId : undefined} aria-label={`More for ${title}`} onClick={() => setOpen((o) => !o)}>
         <span aria-hidden="true">⋯</span>
       </Button>
-      {open && <ul id={listId} className="plain row-more-list">{children}</ul>}
+      {open && <ul id={listId} role="list" className="plain row-more-list">{children(() => setOpen(false))}</ul>}
     </div>
   );
 }

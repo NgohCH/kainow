@@ -295,7 +295,7 @@ function TimelineDates({ projectId, prefs, ready, onChange }: { projectId: strin
         rows={rows}
         rowKey={(r) => keys.get(r) ?? ''}
         groupBy={{ key: (r) => r.month, label: timelineMonth }}
-        empty="Nothing recorded this month."
+        empty="Nothing recorded yet."
       />
     </>
   );

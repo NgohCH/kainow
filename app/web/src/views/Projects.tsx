@@ -120,9 +120,9 @@ function rowColumns(showManager: boolean, history?: 'deferred' | 'closed', child
 }
 
 /** The current projects as compact cards, for narrow screens (spec 7.6): name, state, progress and one attention line. */
-function ProjectCards({ caption, rows, children, showOnTime }: { caption: string; rows: Row[]; children: ReadonlyMap<string, Row[]>; showOnTime: boolean }) {
+function ProjectCards({ caption, rows, subs, showOnTime }: { caption: string; rows: Row[]; subs: ReadonlyMap<string, Row[]>; showOnTime: boolean }) {
   return (
-    <ul className="plain project-cards" aria-label={caption}>
+    <ul role="list" className="plain project-cards" aria-label={caption}>
       {rows.map((p) => {
         const line = attentionLine(flagsFor(p));
         return (
@@ -135,7 +135,7 @@ function ProjectCards({ caption, rows, children, showOnTime }: { caption: string
             {p.measures ? <ProgressBar completion={p.measures.completion} /> : <span className="row-note">Not shown</span>}
             {showOnTime && <span className="row-note">On time: {p.onTime ? onTimeLabel(p.onTime) : 'Not shown'}</span>}
             {line && <span className="project-card-attention">{line}</span>}
-            {p.isParent && <SubProjectFold parent={p} subs={children.get(p.id) ?? []} />}
+            {p.isParent && <SubProjectFold parent={p} subs={subs.get(p.id) ?? []} />}
           </li>
         );
       })}
@@ -298,7 +298,7 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
         return (
           <>
             <div className="projects-wide">{table}</div>
-            <div className="projects-narrow"><ProjectCards caption={caption} rows={shown.current} children={family.children} showOnTime={byOnTime} /></div>
+            <div className="projects-narrow"><ProjectCards caption={caption} rows={shown.current} subs={family.children} showOnTime={byOnTime} /></div>
           </>
         );
       })()}

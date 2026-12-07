@@ -1,5 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { ApiError, type Project, api } from '../api.ts';
 import { type ItemKind, reportBody, reportProblems, reportSecret } from '../quarantine.ts';
 import { buttonClass } from '../ui/parts.ts';
@@ -28,7 +27,9 @@ export function ReportSecret({
   label,
   onReported,
   quiet = false,
-  formHostId,
+  open: openProp,
+  onOpenChange,
+  hideButton = false,
 }: {
   projectId: string;
   kind: ItemKind;
@@ -38,11 +39,16 @@ export function ReportSecret({
   onReported?: () => void;
   /** Shown as the quiet button (underlined words) instead of a link-styled one. */
   quiet?: boolean;
-  /** The id of an element elsewhere on the page to draw the open form in (a table row's button has no room for it). */
-  formHostId?: string;
+  /** Controlled use: the owner says whether the form is open (and opens it from its own button, with `hideButton`), so the form outlasts the place the button sat in. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideButton?: boolean;
 }) {
   const uid = useId();
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const controlled = openProp !== undefined;
+  const open = controlled ? openProp : ownOpen;
+  const setOpen = (next: boolean) => (controlled ? onOpenChange?.(next) : setOwnOpen(next));
   const [marked, setMarked] = useState('');
   const [reason, setReason] = useState('');
   const [problems, setProblems] = useState<{ marked: string | null; reason: string | null }>({ marked: null, reason: null });
@@ -56,6 +62,11 @@ export function ReportSecret({
   const reasonBox = useRef<HTMLTextAreaElement>(null);
   const wasOpen = useRef(false);
 
+  // Opened by its owner (controlled): start the form as show() would, before focus moves into it.
+  useEffect(() => {
+    if (controlled && open && !wasOpen.current) begin();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   useEffect(() => {
     if (open) markedBox.current?.focus();
     else if (wasOpen.current) button.current?.focus();
@@ -64,10 +75,13 @@ export function ReportSecret({
 
   function show() {
     if (open) return close();
+    if (!controlled) begin();
+    setOpen(true);
+  }
+  function begin() {
     // Picked up before focus moves: pressing a button does not change the page selection.
     setMarked(selectedPageText());
     setReported(false);
-    setOpen(true);
     // The project's current people, for naming who holds the credential (optional).
     api.get<{ project: Project }>(`/projects/${projectId}`).then(
       (r) =>
@@ -108,19 +122,19 @@ export function ReportSecret({
     }
   }
 
-  const host = open && formHostId ? document.getElementById(formHostId) : null;
-  const into = (form: ReactNode) => (host ? createPortal(form, host) : form);
   return (
     <>
-      <button type="button" ref={button} className={quiet ? buttonClass('quiet') : 'link-button'} aria-expanded={open} aria-label={`Report a suspected secret in ${label}`} onClick={show}>
-        Report a suspected secret
-      </button>
+      {!hideButton && (
+        <button type="button" ref={button} className={quiet ? buttonClass('quiet') : 'link-button'} aria-expanded={open} aria-label={`Report a suspected secret in ${label}`} onClick={show}>
+          Report a suspected secret
+        </button>
+      )}
       {reported && (
         <p role="status" className="meta">
           Reported. The item is held while the text is removed from every copy. The Administrators have been told, and so have the item's author and any named holder. If the text is found in other places, the Project Manager and Deputies are told too.
         </p>
       )}
-      {open && into(
+      {open && (
         <form
           className="panel stack delete-dialog"
           role="dialog"
@@ -177,7 +191,7 @@ export function ReportSecret({
             <button className="primary" disabled={busy} aria-disabled={busy}>Report and hold</button>
             <button type="button" onClick={close}>Cancel</button>
           </div>
-        </form>,
+        </form>
       )}
     </>
   );
