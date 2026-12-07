@@ -91,7 +91,7 @@ export function TaskPanel({
       {t && <TaskLabels t={t} />}
       {error && <Notice tone="error">{error}</Notice>}
       {loadError && <Notice tone="error">{loadError}</Notice>}
-      <div ref={message} tabIndex={-1} role="status">{notice && <Notice tone="success" live={false}>{notice}</Notice>}</div>
+      <div ref={message} tabIndex={-1} role="status" className="status-region">{notice && <Notice tone="success" live={false}>{notice}</Notice>}</div>
       {data ? (
         <>
           {/* The narrow form: the facts stack above the main parts, and the panel is not a second column. */}

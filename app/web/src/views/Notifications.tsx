@@ -183,7 +183,7 @@ function EmailPreferencesSection() {
                 <li key={a.id}>
                   {dayLabel(a.startsOn)} to {dayLabel(a.endsOn)}
                   {a.note ? `: ${a.note}` : ''}{' '}
-                  <Button type="button" variant="danger" size="small" onClick={() => void removeAway(a.id)} aria-label={`Remove away dates ${a.startsOn} to ${a.endsOn}`}>
+                  <Button type="button" variant="danger" size="small" onClick={() => void removeAway(a.id)} aria-label={`Remove away dates ${dayLabel(a.startsOn)} to ${dayLabel(a.endsOn)}`}>
                     Remove
                   </Button>
                 </li>
