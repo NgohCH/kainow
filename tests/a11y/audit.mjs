@@ -64,7 +64,7 @@ async function check(name, page) {
     await page.screenshot({ path: join(process.env.KAINOW_SHOTS, file), fullPage: true, type: 'jpeg', quality: 70 });
     // What each kind of element actually looks like on this state: the design audit counts the differences.
     const styles = await page.evaluate(() => {
-      const kinds = { h1: 'h1', h2: 'h2', h3: 'h3', h4: 'h4', p: 'main p', label: 'main label', th: 'th', td: 'td', button: 'main button', link: 'main a', meta: '.meta', hint: '.hint', status: '.status-label', boxTitle: '.box-title', empty: '.empty' };
+      const kinds = { h1: 'h1', h2: 'h2', h3: 'h3', h4: 'h4', p: 'main p', label: 'main label', th: 'th', td: 'td', button: 'main button', link: 'main a', meta: '.meta', hint: '.hint', status: '.status-label', boxTitle: '.box-title', empty: '.empty-line' };
       const out = {};
       for (const [k, sel] of Object.entries(kinds)) {
         const seen = {};
@@ -98,6 +98,8 @@ async function check(name, page) {
     violations.push({ id: 'page-scrolls-sideways', impact: 'serious', help: `the page is ${width.scroll} px wide in a ${width.inner} px window`, nodes: wide });
   }
   results.push({ name, violations });
+  // Said at once as well as in the report, so a long run shows its problems while it runs.
+  if (violations.length) console.log('VIOLATIONS', name, violations.map((x) => `${x.id} (${x.nodes.slice(0, 2).join(' / ')})`).join(', '));
 }
 function report() {
   let total = 0;
@@ -692,7 +694,10 @@ for (const [theme, width] of [['wide', 1200], ['narrow', 375]]) {
     ['deadline review (waiting request and new due dates)', `#/projects/${reviewProject}/deadline-review`],
     ['deferred project overview (deadline review link)', `#/projects/${reviewProject}`],
     ['timeline with bars (a stage from before the window, the current stage and markers)', `#/projects/${barsProject}/timeline`],
-    ['overview with closing, delegation and project approvals (a 120-character name)', `#/projects/${closeB}`],
+    ['overview with closing and delegation in its facts panel (a 120-character name)', `#/projects/${closeB}`],
+    // Approvals, Owning department and Record deletion moved from the Overview to the project's Settings (spec 7.2).
+    ['project settings with project approvals, department and record deletion (a 120-character name)', `#/projects/${closeB}/settings`],
+    ['project history tab', `#/projects/${closeB}/history`],
   ];
   // The timeline screen below is the Bars view (D132); since D145 a person's Timeline opens on the Gantt unless they chose Bars.
   must('bars view', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false, views: { timeline: 'bars' } }));
@@ -777,15 +782,20 @@ for (const [theme, width] of [['wide', 1200], ['narrow', 375]]) {
     if ((await b.evaluate((e) => e.textContent)) === 'Defer') { await b.click(); break; }
   }
   await wait(300);
-  await check(`${theme}: defer form open`, page);
-  // Forms on the People tab: handover, grant request; and the department move on the Overview. The task forms open on the
+  // Defer is under "Manage this project" in the facts panel; its form opens at the top of the main column (spec 7.2).
+  if (!(await page.$('main .detail-main form[aria-label="Defer"]'))) throw new Error('Defer in the facts panel does not open its form in the main column');
+  await check(`${theme}: defer form open (from the facts panel)`, page);
+  // Forms on the People tab: handover, grant request; and the boxes moved to the project's Settings. The task forms open on the
   // rows of the Work tab's list (the board's side panel is checked above).
   must('list view', await prefsWith({ views: { work: 'list' } }));
   for (const [label, hash, button] of [
     ['handover form open', `#/projects/${projectId}/people`, 'Hand over the project'],
     ['grant request form open', `#/projects/${projectId}/people`, 'Record a request'],
     ['finding form open', `#/projects/${projectId}/people`, 'Record finding'],
-    ['department move form open', `#/projects/${projectId}`, 'Change owning department'],
+    // The boxes moved to the project's Settings: each one's Change form (spec 7.2).
+    ['project approvals form open', `#/projects/${closeB}/settings`, 'main button[data-opener="approvals"]'],
+    ['department move form open', `#/projects/${projectId}/settings`, 'main button[data-opener="department"]'],
+    ['record deletion form open', `#/projects/${projectId}/settings`, 'main button[data-opener="record-deletion"]'],
     ['propose form open', `#/projects/${recordsId}/proposals`, 'Propose something'],
     ['authorise form open (split into subtasks)', `#/projects/${recordsId}/proposals`, 'Authorise'],
     ['task complete form open', `#/projects/${recordsId}/work`, 'Complete'],
@@ -801,7 +811,9 @@ for (const [theme, width] of [['wide', 1200], ['narrow', 375]]) {
   ]) {
     await page.goto(`${base}/${hash}`, { waitUntil: 'networkidle0' });
     await page.reload({ waitUntil: 'networkidle0' });
-    if (!(await clickButton(page, button))) throw new Error(`no "${button}" button for ${label}`);
+    // A button named by a selector (a settings box's opener), else by its words.
+    const pressed = button.startsWith('main ') ? await page.$(button).then((b) => b && b.click().then(() => true)) : await clickButton(page, button);
+    if (!pressed) throw new Error(`no "${button}" button for ${label}`);
     await wait(400);
     await check(`${theme}: ${label}`, page);
   }

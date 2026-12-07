@@ -134,7 +134,7 @@ const STEPS = [
   }],
   ['Work tab', async (page) => {
     await projectTab(page, 'Work');
-    await page.getByRole('heading', { name: 'Tasks', level: 2 }).waitFor();
+    await page.getByRole('heading', { name: 'Tasks', level: 2, exact: true }).waitFor();
     // The board by status (D142); an earlier run may have left the person's view on the list or by assignee.
     await chooseView(page, 'View', 'board');
     await chooseView(page, 'Columns', 'status');
@@ -204,11 +204,13 @@ const STEPS = [
     const link = page.getByRole('table', { name: /^Tasks/ }).locator('tbody a[href*="/tasks/"]').first();
     const title = (await link.textContent()).trim();
     await link.click();
-    await page.getByRole('heading', { name: title, level: 2, exact: true }).waitFor();
-    await page.getByRole('heading', { name: 'Description', level: 3 }).waitFor();
-    await page.getByText(/^(Not started: nobody|In progress: the work|Blocked: the work|Completed: the work|Cancelled: the work)/).waitFor();
-    await page.getByRole('link', { name: 'Back to Work' }).click();
-    await page.getByRole('heading', { name: 'Tasks', level: 2 }).waitFor();
+    // The task's title is the page's heading; its facts panel says what its status means (spec 7.3).
+    await page.getByRole('heading', { name: title, level: 1, exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Description', level: 2 }).waitFor();
+    await page.getByRole('complementary', { name: 'Task details' }).getByText(/^(Not started: nobody|In progress: the work|Blocked: the work|Completed: the work|Cancelled: the work)/).waitFor();
+    // One breadcrumb: Projects › the project › Work.
+    await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Work', exact: true }).click();
+    await page.getByRole('heading', { name: 'Tasks', level: 2, exact: true }).waitFor();
     await chooseView(page, 'View', 'board');
     await page.getByRole('group', { name: 'Tasks by status' }).waitFor();
   }],
@@ -273,7 +275,7 @@ const STEPS = [
       await openProject(page, project);
       await projectTab(page, 'Proposals');
       await page.getByRole('heading', { name: 'Proposals from people', level: 2 }).waitFor();
-      await page.locator('section[aria-labelledby="human-proposals-heading"] li.work-item').first().waitFor();
+      await page.locator('section[aria-labelledby="human-proposals-heading"] tbody tr').first().waitFor();
       if ((await pendingDecision(page).count()) > 0) {
         item = pendingDecision(page);
         break;
@@ -282,10 +284,14 @@ const STEPS = [
     if (!item) throw new Error(`no decision proposal is waiting in ${REVIEW_PROJECTS.join(', ')}`);
     const text = (await item.locator('strong').first().textContent()).trim();
     await item.scrollIntoViewIfNeeded();
-    await item.getByRole('button', { name: 'Authorise', exact: true }).click();
+    // The row's Authorise names the proposal ("Authorise “…”"); the form opens below the table.
+    await item.getByRole('button', { name: /^Authorise “/ }).click();
     await page.getByRole('form', { name: 'Authorise this proposal' }).getByRole('button', { name: 'Authorise', exact: true }).click();
     await page.getByText('Authorised: it is now on the Work tab.').waitFor();
-    await page.locator('li.work-item').filter({ has: page.locator('strong', { hasText: exactly(text) }) }).getByRole('link', { name: /^authorised: open the decision/ }).waitFor();
+    // The link to the decision sits in the row's "⋯" list (More for <proposal>).
+    const row = page.locator('section[aria-labelledby="human-proposals-heading"] tbody tr').filter({ has: page.locator('strong', { hasText: exactly(text) }) });
+    await row.getByRole('button', { name: `More for ${text}`, exact: true }).click();
+    await row.getByRole('link', { name: /^authorised: open the decision/ }).waitFor();
   }],
   ['Home dashboard: tiles, charts and lists', async (page) => {
     // Home (11a.5): a band of tiles, a band of charts and a band of lists, each under a heading for screen readers.
@@ -420,7 +426,7 @@ const STEPS = [
       await notSideways(page);
       await projectTab(page, 'Work');
       await page.locator('nav.binder-tabs a[aria-current="page"]').filter({ hasText: 'Work' }).waitFor();
-      await page.getByRole('heading', { name: 'Tasks', level: 2 }).waitFor();
+      await page.getByRole('heading', { name: 'Tasks', level: 2, exact: true }).waitFor();
     }
   }],
   ['Dark, dark side menu and compact spacing', async (page) => {
@@ -553,7 +559,7 @@ const STEPS = [
   ['See it in both sub-projects', async (page, run) => {
     for (const s of run.subs) {
       await page.goto(`${base}/#/projects/${s.id}/work`);
-      await page.getByRole('heading', { name: 'Tasks', level: 2 }).waitFor();
+      await page.getByRole('heading', { name: 'Tasks', level: 2, exact: true }).waitFor();
       await page.locator('main').getByText(run.item).first().waitFor();
       s.copy = (await sql('SELECT t.id FROM tasks t JOIN shared_items i ON i.id = t.shared_item_id WHERE t.project_id = $1 AND i.title = $2', [s.id, run.item]))[0].id;
     }
@@ -561,7 +567,7 @@ const STEPS = [
   ['Assign it', async (page, run) => {
     const [a] = run.subs;
     await page.goto(`${base}/#/projects/${a.id}/tasks/${a.copy}`);
-    await page.getByRole('heading', { name: run.item, level: 2 }).waitFor();
+    await page.getByRole('heading', { name: run.item, level: 1 }).waitFor();
     await page.locator('main').getByText('Not assigned').first().waitFor();
     await page.locator('main').getByRole('button', { name: 'Assign', exact: true }).click();
     const form = page.getByRole('form', { name: `Assign ${run.item}` });
@@ -570,7 +576,8 @@ const STEPS = [
     await who.selectOption(person);
     await form.getByRole('button', { name: 'Assign', exact: true }).click();
     await page.getByText('Assigned. The history records who gave it its assignee.').waitFor();
-    await page.locator('main').getByText('Load Person 150').first().waitFor();
+    // The assignee shows in the task's facts panel.
+    await page.getByRole('complementary', { name: 'Task details' }).getByText('Load Person 150', { exact: true }).waitFor();
   }],
   ['Open the grid', async (page, run) => {
     await page.goto(`${base}/#/projects/${run.parentId}`);
@@ -693,7 +700,7 @@ const STEPS = [
     if (/Organisation|Administration|Analytics|Settings|Leadership/.test(menu)) throw new Error(`the external partner's side menu offers more than their work: ${menu}`);
     await openProject(page, WORK_PROJECT);
     await projectTab(page, 'Work');
-    await page.getByRole('heading', { name: 'Tasks', level: 2 }).waitFor();
+    await page.getByRole('heading', { name: 'Tasks', level: 2, exact: true }).waitFor();
   }],
   ['Sign out', async (page) => {
     await signOut(page);
@@ -835,7 +842,7 @@ const reviewCard = (page, text) =>
 
 /** The first decision proposal still waiting, with its Authorise button. */
 const pendingDecision = (page) =>
-  page.locator('li.work-item').filter({ hasText: 'Proposed: change the' }).filter({ has: page.getByRole('button', { name: 'Authorise', exact: true }) }).first();
+  page.locator('section[aria-labelledby="human-proposals-heading"] tbody tr').filter({ hasText: 'Proposed: change the' }).filter({ has: page.getByRole('button', { name: /^Authorise “/ }) }).first();
 
 /**
  * The one error a browser logs by design: signed out, the page asks GET /auth/me and the API answers 401 (the session

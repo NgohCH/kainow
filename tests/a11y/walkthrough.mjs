@@ -202,6 +202,9 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
   await open(wide, taskHash(kiosks.taskId));
   await follow(wide, `main a[href="#/projects/${walkId}/proposals/${kiosks.proposalId}"]`);
   say((await focused(wide)) === `item-${kiosks.proposalId}`, 'the task does not open its proposal');
+  // Proposals from people are a table (spec 7.4); the record's link is in the row's "⋯" list (More for <proposal>).
+  const moreFor = (page, id) => page.click(`[id="item-${id}"] .row-more > button`);
+  await both('proposals from people as a table, a row’s ⋯ list open', `#/projects/${walkId}/proposals/${kiosks.proposalId}`, (page) => moreFor(page, kiosks.proposalId));
   await follow(wide, `[id="item-${kiosks.proposalId}"] a[href="${taskHash(kiosks.taskId)}"]`);
   await sees(wide, 'In progress: the work is under way.');
 
@@ -225,7 +228,7 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
     await press(wide, 'Authorise', card);
     for (const [label, value] of fields) await fill(wide, label, value, 'form[aria-label="Authorise this proposal"]');
     await press(wide, 'Authorise', 'form[aria-label="Authorise this proposal"]');
-    return follow(wide, `${card} a.badge-approved`);
+    return follow(wide, `${card} .decision a[href^="#/projects/"]`);
   };
   const idIn = (hash) => hash.split('/').pop();
 
@@ -335,7 +338,11 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
   };
   const close = async (outcome, reason) => {
     const form = 'form[aria-label="Close the project"]';
-    await open(wide, `#/projects/${lifeId}/closing`);
+    // Close… is the danger link at the end of "Manage this project" on the Overview (spec 7.2); it opens the Closing page.
+    await open(wide, overview);
+    await press(wide, /^Close…$/, 'main aside');
+    await wide.waitForFunction((h) => location.hash === h, { timeout: 8000 }, `#/projects/${lifeId}/closing`);
+    await settle(wide);
     // Lessons learned (D165) come first: with none recorded, the Close form shows after "Continue without lessons".
     await wide.waitForFunction((f) => document.querySelector(f) || [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === 'Continue without lessons'), { timeout: 8000 }, form);
     if (!(await wide.$(form))) await press(wide, 'Continue without lessons');
@@ -352,14 +359,16 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
   const looks = async (state, { stopped, deferred, closed, table, says }) => {
     const words = stopped && `Stopped when ${stopped}`;
     await both(`overview, ${state}`, overview);
-    for (const part of ['.project-facts', '.stage-flow']) {
+    for (const part of ['.facts-panel', '.stage-flow']) {
       const seen = await text(wide, `main ${part}`);
       say(words ? seen.includes(words) : !seen.includes('Stopped when'), `${state}: ${part} says "${seen}"`);
     }
+    // The History tab (spec 7.2) holds what the Overview's History box held.
+    await both(`history tab, ${state}`, `${overview}/history`);
     const past = await partText(wide, 'History');
     const times = (all, what) => all.split(what).length - 1;
-    say(times(past, '(stopped when deferred)') === deferred && times(past, '(stopped when closed)') === closed, `${state}: the Overview's History is wrong: ${past}`);
-    say(times(past, '(current)') === (stopped ? 0 : 1), `${state}: the Overview's History names the wrong current stage: ${past}`);
+    say(times(past, '(stopped when deferred)') === deferred && times(past, '(stopped when closed)') === closed, `${state}: the History tab is wrong: ${past}`);
+    say(times(past, '(current)') === (stopped ? 0 : 1), `${state}: the History tab names the wrong current stage: ${past}`);
     // The Bars view (D132): since D145 the Timeline opens on the Gantt, so the person's view is set to Bars first.
     const prefs = await api('GET', '/me/preferences');
     must('bars view', await api('PUT', '/me/preferences', { ...prefs, views: { ...(prefs.views ?? {}), timeline: 'bars' } }));
@@ -522,22 +531,24 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
   await rename(wide, 'Gamma rollout 2028', '');
   await confirmAll(wide);
   await wait(500);
-  must('report', await api('POST', `/projects/${walkId}/secret-reports`, { kind: 'task', id: labels.taskId, marked: ['labels'], reason: 'It may hold a door code' }));
+  const reported = must('report', await api('POST', `/projects/${walkId}/secret-reports`, { kind: 'task', id: labels.taskId, marked: ['labels'], reason: 'It may hold a door code' }));
   expectRefusal(wide, 409, /\/duplicate$/);
   await press(wide, 'Create project');
   await sees(wide, 'under review');
   await check('wide: duplicate project, refused while a case is open (Load again)', wide);
   for (let n = 0; n < 2; n++) {
     await press(wide, 'Load again');
-    await wide.waitForFunction(() => document.activeElement?.textContent?.startsWith('Loaded again.'), { timeout: 10_000 });
+    await wide.waitForFunction(() => document.activeElement?.querySelector('.notice-text')?.textContent?.startsWith('Loaded again.'), { timeout: 10_000 });
     await wide.evaluate(() => document.activeElement.blur());
   }
   await leave(wide);
   await both('duplicate project, opened while a case is open', duplicate);
   await sees(wide, 'This project cannot be copied now');
-  await both('organisation, a quarantine case of a copied project', '#/organisation');
+  // Organisation settings list the cases in a table (spec 7.8); a case's known disclosures are in its row's Details.
+  const caseDetails = (page) => page.$$eval('main details.case-details', (all) => all.forEach((d) => { d.open = true; }));
+  await both('organisation, a quarantine case of a copied project (its Details open)', '#/organisation', caseDetails);
   await sees(wide, 'This project was copied to Beta rollout 2027. Check these projects too.');
-  await both('security review, a quarantine case of a copied project', '#/security/cases');
+  await both('security review, a quarantine case of a copied project', '#/security/cases', caseDetails);
   await sees(wide, 'This project was copied to');
 
   // --- D156: About this test release, from the person menu and the footer ------------------------------------------------------
@@ -580,6 +591,34 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
   await wide.reload({ waitUntil: 'networkidle0' });
   say((await wide.$eval('html', (e) => e.getAttribute('data-tabs'))) === 'grey', 'the chosen tab style is not kept');
   must('preferences', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false, tabStyle: 'boxes' }));
+
+  // --- The design system and layouts (D174 to D176, spec §11): the states it added ------------------------------------------------
+  // More, opened by keyboard: focus on it, Enter shows the list of the other tabs.
+  await both('project tabs, More opened by keyboard', `#/projects/${walkId}`, async (page) => {
+    await page.focus('nav.binder-tabs .tab-more-button');
+    await page.keyboard.press('Enter');
+    await wait(200);
+    say((await page.$eval('nav.binder-tabs .tab-more-button', (e) => e.getAttribute('aria-expanded'))) === 'true', 'Enter on More does not open its list');
+    say(await page.$eval('nav.binder-tabs .tab-more-list', (e) => !e.hidden && e.textContent.includes('History')), 'the More list is not shown, or has no History');
+  });
+  // A tab under More: its name shows on the button ("More: History").
+  await open(wide, `#/projects/${walkId}/history`);
+  say((await wide.$eval('nav.binder-tabs .tab-more-button', (e) => e.textContent)).includes('More: History'), 'More does not name the open tab under it');
+  // Organisation settings: a quarantine grant request (by the walk's Member, so the Administrator may decide it), its reason
+  // form open under the table.
+  const grantId = randomUUID();
+  await db.query("insert into quarantine_grants (id, requester_id, purpose, hours, requested_at) values ($1, $2, 'Check whether the door code is real', 24, now())", [grantId, memberId]);
+  await db.query('insert into quarantine_grant_cases (grant_id, case_id) values ($1, $2)', [grantId, reported.caseId]);
+  await both('organisation, a quarantine grant request with its Approve form open', '#/organisation', (page) => page.click(`main button[id="approve-${grantId}"]`));
+  // The Dark side menu in every scheme (D176), with a very dark organisation colour for the organisation's own scheme.
+  must('organisation colour', await api('PUT', '/organisation/colour', { colour: '#1b1f3b', reason: 'Access check: a very dark organisation colour' }));
+  for (const accent of ['red', 'teal', 'blue', 'plum', 'slate', 'organisation']) {
+    must('preferences', await api('PUT', '/me/preferences', { theme: 'dark', accent, accentChosen: true, menu: 'dark', tabStyle: 'boxes' }));
+    await open(wide, `#/projects/${walkId}`);
+    await check(`wide: dark side menu, ${accent} scheme`, wide);
+  }
+  must('organisation colour', await api('PUT', '/organisation/colour', { colour: null, reason: 'Access check: back to the default' }));
+  must('preferences', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false, menu: 'light', tabStyle: 'boxes' }));
 }
 
 /**
@@ -717,7 +756,7 @@ export async function subProjectsWalk({ base, db, api, must, check, wide, narrow
   const linkForm = 'form[aria-label="Add evidence: link a note or document"]';
   await both('copy task page, the link-a-note evidence form open', taskHash, (page) => press(page, 'Link a note or document'));
   await fill(wide, 'Note or document', 'Programme A self-assessment', linkForm);
-  await wide.waitForFunction((f) => !document.querySelector(`${f} button.primary`)?.disabled, { timeout: 8000 }, linkForm);
+  await wide.waitForFunction((f) => !document.querySelector(`${f} button.btn-main`)?.disabled, { timeout: 8000 }, linkForm);
   await press(wide, 'Link as evidence', linkForm);
   await sees(wide, 'The note was linked as evidence.');
   await both('copy task page, the own due date form open', taskHash, (page) => press(page, 'Propose its own due date'));

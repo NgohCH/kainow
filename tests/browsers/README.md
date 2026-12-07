@@ -13,12 +13,12 @@
 | 7 | Completed folded, then unfolded | the Completed column starts folded and opens in place (below 700 px it is chosen in the board's Column list first) |
 | 8 | Open a box in the side panel and close it | a box's title opens the side panel with the task's name, Open full page and its parts; Close removes it and focus is back on the box |
 | 9 | Save a task progress change from the Work list | View List; in the Tasks table, blocks an In progress task with a reason ("Block: done.", the task shows Blocked); when none is left, unblocks a Blocked one ("Unblock: done.", In progress) |
-| 10 | Follow a task link to its page | the first task of the Work list: its page with the title, what its status means and its description, and Back to Work; then View Board again |
+| 10 | Follow a task link to its page | the first task of the Work list: its page with the title as its heading, its Description, and what its status means in its facts panel ("Task details"); then Work in its breadcrumb (Projects › the project › Work) and View Board again |
 | 11 | Post a discussion comment | the Discussion tab, a thread: the comment appears under Messages |
 | 12 | Open a note | back to the project, the Notes tab, a note: the note's heading |
 | 13 | Review screen with a proposal | the run inserts a finished AI run (`review-run.mjs`) on Meeting notes 6.1 in Load Project 06 (the Administrator is its Owner); the Notes tab, the note, its Review button, then Review proposals (inside the project) with the decision waiting and the source text (below 900 px, through "Show in the notes" and back) |
 | 14 | Approve a proposal | Authorise on that decision: its link "Authorised: open the decision" opens the decision's row in Work |
-| 15 | Authorise a person's proposal | Load Project 06 (or the next project the Administrator owns once 06 has none waiting): the Proposals tab, Proposals from people, Authorise a decision: "Authorised: it is now on the Work tab.", and the proposal links to the decision |
+| 15 | Authorise a person's proposal | Load Project 06 (or the next project the Administrator owns once 06 has none waiting): the Proposals tab, Proposals from people (a table), Authorise “…” on a decision's row: "Authorised: it is now on the Work tab.", and the row's "⋯" list (More for …) links to the decision |
 | 16 | Home dashboard: tiles, charts and lists | Home from the side menu (11a.5): a tile in "Your figures", a chart in "Charts" shown as a table and back, and the Needs you list in "Lists" with its "All n ›" link |
 | 17 | Needs you page as a board and by project | Needs you's "All n ›" opens `#/needs-you`: View Board (boxes in columns) and By project (one box per project), then Board again |
 | 18 | Open a tile's list | Home's "My overdue tasks" tile opens `#/my-tasks?show=overdue`: My tasks with the chip "Showing: overdue" |
@@ -30,11 +30,11 @@
 | 24 | Project dashboard | the project's Figures |
 | 25 | Analytics as Administrator | Analytics from the side menu, and Saved views |
 | 26 | Operations page | Operations from the side menu, and its Backups box |
-| 27 | Create a parent project | Projects, New project with "Parent of sub-projects" ticked: the parent's page; the Administrator is also made its Owner in the database, then Move to Planned and Make Active on its Overview |
+| 27 | Create a parent project | Projects, New project with "Parent of sub-projects" ticked: the parent's page; the Administrator is also made its Owner in the database, then Move to Planned and Make Active under "Manage this project" in its Overview's facts panel |
 | 28 | Add two sub-projects | the parent's Sub-projects tab, New sub-project twice ("Programme A", "Programme B"): each "was created as a Draft"; a Member is added to each in the database; each is moved to Planned and Active on its own Overview, which names the parent |
 | 29 | Authorise a shared item | the parent's Shared items tab: Propose a shared item, then Authorise with a due date: "Authorised. It is being shared …", and within 90 s "Applied to 2 of 2 sub-projects" (the worker makes the copies) |
 | 30 | See it in both sub-projects | each sub-project's Work tab lists the item |
-| 31 | Assign it | the copy's task page in Programme A: "Not assigned", Assign, a person chosen: "Assigned. …" and the person's name |
+| 31 | Assign it | the copy's task page in Programme A: "Not assigned", Assign, a person chosen: "Assigned. …" and the person's name in the task's facts panel |
 | 32 | Open the grid | the parent's Grid tab: the item's row and both sub-projects' columns (below 700 px, Programme B picked from the list) |
 | 33 | Timeline shows the Gantt | Load Project 06 (the Administrator is its Owner), its Timeline tab, View Gantt: the chart, its bars and the forecast finish |
 | 34 | Timeline List, then back to the Gantt | View List: the table "Tasks by stage …" with rows and no sideways page scroll; View Gantt again |
