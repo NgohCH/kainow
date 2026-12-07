@@ -69,3 +69,10 @@ test('a bare Box drops the frame but keeps its name and classes', () => {
   assert.equal(renderToStaticMarkup(h(Box, { bare: true, labelledBy: 'h', className: 'catalogue-part' }, 'x')), '<section class="catalogue-part" aria-labelledby="h">x</section>');
   assert.equal(renderToStaticMarkup(h(Box, { bare: true, meaning: 'ok' }, 'x')), '<section>x</section>');
 });
+
+test('a Box can be another element and passes its other attributes through', () => {
+  const out = renderToStaticMarkup(h(Box, { as: 'li', meaning: 'attention', className: 'leadership-card' }, 'x'));
+  assert.equal(out, '<li class="box edge-left m-attention leadership-card">x</li>');
+  const dialog = renderToStaticMarkup(h(Box, { as: 'div', role: 'alertdialog', labelledBy: 't', 'aria-describedby': 'd', tabIndex: -1 }, 'x'));
+  assert.equal(dialog, '<div class="box" aria-labelledby="t" role="alertdialog" aria-describedby="d" tabindex="-1">x</div>');
+});

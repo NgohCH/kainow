@@ -43,3 +43,14 @@ test('the label names the open tab when it is under More, and the button is mark
   assert.match(out, /<button[^>]*aria-current="page"/);
   assert.match(out, /<a[^>]*href="#\/p\/outputs"[^>]*aria-current="page"/);
 });
+
+test('the More list puts a space between a tab name and its count', () => {
+  const out = renderToStaticMarkup(h(BinderTabs, { label: 'Project', tabs, more, current: 'overview' }));
+  assert.match(out, /Deadline review <span class="count-badge m-review">/);
+});
+
+test('a count badge can cap the number it shows, and keeps the full count in its words', () => {
+  const { CountBadge } = m['CountBadge.tsx'] as { CountBadge: never };
+  assert.equal(renderToStaticMarkup(h(CountBadge, { count: 120, max: 99 })), '<span class="count-badge"><span aria-hidden="true">99+</span><span class="visually-hidden">120</span></span>');
+  assert.equal(renderToStaticMarkup(h(CountBadge, { count: 0, max: 99 })), '');
+});

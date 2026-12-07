@@ -8,6 +8,7 @@ import { itemDate } from './byProject.ts';
 import { KIND_GROUP } from './attention.ts';
 import { StatusLabel } from './StatusLabel.tsx';
 import { PersonName } from './PersonName.tsx';
+import { Button } from './Button.tsx';
 
 /** What the board knows of a task beyond the box fields: the reason it is blocked and the task page's other flags. */
 export type BoxTask = BoardTask & TaskLabelFields & { blockedReason?: string | null };
@@ -32,7 +33,7 @@ export function TaskBoxView<T extends BoxTask>({ box, action, level = 4 }: { box
         {'href' in action ? (
           <a href={action.href} aria-label={name}>{t.title}</a>
         ) : (
-          <button type="button" className="link-button" aria-label={name} aria-expanded={action.expanded ?? false} onClick={action.onOpen}>{t.title}</button>
+          <Button variant="quiet" size="small" aria-label={name} aria-expanded={action.expanded ?? false} onClick={action.onOpen}>{t.title}</Button>
         )}
       </Title>
       <TaskLabels t={t} />

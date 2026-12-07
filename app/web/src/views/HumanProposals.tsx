@@ -25,6 +25,7 @@ import { todayUtc8 } from '../changes.ts';
 import type { ProposalPrefill } from '../contracts.ts';
 import { REPEATING_LIMITS, type Recurrence, type RecurrenceForm, describeRule, emptyRecurrence, readRecurrenceForm } from '../series.ts';
 import { RepeatsFields } from './RepeatingTasks.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 type Kind = 'action' | 'decision' | 'question' | 'risk';
 interface Proposal {
@@ -280,17 +281,17 @@ export function HumanProposals({
       <div className="row">
         <h2 id="human-proposals-heading">Proposals from people</h2>
         {canReview && (candidates.length > 1 || several) && (
-          <button ref={severalButton} className="quiet" onClick={() => (several ? closeSeveral() : setSeveral(true))} aria-expanded={several}>
+          <Button ref={severalButton} variant="quiet" onClick={() => (several ? closeSeveral() : setSeveral(true))} aria-expanded={several}>
             {several ? 'Close authorise several' : 'Authorise several'}
-          </button>
+          </Button>
         )}
         {canPropose && (
-          <button className="quiet" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          <Button variant="quiet" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
             {open ? 'Close' : 'Propose something'}
-          </button>
+          </Button>
         )}
       </div>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {notice && <p role="status" className="meta">{notice}</p>}
       {several && canReview && (
         <AuthoriseSeveral
@@ -303,7 +304,7 @@ export function HumanProposals({
         />
       )}
       {open && (
-        <form className="panel stack" onSubmit={propose} aria-label="Propose something">
+        <Box><form className="stack" onSubmit={propose} aria-label="Propose something">
           <label>
             Kind
             <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as Kind })}>
@@ -352,9 +353,9 @@ export function HumanProposals({
               )}
             </>
           )}
-          <button className="primary">Propose</button>
+          <Button type="submit" variant="main">Propose</Button>
           <p className="meta">It is labelled "Human proposal — no discussion source" with your name, and becomes a record only when the Owner or a Sponsor authorises it.</p>
-        </form>
+        </form></Box>
       )}
       {proposals.length === 0 ? (
         <p className="meta">None yet.</p>

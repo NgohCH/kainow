@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { api } from '../api.ts';
 import { type Named, type PageLinkRequest, type PageLinkedProject, type ProjectRelation, RELATION_CHOICES, longDay, relationLabel } from '../contracts.ts';
 import { InlineForm, errText } from './ContractForms.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 type Form = { kind: 'link' } | { kind: 'unlink'; projectId: string } | { kind: 'confirm' | 'decline'; id: string } | null;
 
@@ -33,7 +36,7 @@ function LinkForm({ contractId, linked, onDone, onCancel }: { contractId: string
       onDone={onDone}
       onCancel={onCancel}
     >
-      {loadError && <p role="alert" className="error">{loadError}</p>}
+      {loadError && <Notice tone="error">{loadError}</Notice>}
       <label>
         Project
         <select required value={projectId} onChange={(e) => setProjectId(e.target.value)}>
@@ -77,7 +80,7 @@ export function ContractLinks({ contractId, projects, requests, canHandle, onDon
   const toggle = (f: Form) => setForm(JSON.stringify(f) === JSON.stringify(form) ? null : f);
   const isOpen = (f: Form) => JSON.stringify(f) === JSON.stringify(form);
   return (
-    <section className="box" aria-labelledby="ct-links">
+    <Box labelledBy="ct-links">
       <h2 id="ct-links" className="box-title">Linked projects</h2>
       {projects.length === 0 ? (
         <p className="meta">No project is linked to this contract.</p>
@@ -90,9 +93,9 @@ export function ContractLinks({ contractId, projects, requests, canHandle, onDon
               {canHandle && (
                 <>
                   {' '}
-                  <button type="button" aria-expanded={isOpen({ kind: 'unlink', projectId: p.projectId })} aria-controls="ct-link-form" onClick={() => toggle({ kind: 'unlink', projectId: p.projectId })}>
+                  <Button type="button" aria-expanded={isOpen({ kind: 'unlink', projectId: p.projectId })} aria-controls="ct-link-form" onClick={() => toggle({ kind: 'unlink', projectId: p.projectId })}>
                     Unlink<span className="visually-hidden"> {p.name}</span>
-                  </button>
+                  </Button>
                 </>
               )}
             </li>
@@ -100,7 +103,7 @@ export function ContractLinks({ contractId, projects, requests, canHandle, onDon
         </ul>
       )}
       {form?.kind === 'unlink' && (
-        <div className="box" id="ct-link-form">
+        <Box id="ct-link-form">
           <InlineForm
             label={`Unlink ${projects.find((p) => p.projectId === form.projectId)?.name ?? 'the project'}`}
             submitText="Unlink"
@@ -112,7 +115,7 @@ export function ContractLinks({ contractId, projects, requests, canHandle, onDon
             onDone={done}
             onCancel={cancel}
           />
-        </div>
+        </Box>
       )}
 
       {requests.length > 0 && (
@@ -125,12 +128,12 @@ export function ContractLinks({ contractId, projects, requests, canHandle, onDon
                 <span className="meta"> · {relationLabel(r.relation)} · asked by {r.requestedBy} on {longDay(r.requestedAt.slice(0, 10))} (they wrote &quot;{r.reference}&quot;)</span>{' '}
                 {canHandle && (
                   <>
-                    <button type="button" aria-expanded={isOpen({ kind: 'confirm', id: r.id })} aria-controls="ct-link-form" onClick={() => toggle({ kind: 'confirm', id: r.id })}>
+                    <Button type="button" aria-expanded={isOpen({ kind: 'confirm', id: r.id })} aria-controls="ct-link-form" onClick={() => toggle({ kind: 'confirm', id: r.id })}>
                       Confirm<span className="visually-hidden"> link for {r.projectName}</span>
-                    </button>{' '}
-                    <button type="button" aria-expanded={isOpen({ kind: 'decline', id: r.id })} aria-controls="ct-link-form" onClick={() => toggle({ kind: 'decline', id: r.id })}>
+                    </Button>{' '}
+                    <Button type="button" aria-expanded={isOpen({ kind: 'decline', id: r.id })} aria-controls="ct-link-form" onClick={() => toggle({ kind: 'decline', id: r.id })}>
                       Decline<span className="visually-hidden"> link for {r.projectName}</span>
-                    </button>
+                    </Button>
                   </>
                 )}
               </li>
@@ -142,7 +145,7 @@ export function ContractLinks({ contractId, projects, requests, canHandle, onDon
         const r = requests.find((x) => x.id === form.id);
         if (!r) return null;
         return (
-          <div className="box" id="ct-link-form">
+          <Box id="ct-link-form">
             {form.kind === 'confirm' ? (
               <InlineForm
                 label={`Confirm the link for ${r.projectName}`}
@@ -169,20 +172,20 @@ export function ContractLinks({ contractId, projects, requests, canHandle, onDon
                 onCancel={cancel}
               />
             )}
-          </div>
+          </Box>
         );
       })()}
 
       {canHandle && (
         <p>
-          <button type="button" aria-expanded={form?.kind === 'link'} aria-controls="ct-link-form" onClick={() => toggle({ kind: 'link' })}>Link a project</button>
+          <Button type="button" aria-expanded={form?.kind === 'link'} aria-controls="ct-link-form" onClick={() => toggle({ kind: 'link' })}>Link a project</Button>
         </p>
       )}
       {form?.kind === 'link' && (
-        <div className="box" id="ct-link-form">
+        <Box id="ct-link-form">
           <LinkForm contractId={contractId} linked={projects} onDone={done} onCancel={cancel} />
-        </div>
+        </Box>
       )}
-    </section>
+    </Box>
   );
 }

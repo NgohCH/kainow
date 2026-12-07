@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { formatWhen, plural } from '../format.ts';
 import { taskHref } from '../taskPage.ts';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { Box } from '../ui/Box.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -57,15 +61,15 @@ export function DigestSend({ projectId, onSent, bare = false }: { projectId: str
     <Wrap {...(bare ? {} : { 'aria-labelledby': 'digest-heading' })}>
       {!bare && <h2 id="digest-heading">Action-item email</h2>}
       <p className="meta">Send everyone on the project a list of their open tasks and the other open tasks, now.</p>
-      {error && <p role="alert" className="error">{error}</p>}
-      {result && <p role="status" className="ok">{result}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      <StatusRegion>{result && <Notice tone="success" live={false}>{result}</Notice>}</StatusRegion>
       {!preview && (
-        <button ref={start} type="button" className="primary" disabled={busy} onClick={() => void show()}>
+        <Button ref={start} type="button" variant="main" disabled={busy} onClick={() => void show()}>
           Send action-item email
-        </button>
+        </Button>
       )}
       {preview && (
-        <div ref={panel} tabIndex={-1} className="panel stack" role="region" aria-label="Action-item email preview">
+        <Box as="div" ref={panel} tabIndex={-1} className="stack" role="region" label="Action-item email preview">
           <dl className="facts">
             <div><dt>Subject</dt><dd>{preview.subject}</dd></div>
             <div><dt>Goes to</dt><dd>{plural(preview.recipients, 'person', 'people')}</dd></div>
@@ -74,10 +78,10 @@ export function DigestSend({ projectId, onSent, bare = false }: { projectId: str
           <p className="meta">This is your copy. Each person gets their own open tasks first.</p>
           <pre className="email-body">{preview.body}</pre>
           <div className="decision">
-            <button type="button" className="primary" disabled={busy} onClick={() => void confirm()}>Confirm and send</button>
-            <button type="button" onClick={() => { setPreview(null); setTimeout(() => start.current?.focus(), 0); }}>Cancel</button>
+            <Button type="button" variant="main" disabled={busy} onClick={() => void confirm()}>Confirm and send</Button>
+            <Button type="button" onClick={() => { setPreview(null); setTimeout(() => start.current?.focus(), 0); }}>Cancel</Button>
           </div>
-        </div>
+        </Box>
       )}
     </Wrap>
   );
@@ -93,7 +97,7 @@ export function EscalationFlags({ projectId }: { projectId: string }) {
   }, [projectId]);
   if (flags.length === 0) return null;
   return (
-    <section className="warn flag-panel" role="status" aria-label="No independent escalation recipient">
+    <Box className="flag-panel" meaning="attention" role="status" label="No independent escalation recipient">
       <strong>No independent escalation recipient</strong>
       <ul className="plain">
         {flags.map((f) => (
@@ -102,6 +106,6 @@ export function EscalationFlags({ projectId }: { projectId: string }) {
           </li>
         ))}
       </ul>
-    </section>
+    </Box>
   );
 }

@@ -9,6 +9,8 @@ import { type GridCell, type GridView, type SubProjectFigures, cellLabelList, pi
 import { ExportControls } from './ProjectOutputs.tsx';
 import { useOutputPolicy } from './ProjectOutputSettings.tsx';
 import { Pager, Progress, SortControls, useViewState } from './SubProjects.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const STATES: ProjectStatus[] = ['draft', 'planned', 'active', 'deferred', 'closed'];
 const DEFAULT_STATES: ProjectStatus[] = ['draft', 'planned', 'active'];
@@ -114,9 +116,9 @@ export function ParentGrid({ projectId }: { projectId: string }) {
       </div>
       <SortControls projectId={projectId} tab="grid" state={state} />
       {notice && <p role="status" className="meta">{notice}</p>}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {!view && !error && <p className="loading">Loading</p>}
-      {view && subs.length === 0 && <p className="empty">No sub-project is in the states chosen.</p>}
+      {view && subs.length === 0 && <Empty>No sub-project is in the states chosen.</Empty>}
       {view && subs.length > 0 && narrow && (
         <label className="board-picker grid-picker">
           <span>Sub-project</span>
@@ -146,7 +148,7 @@ export function ParentGrid({ projectId }: { projectId: string }) {
             </thead>
             <tbody>
               {view.rows.length === 0 && (
-                <tr><td colSpan={shown.length + 1} className="empty">{statuses.length > 0 ? 'No shared item has a copy in the statuses chosen.' : 'No shared items yet. Add them on the Shared items tab.'}</td></tr>
+                <tr className="table-note"><td colSpan={shown.length + 1}>{statuses.length > 0 ? 'No shared item has a copy in the statuses chosen.' : 'No shared items yet. Add them on the Shared items tab.'}</td></tr>
               )}
               {view.rows.map((r) => (
                 <tr key={r.sharedItemId}>

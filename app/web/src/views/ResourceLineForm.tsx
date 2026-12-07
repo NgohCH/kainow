@@ -1,6 +1,9 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { type LineForm, type LineView, ONE_OFF_KINDS, UNITS, validateLineForm } from '../resources.ts';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 interface CatalogueItem {
   id: string;
@@ -89,7 +92,7 @@ export function ResourceLineForm({ projectId, line, onSaved, onCancel }: { proje
   }
 
   return (
-    <form className="box stack change-form" aria-label={editing ? 'Edit resource line' : 'Add a resource'} onSubmit={(e) => void submit(e)}>
+    <Box className="change-form"><form className="stack" aria-label={editing ? 'Edit resource line' : 'Add a resource'} onSubmit={(e) => void submit(e)}>
       <h3 className="form-box-title">{editing ? 'Edit resource' : 'Add a resource'}</h3>
       <p className="meta">{editing ? 'Saving records the change in the line’s history.' : 'This records that the project uses the resource. It does not book it.'}</p>
       {!editing && (
@@ -115,7 +118,7 @@ export function ResourceLineForm({ projectId, line, onSaved, onCancel }: { proje
             Search catalogue items
             <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Reference or name" />
           </label>
-          {itemsFailed && <p role="alert" className="error">The catalogue could not be loaded. Try again.</p>}
+          {itemsFailed && <Notice tone="error">The catalogue could not be loaded. Try again.</Notice>}
           <label>
             Catalogue item
             <select value={itemId} onChange={(e) => setItemId(e.target.value)} required>
@@ -185,11 +188,11 @@ export function ResourceLineForm({ projectId, line, onSaved, onCancel }: { proje
         <textarea rows={3} value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
       </label>
       <p role="status" aria-live="polite" className="meta">{saving ? 'Saving' : ''}</p>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="decision">
-        <button type="submit" className="primary" disabled={saving}>{editing ? 'Save changes' : 'Add resource'}</button>
-        <button type="button" onClick={onCancel} disabled={saving}>Cancel</button>
+        <Button type="submit" variant="main" disabled={saving}>{editing ? 'Save changes' : 'Add resource'}</Button>
+        <Button type="button" onClick={onCancel} disabled={saving}>Cancel</Button>
       </div>
-    </form>
+    </form></Box>
   );
 }

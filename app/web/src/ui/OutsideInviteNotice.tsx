@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.ts';
 import { OUTSIDE_INVITE_NOTICE, OUTSIDE_NOT_ALLOWED, askableAddress, outsideInviteNotice, type AddressCheck } from '../person.ts';
+import { Notice } from './Notice.tsx';
 
 /**
  * Whether a typed address is outside the organisation (spec 5.2), asked of the server once it looks like an address,
@@ -35,7 +36,7 @@ export function useAddressCheck(projectId: string | undefined, email: string): A
 export function OutsideInviteNotice({ check }: { check: AddressCheck | null }) {
   const which = outsideInviteNotice(check);
   if (which === 'notice') return <p className="sharing-notice" role="status"><strong>{OUTSIDE_INVITE_NOTICE.lead}</strong> {OUTSIDE_INVITE_NOTICE.body}</p>;
-  if (which === 'not_allowed') return <p className="warn" role="status">{OUTSIDE_NOT_ALLOWED}</p>;
+  if (which === 'not_allowed') return <Notice tone="warning">{OUTSIDE_NOT_ALLOWED}</Notice>;
   return null;
 }
 

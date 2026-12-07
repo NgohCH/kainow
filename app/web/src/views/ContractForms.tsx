@@ -5,6 +5,8 @@ import {
   AMOUNT_BOTH, changedFields, contractBody, mergeNamed, noticeProblem, pairProblem, reasonNeeded, reasonProblem, repeatBody, repeatForm, todayText,
   longDay,
 } from '../contracts.ts';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 /** The server's own words on a refusal (400, 403, 409, 404); a plain line for anything else. */
 export const errText = (e: unknown): string => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
@@ -90,10 +92,10 @@ export function InlineForm({ label, submitText, reasonLabel, reasonRequired = tr
           <textarea required={reasonRequired} rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
         </label>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="inline-form">
-        <button className="primary" disabled={busy}>{submitText}</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <Button type="submit" variant="main" disabled={busy}>{submitText}</Button>
+        <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );

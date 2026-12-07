@@ -43,6 +43,9 @@ import { OutsideMark, PersonName } from '../ui/PersonName.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { personLabel } from '../person.ts';
 import { SharingNotice } from '../ui/SharingNotice.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 const names = (people: Person[]) => people.map(personLabel).join(', ') || 'no one';
@@ -88,9 +91,9 @@ export function SummaryRequest({
 
   return (
     <div className="summary-request">
-      <button type="button" ref={opener} aria-expanded={open} onClick={() => setOpen((v) => !v)}>Draft shareable summary</button>
+      <Button type="button" ref={opener} aria-expanded={open} onClick={() => setOpen((v) => !v)}>Draft shareable summary</Button>
       {open && (
-        <form className="panel stack" onSubmit={submit} aria-label="Draft shareable summary" onKeyDown={(e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)}>
+        <Box><form className="stack" onSubmit={submit} aria-label="Draft shareable summary" onKeyDown={(e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)}>
           <p className="hint">
             An AI draft of this {target.kind === 'source' ? 'restricted source' : 'restricted meeting'} that people who cannot read the original could be given. It is not shared until a Project Manager, Owner or Sponsor approves it.
           </p>
@@ -111,13 +114,13 @@ export function SummaryRequest({
           <span id="leave-out-hint" className="hint">
             Phrases or topics the summary must not mention, one per line or separated by commas. {leaveOutCounter(leaveOut)} characters (up to {MAX_LEAVE_OUT.toLocaleString('en')}). Do not paste passwords or keys.
           </span>
-          {problem && <p role="alert" className="error">{problem}</p>}
-          {error && <p role="alert" className="error">{error}</p>}
+          {problem && <Notice tone="error">{problem}</Notice>}
+          {error && <Notice tone="error">{error}</Notice>}
           <span className="actions">
-            <button className="primary" disabled={busy || problem !== null}>{busy ? 'Requesting' : 'Draft the summary'}</button>
-            <button type="button" onClick={() => setOpen(false)}>Cancel</button>
+            <Button type="submit" variant="main" disabled={busy || problem !== null}>{busy ? 'Requesting' : 'Draft the summary'}</Button>
+            <Button type="button" onClick={() => setOpen(false)}>Cancel</Button>
           </span>
-        </form>
+        </form></Box>
       )}
     </div>
   );
@@ -204,8 +207,8 @@ export function SummaryPage({ summaryId }: { summaryId: string }) {
   const body = texts[shownNo];
   const pieces = useMemo(() => (body !== undefined && isNewest ? highlightPieces(body, marks) : null), [body, isNewest, marks]);
 
-  if (gone) return <main className="page narrow"><p className="empty">This summary was not found.</p></main>;
-  if (!view) return <main className="page narrow">{loadError ? <p role="alert" className="error">{loadError}</p> : <p className="loading">Loading</p>}</main>;
+  if (gone) return <main className="page narrow"><Empty>This summary was not found.</Empty></main>;
+  if (!view) return <main className="page narrow">{loadError ? <Notice tone="error">{loadError}</Notice> : <p className="loading">Loading</p>}</main>;
 
   if (view.view === 'shared') {
     return (
@@ -313,8 +316,8 @@ export function SummaryPage({ summaryId }: { summaryId: string }) {
       <Box title="About this summary" meaning={approvedNow ? 'ok' : 'review'}>
       <p>{approvedNow ? <StatusLabel meaning="ok" word="Approved for sharing" /> : <StatusLabel meaning="review" word={v.approved ? "Newest version not approved" : "Not yet approved"} />}</p>
       <p className="meta">
-        <span className="badge badge-pending">{FROM_RESTRICTED_LABEL}</span>{' '}
-        {v.reviewLabel && <span className="badge badge-pending">{v.reviewLabel}</span>}{' '}
+        <StatusLabel meaning="review" word={FROM_RESTRICTED_LABEL} />{' '}
+        {v.reviewLabel && <StatusLabel meaning="review" word={v.reviewLabel} />}{' '}
         {v.original.kind === 'meeting' ? 'Meeting' : 'Source'}: <a href={originalHref}>{v.original.title}</a> · requested by <PersonName person={v.requestedBy} /> · {formatWhen(v.createdAt)}
       </p>
       <p className="meta">
@@ -325,11 +328,11 @@ export function SummaryPage({ summaryId }: { summaryId: string }) {
       <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{info}</div>
       {active && <p className="meta" role="status">{v.status === 'queued' ? 'Waiting to start' : 'Being drafted'}</p>}
       <QuarantineNote text={v.quarantineLabel} />
-      {v.notice && <p className="warn" role="alert">{v.notice}</p>}
+      {v.notice && <Notice tone="warning">{v.notice}</Notice>}
       {v.reviewLabel && (
-        <p className="warn" role="note">
+        <Notice tone="warning" live={false}>
           <strong>{v.reviewLabel}.</strong> {v.reviewReason ?? ''}
-        </p>
+        </Notice>
       )}
       {v.approved && (
         <p className="meta">
@@ -338,7 +341,7 @@ export function SummaryPage({ summaryId }: { summaryId: string }) {
         </p>
       )}
       </Box>
-      {(error ?? loadError) && <p role="alert" className="error">{error ?? loadError}</p>}
+      {(error ?? loadError) && <Notice tone="error">{error ?? loadError}</Notice>}
 
       {v.versions.length > 0 && (
         <>
@@ -380,10 +383,10 @@ export function SummaryPage({ summaryId }: { summaryId: string }) {
           </div>
         </>
       )}
-      {v.versions.length === 0 && !active && !v.notice && <p className="empty">This summary has no version yet.</p>}
+      {v.versions.length === 0 && !active && !v.notice && <Empty>This summary has no version yet.</Empty>}
 
       {cur && (
-        <section aria-labelledby="marks-heading" className="box">
+        <Box labelledBy="marks-heading">
           <h2 id="marks-heading" className="box-title" tabIndex={-1} ref={marksHeading}>Marked phrases and names</h2>
           <p className="meta" role="status">{markProgress(marks)} In version {cur.no}.</p>
           <p className="hint">Each mark must be removed by editing the summary, or ticked Intended (you mean it to stay). Highlights in the text match this list.</p>
@@ -399,9 +402,9 @@ export function SummaryPage({ summaryId }: { summaryId: string }) {
                   {!m.intended && v.canMarkIntended && (
                     <>
                       {' '}
-                      <button type="button" disabled={busy || !isNewest} onClick={(e) => void act(() => markIntended(v.id, m.id, cur.no), `${markKindText(m.kind)} ticked Intended`, e.currentTarget)}>
+                      <Button type="button" disabled={busy || !isNewest} onClick={(e) => void act(() => markIntended(v.id, m.id, cur.no), `${markKindText(m.kind)} ticked Intended`, e.currentTarget)}>
                         Intended<span className="visually-hidden">: keep {m.phrase} in the summary</span>
-                      </button>
+                      </Button>
                     </>
                   )}
                 </li>
@@ -409,33 +412,33 @@ export function SummaryPage({ summaryId }: { summaryId: string }) {
             </ul>
           )}
           {!isNewest && marks.length > 0 && <p className="meta">Marks can only be ticked on the newest version.</p>}
-        </section>
+        </Box>
       )}
 
       {!editing && !approving && !reviewing && (
         <div className="actions">
-          {v.canEdit && <button type="button" ref={editButton} disabled={!isNewest} aria-describedby={isNewest ? undefined : 'newest-why'} onClick={startEdit}>Edit</button>}
+          {v.canEdit && <Button type="button" ref={editButton} disabled={!isNewest} aria-describedby={isNewest ? undefined : 'newest-why'} onClick={startEdit}>Edit</Button>}
           {v.canAskApproval && cur && (
-            <button type="button" disabled={busy || !isNewest} aria-describedby={isNewest ? undefined : 'newest-why'} onClick={(e) => void act(() => askSummaryApproval(v.id, cur.no), 'Approval was asked for: the Project Manager, Owner and Sponsors were told', e.currentTarget)}>
+            <Button type="button" disabled={busy || !isNewest} aria-describedby={isNewest ? undefined : 'newest-why'} onClick={(e) => void act(() => askSummaryApproval(v.id, cur.no), 'Approval was asked for: the Project Manager, Owner and Sponsors were told', e.currentTarget)}>
               {cur.approvalRequested ? 'Ask for approval again' : 'Ask for approval'}
-            </button>
+            </Button>
           )}
           {v.approval && (
-            <button
+            <Button
               type="button"
               ref={approveButton}
-              className="primary"
+              variant="main"
               disabled={busy || !isNewest || !v.canApprove || !resolved}
               aria-describedby="approve-why"
               onClick={() => setApproving(true)}
             >
               Approve for sharing
-            </button>
+            </Button>
           )}
           {v.canReview && (
             <>
-              <button type="button" disabled={busy} onClick={() => setReviewing('confirm')}>Confirm</button>
-              <button type="button" disabled={busy} onClick={() => setReviewing('withdraw')}>Withdraw</button>
+              <Button type="button" disabled={busy} onClick={() => setReviewing('confirm')}>Confirm</Button>
+              <Button variant="danger" type="button" disabled={busy} onClick={() => setReviewing('withdraw')}>Withdraw</Button>
             </>
           )}
         </div>
@@ -456,7 +459,7 @@ export function SummaryPage({ summaryId }: { summaryId: string }) {
       )}
 
       {approving && v.approval && (
-        <div className="panel stack" role="alertdialog" aria-labelledby="approve-title" aria-describedby="approve-lines" onKeyDown={(e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setApproving(false); focusLater(approveButton); } }}>
+        <Box as="div" className="stack" role="alertdialog" labelledBy="approve-title" aria-describedby="approve-lines" onKeyDown={(e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setApproving(false); focusLater(approveButton); } }}>
           <p id="approve-title"><strong>Approve this summary for sharing?</strong></p>
           <div id="approve-lines">
             {approvalLines(v.approval).map((l, i) => <p key={i}>{l}</p>)}
@@ -485,11 +488,11 @@ export function SummaryPage({ summaryId }: { summaryId: string }) {
               focusLater(heading);
             }}
           />
-        </div>
+        </Box>
       )}
 
       {reviewing && (
-        <div className="panel">
+        <Box>
           <ReasonForm
             legend={reviewing === 'confirm' ? 'Confirm this summary' : 'Withdraw this summary'}
             submitLabel={reviewing === 'confirm' ? 'Confirm' : 'Withdraw'}
@@ -503,15 +506,15 @@ export function SummaryPage({ summaryId }: { summaryId: string }) {
               focusLater(heading);
             }}
           />
-        </div>
+        </Box>
       )}
 
       {editing && (
-        <form className="panel stack" onSubmit={(e) => { e.preventDefault(); void save(); }} aria-label="Edit this summary">
+        <Box><form className="stack" onSubmit={(e) => { e.preventDefault(); void save(); }} aria-label="Edit this summary">
           {stale && (
-            <p className="warn">
+            <Notice tone="warning" live={false}>
               The current version (version {cur?.no}) is now shown above. Your text is kept below, now based on that version: look it over, then save again.
-            </p>
+            </Notice>
           )}
           <label>
             Summary text, based on version {base}
@@ -519,11 +522,11 @@ export function SummaryPage({ summaryId }: { summaryId: string }) {
           </label>
           <span className="hint">{text.length.toLocaleString('en')} / {MAX_BODY.toLocaleString('en')} characters. Removing a marked phrase resolves its mark. Saving makes a new version marked as edited by you.</span>
           <div className="actions">
-            <button className="primary" disabled={busy || text.trim() === ''} aria-describedby={text.trim() === '' ? 'summary-save-why' : undefined}>Save as a new version</button>
-            <button type="button" onClick={() => { setEditing(false); setStale(false); setError(null); focusLater(editButton); }}>Cancel</button>
+            <Button type="submit" variant="main" disabled={busy || text.trim() === ''} aria-describedby={text.trim() === '' ? 'summary-save-why' : undefined}>Save as a new version</Button>
+            <Button type="button" onClick={() => { setEditing(false); setStale(false); setError(null); focusLater(editButton); }}>Cancel</Button>
             {text.trim() === '' && <span id="summary-save-why" className="hint">Write the summary text first.</span>}
           </div>
-        </form>
+        </form></Box>
       )}
     </main>
   );

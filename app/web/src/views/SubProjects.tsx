@@ -14,6 +14,9 @@ import {
 import { ContractStep, useContractStep } from './ContractStep.tsx';
 import { ExportControls } from './ProjectOutputs.tsx';
 import { useOutputPolicy } from './ProjectOutputSettings.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button, ButtonLink } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown, fallback = 'That did not work. Try again.') => (e instanceof ApiError ? e.message : fallback);
 
@@ -56,9 +59,9 @@ export function Pager({ projectId, tab, state, page, pages, label }: { projectId
   const at = (n: number) => gridAddress(projectId, tab, { ...state, page: n });
   return (
     <nav className="actions" aria-label={label}>
-      {page > 1 ? <a className="button secondary" href={at(page - 1)}>Previous page</a> : <span className="meta">First page</span>}
+      {page > 1 ? <ButtonLink href={at(page - 1)}>Previous page</ButtonLink> : <span className="meta">First page</span>}
       <span aria-current="page">Page {page} of {pages}</span>
-      {page < pages ? <a className="button secondary" href={at(page + 1)}>Next page</a> : <span className="meta">Last page</span>}
+      {page < pages ? <ButtonLink href={at(page + 1)}>Next page</ButtonLink> : <span className="meta">Last page</span>}
     </nav>
   );
 }
@@ -115,9 +118,9 @@ export function SubProjects({ project }: { project: Project }) {
         <div className="work-details">
           {s.vacancy ? <StatusLabel meaning="attention" word={leadText(s)} /> : <span>{leadText(s)}</span>}
           {withLead && isPm && leading !== s.id && (
-            <button type="button" className="link-button" onClick={() => setLeading(s.id)}>
+            <Button type="button" variant="quiet" size="small" onClick={() => setLeading(s.id)}>
               {s.vacancy ? 'Mark a lead' : 'Change lead'}<span className="visually-hidden"> of {s.name}</span>
-            </button>
+            </Button>
           )}
           {leading === s.id && (
             <LeadForm
@@ -147,9 +150,9 @@ export function SubProjects({ project }: { project: Project }) {
       <div className="row">
         <h2 id="subprojects-heading">Sub-projects</h2>
         {mayCreate && (
-          <button className="primary" aria-expanded={creating} onClick={() => setCreating((c) => !c)}>
+          <Button variant="main" aria-expanded={creating} onClick={() => setCreating((c) => !c)}>
             {creating ? 'Close' : 'New sub-project'}
-          </button>
+          </Button>
         )}
       </div>
       <p className="meta">
@@ -167,7 +170,7 @@ export function SubProjects({ project }: { project: Project }) {
         />
       )}
       {notice && <p role="status" className="meta">{notice}</p>}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <SortControls projectId={project.id} tab="sub-projects" state={state} />
       <DataTable
         caption={view ? `Open sub-projects, page ${view.page} of ${view.pages}` : 'Open sub-projects'}
@@ -217,7 +220,7 @@ function NewSubProject({ parentId, onCreated }: { parentId: string; onCreated: (
     }
   }
   return (
-    <section className="panel" aria-label="New sub-project">
+    <Box label="New sub-project">
       <form className="stack" onSubmit={submit}>
         <label>
           Name
@@ -230,13 +233,13 @@ function NewSubProject({ parentId, onCreated }: { parentId: string; onCreated: (
           <span className="hint">Left empty, it takes the parent&apos;s purpose.</span>
         </label>
         <ContractStep step={contract} />
-        {error && <p role="alert" className="error">{error}</p>}
-        <button className="primary" disabled={busy}>Create sub-project</button>
+        {error && <Notice tone="error">{error}</Notice>}
+        <Button type="submit" variant="main" disabled={busy}>Create sub-project</Button>
         <p className="meta">
           It starts as a Draft with this project&apos;s Owner, Sponsor, Project Manager and Deputies, its stages, holidays and settings, and every shared item once it is Planned.
         </p>
       </form>
-    </section>
+    </Box>
   );
 }
 
@@ -278,10 +281,10 @@ function LeadForm({ parentId, sub, onDone, onCancel }: { parentId: string; sub: 
           </select>
         </label>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="decision">
-        {deputies && deputies.length > 0 && <button className="primary">Save lead</button>}
-        <button type="button" onClick={onCancel}>Cancel</button>
+        {deputies && deputies.length > 0 && <Button type="submit" variant="main">Save lead</Button>}
+        <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );

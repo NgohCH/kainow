@@ -6,6 +6,7 @@ import { ganttLayout, type GanttRow } from '../ui/ganttLayout.ts';
 import { MILESTONE_PREFIX } from '../milestones.ts';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { forecastLine } from './Gantt.tsx';
+import { Button } from '../ui/Button.tsx';
 
 type Line = GanttRow & { stage: string; task: ScheduleRow };
 
@@ -27,7 +28,7 @@ export function ScheduleList({ reply, openId, onOpen }: { reply: ScheduleReply; 
       cell: (l) => (
         <span className={l.depth > 0 ? 'schedule-sub' : undefined}>
           {l.depth > 0 && <span aria-hidden="true">↳ </span>}
-          <button type="button" className="link-button" data-schedule-task={l.id} aria-expanded={openId === l.id} onClick={() => onOpen(l.id)}>{l.title}</button>
+          <Button type="button" variant="quiet" size="small" data-schedule-task={l.id} aria-expanded={openId === l.id} onClick={() => onOpen(l.id)}>{l.title}</Button>
           {l.depth > 0 && <span className="visually-hidden"> (subtask)</span>}
           {l.milestone && <span className="meta"> {MILESTONE_PREFIX}</span>}
         </span>

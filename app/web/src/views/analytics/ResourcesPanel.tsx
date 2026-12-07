@@ -6,6 +6,8 @@ import { plural } from '../../format.ts';
 import { AI_SEPARATE_TITLE, sharePercent } from '../../resourceScreens.ts';
 import { DataTable, type Column } from '../../ui/DataTable.tsx';
 import { Bars } from '../Bars.tsx';
+import { Button } from '../../ui/Button.tsx';
+import { Empty } from '../../ui/Empty.tsx';
 
 const LINE_COLUMNS: Array<[keyof ResourceLineRow, string]> = [
   ['needed', 'Needed'],
@@ -46,9 +48,9 @@ function FinanceGroupView({ g, mode, onMode }: { g: FinanceGroup; mode: ChartMod
     <section aria-labelledby={`fin-${g.currency}`}>
       <div className="row">
         <h4 id={`fin-${g.currency}`}>{g.currency}</h4>
-        <button type="button" className="quiet" aria-label={`${next === 'table' ? 'Show as table' : 'Show as chart'}: finance in ${g.currency}`} onClick={() => onMode(next)}>
+        <Button type="button" variant="quiet" aria-label={`${next === 'table' ? 'Show as table' : 'Show as chart'}: finance in ${g.currency}`} onClick={() => onMode(next)}>
           {next === 'table' ? 'Show as table' : 'Show as chart'}
-        </button>
+        </Button>
       </div>
       <ul className="plain">
         <li>Projects tracking: {g.projectsTracking}</li>
@@ -109,7 +111,7 @@ export function ResourcesView({ data, csv, modes, onMode }: { data: ResourcesPan
       <section aria-labelledby="res-shared">
         <h3 id="res-shared">Shared items in overlap</h3>
         {data.sharedItems.length === 0 ? (
-          <p className="empty">No catalogue item is recorded by more than one project in overlapping periods.</p>
+          <Empty>No catalogue item is recorded by more than one project in overlapping periods.</Empty>
         ) : (
           <DataTable
             caption="Catalogue items recorded by more than one project in overlapping periods"
@@ -131,7 +133,7 @@ export function ResourcesView({ data, csv, modes, onMode }: { data: ResourcesPan
       <section aria-labelledby="res-finance">
         <h3 id="res-finance">Finance, by currency</h3>
         {data.finance.length === 0 ? (
-          <p className="empty">No project in scope is tracking finance.</p>
+          <Empty>No project in scope is tracking finance.</Empty>
         ) : (
           data.finance.map((g) => (
             <FinanceGroupView key={g.currency} g={g} mode={modes[`resources.finance.${g.currency}`] ?? 'chart'} onMode={(m) => onMode(`resources.finance.${g.currency}`, m)} />

@@ -3,6 +3,9 @@ import { ApiError } from '../api.ts';
 import { AiSettingsLink } from './AiLink.tsx';
 import { FeedbackButton } from './Feedback.tsx';
 import { analyseNow, analyseSelected, analysisBlocked, analysisBox, analysisStatus, type AnalysisStatusView } from '../discussion.ts';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 /**
  * The status box of a thread: where analysis stands, the settings sentence, the last failure, and the buttons that ask for
@@ -65,7 +68,7 @@ export function AnalysisStatus({
 
   const lines = status ? analysisBox(status) : [];
   return (
-    <section className="panel analysis" aria-label="Analysis">
+    <Box className="analysis" label="Analysis">
       {!status && <p className="meta">Loading the analysis status</p>}
       {lines.map((l, i) => (
         <p key={i} className={i === 0 ? 'analysis-line' : 'meta'}>{l}</p>
@@ -73,26 +76,26 @@ export function AnalysisStatus({
       <AiSettingsLink projectId={projectId} show={!!status && analysisBlocked(status)} />
       {canRequest && (
         <div className="actions">
-          <button disabled={busy} onClick={() => request(() => analyseNow(threadId), 'Analysis requested.')}>Analyse now</button>
-          <button
+          <Button disabled={busy} onClick={() => request(() => analyseNow(threadId), 'Analysis requested.')}>Analyse now</Button>
+          <Button
             disabled={busy || selected.length === 0 || selected.length > 50}
             onClick={() => request(() => analyseSelected(threadId, selected), 'Analysis of the selected messages requested.')}
           >
             Analyse selected messages{selected.length > 0 ? ` (${selected.length})` : ''}
-          </button>
+          </Button>
           {confirmRepeat && (
-            <button disabled={busy} onClick={() => request(() => analyseNow(threadId, true), 'Analysis requested.')}>
+            <Button disabled={busy} onClick={() => request(() => analyseNow(threadId, true), 'Analysis requested.')}>
               Analyse again anyway
-            </button>
+            </Button>
           )}
         </div>
       )}
-      {canRequest && selected.length > 50 && <p className="error" role="alert">Choose at most 50 messages.</p>}
+      {canRequest && selected.length > 50 && <Notice tone="error">Choose at most 50 messages.</Notice>}
       {status?.lastRunId && (
         <FeedbackButton projectId={projectId} targetKind="analysis_run" targetId={status.lastRunId} label="Report a problem with this analysis" />
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {notice && <p role="status" className="meta">{notice}</p>}
-    </section>
+    </Box>
   );
 }

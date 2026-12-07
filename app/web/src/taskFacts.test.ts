@@ -10,9 +10,8 @@ const base = {
   blockedReason: null, awaitingMembership: false, invitation: null, dueAfterParent: false, mayAct: [], source: null,
   changeWaiting: false, parentCancelled: false, deadlineReviewRequired: false, follows: null, followedBy: null, reviewFlags: [],
 } as unknown as TaskView;
-const TODAY = '2026-12-07';
-const terms = (t: TaskView, extra = {}) => taskFacts(t, TODAY, extra).map((f) => f.term);
-const value = (t: TaskView, term: string, extra = {}) => taskFacts(t, TODAY, extra).find((f) => f.term === term)?.value;
+const terms = (t: TaskView, extra = {}) => taskFacts(t, extra).map((f) => f.term);
+const value = (t: TaskView, term: string, extra = {}) => taskFacts(t, extra).find((f) => f.term === term)?.value;
 
 test('a task due tomorrow with no start shows Due in words and no Planned start', () => {
   assert.equal(value(base, 'Due'), dayLabel('2026-12-08'));

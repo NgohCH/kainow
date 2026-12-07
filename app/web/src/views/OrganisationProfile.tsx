@@ -8,6 +8,9 @@ import { PageHeader } from '../ui/PageHeader.tsx';
 import { SettingsPage } from '../ui/SettingsPage.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { CUSTODIAN_HELP, type RecoveryCustodian as Custodian, custodianError } from '../custodian.ts';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -15,10 +18,10 @@ const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did n
 function Wrap({ bare, id, title, children }: { bare: boolean; id: string; title: string; children: ReactNode }) {
   if (bare) return <div>{children}</div>;
   return (
-    <section className="box" aria-labelledby={id}>
+    <Box labelledBy={id}>
       <h2 id={id} className="box-title">{title}</h2>
       {children}
-    </section>
+    </Box>
   );
 }
 
@@ -59,10 +62,10 @@ export function OrganisationName({ current, onSaved, bare = false }: { current: 
         <label>
           Name <input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} placeholder="Example Organisation" />
         </label>
-        <button className="primary">Save name</button>
+        <Button type="submit" variant="main">Save name</Button>
       </form>
       {saved && <p role="status" className="meta">Name saved.</p>}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
     </Wrap>
   );
 }
@@ -127,14 +130,14 @@ export function LogoUploads({ profile, onChanged, bare = false }: { profile: Pro
               <input type="file" accept="image/png,image/jpeg" onChange={(e) => void upload(shape, e.target.files?.[0])} />
             </label>
             {logo && (
-              <button className="link-button" onClick={() => void remove(shape)}>
+              <Button variant="danger" size="small" onClick={() => void remove(shape)}>
                 Remove the {label.toLowerCase()}
-              </button>
+              </Button>
             )}
           </div>
         );
       })}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
     </Wrap>
   );
 }
@@ -199,10 +202,10 @@ export function RecoveryCustodian({ bare = false, onSaved }: { bare?: boolean; o
         <label>
           How to reach them <input required maxLength={200} value={contact} onChange={(e) => setContact(e.target.value)} />
         </label>
-        <button className="primary" disabled={busy || !current}>Save custodian</button>
+        <Button type="submit" variant="main" disabled={busy || !current}>Save custodian</Button>
       </form>
       {saved && <p role="status" className="meta">Recovery custodian saved.</p>}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
     </Wrap>
   );
 }
@@ -250,7 +253,7 @@ export function OrganisationColour({ current, onSaved }: { current: string | nul
           <input value={text} maxLength={7} placeholder="#b0182e" onChange={(e) => setText(e.target.value)} aria-invalid={shown ? true : undefined} aria-describedby={shown ? 'colour-problem' : undefined} />
         </label>
       </div>
-      {shown && <p id="colour-problem" role="alert" className="error">{shown}</p>}
+      {shown && <p id="colour-problem" role="alert" className="field-error">{shown}</p>}
       {derived && derived.ok && (
         <div className="colour-preview" role="img" aria-label="Preview of the scheme this colour makes">
           <span className="colour-swatch" style={{ background: derived.scheme.menu, color: derived.scheme.menuInk }}>Menu</span>
@@ -263,8 +266,8 @@ export function OrganisationColour({ current, onSaved }: { current: string | nul
         <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
       <div className="actions">
-        <button className="primary" disabled={busy || typed === '' || !!problem}>Save colour</button>
-        <button type="button" disabled={busy || current === null} onClick={() => void send(null)}>Clear colour</button>
+        <Button type="submit" variant="main" disabled={busy || typed === '' || !!problem}>Save colour</Button>
+        <Button type="button" disabled={busy || current === null} onClick={() => void send(null)}>Clear colour</Button>
       </div>
     </form>
   );
@@ -294,7 +297,7 @@ export function OrganisationScreen({ onBrandingChanged, meId }: { onBrandingChan
     return (
       <main className="page">
         <PageHeader crumbs={[{ text: 'Settings', href: '#/settings' }]} title="Organisation" />
-        {error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>}
+        {error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>}
       </main>
     );
   }

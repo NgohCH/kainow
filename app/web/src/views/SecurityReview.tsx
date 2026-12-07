@@ -42,6 +42,7 @@ import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Meaning } from '../ui/meanings.ts';
 import { rowActionTitle } from '../ui/rowForm.ts';
 import { useRowForm } from '../ui/useRowForm.ts';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -128,7 +129,7 @@ function CaseLine({ c }: { c: SecurityCase }) {
         Reported by {c.reporter ?? 'Kainow'}, {formatWhen(c.reportedAt)} · {CASE_STATE_TEXT[c.state] ?? c.state}
         {c.closedAt ? `, closed ${formatWhen(c.closedAt)}` : ''}
       </span>
-      {c.waitingForKey && <span className="warn">{c.label ?? WAITING_FOR_KEY_LABEL}</span>}
+      {c.waitingForKey && <StatusLabel meaning="attention" word={c.label ?? WAITING_FOR_KEY_LABEL} />}
       {copies !== null && <p>{copies}</p>}
       {c.changedSinceCleaning.length > 0 && (
         <ul className="plain">
@@ -206,13 +207,13 @@ function RevealOriginal({ c, item }: { c: SecurityCase; item: { kind: ItemKind; 
   return (
     <div>
       {!shown && (
-        <button type="button" ref={button} aria-expanded={asking} aria-label={`Reveal original of ${what} in ${c.project}`} onClick={() => (asking ? hide() : setAsking(true))}>
+        <Button type="button" ref={button} aria-expanded={asking} aria-label={`Reveal original of ${what} in ${c.project}`} onClick={() => (asking ? hide() : setAsking(true))}>
           Reveal original{(c.items?.length ?? 0) > 1 ? ` (${what})` : ''}
-        </button>
+        </Button>
       )}
       {asking && !shown && (
-        <form
-          className="panel stack delete-dialog"
+        <Box className="delete-dialog"><form
+          className="stack"
           role="dialog"
           aria-modal="false"
           aria-labelledby={`${uid}-t`}
@@ -229,18 +230,18 @@ function RevealOriginal({ c, item }: { c: SecurityCase; item: { kind: ItemKind; 
           <label className="check">
             <input ref={tick} type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} /> {REVEAL_CONFIRMATION}
           </label>
-          {error && <p role="alert" className="error">{error}</p>}
+          {error && <Notice tone="error">{error}</Notice>}
           <div className="decision">
-            <button className="primary" disabled={!ticked || busy} aria-disabled={!ticked || busy} aria-describedby={ticked ? undefined : `${uid}-why`}>Show the original</button>
-            <button type="button" onClick={hide}>Cancel</button>
+            <Button type="submit" variant="main" disabled={!ticked || busy} aria-disabled={!ticked || busy} aria-describedby={ticked ? undefined : `${uid}-why`}>Show the original</Button>
+            <Button type="button" onClick={hide}>Cancel</Button>
             {!ticked && <span id={`${uid}-why`} className="hint">Tick the box above first.</span>}
           </div>
-        </form>
+        </form></Box>
       )}
       {shown && (
-        <section className="panel stack" aria-labelledby={`${uid}-r`}>
+        <Box className="stack" labelledBy={`${uid}-r`}>
           <h4 id={`${uid}-r`} tabIndex={-1} ref={heading}>Original — {what} in {c.project}</h4>
-          <p className="warn" role="note">{shown.notice}</p>
+          <Notice tone="warning" live={false}>{shown.notice}</Notice>
           {lines.length === 0 && <p className="meta">No original text is stored for this item.</p>}
           {lines.map((l, i) => (
             <div key={i}>
@@ -260,9 +261,9 @@ function RevealOriginal({ c, item }: { c: SecurityCase; item: { kind: ItemKind; 
             </div>
           ))}
           <div className="decision">
-            <button type="button" onClick={hide}>Hide the original</button>
+            <Button type="button" onClick={hide}>Hide the original</Button>
           </div>
-        </section>
+        </Box>
       )}
     </div>
   );
@@ -332,9 +333,9 @@ function RequestForm({ cases, onSent }: { cases: SecurityCase[]; onSent: () => v
       <textarea id={`${uid}-p`} rows={2} value={purpose} onChange={(e) => setPurpose(e.target.value)} />
       <label htmlFor={`${uid}-d`}>Hours of access</label>
       <input id={`${uid}-d`} type="number" min={1} step={1} value={hours} onChange={(e) => setHours(e.target.value)} />
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {sent && <p role="status" className="meta">Asked. The Administrators have been told; you will be told when it is decided.</p>}
-      <div className="decision"><button className="primary" disabled={busy} aria-disabled={busy}>Send the request</button></div>
+      <div className="decision"><Button type="submit" variant="main" disabled={busy} aria-disabled={busy}>Send the request</Button></div>
     </form>
   );
 }
@@ -369,7 +370,7 @@ const caseColumns: Column<SecurityCase>[] = [
     cell: (c) => (
       <>
         <strong>{caseName(c)}</strong>
-        {c.waitingForKey && <span className="warn"> {c.label ?? WAITING_FOR_KEY_LABEL}</span>}
+        {c.waitingForKey && <>{' '}<StatusLabel meaning="attention" word={c.label ?? WAITING_FOR_KEY_LABEL} /></>}
       </>
     ),
   },
@@ -415,7 +416,7 @@ export function SecurityReviewPage() {
         title="Security review"
         intro="For designated security reviewers. Originals open only under a current grant naming the case, and every opening is recorded."
       />
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {notice && <p role="status" className="meta">{notice}</p>}
       {cases && grants && (
         <div className="stat-grid">
@@ -495,13 +496,13 @@ export function SecurityReviewPage() {
 export function ProtectedKeyWarning({ status }: { status: ProtectedKeyStatus | undefined }) {
   if (!status || !status.warning) return null;
   return (
-    <section className="panel" aria-labelledby="key-warning-heading">
+    <Box labelledBy="key-warning-heading">
       <h2 id="key-warning-heading">{status.warning}</h2>
       {protectedKeyLines(status).map((l) => (
-        <p key={l} className="warn" role="status">{l}</p>
+        <Notice key={l} tone="warning">{l}</Notice>
       ))}
       <p className="meta">Put the key file back at the configured path; waiting cases are cleaned in the order they were reported.</p>
-    </section>
+    </Box>
   );
 }
 
@@ -538,7 +539,7 @@ export function ReviewersCurrent({ reviewers, error }: { reviewers: Reviewer[] |
   return (
     <>
       <p className="meta">A security reviewer can ask to open quarantined originals; another Administrator must approve each request. Nobody can designate themselves.</p>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {reviewers && reviewers.length === 0 && <p className="meta">No one is designated.</p>}
       {reviewers && reviewers.length > 0 && (
         <ul className="list">
@@ -650,7 +651,7 @@ const adminCaseColumns: Column<SecurityCase>[] = [
     cell: (c) => (
       <>
         <strong>{caseName(c)}</strong>
-        {c.waitingForKey && <span className="warn"> {c.label ?? WAITING_FOR_KEY_LABEL}</span>}
+        {c.waitingForKey && <>{' '}<StatusLabel meaning="attention" word={c.label ?? WAITING_FOR_KEY_LABEL} /></>}
         <CaseDetails c={c} />
       </>
     ),
@@ -679,7 +680,7 @@ export function QuarantineCasesSection() {
   return (
     <Box title="Quarantine cases">
       <p className="meta">Cases are shown by reference only: no item text, and never the secret.</p>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {cases && (
         <DataTable caption="Quarantine cases" captionHidden columns={adminCaseColumns} rows={cases} rowKey={(c) => c.caseId} empty="No cases have been reported." initialSort={{ key: 'reported', dir: 'desc' }} />
       )}
@@ -705,7 +706,7 @@ function ExtendForm({ g, onClose, onDone }: { g: Grant; onClose: () => void; onD
     >
       <label htmlFor={`${id}-h`}>Hours from now</label>
       <input id={`${id}-h`} type="number" min={1} step={1} value={hours} onChange={(e) => setHours(e.target.value)} />
-      <p className="meta">Extend this access (a fresh approval), counted from now.</p>
+      <p className="meta">Extend this access (a fresh approval).</p>
       <p className="meta">Another Administrator must approve an extension.</p>
     </ReasonDialog>
   );
@@ -811,7 +812,7 @@ export function GrantRequestsSection({ meId }: { meId: string }) {
   };
   return (
     <Box title="Quarantined-original grant requests">
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {grants && (
         <DataTable caption="Quarantined-original grant requests" captionHidden columns={columns} rows={grants} rowKey={(g) => g.id} rowId={(g) => `item-${g.id}`} empty="No one has asked." initialSort={{ key: 'when', dir: 'desc' }} />
       )}

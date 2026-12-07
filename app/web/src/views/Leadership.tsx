@@ -16,6 +16,10 @@ import { markOfField } from '../person.ts';
 import type { ProjectStatus } from '../projects.ts';
 import { filterChip, leadershipFilter, parseRoute } from '../route.ts';
 import { FilterChip } from '../ui/FilterChip.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const isProjectStatus = (s: string | undefined): s is ProjectStatus => !!s && s in STATUS_LABEL;
 
@@ -133,7 +137,7 @@ function Card({ c, keys, open, onToggle }: { c: LeadershipCard; keys: string[]; 
   const statusShown = keys.includes('status') && isProjectStatus(c.status);
   const body = keys.filter((k) => !HEADER_KEYS.includes(k) && !(k === 'status' && statusShown));
   return (
-    <li className={`box leadership-card${flags.length > 0 ? ' edge-left m-attention' : ''}`}>
+    <Box as="li" className="leadership-card" meaning={flags.length > 0 ? 'attention' : undefined}>
       <h3>
         <button type="button" className="disclosure" aria-expanded={open} aria-controls={open ? panel : undefined} onClick={onToggle}>
           {c.name ?? 'Project'}
@@ -152,7 +156,7 @@ function Card({ c, keys, open, onToggle }: { c: LeadershipCard; keys: string[]; 
           {c.link && <p><a href={`#/projects/${c.id}`}>Open the project</a></p>}
         </div>
       )}
-    </li>
+    </Box>
   );
 }
 
@@ -224,9 +228,9 @@ export function Leadership({ hash = '#/leadership', prefs, ready, failed, onChan
         intro="A leadership grant shows these summary fields only. It does not give access to a project's content."
         action={data ? <span className="meta">{updatedLabel(data.computedAt)}</span> : undefined}
       />
-      {error && <p role="alert" className="error">{error}</p>}
-      {saveError && <p role="alert" className="error">{saveError}</p>}
-      {failed && !ready && <p role="alert" className="error">Your saved display choices could not be loaded, so the default fields are shown and they cannot be changed until they load.</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {saveError && <Notice tone="error">{saveError}</Notice>}
+      {failed && !ready && <Notice tone="error">Your saved display choices could not be loaded, so the default fields are shown and they cannot be changed until they load.</Notice>}
 
       {data && (
         <div className="stat-grid">
@@ -238,7 +242,7 @@ export function Leadership({ hash = '#/leadership', prefs, ready, failed, onChan
       )}
 
       <FilterChip chip={byOverdue ? filterChip('projects with the most overdue tasks first', '#/leadership') : null} />
-      <form className="box stack" aria-label="Filters" onSubmit={(e) => e.preventDefault()}>
+      <Box><form className="stack" aria-label="Filters" onSubmit={(e) => e.preventDefault()}>
         <fieldset>
           <legend>Status</legend>
           {ALL_STATUSES.map((s) => (
@@ -260,17 +264,17 @@ export function Leadership({ hash = '#/leadership', prefs, ready, failed, onChan
           <input type="checkbox" checked={includeArchived} onChange={(e) => setIncludeArchived(e.target.checked)} />
           Include archived
         </label>
-      </form>
+      </form></Box>
 
       <div className="inline-form">
-        <button type="button" className="quiet" disabled={ids.length === 0} onClick={() => setAll(true)}>Expand all</button>
-        <button type="button" className="quiet" disabled={ids.length === 0} onClick={() => setAll(false)}>Collapse all</button>
-        <button type="button" className="quiet" aria-expanded={fieldsOpen} onClick={() => setFieldsOpen((o) => !o)}>Choose fields</button>
+        <Button type="button" variant="quiet" disabled={ids.length === 0} onClick={() => setAll(true)}>Expand all</Button>
+        <Button type="button" variant="quiet" disabled={ids.length === 0} onClick={() => setAll(false)}>Collapse all</Button>
+        <Button type="button" variant="quiet" aria-expanded={fieldsOpen} onClick={() => setFieldsOpen((o) => !o)}>Choose fields</Button>
       </div>
       {fieldsOpen && <Customise prefs={prefs} ready={ready} failed={failed} onChange={onChange} onClose={() => setFieldsOpen(false)} show={['leadership']} hasGrant />}
 
       {!data && !error && <p className="loading">Loading</p>}
-      {data && cards.length === 0 && <p className="empty">No projects in your leadership scope match these filters.</p>}
+      {data && cards.length === 0 && <Empty>No projects in your leadership scope match these filters.</Empty>}
       <ul className="plain leadership-cards">
         {cards.map((c) => (
           <Card key={c.id} c={c} keys={keys.filter((k) => k in c)} open={isOpen(c.id)} onToggle={() => choose({ [c.id]: !isOpen(c.id) })} />

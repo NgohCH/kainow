@@ -5,6 +5,7 @@ import type { Person } from './AuthoriseForm.tsx';
 import { TaskFacts, TaskMain } from './TaskDetailParts.tsx';
 import { TaskLabels } from './Work.tsx';
 import { useTaskDetail } from './useTaskDetail.ts';
+import { Notice } from '../ui/Notice.tsx';
 
 /** One task in full, inside its project with the Work tab open: what it is, what it came from, and the same actions as its row in Work. */
 export function TaskPage({
@@ -19,8 +20,8 @@ export function TaskPage({
 
   const messages = (
     <>
-      {error && <p role="alert" className="error">{error}</p>}
-      {loadError && <p role="alert" className="error">{loadError}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {loadError && <Notice tone="error">{loadError}</Notice>}
       {notice && <p role="status" className="meta" ref={message} tabIndex={-1}>{notice}</p>}
     </>
   );
@@ -29,7 +30,7 @@ export function TaskPage({
       <>
         {messages}
         {/* Once the person has deleted or reported it themselves, the message above already says why it is gone. */}
-        {refused !== null ? notice === null && <p role="alert" className="error">{refused}</p> : !loadError && <p className="loading">Loading</p>}
+        {refused !== null ? notice === null && <Notice tone="error">{refused}</Notice> : !loadError && <p className="loading">Loading</p>}
       </>
     );
   }

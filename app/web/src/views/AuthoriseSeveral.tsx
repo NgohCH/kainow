@@ -14,6 +14,9 @@ import { useLeaveGuard } from '../ui/useLeaveGuard.ts';
 import { Assignee, type Person } from './AuthoriseForm.tsx';
 import { CopiedFromLabel } from './CopiedFromLabel.tsx';
 import { QuarantineNote } from './ReportSecret.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 export interface SeveralProposal extends ManyProposal {
   description: string | null;
@@ -42,7 +45,7 @@ const Item = memo(function Item({ projectId, proposal: p, draft, people, error, 
         {p.due ? ` · by when: ${p.due}` : ''}
         {draft.terms.subtasks.length > 0 ? ` · ${draft.terms.subtasks.length} ${draft.terms.subtasks.length === 1 ? 'subtask' : 'subtasks'}` : ''}
       </span>
-      {error && <p className="error">Not authorised: {error}</p>}
+      {error && <Notice tone="error" live={false}>Not authorised: {error}</Notice>}
       {draft.on && (
         <>
           {p.description && <p className="task-description">{p.description}</p>}
@@ -73,7 +76,7 @@ const Item = memo(function Item({ projectId, proposal: p, draft, people, error, 
               )}
             </fieldset>
           ))}
-          {showNeeds && needs && <p className="error">{needs}</p>}
+          {showNeeds && needs && <Notice tone="error" live={false}>{needs}</Notice>}
         </>
       )}
     </li>
@@ -148,7 +151,7 @@ export function AuthoriseSeveral({ projectId, proposals, people, onDone, onClose
   const failures = new Map(results.flatMap(({ result }) => (result.ok ? [] : [[result.proposalId, result.error] as const])));
   const ok = results.filter((r) => r.result.ok).length;
   return (
-    <section className="box" aria-labelledby="several-heading">
+    <Box labelledBy="several-heading">
       <h3 id="several-heading" className="box-title">Authorise several actions</h3>
       <p className="meta">Each ticked action needs its own assignee and due date. Each is authorised on its own: one that fails does not undo the others. Where the project needs more than one approval, they wait for the others first.</p>
       {results.length > 0 && (
@@ -169,8 +172,8 @@ export function AuthoriseSeveral({ projectId, proposals, people, onDone, onClose
       ) : (
         <>
           <div className="dup-tools">
-            <button type="button" onClick={() => chooseAll(true)}>{proposals.length > MAX_AT_ONCE ? `Select the first ${MAX_AT_ONCE}` : 'Select all'}</button>
-            <button type="button" onClick={() => chooseAll(false)}>Select none</button>
+            <Button type="button" onClick={() => chooseAll(true)}>{proposals.length > MAX_AT_ONCE ? `Select the first ${MAX_AT_ONCE}` : 'Select all'}</Button>
+            <Button type="button" onClick={() => chooseAll(false)}>Select none</Button>
             <span role="status">{chosen.length} of {proposals.length} chosen</span>
           </div>
           <ul className="plain">
@@ -180,16 +183,16 @@ export function AuthoriseSeveral({ projectId, proposals, people, onDone, onClose
           </ul>
         </>
       )}
-      {error && <p role="alert" className="error">{error} What you typed is kept.</p>}
-      {tried && waiting.length > 0 && <p role="alert" className="error">{waiting.length} of the chosen actions still {waiting.length === 1 ? 'needs' : 'need'} an assignee or a due date.</p>}
-      {chosen.length > MAX_AT_ONCE && <p className="error">At most {MAX_AT_ONCE} can be authorised at once. Take out {chosen.length - MAX_AT_ONCE}.</p>}
+      {error && <Notice tone="error">{error} What you typed is kept.</Notice>}
+      {tried && waiting.length > 0 && <Notice tone="error">{waiting.length} of the chosen actions still {waiting.length === 1 ? 'needs' : 'need'} an assignee or a due date.</Notice>}
+      {chosen.length > MAX_AT_ONCE && <Notice tone="error" live={false}>At most {MAX_AT_ONCE} can be authorised at once. Take out {chosen.length - MAX_AT_ONCE}.</Notice>}
       <div className="decision">
-        <button type="button" className="primary" disabled={busy || chosen.length === 0 || chosen.length > MAX_AT_ONCE} onClick={() => void submit()}>
+        <Button type="button" variant="main" disabled={busy || chosen.length === 0 || chosen.length > MAX_AT_ONCE} onClick={() => void submit()}>
           {busy ? 'Working' : `Authorise ${chosen.length} ${chosen.length === 1 ? 'action' : 'actions'}`}
-        </button>
-        <button type="button" onClick={onClose}>Close</button>
+        </Button>
+        <Button type="button" onClick={onClose}>Close</Button>
       </div>
-    </section>
+    </Box>
   );
 }
 
@@ -302,17 +305,17 @@ export function AuthoriseBatch({ projectId, batchId, rows: given, lineOf, people
     },
   ];
   return (
-    <section className="box" aria-labelledby="review-import-heading">
+    <Box labelledBy="review-import-heading">
       <h3 id="review-import-heading" className="box-title">Review import</h3>
       <p className="meta">Every task below is authorised together, with the terms shown. Tick Leave out for a task to keep it waiting. A task that starts after a task left out waits too. Where the project needs more than one approval, the tasks wait for the others first.</p>
       {rows.length > 0 && (
         <DataTable caption="Tasks waiting in this import" columns={columns} rows={tableRows} rowKey={(r) => r.key} empty="No tasks are waiting in this import." />
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="decision">
-        <button type="button" className="primary" disabled={busy || count === 0} onClick={() => void submit()}>{busy ? 'Working' : authoriseLabel(count)}</button>
-        <button type="button" onClick={onClose}>Close</button>
+        <Button type="button" variant="main" disabled={busy || count === 0} onClick={() => void submit()}>{busy ? 'Working' : authoriseLabel(count)}</Button>
+        <Button type="button" onClick={onClose}>Close</Button>
       </div>
-    </section>
+    </Box>
   );
 }

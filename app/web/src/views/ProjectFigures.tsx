@@ -20,6 +20,8 @@ import { Chart } from '../ui/Chart.tsx';
 import type { ChartValue } from '../ui/homeValues.ts';
 import { Bars } from './Bars.tsx';
 import { PersonList } from '../ui/PersonName.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusLabel } from '../ui/StatusLabel.tsx';
 
 const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
 const SEVERITY_LABEL: Record<string, string> = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' };
@@ -98,7 +100,7 @@ export function RisksAndDecisions({ state }: { state: DashboardState }) {
 export function ProjectFigures({ projectId, canReadWork, state }: { projectId: string; canReadWork: boolean; state: DashboardState }) {
   const { d, error, hidden } = state;
   if (hidden) return null;
-  if (error) return <p role="alert" className="error">{error}</p>;
+  if (error) return <Notice tone="error">{error}</Notice>;
   if (!d) return <p className="loading">Loading figures</p>;
   const m = d.measures;
   const c = m.completion;
@@ -149,9 +151,9 @@ export function ProjectFigures({ projectId, canReadWork, state }: { projectId: s
           </dl>
           {(m.flags.missingRole || m.flags.noIndependentEscalation || m.flags.deadlineReview) && (
             <ul className="plain">
-              {m.flags.missingRole && <li className="warn">A required role is vacant</li>}
-              {m.flags.noIndependentEscalation && <li className="warn">No independent escalation recipient</li>}
-              {m.flags.deadlineReview && <li className="warn">Deadline review required</li>}
+              {m.flags.missingRole && <li><StatusLabel meaning="attention" word="A required role is vacant" /></li>}
+              {m.flags.noIndependentEscalation && <li><StatusLabel meaning="attention" word="No independent escalation recipient" /></li>}
+              {m.flags.deadlineReview && <li><StatusLabel meaning="attention" word="Deadline review required" /></li>}
             </ul>
           )}
         </Box>
@@ -182,7 +184,7 @@ export function ProjectFigures({ projectId, canReadWork, state }: { projectId: s
           <p>
             <a href={`#/projects/${projectId}/resources`}>{resourceCountsLine(d.resources.byStatus)}</a>
           </p>
-          {d.resources.neededByPassed > 0 && <p className="warn">Resources past needed-by date: {d.resources.neededByPassed}</p>}
+          {d.resources.neededByPassed > 0 && <Notice tone="warning" live={false}>Resources past needed-by date: {d.resources.neededByPassed}</Notice>}
           {d.resources.overlapping > 0 && <p className="meta">{plural(d.resources.overlapping, 'line')} also recorded by other projects in the same period. Usage records, not bookings.</p>}
         </Box>
 

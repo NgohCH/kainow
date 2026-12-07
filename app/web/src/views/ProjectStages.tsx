@@ -4,6 +4,8 @@ import { formatWhen } from '../format.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { TEMPLATE_LIMITS, type ProjectStage, type StageChange, renameProblems, stageChangeText, validateTemplateDraft } from '../ui/stages.ts';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const HISTORY_COLUMNS: Column<StageChange>[] = [
   { key: 'at', header: 'When (UTC+8)', cell: (c) => formatWhen(c.at) },
@@ -101,7 +103,7 @@ export function StagesEditor({ project, reload }: { project: Project; reload: ()
           <input id="stages-reason" maxLength={TEMPLATE_LIMITS.reasonChars} value={reason} onChange={(e) => setReason(e.target.value)} />
         </label>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {notice && <p role="status" className="meta">{notice}</p>}
       <ol className="stage-editor">
         {stages.map((s, i) => {
@@ -118,11 +120,11 @@ export function StagesEditor({ project, reload }: { project: Project; reload: ()
               </div>
               {editable && (
                 <div className="row">
-                  <button type="button" data-stage-action={`${s.id}:up`} disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label={`Move ${s.name} up`}>Move up</button>
-                  <button type="button" data-stage-action={`${s.id}:down`} disabled={busy || i === stages.length - 1} onClick={() => move(i, 1)} aria-label={`Move ${s.name} down`}>Move down</button>
-                  <button type="button" data-stage-action={`${s.id}:rename`} disabled={busy} aria-expanded={renaming === s.id} onClick={() => setRenaming(renaming === s.id ? null : s.id)} aria-label={`Rename ${s.name}`}>Rename</button>
+                  <Button type="button" data-stage-action={`${s.id}:up`} disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label={`Move ${s.name} up`}>Move up</Button>
+                  <Button type="button" data-stage-action={`${s.id}:down`} disabled={busy || i === stages.length - 1} onClick={() => move(i, 1)} aria-label={`Move ${s.name} down`}>Move down</Button>
+                  <Button type="button" data-stage-action={`${s.id}:rename`} disabled={busy} aria-expanded={renaming === s.id} onClick={() => setRenaming(renaming === s.id ? null : s.id)} aria-label={`Rename ${s.name}`}>Rename</Button>
                   {s.status === 'active' ? (
-                    <button
+                    <Button variant="danger"
                       type="button"
                       data-stage-action={`${s.id}:retire`}
                       disabled={busy || isCurrent}
@@ -131,11 +133,11 @@ export function StagesEditor({ project, reload }: { project: Project; reload: ()
                       aria-label={`Retire ${s.name}`}
                     >
                       Retire
-                    </button>
+                    </Button>
                   ) : (
-                    <button type="button" data-stage-action={`${s.id}:restore`} disabled={busy} onClick={() => change(`stages/${s.id}/restore`, {}, `${s.name} brought back.`, `${s.id}:retire`)} aria-label={`Bring back ${s.name}`}>
+                    <Button type="button" data-stage-action={`${s.id}:restore`} disabled={busy} onClick={() => change(`stages/${s.id}/restore`, {}, `${s.name} brought back.`, `${s.id}:retire`)} aria-label={`Bring back ${s.name}`}>
                       Bring back
-                    </button>
+                    </Button>
                   )}
                 </div>
               )}
@@ -194,10 +196,10 @@ function RenameStage({ stage, stages, busy, change, close }: { stage: ProjectSta
         />
       </label>
       <p className="meta">The new name shows everywhere in this project. The change history keeps the old one, and the template is not changed.</p>
-      {problems.length > 0 && <p id={`rename-problems-${stage.id}`} role="alert" className="error">{problems.join(' ')}</p>}
+      {problems.length > 0 && <p id={`rename-problems-${stage.id}`} role="alert" className="field-error">{problems.join(' ')}</p>}
       <div className="decision">
-        <button className="primary" disabled={busy}>Save name</button>
-        <button type="button" onClick={cancel}>Cancel</button>
+        <Button type="submit" variant="main" disabled={busy}>Save name</Button>
+        <Button type="button" onClick={cancel}>Cancel</Button>
       </div>
     </form>
   );
@@ -255,12 +257,14 @@ function AddStage({ stages, busy, change }: { stages: ProjectStage[]; busy: bool
         </select>
       </label>
       {problems.length > 0 && (
-        <ul role="alert" className="error">
-          {problems.map((p) => <li key={p}>{p}</li>)}
-        </ul>
+        <Notice tone="error">
+          <ul className="plain">
+            {problems.map((p) => <li key={p}>{p}</li>)}
+          </ul>
+        </Notice>
       )}
       <div className="row">
-        <button className="primary" disabled={busy}>Add stage</button>
+        <Button type="submit" variant="main" disabled={busy}>Add stage</Button>
       </div>
     </form>
   );

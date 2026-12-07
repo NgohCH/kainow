@@ -11,6 +11,9 @@ import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { ProjectRole, ProjectStatus } from '../projects.ts';
 import { OutputPage, type ProjectPeople } from './OutputPage.tsx';
 import { useOutputPolicy, useReportTypes, useReturnFocus } from './ProjectOutputSettings.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -63,15 +66,15 @@ export function ExportControls({ projectId, kind, filters = {}, policy, onSaved 
 
   return (
     <div className="actions">
-      <button type="button" onClick={() => void download()} disabled={downloading}>
+      <Button type="button" onClick={() => void download()} disabled={downloading}>
         Export CSV<span className="visually-hidden"> of the {name}</span>
-      </button>
+      </Button>
       {controls.includes('save') && (
-        <button type="button" aria-expanded={saving} onClick={() => { if (!saving) remember(); setSaving((v) => !v); }}>
+        <Button type="button" aria-expanded={saving} onClick={() => { if (!saving) remember(); setSaving((v) => !v); }}>
           Save as output<span className="visually-hidden">: the {name} export</span>
-        </button>
+        </Button>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {saving && (
         <SaveExportForm
           projectId={projectId}
@@ -123,7 +126,7 @@ function SaveExportForm({ projectId, kind, filters, mayChooseExisting, onDone, o
     }
   }
   return (
-    <form className="box stack change-form" onSubmit={submit} aria-label={`Save the ${EXPORT_NAME[kind]} export as an output`}>
+    <Box className="change-form"><form className="stack" onSubmit={submit} aria-label={`Save the ${EXPORT_NAME[kind]} export as an output`}>
       {mayChooseExisting && (
         <label>
           Save as
@@ -153,12 +156,12 @@ function SaveExportForm({ projectId, kind, filters, mayChooseExisting, onDone, o
         </>
       )}
       <p className="hint">The CSV is saved as it is now, with the filters on this screen. It is readable by everyone in the project.</p>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="actions">
-        <button className="primary" disabled={busy}>Save as output</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <Button type="submit" variant="main" disabled={busy}>Save as output</Button>
+        <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
-    </form>
+    </form></Box>
   );
 }
 
@@ -199,7 +202,7 @@ function SubmitForm({ projectId, policy, onDone, onCancel }: { projectId: string
     }
   }
   return (
-    <form className="box stack change-form" onSubmit={submit} aria-labelledby={`${uid}-h`}>
+    <Box className="change-form"><form className="stack" onSubmit={submit} aria-labelledby={`${uid}-h`}>
       <h3 id={`${uid}-h`} className="form-box-title">Submit an output</h3>
       <p className="meta">It waits for the Project Manager or a Deputy to register it. Submitting does not file or approve it.</p>
       <p className="hint">To submit a draft report, open it under Drafts and choose "Submit as output".</p>
@@ -234,12 +237,12 @@ function SubmitForm({ projectId, policy, onDone, onCancel }: { projectId: string
           <span className="hint">Kainow keeps the document where it is and does not manage its sharing. It must be in an approved storage location.</span>
         </label>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="actions">
-        <button className="primary" disabled={busy}>Submit</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <Button type="submit" variant="main" disabled={busy}>Submit</Button>
+        <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
-    </form>
+    </form></Box>
   );
 }
 
@@ -336,10 +339,10 @@ function OutputRegister({ projectId, roles, isParent }: { projectId: string; rol
   ];
 
   return (
-    <section aria-labelledby="outputs-heading" className="box">
+    <Box labelledBy="outputs-heading">
       <div className="settings-box-head">
         <h2 id="outputs-heading" className="box-title">Outputs</h2>
-        {policy?.maySubmit && !submitting && <button type="button" ref={submitButton} className="primary" onClick={() => setSubmitting(true)}>Submit an output</button>}
+        {policy?.maySubmit && !submitting && <Button type="button" ref={submitButton} variant="main" onClick={() => setSubmitting(true)}>Submit an output</Button>}
       </div>
       {outputs && (
         <>
@@ -356,7 +359,7 @@ function OutputRegister({ projectId, roles, isParent }: { projectId: string; rol
         </>
       )}
       {notice && <p role="status" className="meta">{notice}</p>}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {submitting && policy && (
         <SubmitForm
           projectId={projectId}
@@ -427,7 +430,7 @@ function OutputRegister({ projectId, roles, isParent }: { projectId: string; rol
       )}
       <DataTable caption="Outputs register" columns={columns} rows={shown} rowKey={(o) => o.id} loading={!outputs && !error} empty="No outputs match." />
       {manages && <DeletedOutputs projectId={projectId} onRestored={(m) => { setNotice(m); load(); }} />}
-    </section>
+    </Box>
   );
 }
 
@@ -454,7 +457,7 @@ function DeletedOutputs({ projectId, onRestored }: { projectId: string; onRestor
       wide: true,
       cell: (d) => (
         <>
-            {open !== d.id && <button type="button" className="link-button" onClick={() => { remember(); setOpen(d.id); setReason(''); setError(null); }}>Restore<span className="visually-hidden"> {d.title}</span></button>}
+            {open !== d.id && <Button type="button" variant="quiet" size="small" onClick={() => { remember(); setOpen(d.id); setReason(''); setError(null); }}>Restore<span className="visually-hidden"> {d.title}</span></Button>}
             {open === d.id && (
               <form
                 className="inline-form stack change-form"
@@ -475,9 +478,9 @@ function DeletedOutputs({ projectId, onRestored }: { projectId: string; onRestor
                 <label>
                   Reason <input required autoFocus value={reason} onChange={(e) => setReason(e.target.value)} />
                 </label>
-                <button className="primary">Restore</button>
-                <button type="button" onClick={() => setOpen(null)}>Cancel</button>
-                {error && <span role="alert" className="error">{error}</span>}
+                <Button type="submit" variant="main">Restore</Button>
+                <Button type="button" onClick={() => setOpen(null)}>Cancel</Button>
+                {error && <span role="alert" className="field-error">{error}</span>}
               </form>
             )}
         </>
@@ -485,11 +488,11 @@ function DeletedOutputs({ projectId, onRestored }: { projectId: string; onRestor
     },
   ];
   return (
-    <section aria-labelledby="deleted-outputs-heading" className="box">
+    <Box labelledBy="deleted-outputs-heading">
       <h3 id="deleted-outputs-heading" className="box-title" tabIndex={-1} ref={heading}>Deleted outputs</h3>
       <p className="hint">Deleting never removed a file from storage. Restoring puts the entry back in the register.</p>
       <DataTable caption="Deleted register entries" columns={columns} rows={rows} rowKey={(d) => d.id} empty="None." />
-    </section>
+    </Box>
   );
 }
 
@@ -533,12 +536,12 @@ export function SubmitDraftAsOutput({ projectId, draftVersionId, versionNo, titl
           Submitted as the output <a href={`#/projects/${projectId}/outputs/${done.id}`}>{done.title}</a>. It waits for the Project Manager or a Deputy to register it.
         </p>
       )}
-      {!open && <button type="button" ref={opener} onClick={() => { setOpen(true); setDone(null); }}>Submit as output<span className="visually-hidden"> (version {versionNo})</span></button>}
+      {!open && <Button type="button" ref={opener} onClick={() => { setOpen(true); setDone(null); }}>Submit as output<span className="visually-hidden"> (version {versionNo})</span></Button>}
       {open && (
-        <form className="box stack change-form" aria-labelledby={`${uid}-h`} onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
+        <Box className="change-form"><form className="stack" aria-labelledby={`${uid}-h`} onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
           <h3 id={`${uid}-h`} className="form-box-title">Submit version {versionNo} as an output</h3>
           {formats.length === 0 ? (
-            <p className="warn">This project makes no Markdown, DOCX or PDF outputs. A PM, Owner or Sponsor can change this in Project settings › Outputs.</p>
+            <Notice tone="warning" live={false}>This project makes no Markdown, DOCX or PDF outputs. A PM, Owner or Sponsor can change this in Project settings › Outputs.</Notice>
           ) : (
             <fieldset>
               <legend>Format</legend>
@@ -556,12 +559,12 @@ export function SubmitDraftAsOutput({ projectId, draftVersionId, versionNo, titl
             </select>
           </label>
           <p className="hint">The file is made from this exact version. Who may read it follows the material the draft was built from.</p>
-          {error && <p role="alert" className="error">{error}</p>}
+          {error && <Notice tone="error">{error}</Notice>}
           <div className="actions">
-            <button className="primary" disabled={busy || formats.length === 0}>Submit</button>
-            <button type="button" onClick={() => setOpen(false)}>Cancel</button>
+            <Button type="submit" variant="main" disabled={busy || formats.length === 0}>Submit</Button>
+            <Button type="button" onClick={() => setOpen(false)}>Cancel</Button>
           </div>
-        </form>
+        </form></Box>
       )}
     </div>
   );

@@ -17,6 +17,9 @@ import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { PersonList, PersonName } from '../ui/PersonName.tsx';
 import { personSpokenName } from '../person.ts';
 import { SharingNotice } from '../ui/SharingNotice.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 /** The project's current people and departments, for contributors and audiences. */
 export interface ProjectPeople {
@@ -110,8 +113,8 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
   );
 
   const back = <p><a href={`#/projects/${projectId}/outputs`}>All outputs</a></p>;
-  if (gone) return <section aria-label="Output" className="box">{back}<p role="status">{gone}</p></section>;
-  if (!output) return error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>;
+  if (gone) return <Box label="Output">{back}<p role="status">{gone}</p></Box>;
+  if (!output) return error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>;
 
   const base = `/projects/${projectId}/outputs/${outputId}`;
   const approvals = requests.filter((r) => r.kind === 'approve_output' && r.status === 'pending' && r.output?.id === outputId);
@@ -141,7 +144,7 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
             {fileAccess(f.state).open ? checkLabel(f.checkStatus, f.lastCheckedAt, v.status) : '—'}
             {f.recovery && <span className="hint">{f.recovery}</span>}
             {f.registering && <span className="hint">{f.registering}</span>}
-            {f.registerFailed && <span className="warn inline">{f.registerFailed}</span>}
+            {f.registerFailed && <StatusLabel meaning="attention" word={f.registerFailed} />}
           </span>
         );
       },
@@ -166,7 +169,7 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
   return (
     <section aria-labelledby="output-heading">
       {back}
-      <div className="box">
+      <Box as="div">
       <div className="settings-box-head">
         <h2 id="output-heading" className="box-title" tabIndex={-1} ref={heading}>{output.title}</h2>
         <span className="label-stack">
@@ -194,18 +197,18 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
         )}
       </dl>
       {notice && <p role="status" className="meta">{notice}</p>}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
 
       <div className="actions">
-        {output.may.register && <button type="button" className="primary" onClick={() => openMode('register')}>Register</button>}
-        {output.may.decline && <button type="button" onClick={() => openMode('decline')}>Decline</button>}
-        {output.may.register && <button type="button" onClick={() => openMode('accept')}>Add to an existing output</button>}
-        {output.may.update && output.status === 'registered' && <button type="button" onClick={() => openMode('edit')}>Edit details</button>}
-        {output.may.addVersion && <button type="button" onClick={() => openMode('version')}>Add a new version</button>}
-        {output.may.review && <button type="button" onClick={() => openMode('review-clear')}>Clear the access review</button>}
-        {output.may.review && <button type="button" onClick={() => openMode('review-withdraw')}>Withdraw for the access review</button>}
-        {manages && live && !output.may.review && <button type="button" onClick={() => openMode('withdraw')}>Withdraw</button>}
-        {manages && <button type="button" onClick={() => openMode('delete')}>Delete</button>}
+        {output.may.register && <Button type="button" variant="main" onClick={() => openMode('register')}>Register</Button>}
+        {output.may.decline && <Button type="button" onClick={() => openMode('decline')}>Decline</Button>}
+        {output.may.register && <Button type="button" onClick={() => openMode('accept')}>Add to an existing output</Button>}
+        {output.may.update && output.status === 'registered' && <Button type="button" onClick={() => openMode('edit')}>Edit details</Button>}
+        {output.may.addVersion && <Button type="button" onClick={() => openMode('version')}>Add a new version</Button>}
+        {output.may.review && <Button type="button" onClick={() => openMode('review-clear')}>Clear the access review</Button>}
+        {output.may.review && <Button variant="danger" type="button" onClick={() => openMode('review-withdraw')}>Withdraw for the access review</Button>}
+        {manages && live && !output.may.review && <Button variant="danger" type="button" onClick={() => openMode('withdraw')}>Withdraw</Button>}
+        {manages && <Button variant="danger" type="button" onClick={() => openMode('delete')}>Delete</Button>}
         <ReportSecret projectId={projectId} kind="output" id={outputId} label={`output “${output.title}”`} onReported={() => void load()} />
       </div>
 
@@ -220,23 +223,23 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
       {mode === 'review-withdraw' && <ReasonForm title="Withdraw the output" button="Withdraw" hint="Withdrawn is final. Its files stay in storage, shared with nobody." onCancel={() => setMode(null)} onSubmit={(reason) => act(() => api.post(`${base}/review/withdraw`, { reason }), 'Withdrawn.')} />}
       {mode === 'version' && <AddVersionForm base={base} onCancel={() => setMode(null)} act={act} />}
       {mode === 'accept' && <AcceptIntoForm projectId={projectId} outputId={outputId} onCancel={() => setMode(null)} act={act} />}
-      </div>
+      </Box>
 
-      <section aria-labelledby="output-versions" className="box">
+      <Box labelledBy="output-versions">
         <h3 id="output-versions" className="box-title">Versions</h3>
         <DataTable caption={`Versions of ${output.title}`} columns={versionColumns} rows={output.versions} rowKey={(v) => String(v.no)} empty="No versions." />
-      </section>
+      </Box>
 
       {approvals.length > 0 && (
-        <section aria-labelledby="output-approvals" className="box">
+        <Box labelledBy="output-approvals">
           <h3 id="output-approvals" className="box-title" tabIndex={-1}>Waiting for approval</h3>
           {approvals.map((r) => (
             <ChangeRequestPanel key={`${r.id}:${r.version}`} request={r} projectId={projectId} onChanged={(m) => { setNotice(m); void load(); }} />
           ))}
-        </section>
+        </Box>
       )}
 
-      <section aria-labelledby="output-contributors" className="box">
+      <Box labelledBy="output-contributors">
       <h3 id="output-contributors" className="box-title">Contributors</h3>
       {output.contributors.people.length === 0 && output.contributors.departments.length === 0 ? (
         <p className="meta">Only the author (<PersonName person={output.author} />).</p>
@@ -246,11 +249,11 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
           {output.contributors.departments.map((d) => <li key={d.id}>{d.name} (department)</li>)}
         </ul>
       )}
-      </section>
+      </Box>
 
       <AudienceSection projectId={projectId} output={output} base={base} people={people} act={act} sharingDone={sharingDone} />
 
-      <section aria-labelledby="output-history" className="box">
+      <Box labelledBy="output-history">
       <h3 id="output-history" className="box-title">History</h3>
       <ol className="plain">
         {output.history.map((h, i) => (
@@ -261,7 +264,7 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
           </li>
         ))}
       </ol>
-      </section>
+      </Box>
     </section>
   );
 }
@@ -279,9 +282,9 @@ function VersionFiling({ v, base, manages, act }: { v: OutputVersion; base: stri
       {f.path && <span className="hint path">{f.path}</span>}
       {f.sharing && <span className="hint">{f.sharing}</span>}
       {manages && mayFile(v) && (
-        <button type="button" className="link-button" onClick={() => void act(() => api.post(`${base}/versions/${v.no}/file`), 'Filing was requested. The register shows when it is filed.')}>
+        <Button type="button" variant="quiet" size="small" onClick={() => void act(() => api.post(`${base}/versions/${v.no}/file`), 'Filing was requested. The register shows when it is filed.')}>
           {f.state === 'failed' ? 'Try again' : 'File it'}<span className="visually-hidden"> (version {v.no})</span>
-        </button>
+        </Button>
       )}
     </span>
   );
@@ -325,7 +328,7 @@ function VersionActions({ v, base, manages, mayRequestApproval, approvalPending,
     <div className="work-details">
       <div>
         {approvalPending ? (
-          <button type="button" className="link-button" onClick={() => { const h = document.getElementById('output-approvals'); h?.scrollIntoView(); h?.focus(); }}>Approval requested — waiting</button>
+          <Button type="button" variant="quiet" size="small" onClick={() => { const h = document.getElementById('output-approvals'); h?.scrollIntoView(); h?.focus(); }}>Approval requested — waiting</Button>
         ) : v.approvalRequestId ? (
           <>
             {v.status === 'approved' ? 'Approved' : 'Was approved'} — request <span title={v.approvalRequestId}>{shortRef(v.approvalRequestId)}</span>
@@ -334,32 +337,32 @@ function VersionActions({ v, base, manages, mayRequestApproval, approvalPending,
           '—'
         )}
         {mayRequestApproval && mayAskApproval(v) && mode !== 'approval' && (
-          <button type="button" className="link-button" onClick={() => { remember(); setMode('approval'); }}>Ask for approval<span className="visually-hidden"> of version {v.no}</span></button>
+          <Button type="button" variant="quiet" size="small" onClick={() => { remember(); setMode('approval'); }}>Ask for approval<span className="visually-hidden"> of version {v.no}</span></Button>
         )}
         {mode === 'approval' && (
-          <div className="box stack change-form" role="group" aria-label={`Ask for approval of version ${v.no}`}>
+          <Box as="div" className="stack change-form" role="group" label={`Ask for approval of version ${v.no}`}>
             <p>An Owner or Sponsor approves this exact version under the project's approval policy.</p>
-            <p className="warn" role="note">{APPROVAL_NOTICE}</p>
+            <Notice tone="warning" live={false}>{APPROVAL_NOTICE}</Notice>
             <div className="actions">
-              <button type="button" className="primary" autoFocus onClick={() => void act(() => api.post(`${path}/approval`), 'Approval was requested.').then((ok) => ok && setMode(null))}>Ask for approval</button>
-              <button type="button" onClick={() => setMode(null)}>Cancel</button>
+              <Button type="button" variant="main" autoFocus onClick={() => void act(() => api.post(`${path}/approval`), 'Approval was requested.').then((ok) => ok && setMode(null))}>Ask for approval</Button>
+              <Button type="button" onClick={() => setMode(null)}>Cancel</Button>
             </div>
-          </div>
+          </Box>
         )}
       </div>
       <div>
         <div className="actions">
-          {hasFile && <button type="button" onClick={() => void open()} disabled={opening}>Open<span className="visually-hidden"> version {v.no}</span></button>}
+          {hasFile && <Button type="button" onClick={() => void open()} disabled={opening}>Open<span className="visually-hidden"> version {v.no}</span></Button>}
           {access.download && <a href={api.url(`${path}/download`)} download>Download a copy<span className="visually-hidden"> of version {v.no}</span></a>}
         </div>
-        {refusal && <p className="warn" role="alert">{refusal.label}</p>}
+        {refusal && <Notice tone="warning">{refusal.label}</Notice>}
         {actions.includes('register_changed') && (
-          <button type="button" className="link-button" onClick={() => void act(() => api.post(`${path}/register-changed`), 'Kainow is registering the changed file as a new version.')}>
+          <Button type="button" variant="quiet" size="small" onClick={() => void act(() => api.post(`${path}/register-changed`), 'Kainow is registering the changed file as a new version.')}>
             {FILE_ACTION_LABEL.register_changed}
-          </button>
+          </Button>
         )}
         {actions.includes('relink') && mode !== 'relink' && (
-          <button type="button" className="link-button" onClick={() => { remember(); setMode('relink'); }}>{FILE_ACTION_LABEL.relink}</button>
+          <Button type="button" variant="quiet" size="small" onClick={() => { remember(); setMode('relink'); }}>{FILE_ACTION_LABEL.relink}</Button>
         )}
         {actions.includes('add_version') && <span className="hint">Or add a new version from a fresh upload.</span>}
         {mode === 'relink' && (
@@ -376,8 +379,8 @@ function VersionActions({ v, base, manages, mayRequestApproval, approvalPending,
               <input type="url" maxLength={2048} value={url} onChange={(e) => setUrl(e.target.value)} />
             </label>
             <div className="actions">
-              <button className="primary">Relink</button>
-              <button type="button" onClick={() => setMode(null)}>Cancel</button>
+              <Button type="submit" variant="main">Relink</Button>
+              <Button type="button" onClick={() => setMode(null)}>Cancel</Button>
             </div>
           </form>
         )}
@@ -391,8 +394,8 @@ function ReasonForm({ title, button, hint, onSubmit, onCancel }: { title: string
   const [reason, setReason] = useState('');
   const uid = useId();
   return (
-    <form
-      className="box stack change-form"
+    <Box className="change-form"><form
+      className="stack"
       aria-labelledby={`${uid}-t`}
       onKeyDown={(e) => e.key === 'Escape' && onCancel()}
       onSubmit={(e) => {
@@ -406,10 +409,10 @@ function ReasonForm({ title, button, hint, onSubmit, onCancel }: { title: string
         Reason <input required autoFocus value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
       <div className="actions">
-        <button className="primary">{button}</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <Button type="submit" variant="main">{button}</Button>
+        <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
-    </form>
+    </form></Box>
   );
 }
 
@@ -453,8 +456,8 @@ function RegisterForm({ projectId, output, people, edit, onSubmit, onCancel }: {
   ];
   const chosenPeople = Object.keys(personDepts);
   return (
-    <form
-      className="box stack change-form"
+    <Box className="change-form"><form
+      className="stack"
       aria-labelledby={`${uid}-h`}
       onKeyDown={(e) => e.key === 'Escape' && onCancel()}
       onSubmit={(e) => {
@@ -552,10 +555,10 @@ function RegisterForm({ projectId, output, people, edit, onSubmit, onCancel }: {
         </label>
       )}
       <div className="actions">
-        <button className="primary">{edit ? 'Save' : 'Register'}</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <Button type="submit" variant="main">{edit ? 'Save' : 'Register'}</Button>
+        <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
-    </form>
+    </form></Box>
   );
 }
 
@@ -566,8 +569,8 @@ function AddVersionForm({ base, act, onCancel }: { base: string; act: Act; onCan
   const [file, setFile] = useState<File | null>(null);
   const [url, setUrl] = useState('');
   return (
-    <form
-      className="box stack change-form"
+    <Box className="change-form"><form
+      className="stack"
       aria-labelledby={`${uid}-h`}
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
@@ -593,10 +596,10 @@ function AddVersionForm({ base, act, onCancel }: { base: string; act: Act; onCan
         <label>Link <input type="url" required maxLength={2000} value={url} onChange={(e) => setUrl(e.target.value)} /></label>
       )}
       <div className="actions">
-        <button className="primary">Add version</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <Button type="submit" variant="main">Add version</Button>
+        <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
-    </form>
+    </form></Box>
   );
 }
 
@@ -608,8 +611,8 @@ function AcceptIntoForm({ projectId, outputId, act, onCancel }: { projectId: str
     api.get<{ outputs: OutputSummary[] }>(`/projects/${projectId}/outputs?status=registered`).then((r) => setTargets(r.outputs.filter((o) => o.id !== outputId)), () => setTargets([]));
   }, [projectId, outputId]);
   return (
-    <form
-      className="box stack change-form"
+    <Box className="change-form"><form
+      className="stack"
       aria-label="Add this submission to an existing output"
       onSubmit={(e) => {
         e.preventDefault();
@@ -629,10 +632,10 @@ function AcceptIntoForm({ projectId, outputId, act, onCancel }: { projectId: str
       </label>
       {targets.length === 0 && <p className="meta">There is no registered output to add it to.</p>}
       <div className="actions">
-        <button className="primary" disabled={!target}>Add as a new version</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <Button type="submit" variant="main" disabled={!target}>Add as a new version</Button>
+        <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
-    </form>
+    </form></Box>
   );
 }
 
@@ -660,7 +663,7 @@ function AudienceSection({ projectId, output, base, people, act, sharingDone }: 
   let content: ReactNode = null;
   if (editing) {
     content = (
-      <form className="box stack change-form" aria-labelledby={`${uid}-h`} onSubmit={previewChange} onKeyDown={(e) => e.key === 'Escape' && setEditing(false)}>
+      <Box className="change-form"><form className="stack" aria-labelledby={`${uid}-h`} onSubmit={previewChange} onKeyDown={(e) => e.key === 'Escape' && setEditing(false)}>
         <h4 id={`${uid}-h`}>Change who may read it</h4>
         <fieldset>
           <legend>Readers</legend>
@@ -679,23 +682,23 @@ function AudienceSection({ projectId, output, base, people, act, sharingDone }: 
         )}
         {mode === 'project' && <SharingNotice projectId={projectId} />}
         <label>Reason <input required value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-        {preview && <p role="status" className="warn">{preview}</p>}
-        {error && <p role="alert" className="error">{error}</p>}
+        {preview && <Notice tone="warning">{preview}</Notice>}
+        {error && <Notice tone="error">{error}</Notice>}
         <div className="actions">
           {!preview ? (
-            <button className="primary">Check who gains or loses access</button>
+            <Button type="submit" variant="main">Check who gains or loses access</Button>
           ) : (
-            <button type="button" className="primary" onClick={() => void act(() => api.put(`${base}/audience`, body()), 'Who may read it was changed. Sharing in SharePoint follows.').then((ok) => ok && setEditing(false))}>
+            <Button type="button" variant="main" onClick={() => void act(() => api.put(`${base}/audience`, body()), 'Who may read it was changed. Sharing in SharePoint follows.').then((ok) => ok && setEditing(false))}>
               Confirm the change
-            </button>
+            </Button>
           )}
-          <button type="button" onClick={() => setEditing(false)}>Cancel</button>
+          <Button type="button" onClick={() => setEditing(false)}>Cancel</Button>
         </div>
-      </form>
+      </form></Box>
     );
   }
   return (
-    <section aria-labelledby={`${uid}-a`} className="box">
+    <Box labelledBy={`${uid}-a`}>
       <h3 id={`${uid}-a`} className="box-title">Who may read it</h3>
       <p>
         {output.audience.mode === 'project'
@@ -712,11 +715,11 @@ function AudienceSection({ projectId, output, base, people, act, sharingDone }: 
       </div>
       {output.notShared && output.notShared.length > 0 && (
         <ul className="plain">
-          {output.notShared.map((n) => <li key={n.person.id}><span className="warn inline">{n.message}</span> <span className="meta">(<PersonName person={n.person} />, who can still read it in Kainow)</span></li>)}
+          {output.notShared.map((n) => <li key={n.person.id}><StatusLabel meaning="attention" word={n.message} /> <span className="meta">(<PersonName person={n.person} />, who can still read it in Kainow)</span></li>)}
         </ul>
       )}
-      {output.may.changeAudience && !editing && <button type="button" ref={opener} onClick={() => { setEditing(true); setPreview(null); setError(null); }}>Change who may read it</button>}
+      {output.may.changeAudience && !editing && <Button type="button" ref={opener} onClick={() => { setEditing(true); setPreview(null); setError(null); }}>Change who may read it</Button>}
       {content}
-    </section>
+    </Box>
   );
 }

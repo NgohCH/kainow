@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import { type HeaderCount, type ProjectBox, distinctNames, shownRows, startsOpen } from './byProject.ts';
 import { StatusLabel } from './StatusLabel.tsx';
+import { Button } from './Button.tsx';
 
 /** Each kind keeps one width in every box, so the columns line up down the page. The `head` column names its row. */
 export interface GroupColumn<R> { header: string; kind: 'state' | 'head' | 'status' | 'date'; cell: (row: R) => ReactNode }
@@ -65,9 +66,9 @@ export function ProjectGroups<P extends ProjectBox, R>({ boxes, headingLevel, la
                   </tbody>
                 </table>
                 {list.length > shownRows(list, false).length && (
-                  <button type="button" className="quiet" aria-expanded={isAll} onClick={() => setAll((a) => ({ ...a, [p.projectId]: !isAll }))}>
+                  <Button variant="quiet" aria-expanded={isAll} onClick={() => setAll((a) => ({ ...a, [p.projectId]: !isAll }))}>
                     {isAll ? 'Show fewer' : `Show all ${list.length}`}<span className="visually-hidden"> in {names[index]}</span>
-                  </button>
+                  </Button>
                 )}
               </div>
             )}

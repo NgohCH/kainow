@@ -2,6 +2,10 @@ import { type FormEvent, type RefObject, useCallback, useEffect, useId, useRef, 
 import { ApiError, api } from '../api.ts';
 import { formatWhen } from '../format.ts';
 import { EXPORT_ROLES, EXPORT_ROLE_LABEL, type ExportRole, type OutputSettingsView, type ReportType, effectiveSourceLabel, formatLabel } from '../outputs.ts';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusLabel } from '../ui/StatusLabel.tsx';
+import { Box } from '../ui/Box.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -118,8 +122,8 @@ export function ProjectOutputSettings({ projectId, bare = false, onSaved, onClos
         <dt>Output destination</dt>
         <dd>
           {view.destination ? view.destination.label : 'None chosen: outputs cannot be filed yet'}
-          {view.destination?.needsNewLocation && <span className="warn inline">No longer approved: choose another destination</span>}
-          {view.destination?.libraryWarning && <span className="warn inline">{view.destination.libraryWarning}</span>}
+          {view.destination?.needsNewLocation && <StatusLabel meaning="attention" word="No longer approved: choose another destination" />}
+          {view.destination?.libraryWarning && <StatusLabel meaning="attention" word={view.destination.libraryWarning} />}
           <span className="hint">{effectiveSourceLabel(view.sources.destination)}. Changing it applies to new filings only; filed files stay where they are. {who(view.editable.destination)}</span>
         </dd>
         <dt>Formats it accepts (notes and documents)</dt>
@@ -141,9 +145,9 @@ export function ProjectOutputSettings({ projectId, bare = false, onSaved, onClos
       )}
       {view.updatedAt && <p className="meta">Last changed {formatWhen(view.updatedAt)}</p>}
       {notice && <p role="status" className="meta">{notice}</p>}
-      {anyEditable && !editing && !bare && <button type="button" ref={changeButton} onClick={() => { reset(view); setEditing(true); setNotice(null); }}>Change output settings</button>}
+      {anyEditable && !editing && !bare && <Button type="button" ref={changeButton} onClick={() => { reset(view); setEditing(true); setNotice(null); }}>Change output settings</Button>}
       {showForm && (
-        <form className={bare ? 'stack' : 'panel stack'} aria-label="Change output settings" onSubmit={save} onKeyDown={(e) => e.key === 'Escape' && cancel()}>
+        <Box bare={bare}><form className="stack" aria-label="Change output settings" onSubmit={save} onKeyDown={(e) => e.key === 'Escape' && cancel()}>
           {view.editable.destination && (
             <label>
               Output destination
@@ -183,12 +187,12 @@ export function ProjectOutputSettings({ projectId, bare = false, onSaved, onClos
             </fieldset>
           )}
           <label>Reason <input required value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-          {error && <p role="alert" className="error">{error}</p>}
+          {error && <Notice tone="error">{error}</Notice>}
           <div className="actions">
-            <button className="primary">Save</button>
-            <button type="button" onClick={cancel}>Cancel</button>
+            <Button type="submit" variant="main">Save</Button>
+            <Button type="button" onClick={cancel}>Cancel</Button>
           </div>
-        </form>
+        </form></Box>
       )}
     </section>
   );

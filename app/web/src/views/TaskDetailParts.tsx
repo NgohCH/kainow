@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from 'react';
-import { type RequestView, todayUtc8 } from '../changes.ts';
+import { type RequestView } from '../changes.ts';
 import { dayLabel } from '../dashboard.ts';
 import { taskEstimateLine } from '../estimate.ts';
 import { formatWhen } from '../format.ts';
@@ -162,7 +162,6 @@ export function TaskFacts({
     estimate: taskEstimateLine({ effortHours: t.effortHours ?? null }, reply.subtasks.map((s) => ({ effortHours: s.effortHours ?? null, status: s.status })), records.hoursPerDay),
     authorisedBy: `${reply.authorised.by}, ${formatWhen(reply.authorised.at)}`,
   };
-  const today = schedule?.today ?? todayUtc8();
   const work = workContext(detail, people);
   const related = (r: { id: string | null; title: string }) => (r.id ? <a href={taskHref(projectId, r.id)}>{r.title}</a> : r.title);
 
@@ -195,7 +194,7 @@ export function TaskFacts({
       </>
     ) : words),
   };
-  const facts: { term: string; value: ReactNode }[] = taskFacts(t, today, extra).map((f) => ({ term: f.term, value: dress[f.term] ? dress[f.term](f.value) : f.value }));
+  const facts: { term: string; value: ReactNode }[] = taskFacts(t, extra).map((f) => ({ term: f.term, value: dress[f.term] ? dress[f.term](f.value) : f.value }));
   // Where the task sits among others, which the plain words cannot link.
   const after: { term: string; value: ReactNode }[] = [
     { term: 'Shared item', value: t.sharedItemId ? `Shared from the parent project: its wording and due date are set there${t.ownDates ? ", except this sub-project's own due date" : ''}.` : null },

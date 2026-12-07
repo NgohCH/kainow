@@ -4,6 +4,7 @@ import type { ChartValue, Tone } from './homeValues.ts';
 import { toneMeaning } from './homeValues.ts';
 import { MEANINGS } from './meanings.ts';
 import { meaningVar } from './StatusLabel.tsx';
+import { Button } from './Button.tsx';
 
 /** The colour class of each series: its meaning's colour, or one of two plain fills for series with no tone. */
 function fills(series: { tone: Tone }[]): string[] {
@@ -133,9 +134,9 @@ export function Chart({ value, headingLevel = 3 }: { value: ChartValue; headingL
           <span className="chart-period">{value.period}</span>
         </span>
         {!empty && (
-          <button type="button" className="quiet chart-toggle" aria-pressed={table} onClick={() => setTable((t) => !t)}>
+          <Button variant="quiet" className="chart-toggle" aria-pressed={table} onClick={() => setTable((t) => !t)}>
             Show as a table
-          </button>
+          </Button>
         )}
       </figcaption>
       {empty ? (

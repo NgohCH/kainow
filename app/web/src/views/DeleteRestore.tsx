@@ -1,6 +1,5 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { ApiError, type Project } from '../api.ts';
-import { buttonClass } from '../ui/parts.ts';
 import {
   type RecordKind,
   type SourceKind,
@@ -17,6 +16,9 @@ import {
 import { formatDay } from '../format.ts';
 import type { Act } from './ProjectAccessPanels.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -66,8 +68,8 @@ export function ReasonDialog({
   }
 
   return (
-    <form
-      className="box stack delete-dialog change-form"
+    <Box className="delete-dialog change-form"><form
+      className="stack"
       role="dialog"
       aria-modal="false"
       aria-labelledby={`${id}-title`}
@@ -92,13 +94,13 @@ export function ReasonDialog({
         aria-describedby={problem ? `${id}-problem` : undefined}
         onChange={(e) => setReason(e.target.value)}
       />
-      {problem && <p id={`${id}-problem`} role="alert" className="error">{problem}</p>}
-      {error && <p role="alert" className="error">{error}</p>}
+      {problem && <p id={`${id}-problem`} role="alert" className="field-error">{problem}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="decision">
-        <button className="primary" disabled={busy || !canConfirm} aria-disabled={busy || !canConfirm}>{confirm}</button>
-        <button type="button" onClick={onClose}>Cancel</button>
+        <Button type="submit" variant="main" disabled={busy || !canConfirm} aria-disabled={busy || !canConfirm}>{confirm}</Button>
+        <Button type="button" onClick={onClose}>Cancel</Button>
       </div>
-    </form>
+    </form></Box>
   );
 }
 
@@ -133,9 +135,9 @@ export function DeleteAction({
   const { open, setOpen, button } = useOpener();
   return (
     <>
-      <button type="button" ref={button} className={danger ? buttonClass('danger') : 'link-button'} aria-expanded={open} aria-label={`Delete ${label}`} onClick={() => setOpen((o) => !o)}>
+      <Button ref={button} variant={danger ? 'danger' : 'quiet'} size={danger ? undefined : 'small'} aria-expanded={open} aria-label={`Delete ${label}`} onClick={() => setOpen((o) => !o)}>
         Delete
-      </button>
+      </Button>
       {open && (
         <ReasonDialog
           title={`Delete this ${kind === 'minutes' ? 'set of minutes' : kind}`}
@@ -185,9 +187,9 @@ export function RestoreAction({
   const view = restoreDialogView(names);
   return (
     <>
-      <button type="button" ref={button} className="link-button" aria-expanded={open} aria-label={`Restore ${label}`} onClick={() => setOpen((o) => !o)}>
+      <Button type="button" ref={button} variant="quiet" size="small" aria-expanded={open} aria-label={`Restore ${label}`} onClick={() => setOpen((o) => !o)}>
         Restore
-      </button>
+      </Button>
       {open && (
         <ReasonDialog
           title={`Restore this ${kind === 'minutes' ? 'set of minutes' : kind}`}
@@ -202,7 +204,7 @@ export function RestoreAction({
         >
           <div aria-live="polite">
             {loadError ? (
-              <p role="alert" className="error">{loadError}</p>
+              <Notice tone="error">{loadError}</Notice>
             ) : names === null ? (
               <p className="meta">Checking who will be able to see it</p>
             ) : (

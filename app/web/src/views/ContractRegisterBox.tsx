@@ -2,6 +2,8 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { type ContractSettings, type ContractSettingsView, daysText, offWarning, parseDaysList, reasonProblem } from '../contracts.ts';
 import type { SettingsPageItem } from '../ui/SettingsPage.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -103,13 +105,13 @@ function RegisterForm({ data, onSaved }: { data: ContractSettingsView; onSaved: 
           <h4 id="cr-off-confirm">Turn the register Off?</h4>
           <p>{offWarning(data.openCounts)}</p>
           <div className="inline-form">
-            <button type="button" className="primary" disabled={busy} onClick={() => void send()}>Turn Off</button>
-            <button type="button" onClick={() => setConfirming(false)}>Cancel</button>
+            <Button type="button" variant="main" disabled={busy} onClick={() => void send()}>Turn Off</Button>
+            <Button type="button" onClick={() => setConfirming(false)}>Cancel</Button>
           </div>
         </section>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
-      {!confirming && <button className="primary" disabled={busy}>Save</button>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {!confirming && <Button type="submit" variant="main" disabled={busy}>Save</Button>}
     </form>
   );
 }
@@ -136,8 +138,8 @@ export function useContractRegisterItem(onSaved: (text: string) => void): Settin
       opener: 'Details',
       current: error ? (
         <>
-          <p role="alert" className="error">The Contract register setting could not be loaded: {error}</p>
-          <button type="button" onClick={load}>Retry</button>
+          <Notice tone="error">The Contract register setting could not be loaded: {error}</Notice>
+          <Button type="button" onClick={load}>Retry</Button>
         </>
       ) : (
         <p className="loading">Loading</p>

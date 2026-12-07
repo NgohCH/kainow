@@ -5,6 +5,7 @@ import { historyLineTitle, listDeletions, type HistoryLine } from '../history.ts
 import { HISTORY_KINDS, type HistoryKind, type HistoryRow, type ProjectEvent, historyRows } from '../manage.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { RestoreAction } from './DeleteRestore.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 /** What the table says when the chosen kind has no rows: the old History box's words where it had them. */
 const EMPTY: Record<HistoryKind | 'all', string> = {
@@ -76,7 +77,7 @@ export function ProjectHistory({ project }: { project: Project }) {
           </select>
         </label>
       </div>
-      {deletionsError && <p role="alert" className="error">{deletionsError}</p>}
+      {deletionsError && <Notice tone="error">{deletionsError}</Notice>}
       <DataTable caption="History" captionHidden columns={columns} rows={shown} rowKey={(r) => r.key} loading={deletions === null} empty={EMPTY[kind]} />
     </section>
   );

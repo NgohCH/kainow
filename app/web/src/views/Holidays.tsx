@@ -8,6 +8,7 @@ import { Box } from '../ui/Box.tsx';
 import { Field } from '../ui/Field.tsx';
 import { dateInWords } from '../format.ts';
 import { dayLabel } from '../dashboard.ts';
+import { Empty } from '../ui/Empty.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -84,7 +85,7 @@ export function Holidays({ projectId, canEdit, notice: blockedNote, onChanged, b
       <p className="meta">A holiday is not a working day. It moves notices that have not been sent. It never changes a deadline.</p>
       {error && <Notice tone="error">{error}</Notice>}
       {notice && <Notice tone="success">{notice}</Notice>}
-      {list && own.length === 0 && inherited.length === 0 && <p className="meta">No holidays yet.</p>}
+      {list && own.length === 0 && inherited.length === 0 && <Empty>No holidays yet.</Empty>}
       {(own.length > 0 || inherited.length > 0) && (
         <ul className="plain">
           {inherited.map((h) => (

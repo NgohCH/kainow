@@ -4,6 +4,7 @@ import { columnChoices, moreText, startColumn } from './boardView.ts';
 import { plural } from '../format.ts';
 import { meaningVar, StatusLabel } from './StatusLabel.tsx';
 import type { Meaning } from './meanings.ts';
+import { Button } from './Button.tsx';
 
 /** A column of any kind of item: tasks, or Needs you items. */
 export type ItemColumn<I> = { key: string; heading: string; meaning?: Meaning; folded?: boolean; items: readonly I[] };
@@ -81,7 +82,7 @@ function Column<I>({ column, current, prefix, revealed, itemKey, renderItem, nou
         ) : (
           <ul className="board-boxes">{shown.map((i) => entry(i, headingLevel + 1))}</ul>
         )}
-        {more && <button type="button" className="link-button board-more" onClick={() => setAll(!all)}>{more}</button>}
+        {more && <Button variant="quiet" size="small" className="board-more" onClick={() => setAll(!all)}>{more}</Button>}
       </div>
     </section>
   );

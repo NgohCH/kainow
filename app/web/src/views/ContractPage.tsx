@@ -9,6 +9,9 @@ import { type Column, DataTable } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { ContractEditor, DoneForm, EndForm, ObligationEditor, ObligationReasonForm, RenewForm, SignForm, useLookups } from './ContractForms.tsx';
 import { ContractLinks } from './ContractLinks.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 /** What is open on the page: a form for the contract itself, or one for an obligation. */
 type Open = { kind: 'edit' | 'sign' | 'renew' | 'terminate' | 'close' | 'withdraw' | 'add-obligation' } | { kind: 'done' | 'waive' | 'cancel' | 'edit-obligation'; id: string } | null;
@@ -56,7 +59,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
   const people = lookups.people;
 
   if (gone) return <><PageHeader crumbs={[{ text: 'Contracts', href: '#/contracts' }]} title="Contract not found" /><p>There is no contract here that you may see.</p></>;
-  if (error) return <><PageHeader crumbs={[{ text: 'Contracts', href: '#/contracts' }]} title="Contract" /><p role="alert" className="error">{error}</p></>;
+  if (error) return <><PageHeader crumbs={[{ text: 'Contracts', href: '#/contracts' }]} title="Contract" /><Notice tone="error">{error}</Notice></>;
   if (!data) return <><PageHeader crumbs={[{ text: 'Contracts', href: '#/contracts' }]} title="Contract" /><p className="meta" role="status">Loading the contract…</p></>;
 
   const closeForm = (n: string) => {
@@ -84,7 +87,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
       <>
         {header()}
         {statusLine(STATUS_LABEL[data.status] ?? data.status)}
-        <section className="box" aria-labelledby="ct-sum">
+        <Box labelledBy="ct-sum">
           <h2 id="ct-sum" className="box-title">Summary</h2>
           <dl className="facts">
             <Row label="Category">{data.category.name}</Row>
@@ -95,7 +98,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
             <Row label="PIC">{data.pic.name}</Row>
           </dl>
           <p className="hint">You can see the summary and the obligations that are yours.</p>
-        </section>
+        </Box>
         <Obligations
           page={null}
           contractId={data.id}
@@ -116,7 +119,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
   const canHandle = c.mayHandle;
   const ended = c.status === 'closed' || c.status === 'withdrawn';
   const act = (kind: NonNullable<Open>['kind'], text: string) => (
-    <button type="button" key={kind} aria-expanded={open?.kind === kind} onClick={() => { setNotice(''); setOpen({ kind } as Open); }}>{text}</button>
+    <Button type="button" key={kind} aria-expanded={open?.kind === kind} onClick={() => { setNotice(''); setOpen({ kind } as Open); }}>{text}</Button>
   );
   const actions: ReactNode[] = [];
   if (canHandle && !ended) {
@@ -135,15 +138,15 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
       {header()}
       {statusLine(statusWords)}
       {actions.length > 0 && <div className="inline-form" role="group" aria-label="Contract actions">{actions}</div>}
-      {open?.kind === 'edit' && <section className="box"><ContractEditor page={c} categoryIds={me.handles} lookups={{ ...lookups, people }} meId={meId} onDone={(n) => closeForm(n)} onCancel={cancelForm} /></section>}
-      {open?.kind === 'sign' && <section className="box"><SignForm page={c} onDone={closeForm} onCancel={cancelForm} /></section>}
-      {open?.kind === 'renew' && <section className="box"><RenewForm page={c} currencies={lookups.currencies} onDone={closeForm} onCancel={cancelForm} /></section>}
+      {open?.kind === 'edit' && <Box><ContractEditor page={c} categoryIds={me.handles} lookups={{ ...lookups, people }} meId={meId} onDone={(n) => closeForm(n)} onCancel={cancelForm} /></Box>}
+      {open?.kind === 'sign' && <Box><SignForm page={c} onDone={closeForm} onCancel={cancelForm} /></Box>}
+      {open?.kind === 'renew' && <Box><RenewForm page={c} currencies={lookups.currencies} onDone={closeForm} onCancel={cancelForm} /></Box>}
       {(open?.kind === 'terminate' || open?.kind === 'close' || open?.kind === 'withdraw') && (
-        <section className="box"><EndForm page={c} kind={open.kind} onDone={closeForm} onCancel={cancelForm} /></section>
+        <Box><EndForm page={c} kind={open.kind} onDone={closeForm} onCancel={cancelForm} /></Box>
       )}
-      {open?.kind === 'add-obligation' && <section className="box"><ObligationEditor page={c} people={people} currencies={lookups.currencies} onDone={closeForm} onCancel={cancelForm} /></section>}
+      {open?.kind === 'add-obligation' && <Box><ObligationEditor page={c} people={people} currencies={lookups.currencies} onDone={closeForm} onCancel={cancelForm} /></Box>}
 
-      <section className="box" aria-labelledby="ct-fields">
+      <Box labelledBy="ct-fields">
         <h2 id="ct-fields" className="box-title">Details</h2>
         <dl className="facts">
           <Row label="Status">{statusWords}</Row>
@@ -167,7 +170,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
           <Row label="Current term">Term {c.termNo}</Row>
           <Row label="Your access">{c.level === 'handle' ? 'Handle' : c.level === 'read' ? 'Read' : 'Owner or PIC'}</Row>
         </dl>
-      </section>
+      </Box>
 
       <Obligations
         page={c}
@@ -182,7 +185,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
         heading="Obligations"
       />
 
-      <section className="box" aria-labelledby="ct-terms">
+      <Box labelledBy="ct-terms">
         <h2 id="ct-terms" className="box-title">Terms and renewals</h2>
         {c.terms.length === 0 ? (
           <p className="meta">The first term is recorded when the contract is marked signed.</p>
@@ -202,11 +205,11 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
             ]}
           />
         )}
-      </section>
+      </Box>
 
       <ContractLinks contractId={c.id} projects={c.projects} requests={c.linkRequests} canHandle={canHandle && !ended} onDone={closeForm} onCancel={cancelForm} />
 
-      <section className="box" aria-labelledby="ct-history">
+      <Box labelledBy="ct-history">
         <h2 id="ct-history" className="box-title">History</h2>
         {c.events.length === 0 ? (
           <p className="meta">Nothing recorded yet.</p>
@@ -221,7 +224,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
             ))}
           </ol>
         )}
-      </section>
+      </Box>
     </>
   );
 }
@@ -241,9 +244,9 @@ function Obligations({ page, contractId, obligations, open, setOpen, people, cur
   const mayHandle = page?.mayHandle === true && page.status !== 'closed' && page.status !== 'withdrawn';
   const full = page !== null;
   const button = (kind: 'done' | 'waive' | 'cancel' | 'edit-obligation', text: string, o: PageObligation) => (
-    <button type="button" key={kind} aria-expanded={open !== null && 'id' in open && open.id === o.id && open.kind === kind} onClick={() => setOpen({ kind, id: o.id })}>
+    <Button type="button" key={kind} aria-expanded={open !== null && 'id' in open && open.id === o.id && open.kind === kind} onClick={() => setOpen({ kind, id: o.id })}>
       {text}<span className="visually-hidden"> {o.title}</span>
-    </button>
+    </Button>
   );
   const columns: Column<PageObligation>[] = [
     { key: 'type', header: 'Type', cell: (o) => typeLabel(o.type) },
@@ -289,14 +292,14 @@ function Obligations({ page, contractId, obligations, open, setOpen, people, cur
     : null
   ) : null;
   return (
-    <section className="box" aria-labelledby="ct-obl">
+    <Box labelledBy="ct-obl">
       <h2 id="ct-obl" className="box-title">{heading}</h2>
       {obligations.length === 0 ? (
         <p className="meta">No obligations yet.</p>
       ) : (
         <DataTable caption={heading} rows={obligations} rowKey={(o) => o.id} empty="No obligations yet." columns={columns} />
       )}
-      {form && <div className="box">{form}</div>}
-    </section>
+      {form && <Box>{form}</Box>}
+    </Box>
   );
 }

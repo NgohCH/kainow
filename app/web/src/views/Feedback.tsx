@@ -21,6 +21,10 @@ import {
 } from '../feedback.ts';
 import { formatWhen } from '../format.ts';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -62,10 +66,10 @@ export function FeedbackButton({ projectId, targetKind, targetId, label = 'Give 
 
   return (
     <span className="feedback">
-      <button type="button" className="quiet" aria-expanded={open} onClick={() => { setOpen(!open); setSent(false); }}>{label}</button>
+      <Button type="button" variant="quiet" aria-expanded={open} onClick={() => { setOpen(!open); setSent(false); }}>{label}</Button>
       {sent && <span role="status" className="meta"> Feedback sent. The Project Manager will see it; it does not change this output.</span>}
       {open && (
-        <form className="box stack change-form" onSubmit={send} aria-label={`Feedback on ${TARGET_LABEL[targetKind].toLowerCase()}`} noValidate>
+        <Box className="change-form"><form className="stack" onSubmit={send} aria-label={`Feedback on ${TARGET_LABEL[targetKind].toLowerCase()}`} noValidate>
           <p className="meta">The Project Manager sees it. It does not change this output, train a model or change a setting.</p>
           <fieldset>
             <legend>What was wrong?</legend>
@@ -80,13 +84,13 @@ export function FeedbackButton({ projectId, targetKind, targetId, label = 'Give 
             <textarea rows={3} maxLength={MAX_NOTE} value={note} onChange={(e) => setNote(e.target.value)} />
             <span className="hint">Do not include passwords or keys. Up to {MAX_NOTE.toLocaleString('en-US')} characters.</span>
           </label>
-          {problems.length > 0 && <p role="alert" className="error">{problems.join(' ')}</p>}
-          {error && <p role="alert" className="error">{error}</p>}
+          {problems.length > 0 && <Notice tone="error">{problems.join(' ')}</Notice>}
+          {error && <Notice tone="error">{error}</Notice>}
           <span className="actions">
-            <button className="primary" disabled={busy}>Send feedback</button>
-            <button type="button" onClick={() => setOpen(false)}>Cancel</button>
+            <Button type="submit" variant="main" disabled={busy}>Send feedback</Button>
+            <Button type="button" onClick={() => setOpen(false)}>Cancel</Button>
           </span>
-        </form>
+        </form></Box>
       )}
     </span>
   );
@@ -116,7 +120,7 @@ function Item({ projectId, f, canReview, onChanged }: { projectId: string; f: Fe
   }
 
   return (
-    <li className="box stack">
+    <Box as="li" className="stack">
       <div className="settings-box-head">
         <h3 className="box-title">{CATEGORY_LABEL[f.category]} · {TARGET_LABEL[f.targetKind]}</h3>
         <span className="label-stack">
@@ -131,9 +135,9 @@ function Item({ projectId, f, canReview, onChanged }: { projectId: string; f: Fe
       {canReview && (
         <span className="actions">
           {statusActions(f.status, canReview).map((a) => (
-            <button key={a.to} type="button" onClick={() => { setActing({ kind: 'status', to: a.to, label: a.label }); setNote(''); setError(null); }}>{a.label}</button>
+            <Button key={a.to} type="button" onClick={() => { setActing({ kind: 'status', to: a.to, label: a.label }); setNote(''); setError(null); }}>{a.label}</Button>
           ))}
-          {canEscalate(f, canReview) && <button type="button" onClick={() => { setActing({ kind: 'escalate' }); setNote(''); setError(null); }}>Escalate to Administrator</button>}
+          {canEscalate(f, canReview) && <Button type="button" onClick={() => { setActing({ kind: 'escalate' }); setNote(''); setError(null); }}>Escalate to Administrator</Button>}
         </span>
       )}
       {acting && (
@@ -142,14 +146,14 @@ function Item({ projectId, f, canReview, onChanged }: { projectId: string; f: Fe
             {acting.kind === 'escalate' ? 'Note for the Administrator (only this note, the project, category, model and run are sent)' : `Note for “${acting.label}”`}
             <textarea rows={2} maxLength={MAX_NOTE} value={note} onChange={(e) => setNote(e.target.value)} autoFocus />
           </label>
-          {error && <p role="alert" className="error">{error}</p>}
+          {error && <Notice tone="error">{error}</Notice>}
           <span className="actions">
-            <button className="primary" disabled={busy}>{acting.kind === 'escalate' ? 'Escalate' : acting.label}</button>
-            <button type="button" onClick={() => setActing(null)}>Cancel</button>
+            <Button type="submit" variant="main" disabled={busy}>{acting.kind === 'escalate' ? 'Escalate' : acting.label}</Button>
+            <Button type="button" onClick={() => setActing(null)}>Cancel</Button>
           </span>
         </form>
       )}
-    </li>
+    </Box>
   );
 }
 
@@ -162,14 +166,14 @@ export function Feedback({ projectId }: { projectId: string }) {
   }, [projectId]);
   const changed = useCallback((f: FeedbackView) => setData((d) => (d ? { ...d, feedback: d.feedback.map((x) => (x.id === f.id ? f : x)) } : d)), []);
 
-  if (!data) return error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>;
+  if (!data) return error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>;
   return (
     <section aria-label="Feedback" className="stack">
       <h2>Feedback on AI output</h2>
       <p className="meta">
         {data.canReview ? 'Everything reported on this project.' : 'What you have reported, and where it stands.'} Feedback never trains a model or changes a draft, a record or a setting.
       </p>
-      {data.feedback.length === 0 && <p className="empty">No feedback yet.</p>}
+      {data.feedback.length === 0 && <Empty>No feedback yet.</Empty>}
       <ul className="plain">
         {data.feedback.map((f) => <Item key={f.id} projectId={projectId} f={f} canReview={data.canReview} onChanged={changed} />)}
       </ul>

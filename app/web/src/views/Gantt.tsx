@@ -3,6 +3,8 @@ import { dayLabel, type ScheduleReply } from '../dashboard.ts';
 import { Box } from '../ui/Box.tsx';
 import { LINE_REM, ZOOMS, ZOOM_LABELS, ganttLayout, type GanttRow, type Zoom } from '../ui/ganttLayout.ts';
 import { meaningVar } from '../ui/StatusLabel.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 const span = (s: { x: number; width: number }) => ({ '--x': s.x, '--w': s.width }) as CSSProperties;
 
@@ -66,7 +68,7 @@ export function Gantt({ reply, openId, onOpen, hoursPerDay }: { reply: ScheduleR
       </div>
       <p className="visually-hidden">{layout.summary}</p>
       {reply.rows.length === 0 ? (
-        <p className="empty">No tasks to show yet.</p>
+        <Empty>No tasks to show yet.</Empty>
       ) : (
         <div className="gantt-scroll" role="group" tabIndex={0} aria-label="Gantt chart: the drawing is also given as text, and in full in the List view">
           <div className="gantt-plot" style={{ '--plot-w': `${layout.widthRem}rem` } as CSSProperties}>
@@ -112,10 +114,10 @@ export function Gantt({ reply, openId, onOpen, hoursPerDay }: { reply: ScheduleR
                   {g.rows.map((r) => (
                     <div key={r.id} className="gantt-line">
                       <span className="gantt-label" style={{ '--depth': r.depth } as CSSProperties}>
-                        <button type="button" className="link-button gantt-name" data-schedule-task={r.id} aria-expanded={openId === r.id} onClick={() => onOpen(r.id)}>
+                        <Button type="button" variant="quiet" size="small" className="gantt-name" data-schedule-task={r.id} aria-expanded={openId === r.id} onClick={() => onOpen(r.id)}>
                           {r.depth > 0 && <span aria-hidden="true">↳ </span>}
                           {r.title}
-                        </button>
+                        </Button>
                         <span className="gantt-who">{r.assignee ?? 'Not assigned'}</span>
                         <span className="visually-hidden">{[r.status.word, ...r.labels].join('. ')}.</span>
                       </span>

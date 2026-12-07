@@ -25,6 +25,7 @@ import { InlineForm } from './ContractForms.tsx';
 import { ProjectFinanceSettings } from './ProjectFinanceSettings.tsx';
 import { StagesEditor, StagesSummary, stagesEditable } from './ProjectStages.tsx';
 import { ProjectOutputSettings, useOutputPolicy, who as outputWho } from './ProjectOutputSettings.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -176,7 +177,7 @@ export function ProjectSettings({ project, reload, act, showFinance = false }: {
   const loading = !notices && !error;
   const glance = (
     <>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <DataTable caption="Settings in force for this project" columns={COLUMNS} rows={allRows} rowKey={(r) => r.key} loading={loading} empty="No settings could be read." />
     </>
   );

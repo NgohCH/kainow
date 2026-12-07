@@ -26,6 +26,9 @@ import {
   type Theme,
 } from '../prefs.ts';
 import { TabPreview } from '../ui/TabPreview.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const THEME_LABELS: Record<Theme, string> = { light: 'Light', dark: 'Dark' };
 const MENU_LABELS: Record<MenuStyle, string> = { light: 'Light', dark: 'Dark, in the scheme colour' };
@@ -156,12 +159,12 @@ function OrderList({
               />
               <span>{r.label}</span>
             </label>
-            <button type="button" disabled={r.key === 'needsYou' || i === 0 || rows[i - 1].key === 'needsYou'} onClick={() => onMove(r.key, 'up')} aria-label={`Move up: ${r.label}`}>
+            <Button type="button" disabled={r.key === 'needsYou' || i === 0 || rows[i - 1].key === 'needsYou'} onClick={() => onMove(r.key, 'up')} aria-label={`Move up: ${r.label}`}>
               Move up
-            </button>
-            <button type="button" disabled={r.key === 'needsYou' || i === rows.length - 1} onClick={() => onMove(r.key, 'down')} aria-label={`Move down: ${r.label}`}>
+            </Button>
+            <Button type="button" disabled={r.key === 'needsYou' || i === rows.length - 1} onClick={() => onMove(r.key, 'down')} aria-label={`Move down: ${r.label}`}>
               Move down
-            </button>
+            </Button>
           </li>
         ))}
       </ol>
@@ -210,17 +213,17 @@ export function Customise({
   }));
 
   return (
-    <section className="panel customise" aria-labelledby="customise-heading">
+    <Box className="customise" labelledBy="customise-heading">
       <div className="row">
         <h2 id="customise-heading" ref={headingRef} tabIndex={-1}>Customise</h2>
         {onClose && (
-          <button type="button" className="quiet" onClick={onClose}>
+          <Button type="button" variant="quiet" onClick={onClose}>
             Close
-          </button>
+          </Button>
         )}
       </div>
       <p className="hint">These choices change only how Kainow looks for you. They are saved as you make them.</p>
-      {failed && !ready && <p role="alert" className="error">Your saved preferences have not loaded, so they cannot be changed now. Reload the page to try again.</p>}
+      {failed && !ready && <Notice tone="error">Your saved preferences have not loaded, so they cannot be changed now. Reload the page to try again.</Notice>}
       <fieldset className="plain-fieldset" disabled={!ready}>
       <div className="stack">
         {show.includes('appearance') && <AppearanceChoice prefs={prefs} orgColour={orgColour} save={save} name="customise" />}
@@ -237,15 +240,15 @@ export function Customise({
           />
         )}
         <div className="actions">
-          <button type="button" onClick={() => save(resetPrefs(prefs, show))}>
+          <Button type="button" onClick={() => save(resetPrefs(prefs, show))}>
             {resetLabel(show)}
-          </button>
-          <span role={error ? 'alert' : 'status'} className={error ? 'error' : 'meta'}>
+          </Button>
+          <span role={error ? 'alert' : 'status'} className={error ? 'field-error' : 'meta'}>
             {status}
           </span>
         </div>
       </div>
       </fieldset>
-    </section>
+    </Box>
   );
 }

@@ -2,6 +2,10 @@ import { type FormEvent, useState } from 'react';
 import { ApiError, type Membership } from '../api.ts';
 import { accessChangedLabel, type AudienceView, changeAudience, type Person, previewAudience, readersOf, restrictedLabel } from '../discussion.ts';
 import { PersonList, PersonName } from '../ui/PersonName.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusLabel } from '../ui/StatusLabel.tsx';
 
 const RESTRICTED_ROLE = new Set(['pm', 'deputy_pm', 'owner', 'sponsor']);
 
@@ -114,16 +118,16 @@ export function AudiencePanel({
   }
 
   return (
-    <section className="box audience-panel" aria-label="Audience">
+    <Box className="audience-panel" label="Audience">
       <h2 className="box-title">Who can read this</h2>
       <p>
         <strong>{audience.mode === 'project' ? 'Project-wide' : 'Restricted'}</strong>
-        {label && <span className="badge badge-pending">{label}</span>}
-        {changed && <span className="badge">{changed}</span>}
+        {label && <>{' '}<StatusLabel meaning="review" word={label} /></>}
+        {changed && <span className="tag">{changed}</span>}
       </p>
       <p className="meta">{audience.mode === 'project' ? 'Everyone in the project.' : <PersonList people={readers} empty="No one named." />}</p>
       {canChange && !open && (
-        <button type="button" onClick={() => { setOpen(true); setMode(audience.mode); setNamed(audience.namedUsers.map((p) => p.id)); setPreview(null); }}>Change who can read</button>
+        <Button type="button" onClick={() => { setOpen(true); setMode(audience.mode); setNamed(audience.namedUsers.map((p) => p.id)); setPreview(null); }}>Change who can read</Button>
       )}
       {canChange && open && (
         <form className="stack" onSubmit={preview ? confirm : showPreview}>
@@ -147,13 +151,13 @@ export function AudiencePanel({
               </label>
             </div>
           )}
-          {error && <p role="alert" className="error">{error}</p>}
+          {error && <Notice tone="error">{error}</Notice>}
           <span className="actions">
-            <button className="primary" disabled={busy || (preview !== null && reason.trim() === '')}>{preview ? 'Confirm change' : 'See who gains and loses access'}</button>
-            <button type="button" onClick={() => { setOpen(false); setPreview(null); setError(null); }}>Cancel</button>
+            <Button type="submit" variant="main" disabled={busy || (preview !== null && reason.trim() === '')}>{preview ? 'Confirm change' : 'See who gains and loses access'}</Button>
+            <Button type="button" onClick={() => { setOpen(false); setPreview(null); setError(null); }}>Cancel</Button>
           </span>
         </form>
       )}
-    </section>
+    </Box>
   );
 }

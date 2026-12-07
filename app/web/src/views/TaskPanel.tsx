@@ -6,6 +6,8 @@ import { useLeaveGuard } from '../ui/useLeaveGuard.ts';
 import { TaskFacts, TaskMain, type TaskDetailProps } from './TaskDetailParts.tsx';
 import { type Records, TaskLabels } from './Work.tsx';
 import { useTaskDetail } from './useTaskDetail.ts';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 /** Asked before what was typed in the panel is thrown away by closing it, opening another box or changing the view. */
 export const PANEL_UNSAVED = 'What you typed in the task panel has not been saved and will be lost. Continue?';
@@ -83,12 +85,12 @@ export function TaskPanel({
         <h3 id={headingId} ref={heading} tabIndex={-1}>{t ? t.title : 'Task'}</h3>
         <div className="task-panel-links">
           <a href={taskHref(projectId, taskId)}>Open full page<span className="visually-hidden">{t ? `: ${t.title}` : ''}</span></a>
-          <button type="button" onClick={close}>Close<span className="visually-hidden"> the task panel</span></button>
+          <Button type="button" onClick={close}>Close<span className="visually-hidden"> the task panel</span></Button>
         </div>
       </div>
       {t && <TaskLabels t={t} />}
-      {error && <p role="alert" className="error">{error}</p>}
-      {loadError && <p role="alert" className="error">{loadError}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {loadError && <Notice tone="error">{loadError}</Notice>}
       {notice && <p role="status" className="meta" ref={message} tabIndex={-1}>{notice}</p>}
       {data ? (
         <>
@@ -118,7 +120,7 @@ export function TaskPanel({
           />
         </>
       ) : refused !== null ? (
-        notice === null && <p role="alert" className="error">{refused}</p>
+        notice === null && <Notice tone="error">{refused}</Notice>
       ) : (
         !loadError && <p className="loading">Loading</p>
       )}

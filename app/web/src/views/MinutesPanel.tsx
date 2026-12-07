@@ -22,6 +22,10 @@ import { formatWhen } from '../format.ts';
 import { FeedbackButton } from './Feedback.tsx';
 import { PersonName } from '../ui/PersonName.tsx';
 import { SharingNotice } from '../ui/SharingNotice.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Box } from '../ui/Box.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -175,17 +179,17 @@ export function MinutesPanel({
   const versions = minutes?.versions ?? [];
 
   return (
-    <aside className="box minutes" aria-labelledby={`minutes-heading-${threadId}`}>
+    <Box as="aside" className="minutes" labelledBy={`minutes-heading-${threadId}`}>
       <h2 id={`minutes-heading-${threadId}`} className="box-title">Draft minutes</h2>
       {!minutes && <p className="loading">Loading</p>}
       {minutes && !shown && (
-        <p className="empty">
+        <Empty>
           There is no draft yet. Press Draft minutes to have the AI write one from the messages{minutes.canEdit ? ', or write the minutes yourself' : ''}.
-        </p>
+        </Empty>
       )}
       {shown && banner && mode === 'view' && (
         <div className={banner.className} tabIndex={0} aria-label={`Version ${shown.versionNo} of the draft minutes`}>
-          <p className="badge ai-label draft-label">{banner.label}</p>
+          <p className="ai-label draft-label">{banner.label}</p>
           <QuarantineNote text={shown.quarantineLabel} />
           <p className="meta">
             Version {shown.versionNo}, {formatWhen(shown.createdAt)}, covers messages up to #{shown.coversThroughNo}
@@ -201,8 +205,8 @@ export function MinutesPanel({
             <textarea value={editText} onChange={(e) => setEditText(e.target.value)} rows={16} maxLength={100000} required autoFocus />
           </label>
           <span className="actions">
-            <button className="primary" disabled={busy || editText.trim() === ''}>Save as a new version</button>
-            <button type="button" onClick={() => { setMode('view'); setError(null); }}>Cancel</button>
+            <Button type="submit" variant="main" disabled={busy || editText.trim() === ''}>Save as a new version</Button>
+            <Button type="button" onClick={() => { setMode('view'); setError(null); }}>Cancel</Button>
           </span>
         </form>
       )}
@@ -219,7 +223,7 @@ export function MinutesPanel({
               </div>
             ))}
           </div>
-          <button type="button" className="quiet" onClick={() => { setMode('view'); setCompare(null); }}>Close the comparison</button>
+          <Button type="button" variant="quiet" onClick={() => { setMode('view'); setCompare(null); }}>Close the comparison</Button>
         </section>
       )}
 
@@ -229,14 +233,14 @@ export function MinutesPanel({
           <ul className="versions-list">
             {versions.map((v) => (
               <li key={v.versionNo}>
-                <button
+                <Button
                   type="button"
-                  className="quiet"
+                  variant="quiet"
                   aria-current={(shown?.versionNo ?? 0) === v.versionNo ? 'true' : undefined}
                   onClick={() => { setPicked(v.versionNo); setMode('view'); setCompare(null); }}
                 >
                   Version {v.versionNo}
-                </button>{' '}
+                </Button>{' '}
                 <span className="meta">
                   {v.origin === 'ai' ? AI_DRAFT_LABEL : <>Edited by {v.author ? <PersonName person={v.author} /> : 'a person'}</>}{v.origin === 'ai' && v.label ? ` (${v.label})` : ''}, {formatWhen(v.createdAt)}
                 </span>
@@ -263,29 +267,29 @@ export function MinutesPanel({
       )}
 
       <div className="actions">
-        <button type="button" disabled={busy} onClick={askForDraft}>Draft minutes</button>
+        <Button type="button" disabled={busy} onClick={askForDraft}>Draft minutes</Button>
         {minutes?.canEdit && mode !== 'edit' && newest && (
-          <button
+          <Button
             type="button"
             disabled={busy || shown?.versionNo !== newest.versionNo}
             onClick={() => { setEditText(newest.body); setEditBase(newest.versionNo); setMode('edit'); setError(null); }}
           >
             Edit
-          </button>
+          </Button>
         )}
         {minutes?.canEdit && mode !== 'edit' && !newest && (
-          <button type="button" disabled={busy} onClick={() => { setEditText(''); setEditBase(0); setMode('edit'); setError(null); }}>Write minutes</button>
+          <Button type="button" disabled={busy} onClick={() => { setEditText(''); setEditBase(0); setMode('edit'); setError(null); }}>Write minutes</Button>
         )}
-        {minutes?.canPublish && shown && <button type="button" className="primary" disabled={busy} onClick={() => setConfirming('publish')}>Publish</button>}
-        {canSubmit && shown && <button type="button" className="primary" disabled={busy} onClick={() => setConfirming('submit')}>Submit for publication</button>}
+        {minutes?.canPublish && shown && <Button type="button" variant="main" disabled={busy} onClick={() => setConfirming('publish')}>Publish</Button>}
+        {canSubmit && shown && <Button type="button" variant="main" disabled={busy} onClick={() => setConfirming('submit')}>Submit for publication</Button>}
         {shown && mode === 'view' && shown.id && <ReportSecret projectId={projectId} kind="minutes_draft" id={shown.id} label={`version ${shown.versionNo} of the draft minutes`} />}
         {shown && mode === 'view' && canFlagDraft(shown) && shown.id && (
           <FeedbackButton projectId={projectId} targetKind="minutes_draft" targetId={shown.id} label={`Give feedback on version ${shown.versionNo}`} />
         )}
       </div>
-      {warning && <p className="warn" role="note">{warning}</p>}
+      {warning && <Notice tone="warning" live={false}>{warning}</Notice>}
       {confirming && shown && (
-        <div className="panel confirm-panel" role="group" aria-label={confirming === 'publish' ? 'Confirm publishing' : 'Confirm submitting'}>
+        <Box as="div" className="confirm-panel" role="group" label={confirming === 'publish' ? 'Confirm publishing' : 'Confirm submitting'}>
           <p>
             {confirming === 'publish'
               ? publishConfirmation(title, shown.versionNo, audience, memberships)
@@ -293,19 +297,19 @@ export function MinutesPanel({
           </p>
           {confirming === 'publish' && <SharingNotice projectId={projectId} />}
           <span className="actions">
-            <button type="button" className="primary" disabled={busy} onClick={confirming === 'publish' ? publish : submit}>
+            <Button type="button" variant="main" disabled={busy} onClick={confirming === 'publish' ? publish : submit}>
               {confirming === 'publish' ? 'Publish' : 'Submit'}
-            </button>
-            <button type="button" onClick={() => setConfirming(null)}>Cancel</button>
+            </Button>
+            <Button type="button" onClick={() => setConfirming(null)}>Cancel</Button>
           </span>
-        </div>
+        </Box>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {notice && (
         <p role="status" className="meta">
           {notice} {link && <a href={link.href}>{link.text}</a>}
         </p>
       )}
-    </aside>
+    </Box>
   );
 }

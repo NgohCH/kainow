@@ -13,6 +13,9 @@ import { Assignee, DescriptionField, type Person, who } from './AuthoriseForm.ts
 import { ChangeRequestPanel, useRequests } from './ChangeRequest.tsx';
 import { EstimateField } from './EstimateField.tsx';
 import { useFocusItem } from './useFocusItem.ts';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 /** One series as `GET /projects/:id/series` lists it. */
 interface SeriesView {
@@ -116,7 +119,7 @@ export function RepeatsFields({ value, onChange, start }: { value: RecurrenceFor
       <p className="meta" aria-live="polite">
         {read.recurrence ? `Repeats ${describeRule(read.recurrence.rule, read.recurrence.end)}.` : read.error}
       </p>
-      <p id={`${id}-warn`} className="error" aria-live="polite">{warning ?? ''}</p>
+      <p id={`${id}-warn`} className="field-error" aria-live="polite">{warning ?? ''}</p>
     </div>
   );
 }
@@ -159,9 +162,9 @@ export function RepeatingTasks({ projectId, people, hoursPerDay, focusId }: { pr
   };
 
   return (
-    <section aria-labelledby="repeating-heading" className="box">
+    <Box labelledBy="repeating-heading">
       <h2 id="repeating-heading" className="box-title">Repeating tasks</h2>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {notice && <p role="status" className="meta">{notice}</p>}
       {series === null ? (
         <p className="meta">{error ? '' : 'Loading'}</p>
@@ -174,7 +177,7 @@ export function RepeatingTasks({ projectId, people, hoursPerDay, focusId }: { pr
             return (
               <li key={s.id} id={`item-${s.id}`} tabIndex={-1} className="work-item">
                 <div>
-                  <strong>{s.title}</strong> <span className="badge">{STATUS_WORD[s.status]}</span>
+                  <strong>{s.title}</strong> <span className="tag">{STATUS_WORD[s.status]}</span>
                 </div>
                 <p className="meta">
                   Repeats {s.describe} · assignee: <PersonName person={s.assignee} />
@@ -204,8 +207,8 @@ export function RepeatingTasks({ projectId, people, hoursPerDay, focusId }: { pr
                 ))}
                 {s.mayChange && open?.id !== s.id && (
                   <div className="decision">
-                    <button type="button" onClick={() => setOpen({ id: s.id, mode: 'change' })}>Change<span className="visually-hidden"> {s.title}</span></button>
-                    <button type="button" className="reject" onClick={() => setOpen({ id: s.id, mode: 'stop' })}>Stop<span className="visually-hidden"> {s.title}</span></button>
+                    <Button type="button" onClick={() => setOpen({ id: s.id, mode: 'change' })}>Change<span className="visually-hidden"> {s.title}</span></Button>
+                    <Button type="button" variant="danger" onClick={() => setOpen({ id: s.id, mode: 'stop' })}>Stop<span className="visually-hidden"> {s.title}</span></Button>
                   </div>
                 )}
                 {open?.id === s.id && open.mode === 'change' && (
@@ -217,7 +220,7 @@ export function RepeatingTasks({ projectId, people, hoursPerDay, focusId }: { pr
           })}
         </ul>
       )}
-    </section>
+    </Box>
   );
 }
 
@@ -254,9 +257,9 @@ function ChangeSeriesForm({
   }
 
   return (
-    <form className="panel stack" onSubmit={submit} aria-label={`Change the repeating task ${series.title}`}>
+    <Box><form className="stack" onSubmit={submit} aria-label={`Change the repeating task ${series.title}`}>
       <p className="meta">The change applies to the copies not yet made; copies already made stay as they are.</p>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <label>
         Wording
         <input required maxLength={2000} value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -270,10 +273,10 @@ function ChangeSeriesForm({
         <input required value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
       <div className="row">
-        <button className="primary">Propose the change</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <Button type="submit" variant="main">Propose the change</Button>
+        <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
-    </form>
+    </form></Box>
   );
 }
 
@@ -292,8 +295,8 @@ function StopSeriesForm({ title, onSubmit, onCancel }: { title: string; onSubmit
       <label>
         Reason for stopping <input required value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      <button className="reject">Propose stopping</button>
-      <button type="button" onClick={onCancel}>Cancel</button>
+      <Button type="submit" variant="danger">Propose stopping</Button>
+      <Button type="button" onClick={onCancel}>Cancel</Button>
     </form>
   );
 }

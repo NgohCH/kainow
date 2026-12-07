@@ -15,6 +15,11 @@ import { buildSegments, contextAround, markedSpan } from '../segments.ts';
 import { placeLink, recordHref } from '../proposalLinks.ts';
 import { useFocusItem } from './useFocusItem.ts';
 import { type EditFields, blocksApproval, dueLine, editFormFrom, formatDay } from '../due.ts';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusLabel } from '../ui/StatusLabel.tsx';
+import type { Meaning } from '../ui/meanings.ts';
 
 interface RunView {
   projectId: string;
@@ -26,6 +31,8 @@ interface RunView {
 }
 
 const STATUS_LABEL = REVIEW_STATUS_LABEL;
+/** The review state of a proposal as a status label: Approve and Reject are plain buttons, so the state shows here (spec §6). */
+const REVIEW_MEANING: Record<keyof typeof REVIEW_STATUS_LABEL, Meaning> = { pending: 'review', approved: 'ok', rejected: 'failing' };
 
 /** `focusId`: the proposal its address names, selected, scrolled to and focused once everything has loaded. */
 export function Review({ runId, focusId, meId }: { runId: string; focusId?: string; meId: string }) {
@@ -282,7 +289,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
     return () => window.removeEventListener('keydown', onKey);
   }, [items, byId, selected, moveTo, openReject, pick, view, requests, saving]);
 
-  if (error && !view) return <p role="alert" className="error">{error}</p>;
+  if (error && !view) return <Notice tone="error">{error}</Notice>;
   if (!view) return <p className="loading">Loading</p>;
 
   const counts = { pending: 0, approved: 0, rejected: 0 };
@@ -306,12 +313,12 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
         From {view.source.title}, version {view.source.versionNo}. Approving a proposal confirms the quoted passage in this version says it.{' '}
         {keysHint(view.permissions)}
       </p>
-      {view.permissions.note && <p className="warn">{view.permissions.note}</p>}
-      {missing && <p role="status" className="warn">That proposal is not in this run.</p>}
-      {error && <p role="alert" className="error">{error}</p>}
+      {view.permissions.note && <Notice tone="warning" live={false}>{view.permissions.note}</Notice>}
+      {missing && <Notice tone="warning">That proposal is not in this run.</Notice>}
+      {error && <Notice tone="error">{error}</Notice>}
       {notice && <p role="status" className="meta">{notice}</p>}
       {items.length > 0 && (
-      <div className={`meeting-date${view.run.meetingDateSource === 'none' ? ' warn' : ''}`}>
+      <div className={`meeting-date${view.run.meetingDateSource === 'none' ? ' needs-date' : ''}`}>
         {meetingInput !== null || (view.run.meetingDateSource === 'none' && view.permissions.edit) ? (
           <form
             onSubmit={(e) => {
@@ -325,22 +332,22 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                 : 'Meeting date:'}{' '}
               <input type="date" required value={meetingInput ?? ''} onChange={(e) => setMeetingInput(e.target.value)} />
             </label>{' '}
-            <button type="submit" disabled={!meetingInput}>Save</button>
+            <Button type="submit" disabled={!meetingInput}>Save</Button>
             {view.run.meetingDateSource !== 'none' && (
-              <button type="button" onClick={() => setMeetingInput(null)}>Cancel</button>
+              <Button type="button" onClick={() => setMeetingInput(null)}>Cancel</Button>
             )}
           </form>
         ) : (
           <p>
             Meeting date: {formatDay(view.run.meetingDate as string)} ({view.run.meetingDateSource === 'reviewer' ? 'you entered it' : 'from the notes'}){' '}
             {view.permissions.edit && (
-              <button type="button" className="link-button" onClick={() => setMeetingInput(view.run.meetingDate ?? '')}>Change</button>
+              <Button type="button" variant="quiet" size="small" onClick={() => setMeetingInput(view.run.meetingDate ?? '')}>Change</Button>
             )}
           </p>
         )}
       </div>
       )}
-      {items.length === 0 && <p className="empty">The model found nothing to propose in this version.</p>}
+      {items.length === 0 && <Empty>The model found nothing to propose in this version.</Empty>}
 
       <div className="split review-split">
         <section aria-label="Proposals" className="proposals">
@@ -372,9 +379,9 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                 <span className="proposal-text">{item.text}</span>
                 {item.owner && <span className="meta">Owner: {item.owner}</span>}
               </button>
-              <button
+              <Button
                 type="button"
-                className="link-button narrow-only"
+                variant="quiet" size="small" className="narrow-only"
                 onClick={() => {
                   setSelected(item.id);
                   setSourceFor(item.id);
@@ -386,23 +393,25 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                 }}
               >
                 Show in the notes<span className="visually-hidden">: proposal {n + 1} of {items.length}</span>
-              </button>
+              </Button>
               <QuarantineNote text={item.quarantineLabel} />
               {(() => {
                 const line = dueLine(item, view.run);
-                return line && <p id={`due-${item.id}`} role="note" className={line.tone === 'warn' ? 'warn due-line' : 'meta due-line'}>{line.text}</p>;
+                return line && (line.tone === 'warn'
+                  ? <p id={`due-${item.id}`} role="note" className="due-line"><StatusLabel meaning="attention" word={line.text} /></p>
+                  : <p id={`due-${item.id}`} role="note" className="meta due-line">{line.text}</p>);
               })()}
               {view.permissions.edit && !item.record && blocksApproval(item) && editing?.id !== item.id && (
-                <button
+                <Button
                   type="button"
-                  className="link-button"
+                  variant="quiet" size="small"
                   onClick={() => {
                     setNotice(null);
                     setEditing({ id: item.id, ...editFormFrom(item), focusDue: true, kind: item.kind, reason: '' });
                   }}
                 >
                   Add a date
-                </button>
+                </Button>
               )}
               {/* A question's model-given answers are kept, but shown only while the proposal is a question (spec §9). */}
               {item.kind === 'question' && item.alternatives.length > 0 && (
@@ -506,7 +515,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                     const warning = setAsideWarning(item.reviewStatus, pendingAuthorisation(requests, item.id)?.approvals.length ?? 0);
                     return warning ? (
                       <>
-                        <p className="warn" role="note">{warning}</p>
+                        <Notice tone="warning" live={false}>{warning}</Notice>
                         <p className="meta">The quoted passage does not change, and the AI's original is kept.</p>
                       </>
                     ) : (
@@ -514,28 +523,28 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                     );
                   })()}
                   <div className="decision">
-                    <button
+                    <Button
                       type="submit"
-                      className="approve"
+                      variant="main"
                       disabled={saving.has(item.id) || editing.text.trim() === '' || (needsReason(item.kind, editing.kind) && editing.reason.trim() === '')}
                     >
                       Save
-                    </button>
-                    <button type="button" onClick={() => setEditing(null)}>Cancel</button>
+                    </Button>
+                    <Button type="button" onClick={() => setEditing(null)}>Cancel</Button>
                   </div>
                 </form>
               ) : view.permissions.edit && !item.record && (
                 // An authorised proposal is a record now: it is changed from the Work tab, not corrected here.
-                <button
+                <Button
                   type="button"
-                  className="link-button"
+                  variant="quiet" size="small"
                   onClick={() => {
                     setNotice(null);
                     setEditing({ id: item.id, ...editFormFrom(item), focusDue: false, kind: item.kind, reason: '' });
                   }}
                 >
                   Correct…<span className="visually-hidden"> proposal {n + 1} of {items.length}</span>
-                </button>
+                </Button>
               )}
               {(() => {
                 const ev = evidenceView({ quote: item.quote, quoteMasked: item.quoteMasked, sourceFlag: item.sourceFlag, discussionEvidence: item.discussionEvidence }, view.source.opens === false ? undefined : view.projectId);
@@ -544,8 +553,8 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                   ev.kind === 'quote' && (
                     <>
                       <blockquote>{ev.quote}</blockquote>
-                      {ev.flag && <p className="warn" role="note">{ev.flag}</p>}
-                      {item.quoteChanged && <p className="warn" role="note">{item.quoteChanged}</p>}
+                      {ev.flag && <Notice tone="warning" live={false}>{ev.flag}</Notice>}
+                      {item.quoteChanged && <Notice tone="warning" live={false}>{item.quoteChanged}</Notice>}
                       {ev.from && <p className="meta">{ev.href ? <a href={ev.href}>{ev.from}</a> : ev.from}</p>}
                       {!ev.from && place && (
                         <p className="meta">
@@ -561,10 +570,10 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
               })()}
               <ReportSecret projectId={view.projectId} kind="proposal" id={item.id} label="this proposal" />
               {item.quoteMatches === 0 && (
-                <p className="warn">This quote is not in the notes. The model may have made it up, so it cannot be approved.</p>
+                <Notice tone="warning" live={false}>This quote is not in the notes. The model may have made it up, so it cannot be approved.</Notice>
               )}
               {item.quoteMatches > 1 && text !== null && (
-                <fieldset className={`chooser${(item.chosenOccurrence ?? pick[item.id]) === undefined ? ' warn' : ''}`}>
+                <fieldset className={`chooser${(item.chosenOccurrence ?? pick[item.id]) === undefined ? ' needs-choice' : ''}`}>
                   <legend>
                     The quote appears {plural(item.quoteMatches, 'time')} in the notes. Choose the passage meant.
                   </legend>
@@ -606,24 +615,24 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
               <div className="decision">
                 {item.record ? (
                   item.recordOpens ? (
-                    <a className="badge badge-approved" href={recordHref(view.projectId, item.record)}>
+                    <a href={recordHref(view.projectId, item.record)}>
                       Authorised: open the {item.record.kind}<span className="visually-hidden"> from proposal {n + 1} of {items.length}</span>
                     </a>
                   ) : (
-                    <a className="badge badge-approved" href={`#/projects/${view.projectId}/work`}>
+                    <a href={`#/projects/${view.projectId}/work`}>
                       Authorised: see the Work tab
                     </a>
                   )
                 ) : item.approvedWithoutRecord ? (
-                  <span className="badge badge-pending">Approved before records existed</span>
+                  <StatusLabel meaning="ok" word="Approved before records existed" />
                 ) : (
-                  <span className={`badge badge-${item.reviewStatus}`}>{STATUS_LABEL[item.reviewStatus]}</span>
+                  <StatusLabel meaning={REVIEW_MEANING[item.reviewStatus]} word={STATUS_LABEL[item.reviewStatus]} />
                 )}
                 {item.reviewStatus === 'rejected' && item.rejectReason && <span className="meta reject-reason">Rejected: {item.rejectReason}</span>}
                 <FeedbackButton projectId={view.projectId} targetKind="proposal" targetId={item.id} label="Flag this proposal" />
                 {view.permissions.approve && !item.record && !pendingAuthorisation(requests, item.id) && (
-                <button
-                  className="approve"
+                <Button
+                  variant="main"
                   disabled={saving.has(item.id) || !canApprove(item, pick)}
                   title={blocksApproval(item) ? 'Add a due date, a date range or the event it waits on first' : undefined}
                   aria-describedby={blocksApproval(item) ? `due-${item.id}` : undefined}
@@ -631,12 +640,12 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                   onClick={() => { setRejecting(null); setAuthorising(authorising === item.id ? null : item.id); }}
                 >
                   Authorise
-                </button>
+                </Button>
                 )}
                 {view.permissions.reject && !item.record && !pendingAuthorisation(requests, item.id) && (
-                <button className="reject" disabled={saving.has(item.id) || item.reviewStatus === 'rejected'} aria-expanded={rejecting?.id === item.id} onClick={() => (rejecting?.id === item.id ? closeReject(item.id) : openReject(item.id))}>
+                <Button disabled={saving.has(item.id) || item.reviewStatus === 'rejected'} aria-expanded={rejecting?.id === item.id} onClick={() => (rejecting?.id === item.id ? closeReject(item.id) : openReject(item.id))}>
                   Reject
-                </button>
+                </Button>
                 )}
               </div>
               {!item.record && pendingAuthorisation(requests, item.id) && (
@@ -675,8 +684,8 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                     />
                   </label>
                   <div className="row">
-                    <button type="submit" className="reject" disabled={saving.has(item.id)}>Reject</button>
-                    <button type="button" onClick={() => closeReject(item.id)}>Cancel</button>
+                    <Button type="submit" disabled={saving.has(item.id)}>Reject</Button>
+                    <Button type="button" onClick={() => closeReject(item.id)}>Cancel</Button>
                   </div>
                 </form>
               )}
@@ -724,9 +733,9 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
           </div>
           {sourceFor && (
             <p className="narrow-only source-return">
-              <button
+              <Button
                 type="button"
-                className="link-button"
+                variant="quiet" size="small"
                 onClick={() => {
                   const id = sourceFor;
                   setSourceFor(null);
@@ -738,7 +747,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                 }}
               >
                 Back to proposal {items.findIndex((i) => i.id === sourceFor) + 1} of {items.length}
-              </button>
+              </Button>
             </p>
           )}
         </section>

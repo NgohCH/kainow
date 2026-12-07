@@ -17,6 +17,7 @@ import { AdminsCurrent, AdminsForm, CheckConnection, ConnectionForm, FormatsCurr
 import { type CheckResult, type Destination, Messages, ReasonAction, type SettingsView, type Summary, errText } from './storageUi.tsx';
 import { Button, ButtonLink } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 const CONNECTION_MEANING: Record<'ok' | 'quiet' | 'warn', Meaning> = { ok: 'ok', quiet: 'off', warn: 'attention' };
 const DESTINATION_MEANING: Record<Destination['status'], Meaning> = { proposed: 'planned', approved: 'ok', retiring: 'attention', withdrawn: 'off' };
@@ -399,7 +400,7 @@ export function StorageSettings() {
             title: 'Destinations',
             current:
               summary.destinations.length === 0 ? (
-                <p className="meta">No destinations yet. Add the source area and at least one outputs destination.</p>
+                <Empty>No destinations yet. Add the source area and at least one outputs destination.</Empty>
               ) : (
                 <ul className="plain">{summary.destinations.map((d) => <DestinationCard key={d.id} d={d} reload={reload} setNotice={setNotice} />)}</ul>
               ),

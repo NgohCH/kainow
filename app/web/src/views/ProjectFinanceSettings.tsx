@@ -13,6 +13,10 @@ import {
   thresholdsText,
   turnOffPreviewText,
 } from '../resourceScreens.ts';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { Box } from '../ui/Box.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 const FIXED = 'The reporting currency is fixed once figures exist.';
@@ -67,7 +71,7 @@ export function ProjectFinanceSettings({ projectId, bare = false, onSaved }: { p
   }, [projectId, apply]);
 
   if (hidden) return null;
-  if (!view) return error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>;
+  if (!view) return error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>;
 
   const s = view.settings;
   const editable = view.editable;
@@ -105,7 +109,7 @@ export function ProjectFinanceSettings({ projectId, bare = false, onSaved }: { p
   }
 
   return (
-    <section aria-labelledby="finance-settings-heading" className={bare ? 'stack' : 'panel stack'}>
+    <Box bare={bare} className="stack" labelledBy="finance-settings-heading">
       <h3 id="finance-settings-heading" className={bare ? 'visually-hidden' : undefined}>Finance</h3>
       <p className="meta">{authorityText(view)}</p>
       <form className="stack" onSubmit={submit} aria-label="Finance settings">
@@ -150,7 +154,7 @@ export function ProjectFinanceSettings({ projectId, bare = false, onSaved }: { p
           <span className="hint">
             {thresholdsText(view.effective)} Leave both empty to follow the organisation's {view.organisation.warnFirstPct}% and {view.organisation.warnSecondPct}%. Warnings are advisory.
           </span>
-          {thresholdError && <span role="alert" className="error">{thresholdError}</span>}
+          {thresholdError && <span role="alert" className="field-error">{thresholdError}</span>}
         </fieldset>
 
         <fieldset disabled={!editable || busy}>
@@ -174,26 +178,26 @@ export function ProjectFinanceSettings({ projectId, bare = false, onSaved }: { p
               <span className="hint">Recorded with the old and new values.</span>
             </label>
             {preview && (
-              <div role="alert" className="warn">
+              <Notice tone="warning">
                 <p>{turnOffPreviewText(preview)}</p>
                 <p>Choose Confirm and turn off to save, or Cancel to keep tracking on.</p>
-              </div>
+              </Notice>
             )}
-            {error && <p role="alert" className="error">{error}</p>}
-            {notice && <p role="status" className="ok">{notice}</p>}
+            {error && <Notice tone="error">{error}</Notice>}
+            <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
             <div className="decision">
-              <button className="primary" disabled={busy}>
+              <Button type="submit" variant="main" disabled={busy}>
                 {preview ? 'Confirm and turn off' : turningOff ? 'Review what is kept' : 'Save finance settings'}
-              </button>
+              </Button>
               {preview && (
-                <button type="button" disabled={busy} onClick={() => { setPreview(null); setTracking('enabled'); }}>
+                <Button type="button" disabled={busy} onClick={() => { setPreview(null); setTracking('enabled'); }}>
                   Cancel
-                </button>
+                </Button>
               )}
             </div>
           </>
         )}
-        {!editable && error && <p role="alert" className="error">{error}</p>}
+        {!editable && error && <Notice tone="error">{error}</Notice>}
       </form>
 
       <h4>History</h4>
@@ -209,6 +213,6 @@ export function ProjectFinanceSettings({ projectId, bare = false, onSaved }: { p
           ))}
         </ul>
       )}
-    </section>
+    </Box>
   );
 }

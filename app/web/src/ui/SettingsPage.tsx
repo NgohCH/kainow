@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useReturnFocus } from '../views/useReturnFocus.ts';
 import { PageHeader, type PageHeaderProps } from './PageHeader.tsx';
+import { Box } from './Box.tsx';
+import { Button } from './Button.tsx';
 
 /**
  * `opener` names the button when the person may only look (for example "Details"); "Change" otherwise. `readOnly` gives
@@ -31,13 +33,13 @@ export function SettingsPage({ header, glance, settings }: { header?: PageHeader
           const isOpen = !s.readOnly && open === s.key;
           const formId = `setting-form-${s.key}`;
           return (
-            <section key={s.key} className="box settings-box" aria-labelledby={`setting-${s.key}`}>
+            <Box key={s.key} className="settings-box" labelledBy={`setting-${s.key}`}>
               <div className="settings-box-head">
                 <h3 id={`setting-${s.key}`} className="box-title">{s.title}</h3>
                 {!s.readOnly && (
-                  <button type="button" data-opener={s.key} aria-expanded={isOpen} aria-controls={formId} onClick={() => setOpen(isOpen ? null : s.key)}>
+                  <Button data-opener={s.key} aria-expanded={isOpen} aria-controls={formId} onClick={() => setOpen(isOpen ? null : s.key)}>
                     {isOpen ? 'Close' : (s.opener ?? 'Change')}<span className="visually-hidden"> {s.title}</span>{isOpen ? '' : '…'}
-                  </button>
+                  </Button>
                 )}
               </div>
               <div className="settings-current">{s.current}</div>
@@ -46,7 +48,7 @@ export function SettingsPage({ header, glance, settings }: { header?: PageHeader
                   {s.form(() => setOpen(null))}
                 </div>
               )}
-            </section>
+            </Box>
           );
         })}
       </section>

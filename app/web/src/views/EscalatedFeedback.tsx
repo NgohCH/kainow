@@ -5,6 +5,7 @@ import { formatWhen } from '../format.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const field = (r: EscalatedRow, name: string): string => escalatedLine(r, formatWhen).fields.find(([k]) => k === name)?.[1] ?? '';
 
@@ -31,7 +32,7 @@ export function EscalatedFeedback() {
         title="Escalated feedback"
         intro="Feedback that Project Managers sent on to you. It shows no discussion text, correction or AI output."
       />
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {rows && (
         <div className="stat-grid">
           <StatTile label="Escalated items" value={String(rows.length)} />

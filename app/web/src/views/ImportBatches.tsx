@@ -5,6 +5,8 @@ import { type RowResult, batchLine, batchStatusLine, resultText, resultsSummary 
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { AuthoriseBatch, type BatchRow } from './AuthoriseSeveral.tsx';
 import { Assignee, type Person } from './AuthoriseForm.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 interface Batch {
   id: string; fileName: string; rowCount: number; importedBy: string; importedAt: string; status: string;
@@ -80,12 +82,12 @@ export function ImportBatches({ projectId, people }: { projectId: string; people
     setReason('');
   };
 
-  if (batches === null) return error ? <p role="alert" className="error">{error}</p> : null;
+  if (batches === null) return error ? <Notice tone="error">{error}</Notice> : null;
   if (batches.length === 0) return null;
   return (
     <section aria-labelledby="imports-heading">
       <h2 id="imports-heading">Imported task lists</h2>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {notice && <p role="status" className="meta">{notice}</p>}
       <ul className="plain work-list">
         {batches.map((b) => {
@@ -118,10 +120,10 @@ export function ImportBatches({ projectId, people }: { projectId: string; people
               {b.approvedByMe && <p className="meta">You have approved this import.</p>}
               <div className="decision">
                 {b.mayAuthorise && !rowsFailed && (
-                  <button type="button" className="approve" aria-expanded={reviewing === b.id} onClick={() => setReviewing(reviewing === b.id ? null : b.id)}>Review import<span className="visually-hidden"> from {b.fileName}</span></button>
+                  <Button type="button" variant="main" aria-expanded={reviewing === b.id} onClick={() => setReviewing(reviewing === b.id ? null : b.id)}>Review import<span className="visually-hidden"> from {b.fileName}</span></Button>
                 )}
                 {b.mayWithdraw && (
-                  <button type="button" className="reject" aria-expanded={withdrawing === b.id} onClick={() => { finish(); setWithdrawing(b.id); }}>Withdraw this import<span className="visually-hidden"> from {b.fileName}</span></button>
+                  <Button type="button" variant="danger" aria-expanded={withdrawing === b.id} onClick={() => { finish(); setWithdrawing(b.id); }}>Withdraw this import<span className="visually-hidden"> from {b.fileName}</span></Button>
                 )}
               </div>
               {withdrawing === b.id && (
@@ -133,8 +135,8 @@ export function ImportBatches({ projectId, people }: { projectId: string; people
                   }}
                 >
                   <label>Reason <input required autoFocus value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-                  <button className="reject">Withdraw this import</button>
-                  <button type="button" onClick={finish}>Cancel</button>
+                  <Button type="submit" variant="danger">Withdraw this import</Button>
+                  <Button type="button" onClick={finish}>Cancel</Button>
                 </form>
               )}
               {reviewing === b.id && b.mayAuthorise && (
@@ -152,14 +154,14 @@ export function ImportBatches({ projectId, people }: { projectId: string; people
                     {waiting.map((r) => (
                       <li key={r.id}>
                         Line {r.importLine}: {r.text}{' '}
-                        {b.mayCorrect && <button type="button" className="quiet" onClick={() => {
+                        {b.mayCorrect && <Button type="button" variant="quiet" onClick={() => {
                           finish(); setTitle(r.text); setDueOn(r.dueOn ?? '');
                           const a = r.assigneeId ?? (r.inviteEmail ? INVITE : '');
                           setAssignee(a); setEmail(r.inviteEmail ?? ''); setStart({ assignee: a, email: r.inviteEmail ?? '' });
                           setFixing({ id: r.id, kind: 'correct' });
-                        }}>Correct<span className="visually-hidden"> line {r.importLine}</span></button>}
-                        {b.mayAuthorise && <button type="button" className="quiet" onClick={() => { finish(); setFixing({ id: r.id, kind: 'reject' }); }}>Reject<span className="visually-hidden"> line {r.importLine}</span></button>}
-                        {b.mayWithdraw && <button type="button" className="quiet" onClick={() => { finish(); setFixing({ id: r.id, kind: 'withdraw' }); }}>Withdraw<span className="visually-hidden"> line {r.importLine}</span></button>}
+                        }}>Correct<span className="visually-hidden"> line {r.importLine}</span></Button>}
+                        {b.mayAuthorise && <Button type="button" variant="quiet" onClick={() => { finish(); setFixing({ id: r.id, kind: 'reject' }); }}>Reject<span className="visually-hidden"> line {r.importLine}</span></Button>}
+                        {b.mayWithdraw && <Button type="button" variant="quiet" onClick={() => { finish(); setFixing({ id: r.id, kind: 'withdraw' }); }}>Withdraw<span className="visually-hidden"> line {r.importLine}</span></Button>}
                         {fixing?.id === r.id && (
                           <form
                             className="inline-form"
@@ -182,8 +184,8 @@ export function ImportBatches({ projectId, people }: { projectId: string; people
                               </>
                             )}
                             <label>Reason <input required autoFocus={fixing.kind !== 'correct'} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-                            <button className={fixing.kind === 'correct' ? 'primary' : 'reject'}>{fixing.kind === 'correct' ? 'Save the correction' : fixing.kind === 'reject' ? 'Reject this task' : 'Withdraw this task'}</button>
-                            <button type="button" onClick={finish}>Cancel</button>
+                            <Button type="submit" variant={fixing.kind === 'correct' ? 'main' : fixing.kind === 'withdraw' ? 'danger' : 'plain'}>{fixing.kind === 'correct' ? 'Save the correction' : fixing.kind === 'reject' ? 'Reject this task' : 'Withdraw this task'}</Button>
+                            <Button type="button" onClick={finish}>Cancel</Button>
                           </form>
                         )}
                       </li>

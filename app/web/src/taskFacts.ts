@@ -15,7 +15,7 @@ export interface TaskFactsExtra {
 }
 
 /** Order: What it means, Assignee, Due, Planned start, Starts after, Forecast finish, Slack, Estimate, Authorised by, Series. Empty values are dropped. The overdue and milestone marks are the task's labels, not facts. */
-export function taskFacts(t: TaskView, _today: string, extra: TaskFactsExtra = {}): { term: string; value: string }[] {
+export function taskFacts(t: TaskView, extra: TaskFactsExtra = {}): { term: string; value: string }[] {
   const late = extra.lateDays ?? 0;
   const links = (t.startsAfter ?? []).map(startLinkWords).join(', ');
   return factsWithValues([

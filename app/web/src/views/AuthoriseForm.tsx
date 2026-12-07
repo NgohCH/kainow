@@ -10,6 +10,8 @@ import { SEVERITY_LABEL, type Severity, defaultDueOn, likelyAssignee, splitNames
 import { personLabel } from '../person.ts';
 import { REPEATING_LIMITS } from '../series.ts';
 import { OutsideAddressNotice } from '../ui/OutsideInviteNotice.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
 
 export interface Person {
   userId: string;
@@ -192,7 +194,7 @@ export function AuthoriseForm({
   }
 
   return (
-    <form className="box stack authorise-form" onSubmit={submit} aria-label="Authorise this proposal">
+    <Box className="authorise-form"><form className="stack" onSubmit={submit} aria-label="Authorise this proposal">
       <p className="form-box-title">Authorise this proposal</p>
       <p className="meta">Authorising makes it a record on the Work tab. Where the project needs more than one approval, it waits for the others first.</p>
       {kind === 'action' && (
@@ -313,13 +315,13 @@ export function AuthoriseForm({
         </label>
       )}
       <div className="decision">
-        <button className="primary" disabled={busy}>
+        <Button type="submit" variant="main" disabled={busy}>
           Authorise
-        </button>
-        <button type="button" onClick={onCancel}>
+        </Button>
+        <Button type="button" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
-    </form>
+    </form></Box>
   );
 }

@@ -28,6 +28,10 @@ import { QuarantineNote, ReportSecret } from './ReportSecret.tsx';
 import { SubmitDraftAsOutput } from './ProjectOutputs.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { PersonName } from '../ui/PersonName.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -136,8 +140,8 @@ export function DraftDetail({ projectId, draftId }: { projectId: string; draftId
     return set;
   }, [body]);
 
-  if (gone) return <section className="box" aria-label="Draft"><p><a href={`#/projects/${projectId}/drafts`}>All drafts</a></p><p className="empty">This draft was not found.</p></section>;
-  if (!draft) return error || loadError ? <p role="alert" className="error">{error ?? loadError}</p> : <p className="loading">Loading</p>;
+  if (gone) return <Box label="Draft"><p><a href={`#/projects/${projectId}/drafts`}>All drafts</a></p><Empty>This draft was not found.</Empty></Box>;
+  if (!draft) return error || loadError ? <Notice tone="error">{error ?? loadError}</Notice> : <p className="loading">Loading</p>;
 
   const isNewest = shownNo === newest?.no;
   const idPrefix = `draft-${draft.id}-${shownNo}`;
@@ -211,7 +215,7 @@ export function DraftDetail({ projectId, draftId }: { projectId: string; draftId
   return (
     <section aria-labelledby="draft-heading">
       <p><a href={`#/projects/${projectId}/drafts`}>All drafts</a></p>
-      <div className="box">
+      <Box>
       <div className="settings-box-head">
         <h2 id="draft-heading" className="box-title" tabIndex={-1} ref={heading}>{draft.title}</h2>
         <span className="label-stack">
@@ -226,8 +230,8 @@ export function DraftDetail({ projectId, draftId }: { projectId: string; draftId
       <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{info}</div>
       {active && <p role="status"><StatusLabel meaning={draft.status === 'queued' ? 'planned' : 'active'} word={draft.status === 'queued' ? 'Waiting to start' : 'Being drafted'} /></p>}
       <QuarantineNote text={draft.quarantineLabel} />
-      {draft.notice && <p className="warn" role="alert">{draft.notice}</p>}
-      {(error ?? loadError) && <p role="alert" className="error">{error ?? loadError}</p>}
+      {draft.notice && <Notice tone="warning">{draft.notice}</Notice>}
+      {(error ?? loadError) && <Notice tone="error">{error ?? loadError}</Notice>}
 
       {draft.versions.length > 0 && (
         <>
@@ -254,19 +258,19 @@ export function DraftDetail({ projectId, draftId }: { projectId: string; draftId
           )}
         </>
       )}
-      {draft.versions.length === 0 && !active && !draft.notice && <p className="empty">This draft has no version yet.</p>}
-      </div>
+      {draft.versions.length === 0 && !active && !draft.notice && <Empty>This draft has no version yet.</Empty>}
+      </Box>
 
       {!editing && (
         <div className="actions">
           {draft.canEdit && (
-            <button type="button" ref={editButton} disabled={!isNewest} aria-describedby={isNewest ? undefined : "edit-old"} onClick={startEdit}>Edit</button>
+            <Button type="button" ref={editButton} disabled={!isNewest} aria-describedby={isNewest ? undefined : "edit-old"} onClick={startEdit}>Edit</Button>
           )}
-          {draft.canRegenerate && <button type="button" ref={regenButton} disabled={busy} onClick={() => setConfirming(true)}>Regenerate</button>}
-          {draft.canShare && <button type="button" disabled={busy} onClick={() => void act(() => shareDraft(draft.id), 'This draft is shared')}>Share</button>}
-          {draft.canUnshare && <button type="button" disabled={busy} onClick={() => void act(() => unshareDraft(draft.id), 'This draft is no longer shared')}>Unshare</button>}
+          {draft.canRegenerate && <Button type="button" ref={regenButton} disabled={busy} onClick={() => setConfirming(true)}>Regenerate</Button>}
+          {draft.canShare && <Button type="button" disabled={busy} onClick={() => void act(() => shareDraft(draft.id), 'This draft is shared')}>Share</Button>}
+          {draft.canUnshare && <Button type="button" disabled={busy} onClick={() => void act(() => unshareDraft(draft.id), 'This draft is no longer shared')}>Unshare</Button>}
           {shownVersion && <a href={draftDownloadUrl(draft.id, shownNo)} download>Download Markdown (version {shownNo})</a>}
-          {draft.versions.length > 1 && <button type="button" aria-expanded={comparing} onClick={toggleCompare}>Compare versions</button>}
+          {draft.versions.length > 1 && <Button type="button" aria-expanded={comparing} onClick={toggleCompare}>Compare versions</Button>}
           {shownVersion?.origin === 'ai' && <FeedbackButton projectId={projectId} targetKind="report_version" targetId={shownVersion.id} label="Give feedback on this draft" />}
         </div>
       )}
@@ -275,33 +279,33 @@ export function DraftDetail({ projectId, draftId }: { projectId: string; draftId
       {draft.canEdit && !isNewest && !editing && <p id="edit-old" className="meta">Editing starts from the newest version. Choose it in the version list to edit.</p>}
 
       {confirming && (
-        <div className="box change-form" role="alertdialog" onKeyDown={closeConfirm} aria-labelledby="regen-title" aria-describedby="regen-warning">
+        <Box as="div" className="change-form" role="alertdialog" onKeyDown={closeConfirm} labelledBy="regen-title" aria-describedby="regen-warning">
           <p id="regen-title"><strong>Make a new AI version?</strong></p>
-          <p id="regen-warning" className="warn">{REGENERATE_WARNING}</p>
+          <Notice id="regen-warning" tone="warning" live={false}>{REGENERATE_WARNING}</Notice>
           <div className="actions">
-            <button type="button" className="primary" autoFocus disabled={busy} onClick={() => { setConfirming(false); focusAfterBusy.current = true; void act(() => regenerateDraft(draft.id), 'A new AI version was requested'); }}>Make a new version</button>
-            <button type="button" onClick={() => { setConfirming(false); focusLater(regenButton); }}>Cancel</button>
+            <Button type="button" variant="main" autoFocus disabled={busy} onClick={() => { setConfirming(false); focusAfterBusy.current = true; void act(() => regenerateDraft(draft.id), 'A new AI version was requested'); }}>Make a new version</Button>
+            <Button type="button" onClick={() => { setConfirming(false); focusLater(regenButton); }}>Cancel</Button>
           </div>
-        </div>
+        </Box>
       )}
 
       {editing && (
-        <form className="box stack" onSubmit={(e) => { e.preventDefault(); void save(); }} aria-label="Edit this draft">
-          {stale && <p className="warn">The current version (version {draft.current?.no}) is now shown above. Your text is kept below: look it over, then save again to base it on that version.</p>}
+        <Box><form className="stack" onSubmit={(e) => { e.preventDefault(); void save(); }} aria-label="Edit this draft">
+          {stale && <Notice tone="warning" live={false}>The current version (version {draft.current?.no}) is now shown above. Your text is kept below: look it over, then save again to base it on that version.</Notice>}
           <label>
             Draft text (Markdown), based on version {base}
             <textarea rows={18} value={text} maxLength={MAX_BODY} onChange={(e) => setText(e.target.value)} autoFocus />
           </label>
           <span className="hint">{text.length.toLocaleString('en')} / {MAX_BODY.toLocaleString('en')} characters. Do not paste passwords or keys. Saving makes a new version marked as edited by you.</span>
           <div className="actions">
-            <button className="primary" disabled={busy || text.trim() === ''}>Save as a new version</button>
-            <button type="button" onClick={() => { setEditing(false); focusLater(editButton); setStale(false); setError(null); }}>Cancel</button>
+            <Button type="submit" variant="main" disabled={busy || text.trim() === ''}>Save as a new version</Button>
+            <Button type="button" onClick={() => { setEditing(false); focusLater(editButton); setStale(false); setError(null); }}>Cancel</Button>
           </div>
-        </form>
+        </form></Box>
       )}
 
       {comparing && draft.versions.length > 1 && (
-        <div className="box stack" role="region" aria-label="Compare versions">
+        <Box as="div" className="stack" role="region" label="Compare versions">
           <div className="actions">
             <label>
               From
@@ -333,7 +337,7 @@ export function DraftDetail({ projectId, draftId }: { projectId: string; draftId
             </pre>
           )}
           <p className="meta">Lines marked + (Added) are only in version {compareB}. Lines marked − (Removed) are only in version {compareA}.</p>
-        </div>
+        </Box>
       )}
     </section>
   );

@@ -7,6 +7,7 @@ import { Button, ButtonLink } from '../ui/Button.tsx';
 import type { ProjectStage } from '../ui/stages.ts';
 import { DelegationControl, type ClosureView } from './Closing.tsx';
 import { type Act, ArchiveForm } from './ProjectAccessPanels.tsx';
+import { Box } from '../ui/Box.tsx';
 
 /** The form key "Edit details" opens with; the Manage actions use their own keys. */
 export const EDIT_DETAILS = 'edit-details';
@@ -103,10 +104,10 @@ export function ManageForm({ formKey, actions, project, closure, act, run, onDon
     onDone(false);
   };
   return (
-    <section aria-labelledby="manage-form-heading" className="box" onKeyDown={onKeyDown}>
+    <Box labelledBy="manage-form-heading" onKeyDown={onKeyDown}>
       <h2 id="manage-form-heading" className="box-title" tabIndex={-1} ref={heading}>{title}</h2>
       {body}
-    </section>
+    </Box>
   );
 }
 

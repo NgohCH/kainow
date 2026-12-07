@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.ts';
 import { KIND_LABEL, type PassedOnLesson, boxHeading, fromLine } from '../lessons.ts';
+import { Button } from '../ui/Button.tsx';
+import { Box } from '../ui/Box.tsx';
 
 /**
  * The New project panel's box of lessons passed on from earlier projects of the chosen type (D165). It shows each
@@ -24,7 +26,7 @@ export function NewProjectLessons({ typeId, typeName }: { typeId: string; typeNa
   }, [typeId, all]);
   if (!typeId || !typeName || !shown || shown.typeId !== typeId || shown.total === 0) return null;
   return (
-    <section aria-labelledby="new-project-lessons" className="box" aria-live="polite">
+    <Box labelledBy="new-project-lessons" aria-live="polite">
       <h3 id="new-project-lessons" className="box-title">{boxHeading(typeName)}</h3>
       <ul className="plain stack">
         {shown.lessons.map((l) => (
@@ -34,8 +36,8 @@ export function NewProjectLessons({ typeId, typeName }: { typeId: string; typeNa
         ))}
       </ul>
       {!shown.all && shown.total > shown.lessons.length && (
-        <button type="button" onClick={() => setAll(true)}>Show all ({shown.total})</button>
+        <Button type="button" onClick={() => setAll(true)}>Show all ({shown.total})</Button>
       )}
-    </section>
+    </Box>
   );
 }

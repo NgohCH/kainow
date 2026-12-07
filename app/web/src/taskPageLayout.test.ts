@@ -51,8 +51,8 @@ test('in the panel Delete is a danger button and the secret report a quiet one, 
   assert.match(block, /<ReportSecret quiet /);
   assert.ok(block.indexOf('<DeleteAction') < block.indexOf('<ReportSecret'));
   assert.ok(block.indexOf('Propose a change') < block.indexOf('<DeleteAction'));
-  assert.match(read('./views/DeleteRestore.tsx'), /danger \? buttonClass\('danger'\)/);
-  assert.match(read('./views/ReportSecret.tsx'), /quiet \? buttonClass\('quiet'\)/);
+  assert.match(read('./views/DeleteRestore.tsx'), /variant=\{danger \? 'danger' : 'quiet'\}/);
+  assert.match(read('./views/ReportSecret.tsx'), /variant="quiet" size=\{quiet \? undefined : 'small'\}/);
 });
 
 test('the board side panel uses the narrow form: facts above the main parts, no DetailLayout, panel heading levels', () => {

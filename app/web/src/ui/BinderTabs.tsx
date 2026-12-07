@@ -72,7 +72,7 @@ export function BinderTabs({ label, tabs, more = [], current }: { label: string;
             <li key={t.key}>
               <a href={t.href} aria-current={t.key === current ? 'page' : undefined} onClick={() => setOpen(false)}>
                 {t.text}
-                {t.badge && t.badge.count > 0 && <CountBadge count={t.badge.count} meaning={t.badge.meaning} />}
+                {t.badge && t.badge.count > 0 && <>{' '}<CountBadge count={t.badge.count} meaning={t.badge.meaning} /></>}
               </a>
             </li>
           ))}

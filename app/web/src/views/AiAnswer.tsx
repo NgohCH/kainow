@@ -14,6 +14,8 @@ import { FeedbackButton } from './Feedback.tsx';
 import { Markdown } from './Markdown.tsx';
 import { PersonName } from '../ui/PersonName.tsx';
 import { QuarantineNote, ReportSecret } from './ReportSecret.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -122,9 +124,9 @@ export function ThreadAnswerItem({
       {(answer.answerMarkdown !== null || answer.sources.length > 0) && <AnswerBody id={answer.id} scope="thread" markdown={answer.answerMarkdown} sources={answer.sources} droppedCount={answer.droppedCount} />}
       <div className="actions">
         {canModerate && (
-          <button type="button" ref={hideButton} className="quiet" aria-label={`${answer.hidden ? 'Unhide' : 'Hide'} AI answer asked by ${answer.askedBy.displayName}`} onClick={() => { setReasonFor(answer.hidden ? 'unhide' : 'hide'); setError(null); }}>
+          <Button type="button" ref={hideButton} variant="quiet" aria-label={`${answer.hidden ? 'Unhide' : 'Hide'} AI answer asked by ${answer.askedBy.displayName}`} onClick={() => { setReasonFor(answer.hidden ? 'unhide' : 'hide'); setError(null); }}>
             {answer.hidden ? 'Unhide' : 'Hide'}
-          </button>
+          </Button>
         )}
         {!answer.hidden && answer.answerMarkdown !== null && (
           <FeedbackButton projectId={projectId} targetKind="answer" targetId={answer.id} label="Give feedback on this AI answer" />
@@ -137,11 +139,11 @@ export function ThreadAnswerItem({
             Reason to {reasonFor} this AI answer
             <input value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} autoFocus />
           </label>
-          <button className="primary" disabled={busy || reason.trim() === ''}>{reasonFor === 'hide' ? 'Hide' : 'Unhide'}</button>
-          <button type="button" onClick={closeForm}>Cancel</button>
+          <Button type="submit" variant="main" disabled={busy || reason.trim() === ''}>{reasonFor === 'hide' ? 'Hide' : 'Unhide'}</Button>
+          <Button type="button" onClick={closeForm}>Cancel</Button>
         </form>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
     </li>
   );
 }

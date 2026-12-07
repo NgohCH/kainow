@@ -37,6 +37,10 @@ import { Bars } from '../Bars.tsx';
 import { DataTable, type Column } from '../../ui/DataTable.tsx';
 import { StatusLabel } from '../../ui/StatusLabel.tsx';
 import { projectMeaning } from '../../ui/meanings.ts';
+import { Button } from '../../ui/Button.tsx';
+import { Empty } from '../../ui/Empty.tsx';
+import { Notice } from '../../ui/Notice.tsx';
+import { Box } from '../../ui/Box.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -51,9 +55,9 @@ export interface DrillTarget {
 /** A count that opens its drill-down. The accessible name starts with the figure shown. */
 export function DrillButton({ text, target, onDrill }: { text: string; target: DrillTarget; onDrill: (t: DrillTarget) => void }) {
   return (
-    <button type="button" className="link-button" aria-label={`${text}: ${DRILL_LABELS[target.measure]}, ${target.name}. Show the breakdown`} onClick={() => onDrill(target)}>
+    <Button type="button" variant="quiet" size="small" aria-label={`${text}: ${DRILL_LABELS[target.measure]}, ${target.name}. Show the breakdown`} onClick={() => onDrill(target)}>
       {text}
-    </button>
+    </Button>
   );
 }
 
@@ -71,9 +75,9 @@ function ModeSwitch({ mode, label, onMode }: { mode: ChartMode; label: string; o
   const next: ChartMode = mode === 'chart' ? 'table' : 'chart';
   const text = next === 'table' ? 'Show as table' : 'Show as chart';
   return (
-    <button type="button" className="quiet" aria-label={`${text}: ${label}`} onClick={() => onMode(next)}>
+    <Button type="button" variant="quiet" aria-label={`${text}: ${label}`} onClick={() => onMode(next)}>
       {text}
-    </button>
+    </Button>
   );
 }
 
@@ -172,7 +176,7 @@ export function ProgressView({
     <>
       <h3>Departments</h3>
       {data.departments.length === 0 ? (
-        <p className="empty">No projects match these filters.</p>
+        <Empty>No projects match these filters.</Empty>
       ) : (
         <DataTable caption="Project progress by owning department" captionHidden columns={departmentColumns} rows={data.departments} rowKey={(d) => d.id} empty="No projects match these filters." />
       )}
@@ -185,7 +189,7 @@ export function ProgressView({
 
       <h3>Projects</h3>
       {data.projects.length === 0 ? (
-        <p className="empty">No projects match these filters.</p>
+        <Empty>No projects match these filters.</Empty>
       ) : (
         <DataTable caption="Project progress, one row per project" captionHidden columns={projectColumns} rows={byProjectName(data.projects)} rowKey={(r) => r.id} empty="No projects match these filters." initialSort={{ key: 'name', dir: 'asc' }} />
       )}
@@ -225,7 +229,7 @@ export function ProblemsView({ data, columns, onDrill, csv }: { data: ProblemsPa
 
       <h3>Projects</h3>
       {data.projects.length === 0 ? (
-        <p className="empty">No projects match these filters.</p>
+        <Empty>No projects match these filters.</Empty>
       ) : (
         <DataTable caption="Project problems, one row per project" captionHidden columns={projectColumns} rows={byProjectName(data.projects)} rowKey={(p) => p.id} empty="No projects match these filters." initialSort={{ key: 'name', dir: 'asc' }} />
       )}
@@ -349,15 +353,15 @@ export function Drill({ stack, query, onDrill, onBack, onClose }: { stack: Drill
   const next: DrillLevel | null = t.level === 'org' ? 'department' : t.level === 'department' ? 'project' : null;
   const label = DRILL_LABELS[t.measure];
   return (
-    <section className="box drill" aria-labelledby="drill-heading" aria-live="polite">
+    <Box className="drill" labelledBy="drill-heading" aria-live="polite">
       <div className="row">
         <h3 id="drill-heading">{label}: {t.name}</h3>
         <span className="inline-form">
-          {stack.length > 1 && <button type="button" className="quiet" onClick={onBack}>Back to {stack[stack.length - 2].name}</button>}
-          <button type="button" className="quiet" onClick={onClose}>Close the breakdown</button>
+          {stack.length > 1 && <Button type="button" variant="quiet" onClick={onBack}>Back to {stack[stack.length - 2].name}</Button>}
+          <Button type="button" variant="quiet" onClick={onClose}>Close the breakdown</Button>
         </span>
       </div>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {!result && !error && <p className="loading">Loading</p>}
       {result && (
         <>
@@ -376,10 +380,10 @@ export function Drill({ stack, query, onDrill, onBack, onClose }: { stack: Drill
               ))}
             </ul>
           )}
-          {result.counts.breakdown && result.counts.breakdown.length === 0 && <p className="empty">Nothing to break down.</p>}
+          {result.counts.breakdown && result.counts.breakdown.length === 0 && <Empty>Nothing to break down.</Empty>}
           {result.limited && <p className="meta">{result.limited}</p>}
           {result.records && (result.records.length === 0 ? (
-            <p className="empty">No records.</p>
+            <Empty>No records.</Empty>
           ) : (
             <DataTable
               caption={`${label}: the records in ${t.name}`}
@@ -396,6 +400,6 @@ export function Drill({ stack, query, onDrill, onBack, onClose }: { stack: Drill
           ))}
         </>
       )}
-    </section>
+    </Box>
   );
 }

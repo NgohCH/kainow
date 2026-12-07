@@ -7,6 +7,7 @@ import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { reviewItems } from '../ui/home.ts';
 import { underParent } from '../ui/parentGrid.ts';
+import { Notice } from '../ui/Notice.tsx';
 
 const columns: Column<NeedsYouItem>[] = [
   { key: 'project', header: 'Project', sortValue: (i) => i.projectName.toLowerCase(), cell: (i) => i.projectName },
@@ -35,7 +36,7 @@ export function Reviews() {
   return (
     <main className="page">
       <PageHeader title="Reviews" intro="Proposals, minutes, questions and deadline reviews waiting for you." />
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <DataTable caption="Waiting for your review or decision" columns={columns} rows={items ?? []} rowKey={(i) => `${i.kind}-${i.link}-${i.label}-${i.since ?? ''}`} loading={!items && !error} empty="Nothing is waiting for your review." />
     </main>
   );

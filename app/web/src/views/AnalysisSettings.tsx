@@ -20,6 +20,9 @@ import {
   type SettingsHistoryRow,
 } from '../analysisSettings.ts';
 import { formatWhen } from '../format.ts';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -41,7 +44,7 @@ function History({ rows }: { rows: SettingsHistoryRow[] }) {
 /** Shared by both forms: the saved message gets focus, so a screen reader reads it where the person was working. */
 function useSavedNotice() {
   const [notice, setNotice] = useState<string | null>(null);
-  const ref = useRef<HTMLParagraphElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (notice) ref.current?.focus();
   }, [notice]);
@@ -55,11 +58,10 @@ export function OrganisationAnalysisCurrent({ version = 0 }: { version?: number 
   useEffect(() => {
     getOrganisationAnalysis().then(setView, (e) => setError(errText(e)));
   }, [version]);
-  if (!view) return error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>;
+  if (!view) return error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>;
   return (
     <>
       <p className="meta">{explanationSentence(view)} Projects use this unless you let them set their own. Changes never reprocess past messages.</p>
-      {view.projectsMayChange && <p>Projects may change automatic analysis</p>}
     </>
   );
 }
@@ -80,7 +82,7 @@ export function OrganisationAnalysisSettings({ bare = false, onSaved }: { bare?:
     getOrganisationAnalysis().then(show, (e) => setError(errText(e)));
   }, [show]);
 
-  if (!view) return error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>;
+  if (!view) return error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>;
   const quiet = quietError(draft.quietText);
   const body = organisationChange(view, draft, reason);
 
@@ -105,7 +107,7 @@ export function OrganisationAnalysisSettings({ bare = false, onSaved }: { bare?:
     <form className="stack" onSubmit={save} aria-label="Automatic analysis for the organisation">
       {!bare && <h2>Automatic analysis</h2>}
       {!bare && <p className="meta">{explanationSentence(view)} Projects use this unless you let them set their own. Changes never reprocess past messages.</p>}
-      <fieldset className="panel stack settings-group">
+      <fieldset className="stack settings-group">
         <legend>Organisation values</legend>
         <label className="check">
           <input type="checkbox" checked={draft.automatic} onChange={(e) => setDraft({ ...draft, automatic: e.target.checked })} /> Analyse discussions automatically
@@ -114,26 +116,26 @@ export function OrganisationAnalysisSettings({ bare = false, onSaved }: { bare?:
           Quiet period in minutes
           <input inputMode="numeric" value={draft.quietText} aria-invalid={quiet ? true : undefined} aria-describedby={quiet ? 'quiet-error quiet-hint' : 'quiet-hint'} onChange={(e) => setDraft({ ...draft, quietText: e.target.value })} />
           <span id="quiet-hint" className="hint">A whole number of minutes from 5 to 30. Analysis starts after this long without new messages.</span>
-          {quiet && <span id="quiet-error" role="alert" className="error">{quiet}</span>}
+          {quiet && <span id="quiet-error" role="alert" className="field-error">{quiet}</span>}
         </label>
         <p className="meta">Fixed in this version: at most 2 automatic analyses per thread in any rolling 20 minutes.</p>
       </fieldset>
-      <fieldset className="panel stack settings-group">
+      <fieldset className="stack settings-group">
         <legend>What projects may change for themselves</legend>
         <label className="check">
           <input type="checkbox" checked={draft.projectsMayChange} onChange={(e) => setDraft({ ...draft, projectsMayChange: e.target.checked })} /> Projects may change automatic analysis
         </label>
       </fieldset>
-      <div className="panel stack">
+      <Box as="div" className="stack">
         <label>
           Reason for the change
           <textarea required rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
         </label>
-        {error && <p role="alert" className="error">{error}</p>}
+        {error && <Notice tone="error">{error}</Notice>}
         {!body && <p className="meta">Change a setting to save it.</p>}
-        <button className="primary" disabled={!body || !!quiet}>Save changes</button>
-      </div>
-      <p ref={saved.ref} role="status" tabIndex={-1} className={saved.notice ? 'ok' : 'visually-hidden'}>{saved.notice ?? ''}</p>
+        <Button type="submit" variant="main" disabled={!body || !!quiet}>Save changes</Button>
+      </Box>
+      <div ref={saved.ref} role="status" tabIndex={-1}>{saved.notice && <Notice tone="success" live={false}>{saved.notice}</Notice>}</div>
       <History rows={view.history} />
     </form>
   );
@@ -158,7 +160,7 @@ export function ProjectAnalysisSettings({ projectId, bare = false, onSaved }: { 
     getProjectAnalysis(projectId).then(show, (e) => setError(errText(e)));
   }, [projectId, show]);
 
-  if (!view) return error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>;
+  if (!view) return error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>;
   const from = inheritanceLines(view);
   const why = projectReadOnlyMessage(view);
   const quiet = draft.quietBack ? null : quietError(draft.quietText);
@@ -193,8 +195,8 @@ export function ProjectAnalysisSettings({ projectId, bare = false, onSaved }: { 
           </dl>
           <p className="meta">{why}</p>
           {view.canClear && clearBody(view, reason) && (
-            <form
-              className="panel stack"
+            <Box><form
+              className="stack"
               onSubmit={async (e) => {
                 e.preventDefault();
                 setError(null);
@@ -215,13 +217,13 @@ export function ProjectAnalysisSettings({ projectId, bare = false, onSaved }: { 
                 Reason for the change
                 <textarea required rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
               </label>
-              <button className="primary">Use the organisation&apos;s value</button>
-            </form>
+              <Button type="submit" variant="main">Use the organisation&apos;s value</Button>
+            </form></Box>
           )}
         </>
       ) : (
         <form className="stack" onSubmit={save}>
-          <fieldset className="panel stack settings-group">
+          <fieldset className="stack settings-group">
             <legend>This project</legend>
             <div className="setting">
               <label className="check">
@@ -229,9 +231,9 @@ export function ProjectAnalysisSettings({ projectId, bare = false, onSaved }: { 
               </label>
               <span className="hint">{from.automatic}</span>
               {view.source.automatic === 'project' && (
-                <button type="button" className="quiet" aria-pressed={draft.automaticBack} onClick={() => setDraft({ ...draft, automaticBack: !draft.automaticBack })}>
+                <Button type="button" variant="quiet" aria-pressed={draft.automaticBack} onClick={() => setDraft({ ...draft, automaticBack: !draft.automaticBack })}>
                   {draft.automaticBack ? 'Keep the value set for this project' : "Use the organisation's value"}
-                </button>
+                </Button>
               )}
             </div>
             <div className="setting">
@@ -239,29 +241,29 @@ export function ProjectAnalysisSettings({ projectId, bare = false, onSaved }: { 
                 Quiet period in minutes
                 <input inputMode="numeric" value={draft.quietText} disabled={draft.quietBack} aria-invalid={quiet ? true : undefined} aria-describedby={quiet ? 'project-quiet-error project-quiet-hint' : 'project-quiet-hint'} onChange={(e) => setDraft({ ...draft, quietText: e.target.value })} />
                 <span id="project-quiet-hint" className="hint">A whole number of minutes from 5 to 30.</span>
-                {quiet && <span id="project-quiet-error" role="alert" className="error">{quiet}</span>}
+                {quiet && <span id="project-quiet-error" role="alert" className="field-error">{quiet}</span>}
               </label>
               <span className="hint">{from.quietMinutes}</span>
               {view.source.quietMinutes === 'project' && (
-                <button type="button" className="quiet" aria-pressed={draft.quietBack} onClick={() => setDraft({ ...draft, quietBack: !draft.quietBack })}>
+                <Button type="button" variant="quiet" aria-pressed={draft.quietBack} onClick={() => setDraft({ ...draft, quietBack: !draft.quietBack })}>
                   {draft.quietBack ? 'Keep the value set for this project' : "Use the organisation's value"}
-                </button>
+                </Button>
               )}
             </div>
           </fieldset>
-          <div className="panel stack">
+          <Box as="div" className="stack">
             <label>
               Reason for the change
               <textarea required rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
             </label>
-            {error && <p role="alert" className="error">{error}</p>}
+            {error && <Notice tone="error">{error}</Notice>}
             {!body && <p className="meta">Change a setting to save it.</p>}
-            <button className="primary" disabled={!body || !!quiet}>Save changes</button>
-          </div>
+            <Button type="submit" variant="main" disabled={!body || !!quiet}>Save changes</Button>
+          </Box>
         </form>
       )}
-      {why !== null && error && <p role="alert" className="error">{error}</p>}
-      <p ref={saved.ref} role="status" tabIndex={-1} className={saved.notice ? 'ok' : 'visually-hidden'}>{saved.notice ?? ''}</p>
+      {why !== null && error && <Notice tone="error">{error}</Notice>}
+      <div ref={saved.ref} role="status" tabIndex={-1}>{saved.notice && <Notice tone="success" live={false}>{saved.notice}</Notice>}</div>
       <History rows={view.history} />
     </section>
   );

@@ -402,7 +402,7 @@ test('tab styles: text 4.5:1 and edges 3:1 in every scheme, Light and Dark', () 
 });
 
 test('tab styles: the count badge reads, and stands out from an open and a closed tab, in every scheme', () => {
-  assert.equal(rule('.tab-badge').border, '1px solid currentColor', 'the badge has its own edge');
+  assert.equal(rule('.count-badge').border, 'var(--border) solid var(--mc, var(--muted))', 'the badge has its own edge');
   for (const style of TAB_STYLES) {
     const closed = tabRule(style, '.tab');
     const open = { ...closed, ...tabRule(style, '.tab.open') };

@@ -6,6 +6,9 @@ import { type LineStatus, type LineView, REPORT_NOTE, type ResourcesReport as Re
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { LineLabels, lineName, periodText, quantityText } from './Resources.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button, ButtonLink } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 const ORDER: LineStatus[] = ['needed', 'arranged', 'in_use', 'finished', 'cancelled'];
@@ -20,7 +23,7 @@ const LINE_COLUMNS: Column<LineView>[] = [
       return (
         <span>
           {lineName(l)}
-          {overlap && <span className="warn work-parent">{overlap}</span>}
+          {overlap && <span className="work-parent"><StatusLabel meaning="attention" word={overlap} /></span>}
         </span>
       );
     },
@@ -111,7 +114,7 @@ export function ResourcesReport({ projectId }: { projectId: string }) {
     };
   }, [projectId]);
 
-  if (!report) return error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading report</p>;
+  if (!report) return error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading report</p>;
   const h = report.header;
   const csv = api.url(`/projects/${projectId}/resources/report?format=csv`);
 
@@ -120,8 +123,8 @@ export function ResourcesReport({ projectId }: { projectId: string }) {
       <div className="row no-print">
         <p><a href={`#/projects/${projectId}/resources`}>Back to Resources</a></p>
         <span className="decision">
-          <button type="button" onClick={() => window.print()}>Print</button>
-          <a className="button" href={csv} download>Download CSV</a>
+          <Button type="button" onClick={() => window.print()}>Print</Button>
+          <ButtonLink variant="main" href={csv} download>Download CSV</ButtonLink>
         </span>
       </div>
       <header>
@@ -137,18 +140,18 @@ export function ResourcesReport({ projectId }: { projectId: string }) {
         <p><strong>{REPORT_NOTE}</strong></p>
       </header>
 
-      <section aria-labelledby="report-lines" className="box">
+      <Box labelledBy="report-lines">
         <h3 id="report-lines" className="box-title">Resources</h3>
         <DataTable caption="Resource lines by status" columns={LINE_COLUMNS} rows={report.lines} rowKey={(l) => l.id} empty="No resources have been recorded for this project." initialSort={{ key: 'status', dir: 'asc' }} />
-      </section>
+      </Box>
 
-      <section aria-labelledby="report-passed" className="box">
+      <Box labelledBy="report-passed">
         <h3 id="report-passed" className="box-title">Needed-by date passed</h3>
         {report.neededByPassed.length > 0 && <p><StatusLabel meaning="overdue" word={`Resources past needed-by date: ${report.neededByPassed.length}`} /></p>}
         <DataTable caption="Resources past their needed-by date" columns={LINE_COLUMNS} rows={report.neededByPassed} rowKey={(l) => l.id} empty="None." />
-      </section>
+      </Box>
 
-      <section aria-labelledby="report-people" className="box">
+      <Box labelledBy="report-people">
         <h3 id="report-people" className="box-title">People</h3>
         <DataTable
           caption="People on the project and their open tasks"
@@ -162,13 +165,13 @@ export function ResourcesReport({ projectId }: { projectId: string }) {
           rowKey={(p) => p.userId}
           empty="No one is on the project right now."
         />
-      </section>
+      </Box>
 
       {report.finance && (
-        <section aria-labelledby="report-finance" className="box">
+        <Box labelledBy="report-finance">
           <h3 id="report-finance" className="box-title">Finance</h3>
           <ReportFinance f={report.finance} />
-        </section>
+        </Box>
       )}
       <p className="meta">{REPORT_NOTE}</p>
     </article>

@@ -61,6 +61,7 @@ import type { Meaning } from '../ui/meanings.ts';
 import { Button } from '../ui/Button.tsx';
 import { Empty } from '../ui/Empty.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -302,11 +303,14 @@ function ResumeForm({ onDone }: { onDone: () => void }) {
         </ul>
       )}
       {error && <Notice tone="error">{error}</Notice>}
-      {failing.length > 0 && (
-        <ul className="plain" aria-label="Checks that failed">
-          {failing.map((f) => <li key={f}><Notice tone="error" live={false}>Failed: {resumeCheckWords(f)}</Notice></li>)}
-        </ul>
-      )}
+      {/* Always mounted, so the failures that appear after "Check again" are announced. */}
+      <StatusRegion>
+        {failing.length > 0 && (
+          <ul className="plain" aria-label="Checks that failed">
+            {failing.map((f) => <li key={f}><Notice tone="error" live={false}>Failed: {resumeCheckWords(f)}</Notice></li>)}
+          </ul>
+        )}
+      </StatusRegion>
       <div className="inline-form">
         <Button type="button" onClick={load}>Check again</Button>
         <Button variant="main" type="submit" disabled={busy || !allPassed}>Confirm</Button>
@@ -682,7 +686,7 @@ function SettingsCurrent({ data, error }: { data: SettingsData | null; error: st
       <section aria-labelledby="ops-history">
         <h4 id="ops-history">Change history</h4>
         {data.changes.length === 0 ? (
-          <p className="meta">No changes yet.</p>
+          <Empty>No changes yet.</Empty>
         ) : (
           <ul className="plain">
             {data.changes.map((c) => (

@@ -12,6 +12,7 @@ import { Notice } from '../ui/Notice.tsx';
 import { Box } from '../ui/Box.tsx';
 import { Field } from '../ui/Field.tsx';
 import { dayLabel } from '../dashboard.ts';
+import { Empty } from '../ui/Empty.tsx';
 
 export type Act = (work: () => Promise<unknown>, done: string | ((result: unknown) => string)) => Promise<boolean>;
 
@@ -277,7 +278,7 @@ export function HoldActions({ m, project, act, canRestore }: { m: Membership; pr
       )}
       {findings && (
         <ul className="plain findings">
-          {findings.length === 0 && <li className="meta">No findings yet, or you may not read them.</li>}
+          {findings.length === 0 && <li><Empty>No findings yet, or you may not read them.</Empty></li>}
           {findings.map((f) => (
             <li key={f.id}>
               {formatWhen(f.at)}, {f.recordedBy}: {f.finding} <span className="meta">(recommends {f.recommendation === 'restore' ? 'restoring' : 'removing'})</span>

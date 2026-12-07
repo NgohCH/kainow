@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { serverNow } from '../api.ts';
 import { STAY, WARNING_TEXT, timeLeftText } from '../idle.ts';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Box } from '../ui/Box.tsx';
 
 /**
  * Two minutes before the session ends for being idle (D166 item 1). A modal alert: the focus is on "Stay signed in", Escape
@@ -32,12 +35,12 @@ export function IdleWarning({ endsAt, onStay, busy = false, failed = false }: { 
   };
   return (
     <div className="idle-warning-backdrop">
-      <div className="box stack idle-warning" role="alertdialog" aria-modal="true" aria-labelledby="idle-warning-title" aria-describedby="idle-warning-left" onKeyDown={onKeyDown}>
+      <Box as="div" className="stack idle-warning" role="alertdialog" aria-modal="true" labelledBy="idle-warning-title" aria-describedby="idle-warning-left" onKeyDown={onKeyDown}>
         <h2 id="idle-warning-title" className="box-title">{WARNING_TEXT}</h2>
         <p id="idle-warning-left" role="timer" aria-live="polite">{timeLeftText(endsAt - now)}</p>
-        {failed && <p role="alert" className="warn">Could not reach Kainow. Try again.</p>}
-        <button ref={button} type="button" className="primary" disabled={busy} onClick={onStay}>{STAY}</button>
-      </div>
+        {failed && <Notice tone="warning">Could not reach Kainow. Try again.</Notice>}
+        <Button ref={button} type="button" variant="main" disabled={busy} onClick={onStay}>{STAY}</Button>
+      </Box>
     </div>
   );
 }

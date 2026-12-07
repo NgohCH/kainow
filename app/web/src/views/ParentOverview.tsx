@@ -9,6 +9,8 @@ import { StatTile } from '../ui/StatTile.tsx';
 import { TileRow } from '../ui/TileRow.tsx';
 import type { SubProjectFigures } from '../ui/parentGrid.ts';
 import { Progress } from './SubProjects.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const STATUSES: TaskStatus[] = ['not_started', 'in_progress', 'blocked', 'completed', 'cancelled'];
 
@@ -50,7 +52,7 @@ export function ParentOverview({ projectId, subProjects, waiting }: { projectId:
     };
   }, [projectId]);
 
-  if (error) return <p role="alert" className="error">{error}</p>;
+  if (error) return <Notice tone="error">{error}</Notice>;
   if (!view) return <p className="loading">Loading</p>;
   const apart = view.apart.deferred + view.apart.closed;
   const base = `#/projects/${projectId}`;
@@ -69,7 +71,7 @@ export function ParentOverview({ projectId, subProjects, waiting }: { projectId:
         <StatTile label="Waiting for review" value={String(waiting)} meaning={waiting > 0 ? 'review' : undefined} word={waiting > 0 ? 'Needs review' : undefined} href={`${base}/shared-items`} />
       )}
     </TileRow>
-    <section aria-labelledby="parent-totals-heading" className="box">
+    <Box labelledBy="parent-totals-heading">
       <h2 id="parent-totals-heading" className="box-title">Across the open sub-projects</h2>
       <p className="meta">Every item counts here, shared and each sub-project&apos;s own. Progress counts the shared items only.</p>
       <TileRow>
@@ -116,7 +118,7 @@ export function ParentOverview({ projectId, subProjects, waiting }: { projectId:
           </div>
         </>
       )}
-    </section>
+    </Box>
     </>
   );
 }

@@ -10,6 +10,7 @@ import { PageHeader } from '../ui/PageHeader.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { Box } from '../ui/Box.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -107,7 +108,7 @@ function Categories({ cats, open, setOpen, done }: { cats: ContractCategory[]; o
       <h2 id="ca-cats" className="box-title">Categories</h2>
       <p className="hint">Contracts are filed under a category. Retiring a category stops new contracts using it; existing contracts keep it.</p>
       {cats.length === 0 ? (
-        <p className="meta">No categories yet.</p>
+        <Empty>No categories yet.</Empty>
       ) : (
         <ul className="plain">
           {cats.map((c) => (
@@ -186,7 +187,7 @@ function GroupBox({ g, cats, people, open, setOpen, done }: {
 
       <h4>Members</h4>
       {g.members.length === 0 ? (
-        <p className="meta">No members yet.</p>
+        <Empty>No members yet.</Empty>
       ) : (
         <ul className="plain">
           {g.members.map((m) => (
@@ -228,7 +229,7 @@ function GroupBox({ g, cats, people, open, setOpen, done }: {
 
       <h4>Rights</h4>
       {g.rights.length === 0 ? (
-        <p className="meta">No rights yet. Members of this group see no contracts.</p>
+        <Empty>No rights yet. Members of this group see no contracts.</Empty>
       ) : (
         <ul className="plain">
           {g.rights.map((r) => {

@@ -9,6 +9,9 @@ import { DEFAULT_VIEW, SORT_FIELDS, SORT_LABEL, type SortDir, type SortField, ty
 import { StatusLabel, meaningVar } from '../ui/StatusLabel.tsx';
 import { forecastLine } from './Gantt.tsx';
 import { Reschedule } from './Reschedule.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'The schedule could not be read. Try again.');
 const at = (s: { x: number; width: number }) => ({ '--x': s.x, '--w': s.width }) as CSSProperties;
@@ -93,14 +96,14 @@ export function ParentGantt({ projectId, view, mayReschedule }: { projectId: str
           </select>
         </label>
       </div>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {!reply && !error && <p className="loading">Loading the schedule</p>}
       {reply && (view === 'gantt' ? <Drawing reply={reply} expanded={expanded} onToggle={toggle} /> : <SummaryList reply={reply} expanded={expanded} onToggle={toggle} projectId={projectId} />)}
       {reply && reply.pages > 1 && (
         <nav className="actions" aria-label="Pages of sub-projects">
-          {reply.page > 1 ? <button type="button" className="secondary" onClick={() => setState({ ...state, page: reply.page - 1 })}>Previous page</button> : <span className="meta">First page</span>}
+          {reply.page > 1 ? <Button type="button" onClick={() => setState({ ...state, page: reply.page - 1 })}>Previous page</Button> : <span className="meta">First page</span>}
           <span aria-current="page">Page {reply.page} of {reply.pages}</span>
-          {reply.page < reply.pages ? <button type="button" className="secondary" onClick={() => setState({ ...state, page: reply.page + 1 })}>Next page</button> : <span className="meta">Last page</span>}
+          {reply.page < reply.pages ? <Button type="button" onClick={() => setState({ ...state, page: reply.page + 1 })}>Next page</Button> : <span className="meta">Last page</span>}
         </nav>
       )}
     </>
@@ -112,16 +115,16 @@ function ExpandButton({ row, open, onToggle, compact = false }: { row: ParentSch
   // with its words for screen readers and as a tooltip. In the List view: the words.
   if (compact) {
     return (
-      <button type="button" className="link-button gantt-expand" aria-expanded={open} title={`${open ? 'Hide' : 'Show'} shared items of ${row.name}`} onClick={() => onToggle(row.id)}>
+      <Button type="button" variant="quiet" size="small" className="gantt-expand" aria-expanded={open} title={`${open ? 'Hide' : 'Show'} shared items of ${row.name}`} onClick={() => onToggle(row.id)}>
         <span aria-hidden="true">{open ? '▾' : '▸'}</span>
         <span className="visually-hidden">{open ? 'Hide shared items' : 'Show shared items'} of {row.name}</span>
-      </button>
+      </Button>
     );
   }
   return (
-    <button type="button" className="link-button" aria-expanded={open} onClick={() => onToggle(row.id)}>
+    <Button type="button" variant="quiet" size="small" aria-expanded={open} onClick={() => onToggle(row.id)}>
       {open ? 'Hide shared items' : 'Show shared items'}<span className="visually-hidden"> of {row.name}</span>
-    </button>
+    </Button>
   );
 }
 
@@ -135,7 +138,7 @@ function Drawing({ reply, expanded, onToggle }: { reply: ParentScheduleReply; ex
       {forecast && <p className="gantt-finish">{forecast}</p>}
       <p className="visually-hidden">{layout.summary}</p>
       {reply.rows.length === 0 ? (
-        <p className="empty">No sub-projects to show.</p>
+        <Empty>No sub-projects to show.</Empty>
       ) : (
         <div className="gantt-scroll" role="group" tabIndex={0} aria-label="Gantt chart of the sub-projects: the drawing is also given as text, and in full in the List view">
           <div className="gantt-plot" style={{ '--plot-w': `${layout.widthRem}rem` } as CSSProperties}>
@@ -171,7 +174,7 @@ function Drawing({ reply, expanded, onToggle }: { reply: ParentScheduleReply; ex
                       </div>
                     </div>
                     {more === 'loading' && <div className="gantt-line"><span className="gantt-label meta">Loading</span><div className="gantt-track" /></div>}
-                    {more && typeof more === 'object' && 'error' in more && <div className="gantt-line"><span className="gantt-label error">{more.error}</span><div className="gantt-track" /></div>}
+                    {more && typeof more === 'object' && 'error' in more && <div className="gantt-line"><span className="gantt-label field-error">{more.error}</span><div className="gantt-track" /></div>}
                     {more && typeof more === 'object' && 'sharedItems' in more && (
                       <>
                         {more.sharedItems.map((i) => {
@@ -234,7 +237,7 @@ function SummaryList({ reply, expanded, onToggle, projectId }: { reply: ParentSc
           <>
             <ExpandButton row={r} open={!!more} onToggle={onToggle} />
             {more === 'loading' && <p className="loading">Loading</p>}
-            {more && typeof more === 'object' && 'error' in more && <p role="alert" className="error">{more.error}</p>}
+            {more && typeof more === 'object' && 'error' in more && <Notice tone="error">{more.error}</Notice>}
             {more && typeof more === 'object' && 'sharedItems' in more && (
               <>
                 <ul className="plain">{more.sharedItems.map((i) => <li key={i.sharedItemId}>{sharedItemText(i)}</li>)}</ul>
