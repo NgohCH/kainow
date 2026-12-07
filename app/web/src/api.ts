@@ -177,16 +177,20 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 /**
- * Two reads of `GET /dashboard/me` (with the same query) already on their way share one request: on Home the side menu
- * and the page both read it at once (D144: for a leader of 300 sub-projects each read was slow). Only that address is
- * shared. Each caller gets its own copy of the reply. Any write, sign-in or sign-out forgets the shared read, so a read
- * started after it always sends a request of its own, and one person never gets a reply read for another.
+ * Two reads of the same address (with the same query) already on their way share one request: on Home the side menu and
+ * the page both read `GET /dashboard/me` at once (D144: for a leader of 300 sub-projects each read was slow), and a
+ * project's header, Overview and Work boxes read the same project figures, closure, deadline review, proposals and
+ * pending changes at once (U11: up to four times per screen), and the bell and the Notifications page both read the
+ * unread count. Only the addresses below are shared. Each caller gets its
+ * own copy of the reply. Any write, sign-in or sign-out forgets the shared reads, so a read started after it always
+ * sends a request of its own, and one person never gets a reply read for another.
  */
-const SHARED_READ = '/dashboard/me';
+const SHARED_READS: readonly RegExp[] = [/^\/dashboard\/me$/, /^\/projects\/[^/]+\/(dashboard|closure|deadline-review|proposals|changes)$/, /^\/notifications\/unread-count$/];
 const inFlight = new Map<string, Promise<unknown>>();
 const forgetSharedReads = (): void => inFlight.clear();
 function sharedGet<T>(path: string): Promise<T> {
-  if (path.split('?')[0] !== SHARED_READ) return request<T>('GET', path);
+  const address = path.split('?')[0];
+  if (!SHARED_READS.some((r) => r.test(address))) return request<T>('GET', path);
   let pending = inFlight.get(path);
   if (!pending) {
     const mine: Promise<unknown> = request<unknown>('GET', path).finally(() => {

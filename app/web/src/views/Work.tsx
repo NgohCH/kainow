@@ -613,7 +613,7 @@ export function Work({
           </div>
         )}
       </Box>
-      <RepeatingTasks projectId={projectId} people={people} hoursPerDay={records.hoursPerDay} focusId={focusId} />
+      <RepeatingTasks projectId={projectId} people={people} hoursPerDay={records.hoursPerDay} focusId={focusId} requests={requests} reloadRequests={reloadRequests} />
       <Box labelledBy="questions-heading">
         <h2 id="questions-heading" className="box-title">Questions</h2>
         <ExportControls projectId={projectId} kind="questions" policy={policy} onSaved={exported} />

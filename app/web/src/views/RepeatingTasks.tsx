@@ -10,7 +10,7 @@ import {
 } from '../series.ts';
 import { PersonName } from '../ui/PersonName.tsx';
 import { Assignee, DescriptionField, type Person, who } from './AuthoriseForm.tsx';
-import { ChangeRequestPanel, useRequests } from './ChangeRequest.tsx';
+import { ChangeRequestPanel } from './ChangeRequest.tsx';
 import { EstimateField } from './EstimateField.tsx';
 import { useFocusItem } from './useFocusItem.ts';
 import { Box } from '../ui/Box.tsx';
@@ -125,20 +125,29 @@ export function RepeatsFields({ value, onChange, start }: { value: RecurrenceFor
 }
 
 /** The Work tab's Repeating tasks (D163): each series, its history, and (PM, Deputy, Owner, Sponsor) Change and Stop. */
-export function RepeatingTasks({ projectId, people, hoursPerDay, focusId }: { projectId: string; people: Person[]; hoursPerDay: number; focusId?: string }) {
+/**
+ * `requests` and `reloadRequests` are the Work tab's own pending changes, passed down so the tab reads them once (U11):
+ * this box used to read them again as soon as the board had loaded.
+ */
+export function RepeatingTasks({ projectId, people, hoursPerDay, focusId, requests, reloadRequests }: {
+  projectId: string; people: Person[]; hoursPerDay: number; focusId?: string; requests: RequestView[]; reloadRequests: () => void;
+}) {
   const [series, setSeries] = useState<SeriesView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [open, setOpen] = useState<{ id: string; mode: 'change' | 'stop' } | null>(null);
-  const { requests, reload: reloadRequests } = useRequests(projectId);
-  const load = useCallback(() => {
+  const loadSeries = useCallback(() => {
     api.get<{ series: SeriesView[] }>(`/projects/${projectId}/series`).then(
       (r) => setSeries(r.series),
       (e: Error) => setError(e.message),
     );
+  }, [projectId]);
+  // After a change, both the series and the pending changes are read again.
+  const load = useCallback(() => {
+    loadSeries();
     reloadRequests();
-  }, [projectId, reloadRequests]);
-  useEffect(load, [load]);
+  }, [loadSeries, reloadRequests]);
+  useEffect(loadSeries, [loadSeries]);
   useFocusItem(focusId, (series?.length ?? 0) > 0);
 
   async function propose(id: string, kind: 'amend_series' | 'stop_series', terms: Record<string, unknown>): Promise<boolean> {

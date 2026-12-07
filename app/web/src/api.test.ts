@@ -195,10 +195,22 @@ test('after sign-out the next read of /dashboard/me sends a request of its own, 
   setCsrfToken(null);
 });
 
+test('the figures, closure, deadline review, proposals and pending changes of a project read at once share one request (U11)', async () => {
+  const f = heldFetch();
+  const paths = ['/projects/p1/dashboard', '/projects/p1/closure', '/projects/p1/deadline-review', '/projects/p1/proposals', '/projects/p1/changes?status=pending', '/notifications/unread-count'];
+  const reads = [...paths, ...paths].map((p) => api.get(p));
+  assert.equal(f.asked.length, 6);
+  // Another project, or another query, is another read.
+  reads.push(api.get('/projects/p2/dashboard'), api.get('/projects/p1/changes?status=all'));
+  assert.equal(f.asked.length, 8);
+  f.releaseAll();
+  await Promise.all(reads);
+});
+
 test('reads of any other address are never shared (D144)', async () => {
   const f = heldFetch();
-  const reads = [api.get('/projects'), api.get('/projects'), api.get('/dashboard/mine'), api.get('/dashboard/mine')];
-  assert.equal(f.asked.length, 4);
+  const reads = [api.get('/projects'), api.get('/projects'), api.get('/dashboard/mine'), api.get('/dashboard/mine'), api.get('/projects/p1/tasks'), api.get('/projects/p1/tasks'), api.get('/projects/p1/proposals/x'), api.get('/projects/p1/proposals/x')];
+  assert.equal(f.asked.length, 8);
   f.releaseAll();
   await Promise.all(reads);
 });
