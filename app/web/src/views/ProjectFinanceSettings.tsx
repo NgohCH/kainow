@@ -178,12 +178,15 @@ export function ProjectFinanceSettings({ projectId, bare = false, onSaved }: { p
               <input required maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
               <span className="hint">Recorded with the old and new values.</span>
             </label>
-            {preview && (
-              <Notice tone="warning" live={false}>
-                <p>{turnOffPreviewText(preview)}</p>
-                <p>Choose Confirm and turn off to save, or Cancel to keep tracking on.</p>
-              </Notice>
-            )}
+            {/* The preview answers a button press, so it is announced: it appears inside a region already on the page. */}
+            <StatusRegion>
+              {preview && (
+                <Notice tone="warning" live={false}>
+                  <p>{turnOffPreviewText(preview)}</p>
+                  <p>Choose Confirm and turn off to save, or Cancel to keep tracking on.</p>
+                </Notice>
+              )}
+            </StatusRegion>
             {error && <Notice tone="error">{error}</Notice>}
             <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
             <div className="decision">

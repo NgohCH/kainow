@@ -395,6 +395,9 @@ a.spend { color: var(--accent-deep); text-decoration: underline; }
 label { display: grid; gap: var(--space-1); font-weight: var(--weight-medium); }
 /* A date box (ui/DateField): its label, then the date in words under it once a day is set. */
 .date-field { display: grid; align-content: start; }
+/* An empty StatusRegion (ui/StatusRegion) leaves the flow, so it adds no gap to a stack; it stays in the page and the
+   accessibility tree (no display: none or contents), so text put in it later is announced. */
+.status-region:empty { position: absolute; }
 input, textarea, select { font: inherit; padding: var(--space-2) var(--space-3); border: 1px solid var(--control-border); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); width: 100%; }
 textarea { font-family: var(--sans); line-height: var(--leading-body); resize: vertical; }
 input[type='checkbox'], input[type='radio'] { width: auto; margin-right: var(--space-2); }
