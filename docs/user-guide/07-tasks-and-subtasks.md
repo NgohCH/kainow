@@ -74,11 +74,13 @@ Open a task by its title, or choose **Open full page** in the side panel. The pa
    - **Authorised by**;
    - links to its parent and to the tasks it follows.
 2. **Description**: written by a person, never by the AI.
-3. **Source**: the quoted passage it came from and **Open its proposal**, or "No quote from a note or discussion."
+3. **Source**: the quoted passage it came from and **Open its proposal**.
 4. **Evidence**: files, notes and approved outputs showing the work.
 5. **Subtasks**.
+
+   A box with nothing in it is not shown: one line says what is empty, such as "No description, source or subtasks yet." 
 6. **Waiting for authorisation**: a change waiting for this task, if any.
-7. **Actions**: the buttons below.
+7. **Actions**: the buttons below. The next step for the task is the main (filled) button and comes first: **Start** for a task not started, **Complete** for one in progress, **Unblock** for a blocked one. **Propose cancellation** is a red button. **Propose a follow-up task**, beside the title, opens **Propose a task** for a new task that follows this one (see [Propose a task](08-proposals-and-authorising.md#propose-a-task)).
 8. **History**: every step, with who and when. Changes show before and after.
 
 ### Task statuses

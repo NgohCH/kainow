@@ -43,9 +43,9 @@ Open the task, then use its buttons (**Start**, **Block**, **Unblock**, **Comple
 
 ![Reviews: a table of what waits for your decision](images/reviews.png)
 
-"Proposals, minutes, questions and deadline reviews waiting for you."
+"Proposals, minutes, questions and deadline reviews waiting for you, by project."
 
-The table **Waiting for your review or decision** has the columns **Project**, **What**, **Since** and **Open**. It holds exactly the items in the **Review and decisions** column of the **Needs you** page. These include:
+The page has one box per project, the project with most waiting first, headed with its name and "◆ 40 waiting". The first three boxes are open; ▸ opens the others. Each box lists **What** (a link to open it) and **Since**, five at a time, with **Show all** for the rest. Where a project has more than one person's proposal, its box ends with a link to **Authorise several** on that project's Proposals tab. The page holds exactly the items in the **Review and decisions** column of the **Needs you** page, and the count on **Waiting for my review** on Home is the same. These include:
 
 - proposals waiting to be authorised, if you are the Owner or a Sponsor of a Planned or Active project: "Authorise a proposal: …" for one a person made, and one row such as "Review 3 proposals from Kick-off notes" for all those the AI found in one note. When a project needs more than one approval and another Owner or Sponsor has already approved a person's proposal, it shows instead as an approval waiting for yours;
 - changes to approve:

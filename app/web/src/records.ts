@@ -40,6 +40,22 @@ export const RISK_STATUS_MEANING: Record<RiskStatus, Meaning> = { open: 'attenti
 export const decisionMeaning = (status: string): Meaning => (status === 'active' ? 'active' : 'off');
 
 export const TASK_ACTION_LABEL: Record<TaskAction, string> = { start: 'Start', block: 'Block', unblock: 'Unblock', complete: 'Complete', reopen: 'Reopen' };
+
+/**
+ * The task page's main button (U14): the next step for the task's state, when the server offers it. Not started →
+ * Start, In progress → Complete, Blocked → Unblock. Otherwise none is the main one.
+ */
+export function mainTaskAction(status: string, offered: readonly TaskAction[]): TaskAction | null {
+  const next: Partial<Record<string, TaskAction>> = { not_started: 'start', in_progress: 'complete', blocked: 'unblock' };
+  const a = next[status];
+  return a && offered.includes(a) ? a : null;
+}
+
+/** The offered actions with the main one first, so it leads the row of buttons. */
+export function actionsMainFirst(status: string, offered: readonly TaskAction[]): TaskAction[] {
+  const main = mainTaskAction(status, offered);
+  return main ? [main, ...offered.filter((a) => a !== main)] : [...offered];
+}
 /** What each task change asks for (start asks for nothing). */
 export const TASK_ACTION_PROMPT: Record<TaskAction, string | null> = {
   start: null,

@@ -40,7 +40,9 @@ test('history is folded in a details with the History summary', () => {
 });
 
 test('the empty lines use Empty', () => {
-  for (const words of ['No subtasks.', 'No quote from a note or discussion.']) assert.match(parts, new RegExp(`<Empty>${words.replace('.', '\\.')}</Empty>`));
+  // Empty description, source and subtasks fold into one Empty line (U14).
+  assert.match(parts, /<Empty>\{emptyLine\}<\/Empty>/);
+  for (const words of ['No quote from a note or discussion.']) assert.match(parts, new RegExp(`<Empty>${words.replace('.', '\\.')}</Empty>`));
   assert.match(read('./views/Evidence.tsx'), /<Empty>No evidence yet\.<\/Empty>/);
 });
 

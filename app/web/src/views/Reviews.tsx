@@ -1,22 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.ts';
 import { DEFAULT_PREFS } from '../prefs.ts';
 import { type NeedsYouItem, type PersonalDashboard, homeQuery } from '../dashboard.ts';
 import { formatWhen } from '../format.ts';
-import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { reviewItems } from '../ui/home.ts';
 import { underParent } from '../ui/parentGrid.ts';
 import { Notice } from '../ui/Notice.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { type GroupColumn, ProjectGroups } from '../ui/ProjectGroups.tsx';
+import { type ReviewBox, reviewBoxes, reviewCounts, severalProposals } from '../reviews.ts';
 
-const columns: Column<NeedsYouItem>[] = [
-  { key: 'project', header: 'Project', sortValue: (i) => i.projectName.toLowerCase(), cell: (i) => i.projectName },
-  { key: 'what', header: 'What', sortValue: (i) => i.label.toLowerCase(), cell: (i) => `${i.label}${i.count && i.count > 1 ? ` (${i.count})` : ''}` },
-  { key: 'since', header: 'Since', sortValue: (i) => i.since ?? '', cell: (i) => (i.since ? formatWhen(i.since) : '–') },
-  { key: 'link', header: 'Open', cell: (i) => <a href={i.link} aria-label={`Open: ${i.label}, ${i.projectName}`}>Open</a> },
+const columns: GroupColumn<NeedsYouItem>[] = [
+  { header: 'What', kind: 'head', cell: (i) => <a href={i.link}>{i.label}{i.count && i.count > 1 ? ` (${i.count})` : ''}</a> },
+  { header: 'Since', kind: 'date', cell: (i) => (i.since ? formatWhen(i.since) : '–') },
 ];
 
-/** Everything waiting for the person's review or decision, across projects (spec 7.3). */
+/**
+ * Everything waiting for the person's review or decision, across projects (spec 7.3): one box per project, most waiting
+ * first (U21: it was one flat list of up to 160 rows). The first three boxes start open, each showing five rows until
+ * "Show all". Where a project has several proposals, its box links to Authorise several on its Proposals tab.
+ */
 export function Reviews() {
   const [items, setItems] = useState<NeedsYouItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -32,12 +36,28 @@ export function Reviews() {
       stale = true;
     };
   }, []);
+  const boxes = useMemo(() => reviewBoxes(items ?? []), [items]);
 
   return (
     <main className="page">
-      <PageHeader title="Reviews" intro="Proposals, minutes, questions and deadline reviews waiting for you." />
+      <PageHeader title="Reviews" intro="Proposals, minutes, questions and deadline reviews waiting for you, by project." />
       {error && <Notice tone="error">{error}</Notice>}
-      <DataTable caption="Waiting for your review or decision" columns={columns} rows={items ?? []} rowKey={(i) => `${i.kind}-${i.link}-${i.label}-${i.since ?? ''}`} loading={!items && !error} empty="Nothing is waiting for your review." />
+      {!items && !error && <p className="loading">Loading</p>}
+      {items && items.length === 0 && <Empty>Nothing is waiting for your review.</Empty>}
+      {boxes.length > 0 && (
+        <ProjectGroups<ReviewBox, NeedsYouItem>
+          boxes={boxes}
+          headingLevel={2}
+          label="Waiting for your review"
+          counts={reviewCounts}
+          rows={(b) => b.items}
+          rowKey={(i, n) => `${i.kind}-${i.link}-${n}`}
+          columns={columns}
+          footer={(b) => severalProposals(b) && (
+            <p className="meta"><a href={`#/projects/${b.projectId}/proposals`}>Authorise several on {b.projectName}&apos;s Proposals tab ›</a></p>
+          )}
+        />
+      )}
     </main>
   );
 }

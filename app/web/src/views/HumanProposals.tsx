@@ -1,5 +1,6 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Box } from '../ui/Box.tsx';
+import { SidePanel } from '../ui/SidePanel.tsx';
 import { type FocusBack, type RowForm, type RowFormKind, closeRowForm, openRowForm } from '../ui/rowForm.ts';
 import { Button } from '../ui/Button.tsx';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
@@ -393,9 +394,9 @@ export function HumanProposals({
                       />
                     </Box>
                   )}
+                  {/* Authorise opens beside the table, so the row pressed stays in view (U06). */}
                   {authorising === p.id && !waiting && (
-                    <div id={`row-form-${p.id}`} tabIndex={-1} className="row-form-box">
-                      <Box title={`Authorise: ${p.text}`} headingLevel={3}>
+                    <SidePanel title={`Authorise: ${p.text}`} onClose={() => closeForm('authorise', p.id, 'cancel')}>
                         <AuthoriseForm
                           kind={p.kind}
                           text={p.text}
@@ -424,12 +425,10 @@ export function HumanProposals({
                           }}
                           onCancel={() => closeForm('authorise', p.id, 'cancel')}
                         />
-                      </Box>
-                    </div>
+                    </SidePanel>
                   )}
                   {rejecting === p.id && (
-                    <div id={`row-form-${p.id}`} tabIndex={-1} className="row-form-box">
-                      <Box title={`Reject: ${p.text}`} headingLevel={3}>
+                    <SidePanel title={`Reject: ${p.text}`} onClose={() => closeForm('reject', p.id, 'cancel')}>
                         <form
                           className="inline-form"
                           onSubmit={async (e) => {
@@ -450,8 +449,7 @@ export function HumanProposals({
                             Cancel
                           </Button>
                         </form>
-                      </Box>
-                    </div>
+                    </SidePanel>
                   )}
                   {/* Held here, not in the ⋯ list, so the form and its confirmation outlast the list closing. */}
                   <div className="report-host">

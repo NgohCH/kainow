@@ -10,7 +10,7 @@ export interface GroupColumn<R> { header: string; kind: 'state' | 'head' | 'stat
  * One box per project (11a.1 spec 15): its name, its counts by urgency and its rows in aligned columns. A button opens
  * and closes each box; the first three start open. A box shows its first five rows until "Show all".
  */
-export function ProjectGroups<P extends ProjectBox, R>({ boxes, headingLevel, label, counts, rows, rowKey, columns }: {
+export function ProjectGroups<P extends ProjectBox, R>({ boxes, headingLevel, label, counts, rows, rowKey, columns, footer }: {
   boxes: P[];
   headingLevel: 2 | 3;
   /** What the rows are, for the names of the buttons and tables: "Needs you", "Tasks". */
@@ -19,6 +19,8 @@ export function ProjectGroups<P extends ProjectBox, R>({ boxes, headingLevel, la
   rows: (box: P) => readonly R[];
   rowKey: (row: R, index: number) => string;
   columns: GroupColumn<R>[];
+  /** Anything that follows an open box's rows, such as a link to act on several of them. */
+  footer?: (box: P) => ReactNode;
 }) {
   const uid = useId();
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -70,6 +72,7 @@ export function ProjectGroups<P extends ProjectBox, R>({ boxes, headingLevel, la
                     {isAll ? 'Show fewer' : `Show all ${list.length}`}<span className="visually-hidden"> in {names[index]}</span>
                   </Button>
                 )}
+                {footer?.(p)}
               </div>
             )}
           </div>

@@ -123,7 +123,7 @@ It is labelled "Human proposal — no discussion source" with your name. It beco
 
 ## Authorising
 
-Only the **Owner** or a **Sponsor** can authorise, and only while the project is **Planned** or **Active**. Choose **Authorise** on a proposal, or press **a** on the review screen.
+Only the **Owner** or a **Sponsor** can authorise, and only while the project is **Planned** or **Active**. Choose **Authorise** on a proposal, or press **a** on the review screen. On the **Proposals** tab, **Authorise** and **Reject** open in a panel on the right, so the row you chose stays in view; ✕ or Esc closes it and puts you back on that row's button.
 
 ![The Authorise form open under a task proposal](images/authorise-form.png)
 

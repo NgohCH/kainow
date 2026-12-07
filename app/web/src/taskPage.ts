@@ -109,3 +109,14 @@ export const mayProposeFollowUp = (roles: readonly Role[], status: Status): bool
  */
 export const mayChangeEvidence = (roles: readonly Role[], status: Status, meId: string, task: { status: TaskStatus; assignee: { id: string | null } }): boolean =>
   status === 'active' && task.status !== 'cancelled' && assigneeOrManager(roles, meId, task);
+
+/**
+ * The task page's empty sections, folded into one line (U14): "No description, source or subtasks yet." Each
+ * section with content keeps its own box. Null when nothing is empty.
+ */
+export function emptySectionsLine(empty: { description: boolean; source: boolean; subtasks: boolean }): string | null {
+  const names = (['description', 'source', 'subtasks'] as const).filter((k) => empty[k]);
+  if (names.length === 0) return null;
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
+  return `No ${list} yet.`;
+}

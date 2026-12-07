@@ -27,6 +27,8 @@ import {
   SEVERITY_LABEL,
   type Severity,
   TASK_ACTION_LABEL,
+  actionsMainFirst,
+  mainTaskAction,
   TASK_ACTION_PROMPT,
   TASK_STATUS_LABEL,
   type TaskAction,
@@ -885,15 +887,16 @@ export function TaskActions({
         <Flags flags={t.reviewFlags} canClear={canClear} />
         {open === null && (
           <div className="task-actions">
-            {t.mayAct.map((a) => (
-              <Button key={a} data-opener={opener(a)} onClick={() => void run(a)}>{TASK_ACTION_LABEL[a]}</Button>
+            {/* The next step for the task's state is the main button, first (U14). */}
+            {actionsMainFirst(t.status, t.mayAct).map((a) => (
+              <Button key={a} variant={a === mainTaskAction(t.status, t.mayAct) && !mayAssign ? 'main' : 'plain'} data-opener={opener(a)} onClick={() => void run(a)}>{TASK_ACTION_LABEL[a]}</Button>
             ))}
             {mayAssign && <Button variant="main" data-opener={opener('assign')} onClick={() => setOpen('assign')}>Assign</Button>}
             {mayProposeChange && <Button data-opener={opener('amend')} onClick={() => setOpen('amend')}>Propose a change</Button>}
             {mayOwnDates && <Button data-opener={opener('own-dates')} onClick={() => setOpen('own-dates')}>Propose its own due date</Button>}
             {mayAddSubtask && <Button data-opener={opener('subtask')} onClick={() => setOpen('subtask')}>Add subtask</Button>}
-            {mayProposeChange && <Button data-opener={opener('cancel')} onClick={() => setOpen('cancel')}>Propose cancellation</Button>}
             {mayFollowUp && <Button data-opener={opener('followup')} onClick={() => setOpen('followup')}>Propose follow-up task</Button>}
+            {mayProposeChange && <Button variant="danger" data-opener={opener('cancel')} onClick={() => setOpen('cancel')}>Propose cancellation</Button>}
             {mayDelete && <DeleteAction danger kind="task" id={t.id} label={`task “${t.title}”`} onDone={onChanged} />}
           </div>
         )}
