@@ -119,7 +119,7 @@ export function ThreadAnswerItem({
       </p>
       {answer.question !== null && <p className="answer-question"><strong>Question:</strong> {answer.question}</p>}
       <QuarantineNote text={answer.quarantineLabel} />
-      {answer.notice && <p className="notice">{answer.notice}</p>}
+      {answer.notice && <Notice tone="info" live={false}>{answer.notice}</Notice>}
       {answer.answerMarkdown !== null && <p className="meta">{ANSWER_LABEL}</p>}
       {(answer.answerMarkdown !== null || answer.sources.length > 0) && <AnswerBody id={answer.id} scope="thread" markdown={answer.answerMarkdown} sources={answer.sources} droppedCount={answer.droppedCount} />}
       <div className="actions">

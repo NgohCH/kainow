@@ -422,14 +422,14 @@ test('tab styles: the count badge reads, and stands out from an open and a close
 
 test('tab styles: the open tab differs by weight and by size or edge, not colour alone', () => {
   for (const style of TAB_STYLES) {
-    assert.equal(tabRule(style, '.tab.open')['font-weight'], '700', `${style}: weight`);
-    assert.notEqual(rule('.tab')['font-weight'], '700', `${style}: a closed tab is not bold`);
+    assert.equal(tabRule(style, '.tab.open')['font-weight'], 'var(--weight-strong)', `${style}: weight`);
+    assert.equal(rule('.tab')['font-weight'], 'var(--weight-medium)', `${style}: a closed tab is lighter`);
     assert.equal(tabRule(style, '.tab')['border-width'], style === 'boxes' ? '2px' : '2px 2px 0', `${style}: strong edge`);
   }
   assert.notEqual(tabRule('boxes', '.tab.open').padding, tabRule('boxes', '.tab').padding, 'boxes: larger');
   assert.notEqual(tabRule('grey', '.tab.open').padding, tabRule('grey', '.tab').padding, 'grey: taller');
   assert.equal(tabRule('tinted', '.tab.open')['border-top-width'], '6px', 'tinted: a thick top edge');
-  assert.equal(tabRule('boxes', '.tab')['border-radius'], '8px');
+  assert.equal(tabRule('boxes', '.tab')['border-radius'], 'var(--radius-box)');
   assert.match(css, /@media \(forced-colors: active\) \{[^@]*\.tab\.open/, 'forced colours mark the open tab');
 });
 

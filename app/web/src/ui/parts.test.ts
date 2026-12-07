@@ -130,7 +130,6 @@ test('tile rows and box grids stretch to equal height', () => {
   assert.equal(rule('.box-grid > .box').height, '100%');
 });
 
-test('.panel is an alias of .box until Task 15', () => {
-  assert.ok(/(?:^|\n)\.box, \.panel \{/.test(css));
-  assert.doesNotMatch(css, /(?:^|\n)\.panel \{/);
+test('the old .panel alias of .box is gone (Task 15)', () => {
+  assert.doesNotMatch(css, /\.panel\b/);
 });

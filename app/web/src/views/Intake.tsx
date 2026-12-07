@@ -54,8 +54,8 @@ export function Intake({ withTitle, pasteUrl, uploadUrl, submitLabel, onDone, ex
   return (
     <form className="stack intake" onSubmit={submit}>
       <div role="tablist" aria-label="How to add notes" className="tabs">
-        <Button type="button" role="tab" aria-selected={mode === 'paste'} onClick={() => setMode('paste')}>Paste text</Button>
-        <Button type="button" role="tab" aria-selected={mode === 'upload'} onClick={() => setMode('upload')}>Upload a file</Button>
+        <button type="button" role="tab" aria-selected={mode === 'paste'} onClick={() => setMode('paste')}>Paste text</button>
+        <button type="button" role="tab" aria-selected={mode === 'upload'} onClick={() => setMode('upload')}>Upload a file</button>
       </div>
       {withTitle && (
         <label>

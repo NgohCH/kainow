@@ -94,10 +94,10 @@ export type Mark = Box & { row: number; cell: number; hit: Box | null };
 export type ChartText = { x: number; y: number; text: string; anchor: 'start' | 'middle' | 'end'; kind: 'label' | 'tick' | 'value' | 'note' };
 export type Geometry = { width: number; height: number; layout: 'horizontal' | 'vertical'; marks: Mark[]; texts: ChartText[]; baseline?: number };
 
-/** A safe guess at the width of one character of the 12 to 13 px chart text, so text is never cut by the edge. */
+/** A safe guess at the width of one character of the 13 px chart text (`--text-small`), so text is never cut by the edge. */
 const CHAR = 7;
-/** The same for the 12 px labels under columns. */
-const TICK_CHAR = 6.5;
+/** The same for the labels under columns, which are the same 13 px text. */
+const TICK_CHAR = 7;
 const LABEL = 18;
 const ROW_GAP = 10;
 const MAX_LINES = 3;

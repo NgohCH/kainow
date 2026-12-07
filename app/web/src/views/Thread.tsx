@@ -482,7 +482,7 @@ function MessageItem({
       {m.deletedBy !== undefined && m.deletedAt !== undefined ? (
         <Notice tone="warning" live={false}>{deletedLabel(m.deletedBy, m.deletedAt, m.deleteReason ?? '')}</Notice>
       ) : (
-        lines.notice && <p className="notice">{lines.notice}</p>
+        lines.notice && <p className="message-note">{lines.notice}</p>
       )}
       {m.quarantineLabel && <Notice tone="warning" live={false}>{m.quarantineLabel}</Notice>}
       {editing ? (

@@ -246,7 +246,7 @@ function AskCard({ a, projectId, threads, onNew, onChanged }: { a: AnswerView; p
       <AiSettingsLink projectId={projectId} show={a.status === 'blocked'} />
       {a.status === 'not_found' && a.searchedWords.length > 0 && <p className="meta">Searched for: {a.searchedWords.join(', ')}</p>}
       <QuarantineNote text={a.quarantineLabel} />
-      {a.notice && done && <p className="notice">{a.notice}</p>}
+      {a.notice && done && <Notice tone="info" live={false}>{a.notice}</Notice>}
       {a.answerMarkdown !== null && <AnswerBody id={a.id} scope="panel" markdown={a.answerMarkdown} sources={a.sources} droppedCount={a.droppedCount} />}
       {a.answerMarkdown === null && (a.sources.length > 0 || a.droppedCount > 0) && <AnswerBody id={a.id} scope="panel" markdown={null} sources={a.sources} droppedCount={a.droppedCount} />}
       {done && <FeedbackButton projectId={projectId} targetKind="answer" targetId={a.id} label="Give feedback on this AI answer" />}
