@@ -12,6 +12,7 @@ import { Progress } from './SubProjects.tsx';
 import { Box } from '../ui/Box.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { Empty } from '../ui/Empty.tsx';
+import { waitingCount } from '../ui/overviewCounts.ts';
 
 const STATUSES: TaskStatus[] = ['not_started', 'in_progress', 'blocked', 'completed', 'cancelled'];
 
@@ -39,7 +40,7 @@ const behindColumns: Column<SubProjectFigures>[] = [
  * open sub-projects, the five most behind and, only when the server gives them (the shared leadership), budget and
  * resource totals. `waiting` is left out (no tile) when the project's figures cannot be read.
  */
-export function ParentOverview({ projectId, subProjects, waiting }: { projectId: string; subProjects: number; waiting: number | null }) {
+export function ParentOverview({ projectId, subProjects, waiting, canAuthorise }: { projectId: string; subProjects: number; waiting: number | null; canAuthorise: boolean }) {
   const [view, setView] = useState<ParentOverviewView | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -69,7 +70,7 @@ export function ParentOverview({ projectId, subProjects, waiting }: { projectId:
       <StatTile label="Overdue (all items)" value={String(view.overdue)} meaning={view.overdue > 0 ? 'overdue' : undefined} word={view.overdue > 0 ? 'Overdue' : undefined} href={`${base}/grid`} />
       <StatTile label="Blocked (all items)" value={String(view.blocked)} meaning={view.blocked > 0 ? 'blocked' : undefined} word={view.blocked > 0 ? 'Blocked' : undefined} href={`${base}/grid`} />
       {waiting !== null && (
-        <StatTile label="Waiting for review" value={String(waiting)} meaning={waiting > 0 ? 'review' : undefined} word={waiting > 0 ? 'Needs review' : undefined} href={`${base}/shared-items`} />
+        <StatTile {...waitingCount(waiting, canAuthorise)} value={String(waiting)} href={`${base}/shared-items`} />
       )}
     </TileRow>
     <Box labelledBy="parent-totals-heading">

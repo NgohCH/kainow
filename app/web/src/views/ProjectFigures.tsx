@@ -18,6 +18,7 @@ import { Box } from '../ui/Box.tsx';
 import { BoxGrid } from '../ui/BoxGrid.tsx';
 import { Chart } from '../ui/Chart.tsx';
 import type { ChartValue } from '../ui/homeValues.ts';
+import { OVERVIEW_LABELS } from '../ui/overviewCounts.ts';
 import { Bars } from './Bars.tsx';
 import { PersonList } from '../ui/PersonName.tsx';
 import { Notice } from '../ui/Notice.tsx';
@@ -139,7 +140,7 @@ export function ProjectFigures({ projectId, canReadWork, state }: { projectId: s
             <dd>{count(m.overdue, 'task')}</dd>
             <dt>Blocked</dt>
             <dd>{count(m.blocked, 'task')}</dd>
-            <dt>Due soon</dt>
+            <dt>{OVERVIEW_LABELS.dueSoon}</dt>
             <dd>{count(m.dueSoon, 'task')}</dd>
             <dt>Pending invitations</dt>
             <dd>

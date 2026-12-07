@@ -336,7 +336,8 @@ p { margin: 0 0 var(--space-3); }
 .menu-toggle, .search-toggle { display: none; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); border-color: var(--control-border); color: var(--ink); }
 .spend { color: var(--muted); font-size: var(--text-small); line-height: var(--leading-section); }
 .topbar-spend { flex: 0 1 auto; max-width: 15rem; }
-a.spend { color: var(--accent-deep); text-decoration: underline; }
+/* Muted like the rest of the meter, not the accent: in the default red scheme a red money figure read as a warning (U23). The underline keeps it a link. */
+a.spend { color: var(--muted); text-decoration: underline; }
 .spend-warn { color: var(--rust); }
 .person-spend { display: none; padding: 0 0 var(--space-2); margin-bottom: var(--space-2); border-bottom: 1px solid var(--rule); }
 
