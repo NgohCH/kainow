@@ -1,6 +1,6 @@
 # 4. Design system: additions proposed for this work (Phase B draft)
 
-**Status: draft for the Product Owner's approval, with the roadmap in [03](03-improvement-roadmap.md). Nothing here is built yet.**
+**Status: approved by the Product Owner on 7 December 2026 (D177 option A, D178, D179). Not built yet.**
 
 The design system itself is D174 (parts), D175 (layouts) and D176 (side menu), on the branch `TheLord/ui-design-audit`. This document does **not** repeat or change it. It lists only what the proposed changes need on top, and which existing parts they reuse. The full design-system documentation (deliverable 4) is completed in Phase C, once the D174 branch is merged and the additions are built.
 

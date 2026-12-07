@@ -1,6 +1,6 @@
 # 6. Role-based experience specification (Phase B proposal)
 
-**Status: draft for the Product Owner's approval (decisions D177 and D178 in [03 §3.7](03-improvement-roadmap.md#37-decisions-needed-from-the-product-owner)). Nothing here is built yet.**
+**Status: approved by the Product Owner on 7 December 2026 (D177 option A, D178, D179). Not built yet.**
 
 This document says what each role should see first, what it answers, and what it is built from. It answers findings U04, U08, U10, U15 and U16 of the [audit report](01-uiux-audit-report.md).
 

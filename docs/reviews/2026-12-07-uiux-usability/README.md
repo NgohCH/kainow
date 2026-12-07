@@ -8,10 +8,10 @@ Branch `TheLord/uiux-usability-bc7d80`, built on the design-system branch `TheLo
 |---|---|---|---|
 | 1 | UI/UX audit report | [01-uiux-audit-report.md](01-uiux-audit-report.md) | Phase A done |
 | 2 | Competitive benchmarking report | [02-competitive-benchmarking.md](02-competitive-benchmarking.md) | Phase A done |
-| 3 | UI/UX improvement roadmap | [03-improvement-roadmap.md](03-improvement-roadmap.md) | Phase B draft, for the Product Owner's approval. Building waits for the design-system PR to be merged |
+| 3 | UI/UX improvement roadmap | [03-improvement-roadmap.md](03-improvement-roadmap.md) | Phase B approved 7 December 2026 (D177–D179). Building waits for the design-system PR to be merged |
 | 4 | Design system documentation | [04-design-system.md](04-design-system.md) | Phase B draft of the additions; full documentation in Phase C |
 | 5 | User journey assessment | [05-user-journey-assessment.md](05-user-journey-assessment.md) | Baseline done; "after" in Phase D |
-| 6 | Role-based experience specification | [06-role-based-experience.md](06-role-based-experience.md) | Phase B draft, for the Product Owner's approval |
+| 6 | Role-based experience specification | [06-role-based-experience.md](06-role-based-experience.md) | Phase B approved 7 December 2026 (D177–D179) |
 | 7 | Before-and-after screenshot gallery | [07-screenshot-gallery.md](07-screenshot-gallery.md) | "Before" done |
 | 8 | Accessibility assessment | [08-accessibility-assessment.md](08-accessibility-assessment.md) | Baseline done |
 | 9 | Performance comparison | [09-performance-comparison.md](09-performance-comparison.md) | Baseline done |

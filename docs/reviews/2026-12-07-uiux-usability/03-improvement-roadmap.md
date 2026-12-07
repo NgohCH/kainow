@@ -1,6 +1,6 @@
 # 3. UI/UX improvement roadmap (Phase B proposal)
 
-**Status: draft for the Product Owner's approval. Nothing here is built yet.**
+**Status: approved by the Product Owner on 7 December 2026, with the recommended answers (D177 option A, D178 yes, D179 yes, on by default). Not built yet.**
 
 Implementation (Phase C) starts only when both of these are true:
 1. the design-system PR (branch `TheLord/ui-design-audit`, D174–D176) is merged into `main`, and merged into this branch;
@@ -270,7 +270,7 @@ These are in [06 Role-based experience](06-role-based-experience.md), §6.3–6.
 
 ## 3.7 Decisions needed from the Product Owner
 
-The next free Decision Register number is **D177** (checked on `main` and on this branch on 7 December 2026). Each decision is recorded only after the Product Owner answers.
+The next free Decision Register number is **D177** (checked on `main` and on this branch on 7 December 2026). Decided 7 December 2026 as recommended, and recorded in the Decision Register as D177–D179.
 
 **D177: How should Kainow say whether a project needs attention? (U10)**
 
