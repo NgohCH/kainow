@@ -25,7 +25,12 @@ test('More is a closed disclosure button with a controlled list', () => {
   assert.ok(!out.includes('role="menu"'));
   assert.match(out, /<ul[^>]*class="tab-more-list"[^>]*hidden/);
   // The hidden tab's badge shows on More, with its words.
-  const name = /<button[^>]*>(.*?)<span class="tab-more-mark"/.exec(out)![1].replace(/<[^>]+>/g, '');
+  // Strip tags until none are left, so no tag can be rebuilt from the pieces of another.
+  let name = /<button[^>]*>(.*?)<span class="tab-more-mark"/.exec(out)![1];
+  for (let before = ''; before !== name; ) {
+    before = name;
+    name = name.replace(/<[^>]*>/g, '');
+  }
   // Visible "3" (aria-hidden) plus the hidden words: the name reads "More 33 needs review" as text, so check the parts.
   assert.equal(name, 'More 33 needs review');
   assert.ok(out.includes('More <span class="count-badge'));
