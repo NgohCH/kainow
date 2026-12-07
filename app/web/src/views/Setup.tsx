@@ -3,6 +3,7 @@ import { api, type User } from '../api.ts';
 import type { Branding } from '../branding.ts';
 import { AuthFrame, SignIn } from '../App.tsx';
 import { type SetupKind, type SetupState, setupText } from '../setup.ts';
+import { Notice } from '../ui/Notice.tsx';
 
 type SetupStatus = { state: SetupState; email: string | null; kind?: SetupKind };
 
@@ -23,7 +24,7 @@ export function Setup({ token, branding, onSignedIn, notice }: { token: string; 
       <AuthFrame>
         <main className="auth-card">
           <h1>{text.heading}</h1>
-          <p role="alert" className="warn">{text.message(status.state)}</p>
+          <Notice tone="warning">{text.message(status.state)}</Notice>
           <p>
             <a href="#/">Go to sign-in</a>
           </p>

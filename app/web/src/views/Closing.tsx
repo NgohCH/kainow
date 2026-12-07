@@ -6,6 +6,11 @@ import { CLOSING_PROMPT } from '../lessons.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { LessonsSection } from './Lessons.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Box } from '../ui/Box.tsx';
+import { dayLabel } from '../dashboard.ts';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -96,12 +101,12 @@ export function Closing({ project, act }: { project: Project; act: (work: () => 
     <>
       <p><a href={base}>Back to the project overview</a></p>
       <h2>Closing {project.name}</h2>
-      {error && <p role="alert" className="error">{error}</p>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {!view && !error && <p className="loading">Loading</p>}
       {view && (
         <>
-          <section aria-labelledby="closing-ready" className={`box edge-left m-${view.readiness.ready ? 'ok' : 'attention'}`}>
+          <Box labelledBy="closing-ready" meaning={view.readiness.ready ? 'ok' : 'attention'}>
             <div className="settings-box-head">
               <h3 id="closing-ready" className="box-title">Ready to close?</h3>
               <StatusLabel meaning={view.readiness.ready ? 'ok' : 'attention'} word={view.readiness.ready ? 'Ready' : 'Not ready yet'} />
@@ -118,7 +123,7 @@ export function Closing({ project, act }: { project: Project; act: (work: () => 
               </p>
             )}
             {isOwnerOrSponsor && <DelegationControl project={project} view={view} run={run} />}
-          </section>
+          </Box>
 
           <ItemSection title="Tasks" kind="task" items={view.items.tasks} view={view} project={project} run={run} targets={targets} />
           <ItemSection title="Questions" kind="question" items={view.items.questions} view={view} project={project} run={run} targets={targets} />
@@ -140,7 +145,7 @@ export function Closing({ project, act }: { project: Project; act: (work: () => 
               <LessonsSection project={project} headingLevel={3} intro={CLOSING_PROMPT} onCount={setLessonCount} />
               {view.mayPrepare && (isOwnerOrSponsor || isPm) && lessonCount === 0 && !skipLessons && (
                 <p>
-                  <button onClick={() => setSkipLessons(true)}>Continue without lessons</button>
+                  <Button onClick={() => setSkipLessons(true)}>Continue without lessons</Button>
                 </p>
               )}
               {lessonCount === 0 && skipLessons && <p className="meta">The project's history will say it was closed without lessons.</p>}
@@ -158,9 +163,9 @@ export function DelegationControl({ project, view, run }: { project: Project; vi
   const [reason, setReason] = useState('');
   if (view.delegation) {
     return (
-      <button onClick={() => void run(() => api.post(`/projects/${project.id}/closure/delegation/revoke`), 'The Project Manager can no longer close this project.')}>
+      <Button onClick={() => void run(() => api.post(`/projects/${project.id}/closure/delegation/revoke`), 'The Project Manager can no longer close this project.')}>
         Take back the Project Manager's permission to close
-      </button>
+      </Button>
     );
   }
   async function submit(e: FormEvent) {
@@ -173,7 +178,7 @@ export function DelegationControl({ project, view, run }: { project: Project; vi
         Reason for letting the Project Manager close this project
         <input required value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      <button>Let the PM close this project</button>
+      <Button type="submit">Let the PM close this project</Button>
     </form>
   );
 }
@@ -201,10 +206,10 @@ function ItemSection(props: {
       header: 'Now',
       cell: (item) =>
         kind === 'task'
-          ? `${item.status}${item.dueOn ? `, due ${item.dueOn}` : ''}`
+          ? `${item.status}${item.dueOn ? `, due ${dayLabel(item.dueOn)}` : ''}`
           : kind === 'question'
             ? item.status
-            : `${item.status}, ${item.severity}${item.reviewOn ? `, review ${item.reviewOn}` : ''}`,
+            : `${item.status}, ${item.severity}${item.reviewOn ? `, review ${dayLabel(item.reviewOn)}` : ''}`,
     },
     {
       key: 'disposition',
@@ -231,7 +236,7 @@ function ItemSection(props: {
               </p>
             )}
             {current && !item.pendingRequest && item.why && (
-              <p className="warn" role="status">{item.why}</p>
+              <Notice tone="warning" live={false}>{item.why}</Notice>
             )}
             <ItemActions item={item} {...props} />
           </div>
@@ -240,10 +245,10 @@ function ItemSection(props: {
     },
   ];
   return (
-    <section aria-labelledby={heading} className="box">
+    <Box labelledBy={heading}>
       <h3 id={heading} className="box-title">{title}</h3>
       <DataTable caption={`Open ${title.toLowerCase()} and what happens to each at closure`} columns={columns} rows={items} rowKey={(i) => i.id} empty="Nothing open." />
-    </section>
+    </Box>
   );
 }
 
@@ -262,7 +267,7 @@ function ItemActions({ item, kind, view, project, run, targets }: { item: Item; 
       onDone={() => setEditing(false)}
     />
   ) : (
-    <button onClick={() => setEditing(true)}>{current ? 'Change the disposition' : 'Choose a disposition'}</button>
+    <Button onClick={() => setEditing(true)}>{current ? 'Change the disposition' : 'Choose a disposition'}</Button>
   );
 }
 
@@ -325,8 +330,8 @@ function DispositionForm({ kind, item, projectId, targets, run, onDone }: { kind
         <textarea required rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
       <div className="decision">
-        <button className="primary">Save</button>
-        <button type="button" onClick={onDone}>Cancel</button>
+        <Button variant="main" type="submit">Save</Button>
+        <Button type="button" onClick={onDone}>Cancel</Button>
       </div>
     </form>
   );
@@ -348,38 +353,40 @@ function CloseForm({ project, view, act }: { project: Project; view: ClosureView
     if (ok) window.location.hash = `#/projects/${project.id}`;
   }
   return (
-    <form className="box stack" onSubmit={submit} aria-label="Close the project">
-      <h3 className="box-title">Close the project</h3>
-      <p className="meta">Closing makes the project read-only. An Owner or Sponsor can reopen it later, with a reason.</p>
-      <fieldset>
-        <legend>Outcome</legend>
-        {outcomes.map((o) => {
-          const blocked = o === 'delivered' && !allowed;
-          return (
-            <label key={o} className="choice">
-              <input type="radio" name="outcome" value={o} required disabled={blocked} checked={outcome === o} onChange={() => setOutcome(o)} aria-describedby={blocked ? 'delivered-why' : undefined} />
-              {OUTCOME_LABEL[o]}
-            </label>
-          );
-        })}
-        {!allowed && outcomes.includes('delivered') && (
-          <p id="delivered-why" className="meta">Delivered is not available while a task is kept outstanding or a question left unresolved affects delivery acceptance. It also needs the objectives confirmed as met.</p>
+    <Box>
+      <form className="stack" onSubmit={submit} aria-label="Close the project">
+        <h3 className="box-title">Close the project</h3>
+        <p className="meta">Closing makes the project read-only. An Owner or Sponsor can reopen it later, with a reason.</p>
+        <fieldset>
+          <legend>Outcome</legend>
+          {outcomes.map((o) => {
+            const blocked = o === 'delivered' && !allowed;
+            return (
+              <label key={o} className="choice">
+                <input type="radio" name="outcome" value={o} required disabled={blocked} checked={outcome === o} onChange={() => setOutcome(o)} aria-describedby={blocked ? 'delivered-why' : undefined} />
+                {OUTCOME_LABEL[o]}
+              </label>
+            );
+          })}
+          {!allowed && outcomes.includes('delivered') && (
+            <p id="delivered-why" className="meta">Delivered is not available while a task is kept outstanding or a question left unresolved affects delivery acceptance. It also needs the objectives confirmed as met.</p>
+          )}
+        </fieldset>
+        {outcome === 'delivered' && (
+          <label className="check">
+            <input type="checkbox" required checked={met} onChange={(e) => setMet(e.target.checked)} />
+            The agreed objectives were met
+          </label>
         )}
-      </fieldset>
-      {outcome === 'delivered' && (
-        <label className="check">
-          <input type="checkbox" required checked={met} onChange={(e) => setMet(e.target.checked)} />
-          The agreed objectives were met
+        <label>
+          Reason
+          <textarea required rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
         </label>
-      )}
-      <label>
-        Reason
-        <textarea required rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
-      </label>
-      <div className="decision">
-        <button className="primary" disabled={!view.readiness.ready}>Close</button>
-        {!view.readiness.ready && <span className="meta">{closureSummary(view.readiness)}</span>}
-      </div>
-    </form>
+        <div className="decision">
+          <Button variant="danger" type="submit" disabled={!view.readiness.ready}>Close</Button>
+          {!view.readiness.ready && <span className="meta">{closureSummary(view.readiness)}</span>}
+        </div>
+      </form>
+    </Box>
   );
 }

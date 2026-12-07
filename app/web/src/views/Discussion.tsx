@@ -8,6 +8,10 @@ import { StartMeetingForm } from './Meeting.tsx';
 import { QuarantineNote } from './ReportSecret.tsx';
 import { SubmitNotes } from './Submissions.tsx';
 import { SharingNotice } from '../ui/SharingNotice.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 type Kinds = ReadonlyArray<DiscussionItem['kind']>;
 const THREAD_KINDS: Kinds = ['discussion', 'meeting'];
@@ -108,37 +112,37 @@ export function Discussion({
         <h2 id="discussion-heading">Discussion</h2>
         {canStart && (
           <span className="actions">
-            <button className="primary" onClick={() => { setStarting((s) => !s); setMeeting(false); }} aria-expanded={starting}>
+            <Button variant="main" onClick={() => { setStarting((s) => !s); setMeeting(false); }} aria-expanded={starting}>
               {starting ? 'Close' : 'New thread'}
-            </button>
-            <button onClick={() => { setMeeting((m) => !m); setStarting(false); }} aria-expanded={meeting}>
+            </Button>
+            <Button onClick={() => { setMeeting((m) => !m); setStarting(false); }} aria-expanded={meeting}>
               {meeting ? 'Close' : 'Start meeting'}
-            </button>
+            </Button>
           </span>
         )}
       </div>
       {starting && (
-        <section className="panel" aria-label="New thread">
+        <Box label="New thread">
           <form className="stack" onSubmit={start}>
             <label>
               Title
               <input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} autoFocus />
               <span className="hint">Everyone in the project can read and write in a thread.</span>
             </label>
-            {formError && <p role="alert" className="error">{formError}</p>}
+            {formError && <Notice tone="error">{formError}</Notice>}
             <SharingNotice projectId={projectId} />
-            <button className="primary" disabled={busy}>Start thread</button>
+            <Button type="submit" variant="main" disabled={busy}>Start thread</Button>
           </form>
-        </section>
+        </Box>
       )}
       {meeting && <StartMeetingForm projectId={projectId} memberships={memberships} canRestrict={canRestrict} />}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {items === null && !error && <p className="loading">Loading</p>}
       {items?.length === 0 && !starting && !meeting && (
-        <p className="empty">
+        <Empty>
           No threads or meetings yet.{' '}
           {canStart ? 'Start a thread to talk something through, or start a meeting.' : 'Threads and meetings appear here when someone starts one.'}
-        </p>
+        </Empty>
       )}
       {items && items.length > 0 && <ItemList projectId={projectId} items={items} />}
     </section>
@@ -183,16 +187,16 @@ export function Notes({
         <h2 id="notes-heading">Notes</h2>
         {(canAdd || canSubmit) && (
           <span className="actions">
-            <button className="primary" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>
+            <Button variant="main" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>
               {adding ? 'Close' : canAdd ? 'Add notes' : 'Submit notes'}
-            </button>
+            </Button>
           </span>
         )}
       </div>
       <div ref={form}>
       {adding && canSubmit && !canAdd && <SubmitNotes projectId={projectId} />}
       {adding && canAdd && (
-        <section className="panel" aria-label="Add notes">
+        <Box label="Add notes">
           <Intake
             withTitle
             pasteUrl={`/projects/${projectId}/notes`}
@@ -201,16 +205,16 @@ export function Notes({
             notice={<SharingNotice projectId={projectId} />}
             onDone={(r) => go(`#/notes/${r.source.id}`)}
           />
-        </section>
+        </Box>
       )}
       </div>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {items === null && !error && <p className="loading">Loading</p>}
       {items?.length === 0 && !adding && (
-        <p className="empty">
+        <Empty>
           No notes yet.{' '}
           {canAdd || canSubmit ? 'Add the notes from a meeting, or the minutes, to keep them with the project.' : 'Notes and minutes appear here when someone adds them.'}
-        </p>
+        </Empty>
       )}
       {items && items.length > 0 && <ItemList projectId={projectId} items={items} />}
     </section>

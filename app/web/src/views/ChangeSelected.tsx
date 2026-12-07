@@ -3,6 +3,10 @@ import { ApiError, api } from '../api.ts';
 import { INVITE } from '../authoriseMany.ts';
 import { type Form, type Line, WHAT_CHOICES, type What, checkSummary, readForm, sendLabel, sentSummary } from '../bulkChange.ts';
 import { Assignee, type Person } from './AuthoriseForm.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -78,7 +82,7 @@ export function ChangeSelected({ projectId, tasks, people, onClose, onSent }: {
   const kept = lines?.filter((l) => l.ok).length ?? 0;
   const out = lines?.filter((l) => !l.ok) ?? [];
   return (
-    <form className="box stack change-form" onSubmit={send} aria-labelledby="bulk-heading">
+    <Box className="change-form"><form className="stack" onSubmit={send} aria-labelledby="bulk-heading">
       <h3 id="bulk-heading" className="form-box-title">Change {tasks.length === 1 ? '1 selected task' : `${tasks.length} selected tasks`}</h3>
       <p className="meta">The changes are sent together, as one batch. An Owner or Sponsor approves the batch once, and nothing changes before then.</p>
       <label>
@@ -100,10 +104,7 @@ export function ChangeSelected({ projectId, tasks, people, onClose, onSent }: {
             </select>
           </label>
           {form.mode === 'set' ? (
-            <label>
-              {form.what === 'due' ? 'New due date' : 'New planned start'}
-              <input type="date" value={form.date} onChange={(e) => set({ date: e.target.value })} />
-            </label>
+            <DateField label={form.what === 'due' ? 'New due date' : 'New planned start'} value={form.date} onChange={(e) => set({ date: e.target.value })} />
           ) : (
             <label>
               Working days to move by
@@ -118,7 +119,7 @@ export function ChangeSelected({ projectId, tasks, people, onClose, onSent }: {
         Reason
         <input required value={reason} onChange={(e) => { setReason(e.target.value); }} />
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {lines && (
         <div ref={result} tabIndex={-1} role="status" aria-label="Result of the check">
           <p>{checkSummary(lines)}</p>
@@ -133,11 +134,11 @@ export function ChangeSelected({ projectId, tasks, people, onClose, onSent }: {
         </div>
       )}
       <div className="decision">
-        <button type="button" disabled={busy} onClick={() => void check()}>Check</button>
-        <button className="primary" disabled={busy || !lines || kept === 0} aria-describedby={!lines ? 'bulk-send-why' : undefined}>{sendLabel(kept)}</button>
-        <button type="button" onClick={onClose}>Cancel</button>
+        <Button type="button" disabled={busy} onClick={() => void check()}>Check</Button>
+        <Button type="submit" variant="main" disabled={busy || !lines || kept === 0} aria-describedby={!lines ? 'bulk-send-why' : undefined}>{sendLabel(kept)}</Button>
+        <Button type="button" onClick={onClose}>Cancel</Button>
         {!lines && <span id="bulk-send-why" className="hint">Check the changes first.</span>}
       </div>
-    </form>
+    </form></Box>
   );
 }

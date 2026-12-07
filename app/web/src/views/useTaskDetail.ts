@@ -45,7 +45,7 @@ export function useTaskDetail(projectId: string, taskId: string, onReloaded?: (r
   const [refused, setRefused] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const actionsHeading = useRef<HTMLHeadingElement>(null);
-  const message = useRef<HTMLParagraphElement>(null);
+  const message = useRef<HTMLDivElement>(null);
   const latest = useRef(0);
   const reloaded = useRef(onReloaded);
   reloaded.current = onReloaded;

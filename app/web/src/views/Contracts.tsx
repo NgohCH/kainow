@@ -9,6 +9,9 @@ import { filenameFromDisposition } from '../outputs.ts';
 import { type Column, DataTable } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { ContractEditor, errText, useLookups } from './ContractForms.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const STATUS_CHOICES: { value: string; text: string }[] = REPORT_STATUSES.map((s) => ({ value: s, text: s === 'open' ? 'Open' : s === 'all' ? 'Any status' : STATUS_LABEL[s] }));
 
@@ -104,14 +107,14 @@ export function Contracts({ hash, me, meId = '', meName = '' }: { hash: string; 
         title="Contracts"
         action={
           <div className="inline-form">
-            {mayAdd && <button type="button" className="primary" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>Add contract</button>}
-            {me.mayExport && <button type="button" disabled={exporting} onClick={() => void download()}>Export CSV</button>}
+            {mayAdd && <Button type="button" variant="main" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>Add contract</Button>}
+            {me.mayExport && <Button type="button" disabled={exporting} onClick={() => void download()}>Export CSV</Button>}
           </div>
         }
       />
-      {exportError && <p role="alert" className="error">{exportError}</p>}
+      {exportError && <Notice tone="error">{exportError}</Notice>}
       {adding && (
-        <section className="box">
+        <Box>
           <ContractEditor
             categoryIds={me.handles}
             lookups={lookups}
@@ -122,13 +125,13 @@ export function Contracts({ hash, me, meId = '', meName = '' }: { hash: string; 
             }}
             onCancel={() => setAdding(false)}
           />
-        </section>
+        </Box>
       )}
       <div className="inline-form" role="group" aria-label="View">
         {VIEW_BUTTONS(expiringDays).map((b) => (
-          <button key={b.view} type="button" aria-pressed={filters.view === b.view} className={filters.view === b.view ? 'primary' : undefined} onClick={() => go({ ...filters, view: b.view })}>
+          <Button key={b.view} aria-pressed={filters.view === b.view} variant={filters.view === b.view ? 'main' : 'plain'} onClick={() => go({ ...filters, view: b.view })}>
             {b.text}
-          </button>
+          </Button>
         ))}
       </div>
       <form
@@ -153,9 +156,9 @@ export function Contracts({ hash, me, meId = '', meName = '' }: { hash: string; 
           Search
           <input type="search" maxLength={200} value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
-        <button>Search</button>
+        <Button type="submit">Search</Button>
       </form>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {counts && (
         <p role="status" className="meta">
           {plural(counts.open, 'open contract')}, {counts.expiring} expiring, {plural(counts.overdue, 'obligation')} overdue, {counts.pending} pending conditions.

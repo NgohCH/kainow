@@ -3,6 +3,7 @@ import { api } from '../api.ts';
 import { AuthFrame } from '../App.tsx';
 import { COPYRIGHT, FALLBACK_ABOUT, LICENCE_STATEMENT, SOURCE_STATEMENT, aboutLinks, readAbout, versionLine, type AboutInfo } from '../about.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
+import { Box } from '../ui/Box.tsx';
 
 /** GET /about, which needs no sign-in; until (or unless) it answers, the licence and the public repository are shown. */
 function useAbout(): { info: AboutInfo; read: boolean } {
@@ -24,12 +25,12 @@ function useAbout(): { info: AboutInfo; read: boolean } {
 function AboutBody({ info, read }: { info: AboutInfo; read: boolean }) {
   return (
     <>
-      <section className="box about-box" aria-labelledby="about-version">
+      <Box labelledBy="about-version" className="about-box">
         <h2 id="about-version" className="box-title">Kainow</h2>
         <p className="about-version" aria-live="polite">{read ? versionLine(info) : 'Reading the version…'}</p>
         <p className="meta">{COPYRIGHT}</p>
-      </section>
-      <section className="box about-box" aria-labelledby="about-licence">
+      </Box>
+      <Box labelledBy="about-licence" className="about-box">
         <h2 id="about-licence" className="box-title">Licence and source code</h2>
         <p>{LICENCE_STATEMENT}</p>
         <p>{SOURCE_STATEMENT}</p>
@@ -46,7 +47,7 @@ function AboutBody({ info, read }: { info: AboutInfo; read: boolean }) {
             </li>
           ))}
         </ul>
-      </section>
+      </Box>
     </>
   );
 }

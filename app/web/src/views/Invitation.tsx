@@ -5,6 +5,9 @@ import { PageHeader } from '../ui/PageHeader.tsx';
 import { Box } from '../ui/Box.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { type ProjectRole, formatExpiry, roleLabel } from '../projects.ts';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { dayLabel } from '../dashboard.ts';
 
 interface Shown {
   projectName: string;
@@ -40,7 +43,7 @@ export function Invitation({ token, user, onSignedIn, notice }: { token: string;
       const r = await api.post<{ membership?: { projectId: string; state: string } }>(`/invitations/by-token/${token}/${kind}`);
       if (kind === 'accept' && r.membership) {
         if (r.membership.state === 'active') go(`#/projects/${r.membership.projectId}`);
-        else setDone(`Accepted. Your role starts on ${inv?.startsOn}; the project will appear then.`);
+        else setDone(`Accepted. Your role starts on ${inv ? dayLabel(inv.startsOn) : ''}; the project will appear then.`);
       } else {
         setDone('Declined. The person who invited you can reassign the role.');
       }
@@ -55,7 +58,7 @@ export function Invitation({ token, user, onSignedIn, notice }: { token: string;
     const body = (
       <>
         <h1>Invitation</h1>
-        <p role="alert" className="error">{error}</p>
+        <Notice tone="error">{error}</Notice>
         <a href="#/">Go to Kainow</a>
       </>
     );
@@ -72,8 +75,8 @@ export function Invitation({ token, user, onSignedIn, notice }: { token: string;
         </>
       ) : (
         <>
-          You are invited to <strong>{inv.projectName}</strong> as <strong>{roleLabel(inv.role)}</strong>, from {inv.startsOn}
-          {inv.expiresOn ? ` to ${inv.expiresOn}` : ''}.
+          You are invited to <strong>{inv.projectName}</strong> as <strong>{roleLabel(inv.role)}</strong>, from {dayLabel(inv.startsOn)}
+          {inv.expiresOn ? ` to ${dayLabel(inv.expiresOn)}` : ''}.
         </>
       )}{' '}
       The invitation was sent to {inv.email}. {open ? `${formatExpiry(inv.expiresAt)}.` : ''}
@@ -109,10 +112,10 @@ export function Invitation({ token, user, onSignedIn, notice }: { token: string;
           <p role="status">{done}</p>
         ) : open ? (
           <>
-            {error && <p role="alert" className="error">{error}</p>}
+            {error && <Notice tone="error">{error}</Notice>}
             <div className="decision">
-              <button className="primary" disabled={busy} onClick={() => void answer('accept')}>Accept</button>
-              <button disabled={busy} onClick={() => void answer('decline')}>Decline</button>
+              <Button variant="main" disabled={busy} onClick={() => void answer('accept')}>Accept</Button>
+              <Button disabled={busy} onClick={() => void answer('decline')}>Decline</Button>
             </div>
           </>
         ) : (

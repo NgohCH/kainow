@@ -194,6 +194,9 @@ export type ThemeTokens = {
   rustWash: string;
   rustInk: string;
   rustContrast: string;
+  /** Danger, fixed whatever the scheme: errors and destructive actions. */
+  danger: string;
+  dangerWash: string;
 };
 
 export const THEME_TOKENS: Record<Theme, ThemeTokens> = {
@@ -213,6 +216,8 @@ export const THEME_TOKENS: Record<Theme, ThemeTokens> = {
     rustWash: '#f7dde2',
     rustInk: '#6e1020',
     rustContrast: '#ffffff',
+    danger: '#9b1c1c',
+    dangerWash: '#fbe4e4',
   },
   dark: {
     paper: '#0f1a1d',
@@ -230,6 +235,8 @@ export const THEME_TOKENS: Record<Theme, ThemeTokens> = {
     rustWash: '#4a1a24',
     rustInk: '#ffd0d8',
     rustContrast: '#2a0710',
+    danger: '#ff9b9b',
+    dangerWash: '#3d1717',
   },
 };
 
@@ -287,13 +294,37 @@ function mixHex(a: string, b: string, t: number): string {
   return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('');
 }
 
+function hexToHsl(hex: string): [number, number, number] {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  if (d === 0) return [0, 0, l * 100];
+  let h: number;
+  if (max === r) h = ((g - b) / d) % 6;
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  return [(h * 60 + 360) % 360, (d / (1 - Math.abs(2 * l - 1))) * 100, l * 100];
+}
+
+function hslToHex(h: number, s: number, l: number): string {
+  const sat = s / 100;
+  const lig = Math.min(100, Math.max(0, l)) / 100;
+  const k = (n: number) => (n + h / 30) % 12;
+  const a = sat * Math.min(lig, 1 - lig);
+  const f = (n: number) => lig - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return '#' + [f(0), f(8), f(4)].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+}
+
 /** The organisation scheme in the dark theme: the menu stays as derived; the accent is lightened until it reads on the dark page. */
 export function darkOrganisation(light: SchemeTokens): SchemeTokens {
-  const { surface, paper } = THEME_TOKENS.dark;
+  const { surface, paper, well } = THEME_TOKENS.dark;
+  // Lighten in HSL, so the hue and saturation stay: a very dark colour such as #1b1f3b must not drift to grey.
+  const [h, s, l] = hexToHsl(light.accent);
+  const reads = (c: string) => contrastRatio(c, surface) >= 4.5 && contrastRatio(c, paper) >= 4.5 && contrastRatio(c, well) >= 3;
   let accent = light.accent;
-  for (let t = 0.05; t <= 1 && (contrastRatio(accent, surface) < 4.5 || contrastRatio(accent, paper) < 4.5); t += 0.05) {
-    accent = mixHex(light.accent, '#ffffff', t);
-  }
+  for (let step = 0; step <= 100 - l && !reads(accent); step += 0.5) accent = hslToHex(h, s, l + step);
   const accentContrast = contrastRatio('#0b0b0b', accent) >= contrastRatio('#ffffff', accent) ? '#0b0b0b' : '#ffffff';
   return {
     menu: light.menu,

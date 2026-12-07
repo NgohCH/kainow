@@ -14,6 +14,7 @@ import { type TaskRow, statusWord, taskRows } from '../ui/home.ts';
 import { FilterChip } from '../ui/FilterChip.tsx';
 import { filterTasks, myBoardColumns, myTasksQuery } from '../ui/myBoard.ts';
 import { myTasksChip, myTasksFilter, parseRoute } from '../route.ts';
+import { Notice } from '../ui/Notice.tsx';
 
 const columns: Column<TaskRow>[] = [
   { key: 'task', header: 'Task', sortValue: (t) => t.title.toLowerCase(), cell: (t) => <a href={taskHref(t.projectId, t.id)}>{t.title}</a> },
@@ -80,8 +81,8 @@ export function MyTasks({ hash = '#/my-tasks', meId, meName, prefs, ready, faile
   return (
     <main className="page">
       <PageHeader title="My tasks" intro="Your tasks in every project, overdue first." />
-      {error && <p role="alert" className="error">{error}</p>}
-      {saveError && <p role="alert" className="error">{saveError}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {saveError && <Notice tone="error">{saveError}</Notice>}
       <FilterChip chip={myTasksChip({ ...extra, ...(status === address.status ? { status: address.status } : {}) })} />
       <div className="table-filters">
         <label>

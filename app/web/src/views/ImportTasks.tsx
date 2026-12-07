@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { FILE_TOO_LARGE, MAX_IMPORT_BYTES, windowLine } from '../imports.ts';
 import { plural } from '../format.ts';
+import { DataTable, type Column } from '../ui/DataTable.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 interface CheckedRow { line: number; ref: string | null; title: string; status: 'ready' | 'needs_fixing'; reasons: string[]; note: string | null; isMilestone: boolean }
 interface Preview { rows: CheckedRow[]; ready: number; needsFixing: number; summary: string }
@@ -11,24 +15,13 @@ const message = (e: unknown): string => (e instanceof ApiError ? e.message : 'Th
 
 /** The rows as a table: the line is the row header. */
 function RowsTable({ file, rows }: { file: string; rows: CheckedRow[] }) {
-  return (
-    <table className="data">
-      <caption>Rows in {file}</caption>
-      <thead>
-        <tr><th scope="col">Line</th><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Reason</th></tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.line}>
-            <th scope="row">{r.line}</th>
-            <td>{r.isMilestone ? <><strong>Milestone</strong>: </> : null}{r.title}</td>
-            <td>{r.status === 'ready' ? 'Ready' : 'Needs fixing'}</td>
-            <td>{r.reasons.length > 0 ? r.reasons.join('; ') : r.note ?? ''}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
+  const columns: Column<CheckedRow>[] = [
+    { key: 'line', header: 'Line', cell: (r) => r.line },
+    { key: 'task', header: 'Task', cell: (r) => <>{r.isMilestone ? <><strong>Milestone</strong>: </> : null}{r.title}</> },
+    { key: 'status', header: 'Status', cell: (r) => (r.status === 'ready' ? 'Ready' : 'Needs fixing') },
+    { key: 'reason', header: 'Reason', cell: (r) => (r.reasons.length > 0 ? r.reasons.join('; ') : r.note ?? '') },
+  ];
+  return <DataTable caption={`Rows in ${file}`} columns={columns} rows={rows} rowKey={(r) => String(r.line)} empty="No rows." />;
 }
 
 /** Upload a task list, see every row checked, then import the ready rows as one batch for the Owner or a Sponsor to authorise (D161). */
@@ -100,7 +93,7 @@ export function ImportTasks({ projectId, closeLine, onDone, onClose }: { project
   }
 
   return (
-    <section className="box" aria-labelledby="import-heading">
+    <Box labelledBy="import-heading">
       <h3 id="import-heading" className="box-title">Import tasks</h3>
       <p className="meta">{closeLine}</p>
       <p className="meta">Imported tasks join the project's proposal and are approved together, in one batch, by the Owner or a Sponsor.</p>
@@ -112,21 +105,21 @@ export function ImportTasks({ projectId, closeLine, onDone, onClose }: { project
             <input ref={input} type="file" accept=".xlsx,.csv" onChange={(e) => choose(e.target.files?.[0] ?? null)} />
           </label>
           <div className="decision">
-            <button type="button" disabled={busy || !file} onClick={() => void check()}>{busy && !preview ? 'Checking' : 'Check the file'}</button>
-            <button type="button" onClick={onClose}>Close</button>
+            <Button type="button" disabled={busy || !file} onClick={() => void check()}>{busy && !preview ? 'Checking' : 'Check the file'}</Button>
+            <Button type="button" onClick={onClose}>Close</Button>
           </div>
         </div>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {preview && file && (
         <div className="stack">
           <p role="status"><strong>{preview.summary}</strong> Rows that need fixing are left out of the import; fix them in the file and import it again within the window.</p>
           <RowsTable file={file.name} rows={preview.rows} />
           <div className="decision">
-            <button type="button" className="primary" disabled={busy || preview.ready === 0} onClick={() => void run()}>
+            <Button type="button" variant="main" disabled={busy || preview.ready === 0} onClick={() => void run()}>
               {busy ? 'Working' : `Import the ${preview.ready} ready ${preview.ready === 1 ? 'row' : 'rows'}`}
-            </button>
-            <button type="button" disabled={busy} onClick={another}>Choose another file</button>
+            </Button>
+            <Button type="button" disabled={busy} onClick={another}>Choose another file</Button>
           </div>
         </div>
       )}
@@ -141,12 +134,12 @@ export function ImportTasks({ projectId, closeLine, onDone, onClose }: { project
           )}
           <div className="decision">
             <a href={`#/projects/${projectId}/proposals`}>Open the Proposals tab</a>
-            <button type="button" onClick={another}>Choose another file</button>
-            <button type="button" onClick={onClose}>Close</button>
+            <Button type="button" onClick={another}>Choose another file</Button>
+            <Button type="button" onClick={onClose}>Close</Button>
           </div>
         </div>
       )}
-    </section>
+    </Box>
   );
 }
 
@@ -180,9 +173,9 @@ export function ImportEntry({ projectId, roles }: { projectId: string; roles: st
     <div className="stack">
       <p className="meta">{line}</p>
       <div>
-        <button ref={button} type="button" className="quiet" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
+        <Button ref={button} type="button" variant="quiet" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
           {open ? 'Close importing' : 'Import tasks'}
-        </button>
+        </Button>
       </div>
       {open && <ImportTasks projectId={projectId} closeLine={line} onDone={() => undefined} onClose={close} />}
     </div>

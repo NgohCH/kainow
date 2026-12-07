@@ -4,16 +4,18 @@ import { Box } from '../ui/Box.tsx';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 /** A full page (header, breadcrumb) or, embedded in onboarding, a panel with a heading. */
 function Page({ embedded, id, title, intro, children }: { embedded: boolean; id: string; title: string; intro: string; children: ReactNode }) {
   if (embedded) {
     return (
-      <section className="box" aria-labelledby={id}>
+      <Box labelledBy={id}>
         <h2 id={id} className="box-title">{title}</h2>
         <p className="meta">{intro}</p>
         {children}
-      </section>
+      </Box>
     );
   }
   return (
@@ -83,8 +85,8 @@ export function Departments({ embedded = false }: { embedded?: boolean } = {}) {
             <label>
               Name <input required value={renaming.name} onChange={(e) => setRenaming({ id: d.id, name: e.target.value })} />
             </label>
-            <button className="primary">Save</button>
-            <button type="button" onClick={() => setRenaming(null)}>Cancel</button>
+            <Button variant="main" type="submit">Save</Button>
+            <Button type="button" onClick={() => setRenaming(null)}>Cancel</Button>
           </form>
         ) : d.name,
     },
@@ -94,11 +96,11 @@ export function Departments({ embedded = false }: { embedded?: boolean } = {}) {
       header: 'Actions',
       cell: (d) =>
         renaming?.id === d.id ? null : d.status === 'retired' ? (
-          <button className="link-button" onClick={() => void restore(d)} aria-label={`Bring back ${d.name}`}>Bring back</button>
+          <Button variant="quiet" size="small" onClick={() => void restore(d)} aria-label={`Bring back ${d.name}`}>Bring back</Button>
         ) : (
           <>
-            <button className="link-button" onClick={() => setRenaming({ id: d.id, name: d.name })} aria-label={`Rename ${d.name}`}>Rename</button>{' '}
-            <button className="link-button" onClick={() => void run(() => api.post(`/departments/${d.id}/retire`))} aria-label={`Retire ${d.name}`}>Retire</button>
+            <Button variant="quiet" size="small" onClick={() => setRenaming({ id: d.id, name: d.name })} aria-label={`Rename ${d.name}`}>Rename</Button>{' '}
+            <Button variant="danger" size="small" onClick={() => void run(() => api.post(`/departments/${d.id}/retire`))} aria-label={`Retire ${d.name}`}>Retire</Button>
           </>
         ),
     },
@@ -111,13 +113,13 @@ export function Departments({ embedded = false }: { embedded?: boolean } = {}) {
           <label>
             New department <input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
           </label>
-          <button className="primary">Add</button>
+          <Button variant="main" type="submit">Add</Button>
         </form>
         {error && (
-          <p role="alert" className="error">
+          <Notice tone="error">
             {error}
-            {retired && <> <button type="button" className="link-button" onClick={() => void restore(retired)}>Bring back {retired.name}</button></>}
-          </p>
+            {retired && <> <Button variant="quiet" size="small" type="button" onClick={() => void restore(retired)}>Bring back {retired.name}</Button></>}
+          </Notice>
         )}
       </Box>
       <DataTable caption="Departments" columns={columns} rows={list ?? []} rowKey={(d) => d.id} loading={!list && !error} empty="No departments yet." initialSort={{ key: 'name', dir: 'asc' }} />
@@ -159,7 +161,7 @@ export function Domains({ embedded = false }: { embedded?: boolean } = {}) {
   };
   const columns: Column<{ id: string; domain: string }>[] = [
     { key: 'domain', header: 'Domain', sortValue: (d) => d.domain.toLowerCase(), cell: (d) => d.domain },
-    { key: 'actions', header: 'Actions', cell: (d) => <button className="link-button" onClick={() => void remove(d)} aria-label={`Remove ${d.domain}`}>Remove</button> },
+    { key: 'actions', header: 'Actions', cell: (d) => <Button variant="danger" size="small" onClick={() => void remove(d)} aria-label={`Remove ${d.domain}`}>Remove</Button> },
   ];
 
   return (
@@ -169,9 +171,9 @@ export function Domains({ embedded = false }: { embedded?: boolean } = {}) {
           <label>
             Domain <input required value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="example.com" />
           </label>
-          <button className="primary">Add</button>
+          <Button variant="main" type="submit">Add</Button>
         </form>
-        {error && <p role="alert" className="error">{error}</p>}
+        {error && <Notice tone="error">{error}</Notice>}
       </Box>
       <DataTable caption="Eligible email domains" columns={columns} rows={list ?? []} rowKey={(d) => d.id} loading={!list && !error} empty="No eligible domains yet, so nobody new can be invited." initialSort={{ key: 'domain', dir: 'asc' }} />
     </Page>

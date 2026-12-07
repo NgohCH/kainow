@@ -1,5 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, api } from '../api.ts';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 interface Props {
   /** New notes need a title; a new version of existing notes does not. */
@@ -73,9 +75,9 @@ export function Intake({ withTitle, pasteUrl, uploadUrl, submitLabel, onDone, ex
           <span className="hint">Text, Markdown, Word or a PDF with selectable text, up to 10 MB. Scanned PDFs are not supported yet.</span>
         </label>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {notice}
-      <button className="primary" disabled={busy}>{busy ? 'Adding' : submitLabel}</button>
+      <Button type="submit" variant="main" disabled={busy}>{busy ? 'Adding' : submitLabel}</Button>
     </form>
   );
 }

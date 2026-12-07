@@ -7,6 +7,10 @@ import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { useRequests } from './ChangeRequest.tsx';
 import { markOfField } from '../person.ts';
 import { PersonName } from '../ui/PersonName.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 /** A date as the app writes it ("7 Dec 2026"); any other words as they are. */
@@ -132,15 +136,15 @@ export function Reschedule({ projectId, parent, mayReschedule, count, titles, on
     <div className="reschedule">
       {offer && (
         <div className="decision">
-          <button type="button" aria-expanded={open} onClick={() => { setError(null); setNotice(null); setOpen((o) => !o); }}>
+          <Button type="button" aria-expanded={open} onClick={() => { setError(null); setNotice(null); setOpen((o) => !o); }}>
             Reschedule ({count})
-          </button>
+          </Button>
         </div>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {open && (
-        <form className="box stack" onSubmit={send} aria-labelledby="reschedule-heading">
+        <Box><form className="stack" onSubmit={send} aria-labelledby="reschedule-heading">
           <h3 id="reschedule-heading" className="box-title">Reschedule</h3>
           <p className="meta">
             These {what} are forecast to finish on other dates than the approved ones. Each ticked line becomes a change for the Owner or a Sponsor to approve;
@@ -151,17 +155,17 @@ export function Reschedule({ projectId, parent, mayReschedule, count, titles, on
             <DataTable caption={`${parent ? 'Shared items' : 'Tasks'} to give new dates`} columns={columns} rows={lines} rowKey={lineId} empty={`No ${what} need new dates now.`} />
           )}
           <div className="decision">
-            <button className="primary" disabled={busy || sendable === 0}>Send for approval</button>
-            <button type="button" onClick={() => setOpen(false)}>Cancel</button>
+            <Button type="submit" variant="main" disabled={busy || sendable === 0}>Send for approval</Button>
+            <Button type="button" onClick={() => setOpen(false)}>Cancel</Button>
             <span className="meta">{sendable} of {lines?.length ?? 0} ticked</span>
           </div>
-        </form>
+        </form></Box>
       )}
       {batches.map((b) => (
-        <section key={b.batchId} className="box" aria-labelledby={`batch-${b.batchId}`}>
+        <Box key={b.batchId} labelledBy={`batch-${b.batchId}`}>
           <div className="settings-box-head">
             <h3 id={`batch-${b.batchId}`} className="box-title">Reschedule waiting for approval ({b.requests.length})</h3>
-            {b.mayApprove && <button className="approve" onClick={() => void approveAll(b.batchId)}>Approve all</button>}
+            {b.mayApprove && <Button variant="main" onClick={() => void approveAll(b.batchId)}>Approve all</Button>}
           </div>
           <p className="meta">Proposed by <PersonName person={markOfField(b.requests[0], 'submittedBy')} />. {approvalsLine(b.requests[0])}.</p>
           <ul className="plain reschedule-lines">
@@ -169,7 +173,7 @@ export function Reschedule({ projectId, parent, mayReschedule, count, titles, on
               <BatchLine key={`${r.id}:${r.version}`} request={r} title={titles.get(r.target.id) ?? (parent ? 'Shared item' : 'A task')} onChanged={done} />
             ))}
           </ul>
-        </section>
+        </Box>
       ))}
     </div>
   );
@@ -201,17 +205,17 @@ function BatchLine({ request, title, onChanged }: { request: RequestView; title:
           <dd key={`${row.label}-v`}>{row.from ? `${day(row.from)} → ${day(row.to)}` : day(row.to)}</dd>,
         ])}
       </dl>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {request.mayApprove && !taking && (
-        <button className="link-button" onClick={() => setTaking(true)}>Take out<span className="visually-hidden"> {title}</span></button>
+        <Button variant="danger" size="small" onClick={() => setTaking(true)}>Take out<span className="visually-hidden"> {title}</span></Button>
       )}
       {taking && (
         <form className="inline-form" onSubmit={takeOut} aria-label={`Take out ${title}`}>
           <label>
             Reason <input required value={reason} onChange={(e) => setReason(e.target.value)} />
           </label>
-          <button className="reject">Take out</button>
-          <button type="button" onClick={() => setTaking(false)}>Cancel</button>
+          <Button type="submit" variant="danger">Take out</Button>
+          <Button type="button" onClick={() => setTaking(false)}>Cancel</Button>
         </form>
       )}
     </li>

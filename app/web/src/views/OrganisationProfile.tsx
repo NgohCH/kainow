@@ -1,13 +1,18 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { type Branding, type LogoShape, type OrganisationProfile as Profile, SHAPE_HELP, logoUploadError, previewPlaces } from '../branding.ts';
-import { OrganisationAnalysisSettings } from './AnalysisSettings.tsx';
-import { GrantRequestsSection, ProtectedKeyWarning, QuarantineCasesSection, SecurityReviewersSection } from './SecurityReview.tsx';
+import { OrganisationAnalysisCurrent, OrganisationAnalysisSettings } from './AnalysisSettings.tsx';
+import { GrantRequestsSection, ProtectedKeyWarning, QuarantineCasesSection, ReviewersCurrent, ReviewersForm, useSecurityReviewers } from './SecurityReview.tsx';
 import { deriveScheme } from '../ui/colour.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { SettingsPage } from '../ui/SettingsPage.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { CUSTODIAN_HELP, type RecoveryCustodian as Custodian, custodianError } from '../custodian.ts';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -15,10 +20,10 @@ const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did n
 function Wrap({ bare, id, title, children }: { bare: boolean; id: string; title: string; children: ReactNode }) {
   if (bare) return <div>{children}</div>;
   return (
-    <section className="box" aria-labelledby={id}>
+    <Box labelledBy={id}>
       <h2 id={id} className="box-title">{title}</h2>
       {children}
-    </section>
+    </Box>
   );
 }
 
@@ -59,10 +64,10 @@ export function OrganisationName({ current, onSaved, bare = false }: { current: 
         <label>
           Name <input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} placeholder="Example Organisation" />
         </label>
-        <button className="primary">Save name</button>
+        <Button type="submit" variant="main">Save name</Button>
       </form>
-      {saved && <p role="status" className="meta">Name saved.</p>}
-      {error && <p role="alert" className="error">{error}</p>}
+      <StatusRegion>{saved && <Notice tone="success" live={false}>Name saved.</Notice>}</StatusRegion>
+      {error && <Notice tone="error">{error}</Notice>}
     </Wrap>
   );
 }
@@ -120,21 +125,21 @@ export function LogoUploads({ profile, onChanged, bare = false }: { profile: Pro
                 ))}
               </ul>
             ) : (
-              <p className="meta">No {label.toLowerCase()} yet.</p>
+              <Empty>No {label.toLowerCase()} yet.</Empty>
             )}
             <label>
               {logo ? `Replace the ${label.toLowerCase()}` : `Add a ${label.toLowerCase()}`}{' '}
               <input type="file" accept="image/png,image/jpeg" onChange={(e) => void upload(shape, e.target.files?.[0])} />
             </label>
             {logo && (
-              <button className="link-button" onClick={() => void remove(shape)}>
+              <Button variant="danger" size="small" onClick={() => void remove(shape)}>
                 Remove the {label.toLowerCase()}
-              </button>
+              </Button>
             )}
           </div>
         );
       })}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
     </Wrap>
   );
 }
@@ -199,10 +204,10 @@ export function RecoveryCustodian({ bare = false, onSaved }: { bare?: boolean; o
         <label>
           How to reach them <input required maxLength={200} value={contact} onChange={(e) => setContact(e.target.value)} />
         </label>
-        <button className="primary" disabled={busy || !current}>Save custodian</button>
+        <Button type="submit" variant="main" disabled={busy || !current}>Save custodian</Button>
       </form>
-      {saved && <p role="status" className="meta">Recovery custodian saved.</p>}
-      {error && <p role="alert" className="error">{error}</p>}
+      <StatusRegion>{saved && <Notice tone="success" live={false}>Recovery custodian saved.</Notice>}</StatusRegion>
+      {error && <Notice tone="error">{error}</Notice>}
     </Wrap>
   );
 }
@@ -250,7 +255,7 @@ export function OrganisationColour({ current, onSaved }: { current: string | nul
           <input value={text} maxLength={7} placeholder="#b0182e" onChange={(e) => setText(e.target.value)} aria-invalid={shown ? true : undefined} aria-describedby={shown ? 'colour-problem' : undefined} />
         </label>
       </div>
-      {shown && <p id="colour-problem" role="alert" className="error">{shown}</p>}
+      {shown && <p id="colour-problem" role="alert" className="field-error">{shown}</p>}
       {derived && derived.ok && (
         <div className="colour-preview" role="img" aria-label="Preview of the scheme this colour makes">
           <span className="colour-swatch" style={{ background: derived.scheme.menu, color: derived.scheme.menuInk }}>Menu</span>
@@ -263,8 +268,8 @@ export function OrganisationColour({ current, onSaved }: { current: string | nul
         <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
       <div className="actions">
-        <button className="primary" disabled={busy || typed === '' || !!problem}>Save colour</button>
-        <button type="button" disabled={busy || current === null} onClick={() => void send(null)}>Clear colour</button>
+        <Button type="submit" variant="main" disabled={busy || typed === '' || !!problem}>Save colour</Button>
+        <Button type="button" disabled={busy || current === null} onClick={() => void send(null)}>Clear colour</Button>
       </div>
     </form>
   );
@@ -277,6 +282,8 @@ export function OrganisationScreen({ onBrandingChanged, meId }: { onBrandingChan
   const { profile, error, reload } = useOrganisationProfile();
   const [colour, setColour] = useState<string | null>(null);
   const [custodian, setCustodian] = useState<Custodian | null>(null);
+  const [analysisVersion, setAnalysisVersion] = useState(0);
+  const security = useSecurityReviewers(meId);
   const loadExtras = useCallback(() => {
     api.get<Branding>('/organisation/branding').then((b) => setColour(b.colour), () => setColour(null));
     api.get<Custodian>('/organisation/recovery-custodian').then(setCustodian, () => setCustodian(null));
@@ -292,7 +299,7 @@ export function OrganisationScreen({ onBrandingChanged, meId }: { onBrandingChan
     return (
       <main className="page">
         <PageHeader crumbs={[{ text: 'Settings', href: '#/settings' }]} title="Organisation" />
-        {error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>}
+        {error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>}
       </main>
     );
   }
@@ -325,10 +332,10 @@ export function OrganisationScreen({ onBrandingChanged, meId }: { onBrandingChan
           { key: 'logos', title: 'Logos', current: <p>{LOGO_WORD[logos]}</p>, form: () => <LogoUploads bare profile={profile} onChanged={changed} /> },
           { key: 'colour', title: 'Organisation colour', current: <p>{colour ?? 'Not set'}</p>, form: (close) => <OrganisationColour current={colour} onSaved={() => { changed(); close(); }} /> },
           { key: 'custodian', title: 'Recovery custodian', current: <p>{recorded ? `${recorded.name}, ${recorded.contact}` : 'Not recorded yet.'}</p>, form: (close) => <RecoveryCustodian bare onSaved={() => { loadExtras(); close(); }} /> },
+          { key: 'analysis', title: 'Automatic analysis', current: <OrganisationAnalysisCurrent version={analysisVersion} />, form: () => <OrganisationAnalysisSettings bare onSaved={() => setAnalysisVersion((v) => v + 1)} /> },
+          { key: 'reviewers', title: 'Security reviewers', current: <ReviewersCurrent reviewers={security.reviewers} error={security.error} />, form: () => <ReviewersForm meId={meId} reviewers={security.reviewers} options={security.options} load={security.load} /> },
         ]}
       />
-      <OrganisationAnalysisSettings />
-      <SecurityReviewersSection meId={meId} />
       <QuarantineCasesSection />
       <GrantRequestsSection meId={meId} />
     </main>

@@ -1,4 +1,9 @@
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Box } from '../ui/Box.tsx';
+import { type FocusBack, type RowForm, type RowFormKind, closeRowForm, openRowForm } from '../ui/rowForm.ts';
+import { Button } from '../ui/Button.tsx';
+import { DataTable, type Column } from '../ui/DataTable.tsx';
+import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { QuarantineNote, ReportSecret } from './ReportSecret.tsx';
 import { ApiError, api, type DueReading } from '../api.ts';
 import { formatWhen } from '../format.ts';
@@ -20,6 +25,9 @@ import { todayUtc8 } from '../changes.ts';
 import type { ProposalPrefill } from '../contracts.ts';
 import { REPEATING_LIMITS, type Recurrence, type RecurrenceForm, describeRule, emptyRecurrence, readRecurrenceForm } from '../series.ts';
 import { RepeatsFields } from './RepeatingTasks.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 type Kind = 'action' | 'decision' | 'question' | 'risk';
 interface Proposal {
@@ -101,8 +109,7 @@ export function HumanProposals({
   const [recurrence, setRecurrence] = useState<RecurrenceForm>(emptyRecurrence());
   // The project's tasks, to choose what an action starts after and to name the links proposed (never a raw id).
   const [tasks, setTasks] = useState<PickerTask[]>([]);
-  const [authorising, setAuthorising] = useState<string | null>(null);
-  const [rejecting, setRejecting] = useState<string | null>(null);
+  const [rowForm, setRowForm] = useState<RowForm>(null);
   const [reason, setReason] = useState('');
   const { requests, reload: reloadRequests } = useRequests(projectId);
 
@@ -138,6 +145,114 @@ export function HumanProposals({
     }
   }
 
+  // A form opens below the table, titled with its row: focus moves to it, and back to the row's button (or the row) after.
+  // Only one form is open at a time (ui/rowForm.ts); opening another closes the first.
+  const returnFocus = useRef<FocusBack>(null);
+  const openForm = (kind: RowFormKind, id: string) => {
+    setReason('');
+    setRowForm((f) => openRowForm(f, kind, id));
+  };
+  const closeForm = (kind: RowFormKind, id: string, outcome: 'cancel' | 'done') => {
+    const closed = closeRowForm(rowForm, { kind, id }, outcome);
+    returnFocus.current = closed.focus;
+    setRowForm(closed.form);
+  };
+  const authorising = rowForm?.kind === 'authorise' ? rowForm.id : null;
+  const rejecting = rowForm?.kind === 'reject' ? rowForm.id : null;
+  const reporting = rowForm?.kind === 'report' ? rowForm.id : null;
+  useEffect(() => {
+    if (rowForm) {
+      // The report form moves focus into itself.
+      if (rowForm.kind !== 'report') document.getElementById(`row-form-${rowForm.id}`)?.focus();
+      return;
+    }
+    const back = returnFocus.current;
+    if (!back) return;
+    returnFocus.current = null;
+    (document.getElementById(back.elementId) ?? document.getElementById(back.fallbackId))?.focus();
+  }, [rowForm]);
+
+  const columns: Column<Proposal>[] = [
+    { key: 'kind', header: 'Kind', cell: (p) => <span className={`kind kind-${p.kind}`}>{KIND_LABEL[p.kind]}</span> },
+    {
+      key: 'what', header: 'What', rowHeader: true, wide: true,
+      cell: (p) => (
+        <>
+          {p.isMilestone && <span className="meta"><span aria-hidden="true">◆ </span>Milestone</span>}
+          <strong>{p.text}</strong>
+          {p.description && <p className="task-description">{p.description}</p>}
+          {p.proposedSubtasks && p.proposedSubtasks.length > 0 && (
+            <details>
+              <summary>{p.proposedSubtasks.length} {p.proposedSubtasks.length === 1 ? 'subtask' : 'subtasks'}</summary>
+              <ul>
+                {p.proposedSubtasks.map((s, i) => (
+                  <li key={i}>{s.title}{s.due ? ` (by ${s.due})` : ''}{s.effortHours ? ` · estimate: ${formatEstimate(s.effortHours, hoursPerDay)}` : ''}{s.description && <p className="task-description">{s.description}</p>}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+          <QuarantineNote text={p.quarantineLabel} />
+          <span className="meta">
+            {p.label}
+            {p.copiedFrom && <> · <CopiedFromLabel from={p.copiedFrom} /></>}
+            {p.owner ? ` · who: ${p.owner}` : ''}
+            {p.due ? ` · by when: ${p.due}` : ''}
+            {p.plannedStart ? ` · planned start: ${dayLabel(p.plannedStart)}` : ''}
+            {p.effortHours ? ` · estimate: ${formatEstimate(p.effortHours, hoursPerDay)}` : ''}
+            {p.recurrence ? ` · repeats ${describeRule(p.recurrence.rule, p.recurrence.end)}` : ''}
+            {p.startsAfter && p.startsAfter.length > 0 ? ` · starts after: ${nameStartIds(p.startsAfter, tasks).join(', ')}` : ''}
+          </span>
+        </>
+      ),
+    },
+    { key: 'by', header: 'Proposed by', cell: (p) => p.proposedBy },
+    { key: 'when', header: 'When', cell: (p) => formatWhen(p.proposedAt) },
+    {
+      key: 'status', header: 'Status',
+      cell: (p) =>
+        p.reviewStatus === 'rejected' ? (
+          <>
+            <StatusLabel meaning="failing" word="Rejected" />
+            <span className="meta">{p.rejectReason}</span>
+          </>
+        ) : p.reviewStatus === 'approved' ? (
+          <>
+            <StatusLabel meaning="ok" word="Authorised" />
+            {p.record && !p.recordOpens && <span className="meta">authorised (see the Work tab)</span>}
+          </>
+        ) : (
+          <StatusLabel meaning="review" />
+        ),
+    },
+    {
+      key: 'actions', header: 'Actions', wide: true,
+      cell: (p) => (
+        <div className="row-actions">
+          {canReview && p.reviewStatus === 'pending' && authorising !== p.id && rejecting !== p.id && !pendingAuthorisation(requests, p.id) && (
+            <>
+              <Button id={`authorise-${p.id}`} size="small" onClick={() => openForm('authorise', p.id)}>Authorise<span className="visually-hidden"> “{p.text}”</span></Button>
+              <Button id={`reject-${p.id}`} size="small" variant="danger" onClick={() => openForm('reject', p.id)}>Reject<span className="visually-hidden"> “{p.text}”</span></Button>
+            </>
+          )}
+          <RowMore id={`more-${p.id}`} title={p.text}>
+            {(close) => (
+              <>
+                {p.record && p.recordOpens && (
+                  <li><a href={recordHref(projectId, p.record)}>authorised: open the {p.record.kind}<span className="visually-hidden"> “{p.text}”</span></a></li>
+                )}
+                <li>
+                  <Button variant="quiet" aria-label="Report a suspected secret in this proposal" onClick={() => { close(); openForm('report', p.id); }}>
+                    Report a suspected secret
+                  </Button>
+                </li>
+              </>
+            )}
+          </RowMore>
+        </div>
+      ),
+    },
+  ];
+
   async function propose(e: FormEvent) {
     e.preventDefault();
     const action = form.kind === 'action';
@@ -168,18 +283,18 @@ export function HumanProposals({
       <div className="row">
         <h2 id="human-proposals-heading">Proposals from people</h2>
         {canReview && (candidates.length > 1 || several) && (
-          <button ref={severalButton} className="quiet" onClick={() => (several ? closeSeveral() : setSeveral(true))} aria-expanded={several}>
+          <Button ref={severalButton} variant="quiet" onClick={() => (several ? closeSeveral() : setSeveral(true))} aria-expanded={several}>
             {several ? 'Close authorise several' : 'Authorise several'}
-          </button>
+          </Button>
         )}
         {canPropose && (
-          <button className="quiet" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          <Button variant="quiet" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
             {open ? 'Close' : 'Propose something'}
-          </button>
+          </Button>
         )}
       </div>
-      {error && <p role="alert" className="error">{error}</p>}
-      {notice && <p role="status" className="meta">{notice}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {several && canReview && (
         <AuthoriseSeveral
           projectId={projectId}
@@ -191,7 +306,7 @@ export function HumanProposals({
         />
       )}
       {open && (
-        <form className="panel stack" onSubmit={propose} aria-label="Propose something">
+        <Box><form className="stack" onSubmit={propose} aria-label="Propose something">
           <label>
             Kind
             <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as Kind })}>
@@ -240,113 +355,141 @@ export function HumanProposals({
               )}
             </>
           )}
-          <button className="primary">Propose</button>
+          <Button type="submit" variant="main">Propose</Button>
           <p className="meta">It is labelled "Human proposal — no discussion source" with your name, and becomes a record only when the Owner or a Sponsor authorises it.</p>
-        </form>
+        </form></Box>
       )}
       {proposals.length === 0 ? (
-        <p className="meta">None yet.</p>
+        <Empty>None yet.</Empty>
       ) : (
-        <ul className="plain work-list">
-          {proposals.map((p) => (
-            <li key={p.id} id={`item-${p.id}`} tabIndex={-1} className="work-item">
-              <div>
-                <span className="badge">{KIND_LABEL[p.kind]}</span> {p.isMilestone && <span className="meta"><span aria-hidden="true">◆ </span>Milestone</span>} <strong>{p.text}</strong>
-              </div>
-              {p.description && <p className="task-description">{p.description}</p>}
-              {p.proposedSubtasks && p.proposedSubtasks.length > 0 && (
-                <details>
-                  <summary>{p.proposedSubtasks.length} {p.proposedSubtasks.length === 1 ? 'subtask' : 'subtasks'}</summary>
-                  <ul>
-                    {p.proposedSubtasks.map((s, i) => (
-                      <li key={i}>{s.title}{s.due ? ` (by ${s.due})` : ''}{s.effortHours ? ` · estimate: ${formatEstimate(s.effortHours, hoursPerDay)}` : ''}{s.description && <p className="task-description">{s.description}</p>}</li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-              <QuarantineNote text={p.quarantineLabel} />
-              <span className="meta">
-                {p.label}, by {p.proposedBy}, {formatWhen(p.proposedAt)}
-                {p.copiedFrom && <> · <CopiedFromLabel from={p.copiedFrom} /></>}
-                {p.owner ? ` · who: ${p.owner}` : ''}
-                {p.due ? ` · by when: ${p.due}` : ''}
-                {p.plannedStart ? ` · planned start: ${dayLabel(p.plannedStart)}` : ''}
-                {p.effortHours ? ` · estimate: ${formatEstimate(p.effortHours, hoursPerDay)}` : ''}
-                {p.recurrence ? ` · repeats ${describeRule(p.recurrence.rule, p.recurrence.end)}` : ''}
-                {p.startsAfter && p.startsAfter.length > 0 ? ` · starts after: ${nameStartIds(p.startsAfter, tasks).join(', ')}` : ''}
-                {p.reviewStatus === 'rejected' ? ` · rejected: ${p.rejectReason}` : ''}
-                {p.record && !p.recordOpens ? ' · authorised (see the Work tab)' : ''}
-                {p.record && p.recordOpens && (
-                  <> · <a href={recordHref(projectId, p.record)}>authorised: open the {p.record.kind}<span className="visually-hidden"> “{p.text}”</span></a></>
-                )}
-              </span>
-              {' '}
-              <ReportSecret projectId={projectId} kind="human_proposal" id={p.id} label="this proposal" onReported={() => void load()} />
-              {canReview && p.reviewStatus === 'pending' && authorising !== p.id && rejecting !== p.id && !pendingAuthorisation(requests, p.id) && (
-                <div className="decision">
-                  <button className="approve" onClick={() => setAuthorising(p.id)}>Authorise</button>
-                  <button className="reject" onClick={() => setRejecting(p.id)}>Reject</button>
+        <div className="proposals-table">
+          <DataTable
+            caption="Proposals from people"
+            captionHidden
+            columns={columns}
+            rows={proposals}
+            rowKey={(p) => p.id}
+            rowId={(p) => `item-${p.id}`}
+            empty="None yet."
+          />
+          <div className="row-forms">
+            {proposals.map((p) => {
+              const waiting = p.reviewStatus === 'pending' ? pendingAuthorisation(requests, p.id) : undefined;
+              return (
+                <div key={p.id} className="row-form-group">
+                  {waiting && (
+                    <Box title={p.text} headingLevel={3}>
+                      <ChangeRequestPanel
+                        request={waiting as RequestView}
+                        current={{ taskTitles: Object.fromEntries(tasks.map((t) => [t.id, t.title])) }}
+                        level={4}
+                        onChanged={(m) => void run(async () => undefined, m)}
+                      />
+                    </Box>
+                  )}
+                  {authorising === p.id && !waiting && (
+                    <div id={`row-form-${p.id}`} tabIndex={-1} className="row-form-box">
+                      <Box title={`Authorise: ${p.text}`} headingLevel={3}>
+                        <AuthoriseForm
+                          kind={p.kind}
+                          text={p.text}
+                          owner={p.owner}
+                          description={p.description}
+                          copiedSubtasks={p.proposedSubtasks ?? undefined}
+                          plannedStart={p.plannedStart ?? null}
+                          startsAfter={p.startsAfter ?? []}
+                          effortHours={p.effortHours ?? null}
+                          isMilestone={p.isMilestone === true}
+                          offerMilestone
+                          hoursPerDay={hoursPerDay}
+                          tasks={tasks}
+                          due={p.dueReading}
+                          people={people}
+                          meId={meId}
+                          projectId={projectId}
+                          repeats={p.recurrence ? describeRule(p.recurrence.rule, p.recurrence.end) : null}
+                          onSubmit={async (body) => {
+                            const ok = await run(
+                              () => api.post<{ request?: RequestView }>(`/proposals/${p.id}/authorise`, body),
+                              (r) => ((r as { request?: RequestView }).request ? `${waitingLine((r as { request: RequestView }).request)}. Another Owner or Sponsor can approve it here.` : 'Authorised: it is now on the Work tab.'),
+                            );
+                            if (ok) closeForm('authorise', p.id, 'done');
+                            return ok;
+                          }}
+                          onCancel={() => closeForm('authorise', p.id, 'cancel')}
+                        />
+                      </Box>
+                    </div>
+                  )}
+                  {rejecting === p.id && (
+                    <div id={`row-form-${p.id}`} tabIndex={-1} className="row-form-box">
+                      <Box title={`Reject: ${p.text}`} headingLevel={3}>
+                        <form
+                          className="inline-form"
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            if (await run(() => api.post(`/proposals/${p.id}/reject`, { reason }), 'Rejected.')) {
+                              closeForm('reject', p.id, 'done');
+                              setReason('');
+                            }
+                          }}
+                        >
+                          <label>
+                            Reason <input required value={reason} onChange={(e) => setReason(e.target.value)} />
+                          </label>
+                          <Button type="submit" variant="danger">Reject</Button>
+                          <Button
+                            onClick={() => closeForm('reject', p.id, 'cancel')}
+                          >
+                            Cancel
+                          </Button>
+                        </form>
+                      </Box>
+                    </div>
+                  )}
+                  {/* Held here, not in the ⋯ list, so the form and its confirmation outlast the list closing. */}
+                  <div className="report-host">
+                    {reporting === p.id && <p className="meta"><strong>{p.text}</strong></p>}
+                    <ReportSecret
+                      projectId={projectId}
+                      kind="human_proposal"
+                      id={p.id}
+                      label="this proposal"
+                      hideButton
+                      open={reporting === p.id}
+                      onOpenChange={(o) => (o ? openForm('report', p.id) : closeForm('report', p.id, 'cancel'))}
+                      onReported={() => void load()}
+                    />
+                  </div>
                 </div>
-              )}
-              {p.reviewStatus === 'pending' && pendingAuthorisation(requests, p.id) && (
-                <ChangeRequestPanel
-                  request={pendingAuthorisation(requests, p.id) as RequestView}
-                  current={{ taskTitles: Object.fromEntries(tasks.map((t) => [t.id, t.title])) }}
-                  onChanged={(m) => void run(async () => undefined, m)}
-                />
-              )}
-              {authorising === p.id && !pendingAuthorisation(requests, p.id) && (
-                <AuthoriseForm
-                  kind={p.kind}
-                  text={p.text}
-                  owner={p.owner}
-                  description={p.description}
-                  copiedSubtasks={p.proposedSubtasks ?? undefined}
-                  plannedStart={p.plannedStart ?? null}
-                  startsAfter={p.startsAfter ?? []}
-                  effortHours={p.effortHours ?? null}
-                  isMilestone={p.isMilestone === true}
-                  offerMilestone
-                  hoursPerDay={hoursPerDay}
-                  tasks={tasks}
-                  due={p.dueReading}
-                  people={people}
-                  meId={meId}
-                  projectId={projectId}
-                  repeats={p.recurrence ? describeRule(p.recurrence.rule, p.recurrence.end) : null}
-                  onSubmit={async (body) => {
-                    const ok = await run(
-                      () => api.post<{ request?: RequestView }>(`/proposals/${p.id}/authorise`, body),
-                      (r) => ((r as { request?: RequestView }).request ? `${waitingLine((r as { request: RequestView }).request)}. Another Owner or Sponsor can approve it here.` : 'Authorised: it is now on the Work tab.'),
-                    );
-                    if (ok) setAuthorising(null);
-                    return ok;
-                  }}
-                  onCancel={() => setAuthorising(null)}
-                />
-              )}
-              {rejecting === p.id && (
-                <form
-                  className="inline-form"
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (await run(() => api.post(`/proposals/${p.id}/reject`, { reason }), 'Rejected.')) {
-                      setRejecting(null);
-                      setReason('');
-                    }
-                  }}
-                >
-                  <label>
-                    Reason <input required value={reason} onChange={(e) => setReason(e.target.value)} />
-                  </label>
-                  <button className="reject">Reject</button>
-                  <button type="button" onClick={() => setRejecting(null)}>Cancel</button>
-                </form>
-              )}
-            </li>
-          ))}
-        </ul>
+              );
+            })}
+          </div>
+        </div>
       )}
     </section>
+  );
+}
+
+/** The "⋯" disclosure of a row: a button that shows or hides a short list (not a menu). Escape closes it and returns focus to the button. */
+function RowMore({ id, title, children }: { id: string; title: string; children: (close: () => void) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const listId = useId();
+  return (
+    <div
+      className="row-more"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          setOpen(false);
+          button.current?.focus();
+        }
+      }}
+    >
+      <Button id={id} ref={button} size="small" variant="quiet" aria-expanded={open} aria-controls={open ? listId : undefined} aria-label={`More for ${title}`} onClick={() => setOpen((o) => !o)}>
+        <span aria-hidden="true">⋯</span>
+      </Button>
+      {open && <ul id={listId} role="list" className="plain row-more-list">{children(() => setOpen(false))}</ul>}
+    </div>
   );
 }

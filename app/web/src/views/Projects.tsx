@@ -18,11 +18,15 @@ import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { attentionFlags, groupProjects } from '../ui/home.ts';
 import { projectMeaning } from '../ui/meanings.ts';
+import { attentionLine, stateTiles } from '../ui/projectCards.ts';
 import { projectsChanged } from '../ui/menu.ts';
 import { foldSubProjects } from '../ui/parentGrid.ts';
 import { plural } from '../format.ts';
 import type { StageTemplate } from '../ui/stages.ts';
 import { StageList } from './StageTemplates.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const STATES: ProjectStatus[] = ['draft', 'planned', 'active', 'deferred', 'closed'];
 
@@ -64,9 +68,9 @@ function SubProjectFold({ parent, subs }: { parent: Row; subs: Row[] }) {
   if (subs.length === 0) return null;
   return (
     <div className="sub-project-fold">
-      <button type="button" className="link-button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <Button variant="quiet" size="small" type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {open ? 'Hide' : 'Show'} its sub-projects<span className="visually-hidden"> of {parent.name}</span>
-      </button>
+      </Button>
       {open && (
         <ul className="plain">
           {subs.map((c) => (
@@ -116,6 +120,30 @@ function rowColumns(showManager: boolean, history?: 'deferred' | 'closed', child
   if (history) cols.splice(1, 1, ...HISTORY_COLUMNS[history]);
   if (showManager) cols.push({ key: 'manager', header: 'Project Manager', sortValue: (p) => (p.manager ?? '').toLowerCase(), cell: (p) => p.manager ?? 'None yet' });
   return cols;
+}
+
+/** The current projects as compact cards, for narrow screens (spec 7.6): name, state, progress and one attention line. */
+function ProjectCards({ caption, rows, subs, showOnTime }: { caption: string; rows: Row[]; subs: ReadonlyMap<string, Row[]>; showOnTime: boolean }) {
+  return (
+    <ul role="list" className="plain project-cards" aria-label={caption}>
+      {rows.map((p) => {
+        const line = attentionLine(flagsFor(p));
+        return (
+          <li key={p.id} className="project-card">
+            <div className="project-card-head">
+              <a className="project-card-name" href={`#/projects/${p.id}`}>{p.name}</a>
+              {p.archived && <span className="meta"> (archived)</span>}
+              <StatusLabel meaning={projectMeaning(p.status)} />
+            </div>
+            {p.measures ? <ProgressBar completion={p.measures.completion} /> : <span className="row-note">Not shown</span>}
+            {showOnTime && <span className="row-note">On time: {p.onTime ? onTimeLabel(p.onTime) : 'Not shown'}</span>}
+            {line && <span className="project-card-attention">{line}</span>}
+            {p.isParent && <SubProjectFold parent={p} subs={subs.get(p.id) ?? []} />}
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 function flagsFor(p: Row): string[] {
@@ -219,9 +247,9 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
         intro="The projects you are in, by state."
         action={
           !showNewProject(outside, mayCreate) ? undefined : (
-            <button className="primary" onClick={() => setCreating((c) => !c)} aria-expanded={creating}>
+            <Button variant="main" onClick={() => setCreating((c) => !c)} aria-expanded={creating}>
               {creating ? 'Close' : 'New project'}
-            </button>
+            </Button>
           )
         }
       />
@@ -231,39 +259,52 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
         </p>
       )}
       {creating && <NewProject onCreated={(p) => go(`#/projects/${p.id}`)} />}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <FilterChip chip={projectsChip(filter)} />
       {filter.has ? <BehindThisNumber filter={filter} /> : (
       <>
       <div className="stat-grid" role="group" aria-label="Show projects in one state">
-        {STATES.map((s) => (
-          <StatTile key={s} label="Projects" value={String(counts(s))} meaning={s} pressed={state === s} onPress={() => setState(state === s ? null : s)} />
+        {stateTiles(STATES, counts).map((t) => (
+          // The label says the state, so only its symbol sits beside the label: the word is not said twice.
+          <StatTile key={t.state} label={t.label} value={t.value} meaning={t.state} word="" pressed={state === t.state} onPress={() => setState(state === t.state ? null : t.state)} />
         ))}
       </div>
       <div className="table-filters">
-        {state && <button type="button" className="quiet" onClick={() => setState(null)}>Show every state</button>}
+        {state && <Button variant="quiet" type="button" onClick={() => setState(null)}>Show every state</Button>}
         {archivedCount > 0 && (
           <label className="check">
             <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Include archived ({archivedCount})
           </label>
         )}
       </div>
-      {shown.current && (
-        <DataTable
-          caption={state ? `Your ${STATUS_LABEL[state].toLowerCase()} projects` : 'Current projects'}
-          columns={columns.current}
-          rows={shown.current}
-          rowKey={(p) => p.id}
-          loading={projects === null && !error}
-          empty={
-            rows.length === 0
-              ? 'You are not in any project yet. Create one, or accept an invitation from its Project Manager, Owner or a Sponsor.'
-              : state
-                ? 'No projects match this filter.'
-                : 'None of your projects is current.'
-          }
-        />
-      )}
+      {shown.current && (() => {
+        const caption = state ? `Your ${STATUS_LABEL[state].toLowerCase()} projects` : 'Current projects';
+        const table = (
+          <DataTable
+            caption={caption}
+            columns={columns.current}
+            rows={shown.current}
+            rowKey={(p) => p.id}
+            loading={projects === null && !error}
+            empty={
+              rows.length === 0
+                ? 'You are not in any project yet. Create one, or accept an invitation from its Project Manager, Owner or a Sponsor.'
+                : state
+                  ? 'No projects match this filter.'
+                  : 'None of your projects is current.'
+            }
+          />
+        );
+        // With nothing to list the table says so at every width. Otherwise both are rendered and the stylesheet shows
+        // one (the other is display:none, so a screen reader meets only the one on screen): cards below 700 px.
+        if (projects === null || shown.current.length === 0) return table;
+        return (
+          <>
+            <div className="projects-wide">{table}</div>
+            <div className="projects-narrow"><ProjectCards caption={caption} rows={shown.current} subs={family.children} showOnTime={byOnTime} /></div>
+          </>
+        );
+      })()}
       {(shown.deferred || shown.closed) && (
         <div ref={historyBox} className="project-history" role="group" aria-label="History" tabIndex={-1}>
           <Box title="History">
@@ -310,7 +351,7 @@ function BehindThisNumber({ filter }: { filter: ProjectsFilter }) {
   ];
   return (
     <section aria-label="Projects behind this number">
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {data && <p className="lede">{behindLine(filter, data.rows.length, data.total)} <span className="meta">· {updatedLabel(data.computedAt)}</span></p>}
       <DataTable caption="Projects behind this number" columns={columns} rows={data?.rows ?? []} rowKey={(r) => r.id} loading={!data && !error} empty="No project has anything to count here." />
     </section>
@@ -390,7 +431,7 @@ function NewProject({ onCreated }: { onCreated: (p: Project) => void }) {
   }
 
   return (
-    <section className="panel" aria-label="New project">
+    <Box label="New project">
       <form className="stack" onSubmit={submit}>
         <label>
           Name
@@ -447,10 +488,7 @@ function NewProject({ onCreated }: { onCreated: (p: Project) => void }) {
             <NewProjectLessons typeId={templateId} typeName={chosen?.name} />
           </div>
         )}
-        <label>
-          Planned end (optional)
-          <input type="date" value={plannedEnd} onChange={(e) => setPlannedEnd(e.target.value)} />
-        </label>
+        <DateField label="Planned end (optional)" value={plannedEnd} onChange={(e) => setPlannedEnd(e.target.value)} />
         <div>
           <label className="check">
             <input type="checkbox" checked={isParent} onChange={(e) => setIsParent(e.target.checked)} /> Parent of sub-projects
@@ -460,17 +498,17 @@ function NewProject({ onCreated }: { onCreated: (p: Project) => void }) {
           </p>
         </div>
         {!isParent && <ContractStep step={contract} />}
-        {departments.length === 0 && <p className="warn">No departments yet. An administrator adds them under Departments.</p>}
-        {error && <p role="alert" className="error">{error}</p>}
+        {departments.length === 0 && <Notice tone="warning" live={false}>No departments yet. An administrator adds them under Departments.</Notice>}
+        {error && <Notice tone="error">{error}</Notice>}
         {madeId && <p><a href={`#/projects/${madeId}`}>Open the new project</a></p>}
         {!isParent && <p><strong>Importing tasks.</strong> {IMPORT_NOTICE_NEW}</p>}
-        <button className="primary" disabled={busy || madeId !== null}>Create project</button>
+        <Button variant="main" type="submit" disabled={busy || madeId !== null}>Create project</Button>
         <p className="meta">
           {isParent
             ? 'You become its Project Manager. It starts as a Draft; appoint an Owner or Sponsor before making it Planned, then create its sub-projects.'
             : 'You become its Project Manager. It starts as a Draft; appoint an Owner or Sponsor and a Member before making it Planned.'}
         </p>
       </form>
-    </section>
+    </Box>
   );
 }

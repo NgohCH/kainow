@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import { type Block, type Inline, parseMarkdown } from '../assist.ts';
+import { Button } from '../ui/Button.tsx';
 
 /**
  * Markdown read into plain React nodes (text only, never HTML). `[Pn]` markers and `[^Pn]` footnote references become
@@ -25,9 +26,9 @@ export function Markdown({
       if (p.t === 'link') return <a key={i} href={p.href}>{p.text}</a>;
       if (p.t === 'marker' || p.t === 'fnref')
         return known(p.text) ? (
-          <button key={i} type="button" className="quiet marker" aria-label={`Source ${p.text}`} onClick={() => onMarker(p.text)}>
+          <Button key={i} type="button" variant="quiet" className="marker" aria-label={`Source ${p.text}`} onClick={() => onMarker(p.text)}>
             {p.t === 'fnref' ? `[${p.text}]` : p.text}
-          </button>
+          </Button>
         ) : (
           <Fragment key={i}>{p.t === 'fnref' ? `[${p.text}]` : p.text}</Fragment>
         );

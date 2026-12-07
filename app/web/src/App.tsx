@@ -71,6 +71,10 @@ import { About, AboutSignedOut } from './views/About.tsx';
 import { SetupGuide } from './views/SetupGuide.tsx';
 import { useGoLiveSummary } from './views/goLiveSummary.ts';
 import { GUIDE_HREF, showBackLink } from './setupGuide.ts';
+import { Notice } from './ui/Notice.tsx';
+import { Button } from './ui/Button.tsx';
+import { StatusRegion } from './ui/StatusRegion.tsx';
+import { Box } from './ui/Box.tsx';
 
 function useHash(): string {
   const [hash, setHash] = useState(window.location.hash || '#/');
@@ -127,7 +131,6 @@ export function SignIn({
   notice?: string;
 }) {
   // Inside another page (the invitation page) the form is a section with a level-two heading, not a second main landmark.
-  const Wrapper = embedded ? 'section' : 'main';
   const Heading = embedded ? 'h2' : 'h1';
   const hash = useHash();
   const onSignInPage = !embedded && context === 'normal';
@@ -150,7 +153,7 @@ export function SignIn({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // A new error is announced and, as it is the thing to act on, takes focus; after a wrong code the field is selected to retype over.
-  const errorRef = useRef<HTMLParagraphElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
   const [wrongCode, setWrongCode] = useState(0);
   useEffect(() => {
@@ -233,8 +236,8 @@ export function SignIn({
     </label>
   );
 
-  const form = (
-    <Wrapper className={embedded ? 'signin box' : 'signin auth-card'} aria-label={embedded ? 'Sign in' : undefined}>
+  const body = (
+    <>
       {branding && !embedded ? (
         <>
           <LogoImage branding={branding} place="signIn" />
@@ -244,12 +247,12 @@ export function SignIn({
       ) : (
         <Heading className={embedded ? 'box-title' : 'wordmark'}>{embedded ? 'Sign in to answer' : 'Kainow'}</Heading>
       )}
-      {notice && <p role="status" className="notice">{notice}</p>}
+      {notice && <Notice tone="info">{notice}</Notice>}
       <p className="lede">{intro ?? 'Turn meeting notes into decisions and actions you have checked against the page.'}</p>
       {!embedded && <ProtectiveLine />}
-      {refused && <p role="alert" className="warn">{refused}</p>}
+      {refused && <Notice tone="error">{refused}</Notice>}
       {current === 'wait' && <p className="loading" role="status">Loading</p>}
-      {current === 'none' && <p role="status">{NO_METHOD_MESSAGE}</p>}
+      <StatusRegion>{current === 'none' && <p>{NO_METHOD_MESSAGE}</p>}</StatusRegion>
       {current === 'choose' && (
         <div className="stack sign-in-choices">
           {providers.map((c) => (
@@ -269,8 +272,8 @@ export function SignIn({
         <form onSubmit={verifyLink} className="stack">
           <p role="status">{failureMessage('link_code')} It works once and expires in 10 minutes.</p>
           {codeField}
-          {error && <p role="alert" className="error" tabIndex={-1} ref={errorRef}>{error}</p>}
-          <button className="primary" disabled={busy}>Sign in</button>
+          {error && <Notice tone="error" focusRef={errorRef}>{error}</Notice>}
+          <Button type="submit" variant="main" disabled={busy}>Sign in</Button>
           <a href="#/">Start again</a>
         </form>
       )}
@@ -280,12 +283,12 @@ export function SignIn({
             Work email
             <input type="email" required autoFocus={!refused} autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
           </label>
-          {error && <p role="alert" className="error" tabIndex={-1} ref={errorRef}>{error}</p>}
-          <button className="primary" disabled={busy}>Email me a sign-in code</button>
+          {error && <Notice tone="error" focusRef={errorRef}>{error}</Notice>}
+          <Button type="submit" variant="main" disabled={busy}>Email me a sign-in code</Button>
           {providers.length > 0 && (
-            <button type="button" className="quiet" onClick={() => { setStep('choose'); setError(null); }}>
+            <Button variant="quiet" onClick={() => { setStep('choose'); setError(null); }}>
               Choose another way to sign in
-            </button>
+            </Button>
           )}
         </form>
       )}
@@ -293,16 +296,17 @@ export function SignIn({
         <form onSubmit={verify} className="stack">
           <p>If {email} has an account, a 6-digit code is on its way. It works once and expires in 10 minutes.</p>
           {codeField}
-          {error && <p role="alert" className="error" tabIndex={-1} ref={errorRef}>{error}</p>}
-          <button className="primary" disabled={busy}>Sign in</button>
-          <button type="button" className="quiet" onClick={() => { setStep('email'); setCode(''); setError(null); }}>
+          {error && <Notice tone="error" focusRef={errorRef}>{error}</Notice>}
+          <Button type="submit" variant="main" disabled={busy}>Sign in</Button>
+          <Button variant="quiet" onClick={() => { setStep('email'); setCode(''); setError(null); }}>
             Use a different email
-          </button>
+          </Button>
         </form>
       )}
-    </Wrapper>
+    </>
   );
-  return embedded ? form : <AuthFrame>{form}</AuthFrame>;
+  // Embedded (a link opened while signed out), it is a Box in the page; on its own, the sign-in card.
+  return embedded ? <Box className="signin" label="Sign in">{body}</Box> : <AuthFrame><main className="signin auth-card">{body}</main></AuthFrame>;
 }
 
 /**
@@ -313,7 +317,7 @@ function SecondCheckNotice({ onDismiss }: { onDismiss: () => void }) {
   return (
     <section className="ops-banner second-check-notice" aria-label="Keep your account safe">
       <p>{SECOND_CHECK_NOTICE}</p>
-      <button type="button" onClick={onDismiss}>Got it</button>
+      <Button onClick={onDismiss}>Got it</Button>
     </section>
   );
 }
@@ -614,7 +618,7 @@ export function App() {
           <Letterhead branding={branding} place="header" />
           <span className="topbar-who">
             {user.displayName}
-            <button className="quiet" onClick={signOut}>Sign out</button>
+            <Button variant="quiet" onClick={signOut}>Sign out</Button>
           </span>
         </header>
         <OpsBanner hash={hash} isAdmin settingUp />
@@ -725,7 +729,7 @@ export function App() {
       {isAdmin && showBackLink(hash) && (
         <nav aria-label="Setup guide" className="guide-back"><a href={GUIDE_HREF}>Back to the setup guide</a></nav>
       )}
-      {noticeSeen === 'unsaved' && <p role="status" className="meta">{NOTICE_NOT_SAVED} <button type="button" className="quiet" onClick={() => setNoticeSeen('seen')}>Dismiss</button></p>}
+      <StatusRegion>{noticeSeen === 'unsaved' && <p className="meta">{NOTICE_NOT_SAVED} <Button variant="quiet" onClick={() => setNoticeSeen('seen')}>Dismiss</Button></p>}</StatusRegion>
       {page}
       {idleWarning}
     </AppShell>

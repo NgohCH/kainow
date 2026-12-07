@@ -1,4 +1,5 @@
 import { barWidth } from '../dashboard.ts';
+import { DataTable } from '../ui/DataTable.tsx';
 
 export type BarItem = { label: string; value: number | null; max: number; text: string };
 
@@ -24,23 +25,16 @@ export function Bars({ items, caption }: { items: BarItem[]; caption: string }) 
       </ul>
       {/* The wrapper hides the table: a table cannot be narrower than its content, so hiding the table itself widened the page. */}
       <div className="visually-hidden">
-      <table>
-        <caption>{caption}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Measure</th>
-            <th scope="col">Figure</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((i, n) => (
-            <tr key={`${n}-${i.label}`}>
-              <th scope="row">{i.label}</th>
-              <td>{i.text}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <DataTable
+        caption={caption}
+        columns={[
+          { key: 'measure', header: 'Measure', cell: (i: BarItem & { at: number }) => i.label },
+          { key: 'figure', header: 'Figure', cell: (i) => i.text },
+        ]}
+        rows={items.map((i, n) => ({ ...i, at: n }))}
+        rowKey={(i) => `${i.at}-${i.label}`}
+        empty="Nothing to show."
+      />
       </div>
       {missing.length > 0 && (
         <ul className="plain bars-missing">

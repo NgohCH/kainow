@@ -1,8 +1,11 @@
+import { useState } from 'react';
 import type { ProjectRole, ProjectStatus } from '../projects.ts';
+import { DetailLayout } from '../ui/DetailLayout.tsx';
 import type { Person } from './AuthoriseForm.tsx';
-import { TaskDetailParts } from './TaskDetailParts.tsx';
+import { TaskFacts, TaskMain } from './TaskDetailParts.tsx';
 import { TaskLabels } from './Work.tsx';
 import { useTaskDetail } from './useTaskDetail.ts';
+import { Notice } from '../ui/Notice.tsx';
 
 /** One task in full, inside its project with the Work tab open: what it is, what it came from, and the same actions as its row in Work. */
 export function TaskPage({
@@ -12,26 +15,22 @@ export function TaskPage({
   roles: ProjectRole[]; status: ProjectStatus; delegated: boolean;
 }) {
   const { data, refused, loadError, error, notice, act, propose, changed, actionsHeading, message } = useTaskDetail(projectId, taskId);
+  // An opened form is drawn in the main column, though its button is in the panel.
+  const [formSlot, setFormSlot] = useState<HTMLElement | null>(null);
 
-  const back = (
-    <p className="no-print">
-      <a href={`#/projects/${projectId}/work${data ? `/${taskId}` : ''}`}>Back to Work</a>
-    </p>
-  );
   const messages = (
     <>
-      {error && <p role="alert" className="error">{error}</p>}
-      {loadError && <p role="alert" className="error">{loadError}</p>}
-      {notice && <p role="status" className="meta" ref={message} tabIndex={-1}>{notice}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {loadError && <Notice tone="error">{loadError}</Notice>}
+      <div ref={message} tabIndex={-1} role="status" className="status-region">{notice && <Notice tone="success" live={false}>{notice}</Notice>}</div>
     </>
   );
   if (!data) {
     return (
       <>
-        {back}
         {messages}
         {/* Once the person has deleted or reported it themselves, the message above already says why it is gone. */}
-        {refused !== null ? notice === null && <p role="alert" className="error">{refused}</p> : !loadError && <p className="loading">Loading</p>}
+        {refused !== null ? notice === null && <Notice tone="error">{refused}</Notice> : !loadError && <p className="loading">Loading</p>}
       </>
     );
   }
@@ -39,26 +38,46 @@ export function TaskPage({
   const t = data.reply.task;
   return (
     <div className="task-page">
-      {back}
+      {/* The title leads at every width; below 900 px the facts panel then comes before the rest of the main column. */}
       <div className="task-page-head">
-        <h2>{t.title}</h2>
+        <h1>{t.title}</h1>
         <TaskLabels t={t} />
       </div>
       {messages}
-      <TaskDetailParts
-        detail={data}
-        projectId={projectId}
-        people={people}
-        meId={meId}
-        canClear={canClear}
-        roles={roles}
-        status={status}
-        delegated={delegated}
-        act={act}
-        propose={propose}
-        changed={changed}
-        actionsHeading={actionsHeading}
-        actionsHeadingId="task-actions-heading"
+      <DetailLayout
+        panelLabel="Task details"
+        main={(
+          <>
+            <TaskMain
+              detail={data}
+              projectId={projectId}
+              people={people}
+              meId={meId}
+              roles={roles}
+              status={status}
+              changed={changed}
+              onFormSlot={setFormSlot}
+            />
+          </>
+        )}
+        panel={(
+          <TaskFacts
+            detail={data}
+            projectId={projectId}
+            people={people}
+            meId={meId}
+            canClear={canClear}
+            roles={roles}
+            status={status}
+            delegated={delegated}
+            act={act}
+            propose={propose}
+            changed={changed}
+            actionsHeading={actionsHeading}
+            actionsHeadingId="task-actions-heading"
+            formTarget={formSlot}
+          />
+        )}
       />
     </div>
   );

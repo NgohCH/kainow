@@ -13,9 +13,12 @@ import {
   moveItem,
   onTimeSeries,
   queryToFilters,
+  byProjectName,
+  columnSortValue,
   sortRows,
   trendSeries,
 } from './analytics.ts';
+import { sortRows as tableSort } from './ui/table.ts';
 
 const DEPT = '0190a3c1-2b3c-7d4e-8f90-a1b2c3d4e5f6';
 
@@ -69,6 +72,26 @@ const row = (name: string, onTime: ProgressRow['onTime'], extra: Partial<Progres
 });
 const measured = (percent: number) => ({ state: 'measured' as const, due: 10, done: percent / 10, late: 0, percent, awaitingReview: 0 });
 const nothing = { state: 'nothing_due' as const, awaitingReview: 0 };
+
+test('the project tables sort as sortRows does: DataTable sort over rows pre-sorted by name', () => {
+  const via = (rows: ProgressRow[], column: string, dir: 'asc' | 'desc') =>
+    tableSort(byProjectName(rows), { sortValue: (r: ProgressRow) => columnSortValue(r, column) }, dir).map((r) => r.name);
+  const rows = [row('Alpha', nothing), row('Bravo', measured(80)), row('Charlie', measured(20)), row('Delta', nothing), row('Echo', measured(50))];
+  for (const dir of ['asc', 'desc'] as const) assert.deepEqual(via(rows, 'onTime', dir), sortRows(rows, 'onTime', dir).map((r) => r.name));
+  const c = [
+    row('A', nothing, { plannedEnd: { state: 'ahead', days: 3 } }),
+    row('B', nothing, { plannedEnd: { state: 'none' } }),
+    row('C', nothing, { plannedEnd: { state: 'ended', daysAgo: 1 } }),
+    row('D', nothing, { plannedEnd: { state: 'ended', daysAgo: 4 } }),
+  ];
+  for (const dir of ['asc', 'desc'] as const) assert.deepEqual(via(c, 'plannedEnd', dir), sortRows(c, 'plannedEnd', dir).map((r) => r.name));
+  assert.deepEqual(via(c, 'plannedEnd', 'asc'), ['D', 'C', 'A', 'B']);
+  const n = [row('Z', nothing, { overdue: 2 }), row('Y', nothing, { overdue: 5 }), row('X', nothing, { overdue: 2 })];
+  assert.deepEqual(via(n, 'overdue', 'desc'), ['Y', 'X', 'Z']);
+  const st = [row('S', nothing, { stage: null }), row('T', nothing, { stage: { stage: 'b' } as never }), row('U', nothing, { stage: { stage: 'a' } as never })];
+  assert.deepEqual(via(st, 'stage', 'asc'), ['U', 'T', 'S']);
+  assert.deepEqual(via(st, 'stage', 'desc'), ['T', 'U', 'S']);
+});
 
 test('nothing-due sorts last', () => {
   const rows = [row('Alpha', nothing), row('Bravo', measured(80)), row('Charlie', measured(20)), row('Delta', nothing), row('Echo', measured(50))];

@@ -9,6 +9,7 @@ import {
   TAB_STYLE_LABELS,
   THEME_TOKENS,
   applyAppearance,
+  darkOrganisation,
   expansionDefault,
   followHint,
   moveItem,
@@ -20,7 +21,7 @@ import {
   type FixedAccentKey,
   type Prefs,
 } from './prefs.ts';
-import { contrastRatio, type SchemeTokens } from './ui/colour.ts';
+import { contrastRatio, deriveScheme, type SchemeTokens } from './ui/colour.ts';
 import { MEANINGS, type Meaning } from './ui/meanings.ts';
 
 const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
@@ -207,6 +208,7 @@ test('styles.css agrees with the token values in prefs.ts', () => {
     paper: '--paper', surface: '--surface', ink: '--ink', muted: '--muted', rust: '--rust', rustWash: '--rust-wash', rustInk: '--rust-ink',
     rustContrast: '--rust-contrast', controlBorder: '--control-border', marker: '--marker', markerWash: '--marker-wash',
     accentWashStrong: '--accent-wash-strong', mutedWash: '--muted-wash', markerInk: '--marker-ink', well: '--well',
+    danger: '--danger', dangerWash: '--danger-wash',
   };
   const same = (a: string | undefined, b: string) => assert.equal(a?.toLowerCase(), b.toLowerCase());
   for (const theme of ['light', 'dark'] as const) {
@@ -231,6 +233,33 @@ test('styles.css agrees with the token values in prefs.ts', () => {
   same(root['--menu'], ACCENTS.red.light.menu);
 });
 
+test('type, spacing and shape tokens are in :root with the spec values', () => {
+  const root = rule(':root');
+  const want: Record<string, string> = {
+    '--text-page': '28px', '--text-section': '22px', '--text-box': '18px', '--text-sub': '16px', '--text-body': '16px',
+    '--text-small': '13px', '--text-tiny': '12px', '--text-figure': '28px',
+    '--space-1': '4px', '--space-2': '8px', '--space-3': '12px', '--space-4': '16px', '--space-5': '20px', '--space-6': '24px', '--space-7': '32px', '--space-8': '48px',
+    '--radius-box': '6px', '--radius-control': '4px', '--radius-round': '999px', '--border': '1px', '--edge': '4px',
+  };
+  for (const [k, v] of Object.entries(want)) assert.equal(root[k], v, k);
+  for (const c of ['t-page', 't-section', 't-box', 't-sub', 't-small', 't-tiny', 't-figure']) assert.match(css, new RegExp(String.raw`\.${c}\b`), c);
+  const compact = rule('[data-density="compact"]');
+  ['4px', '8px', '12px', '16px', '20px', '24px', '32px'].forEach((v, i) => assert.equal(compact[`--space-${i + 2}`], v, `compact --space-${i + 2}`));
+});
+
+test('danger reads 4.5:1 on its wash, the surface and the page, Light and Dark', () => {
+  assert.equal(THEME_TOKENS.light.danger.toLowerCase(), '#9b1c1c');
+  assert.equal(THEME_TOKENS.light.dangerWash.toLowerCase(), '#fbe4e4');
+  assert.equal(THEME_TOKENS.dark.danger.toLowerCase(), '#ff9b9b');
+  assert.equal(THEME_TOKENS.dark.dangerWash.toLowerCase(), '#3d1717');
+  for (const t of ['light', 'dark'] as const) {
+    const k = THEME_TOKENS[t];
+    for (const [name, bg] of [['wash', k.dangerWash], ['surface', k.surface], ['page', k.paper]]) {
+      assert.ok(contrastRatio(k.danger, bg) >= 4.5, `${t}: danger on the ${name}`);
+    }
+  }
+});
+
 test('no colour is hard-coded outside the token blocks, and the AI-proposed rules stay dashed', () => {
   const outside = css.replace(/(?:^|\n)(?::root|\[data-theme="dark"\](?:\[data-accent="\w+"\])?|\[data-accent="\w+"\])\s*\{[^}]*\}/g, '');
   const hard = outside.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/g);
@@ -238,6 +267,23 @@ test('no colour is hard-coded outside the token blocks, and the AI-proposed rule
   assert.match(css, /\.ai-proposed \{[^}]*border: 1px dashed var\(--ink\)/);
   assert.match(css, /\.ai-answer \{[^}]*border: 1px dashed var\(--ink\)/);
   assert.match(css, /\.ai-label\.approved \{[^}]*border-style: solid/);
+});
+
+test('chart rules never use the accent, and the plot height is a token', () => {
+  const chartRules = [...css.matchAll(/(?:^|\n)([^\n{}@]*\.chart[^\n{}]*)\{([^}]*)\}/g)];
+  assert.ok(chartRules.length > 10, 'found the chart rules');
+  // The accent and its washes are out; --accent-deep stays allowed, as the colour of every link (a legend word is one).
+  for (const [, selector, body] of chartRules) assert.doesNotMatch(body, /var\(--accent(?!-deep)/, `${selector.trim()} uses the accent`);
+  assert.equal(rule(':root')['--chart-height'], '14rem');
+});
+
+test('chart fills reach 3:1 against the chart surface, Light and Dark', () => {
+  const toks = { light: rule(':root'), dark: { ...rule(':root'), ...rule('[data-theme="dark"]') } };
+  // The meanings a series tone maps to (done is "ok"), and the two plain fills of a series with no tone.
+  const fills = ['--m-overdue', '--m-due-soon', '--m-blocked', '--m-ok', '--m-review', '--muted', '--control-border'];
+  for (const [theme, t] of Object.entries(toks)) {
+    for (const f of fills) assert.ok(contrastRatio(t[f], t['--surface']) >= 3, `${theme}: ${f} on the surface`);
+  }
 });
 
 test('saver: saves run in order, the last response wins, and a rollback never undoes a later success', async () => {
@@ -322,7 +368,8 @@ function schemes(): { where: string; theme: 'light' | 'dark'; colour: (cssValue:
         where: `${name} ${theme}`,
         theme,
         colour: (value: string) => {
-          const v = /var\((--[\w-]+)\)/.exec(value)?.[1];
+          // The first colour token in the value: an edge shorthand starts with its width token.
+          const v = [...value.matchAll(/var\((--[\w-]+)\)/g)].map((m) => m[1]).find((n) => vars[n]);
           assert.ok(v && vars[v], `a known colour token in "${value}"`);
           return vars[v];
         },
@@ -356,7 +403,7 @@ test('tab styles: text 4.5:1 and edges 3:1 in every scheme, Light and Dark', () 
 });
 
 test('tab styles: the count badge reads, and stands out from an open and a closed tab, in every scheme', () => {
-  assert.equal(rule('.tab-badge').border, '1px solid currentColor', 'the badge has its own edge');
+  assert.equal(rule('.count-badge').border, 'var(--border) solid var(--mc, var(--muted))', 'the badge has its own edge');
   for (const style of TAB_STYLES) {
     const closed = tabRule(style, '.tab');
     const open = { ...closed, ...tabRule(style, '.tab.open') };
@@ -376,14 +423,18 @@ test('tab styles: the count badge reads, and stands out from an open and a close
 
 test('tab styles: the open tab differs by weight and by size or edge, not colour alone', () => {
   for (const style of TAB_STYLES) {
-    assert.equal(tabRule(style, '.tab.open')['font-weight'], '700', `${style}: weight`);
-    assert.notEqual(rule('.tab')['font-weight'], '700', `${style}: a closed tab is not bold`);
-    assert.equal(tabRule(style, '.tab')['border-width'], style === 'boxes' ? '2px' : '2px 2px 0', `${style}: strong edge`);
+    assert.equal(tabRule(style, '.tab.open')['font-weight'], 'var(--weight-strong)', `${style}: weight`);
+    assert.equal(rule('.tab')['font-weight'], 'var(--weight-medium)', `${style}: a closed tab is lighter`);
+    assert.equal(tabRule(style, '.tab')['border-width'], style === 'boxes' ? 'var(--edge-thin)' : 'var(--edge-thin) var(--edge-thin) 0', `${style}: strong edge`);
   }
   assert.notEqual(tabRule('boxes', '.tab.open').padding, tabRule('boxes', '.tab').padding, 'boxes: larger');
   assert.notEqual(tabRule('grey', '.tab.open').padding, tabRule('grey', '.tab').padding, 'grey: taller');
-  assert.equal(tabRule('tinted', '.tab.open')['border-top-width'], '6px', 'tinted: a thick top edge');
-  assert.equal(tabRule('boxes', '.tab')['border-radius'], '8px');
+  assert.equal(tabRule('tinted', '.tab.open')['border-top-width'], 'calc(var(--edge) + var(--edge-thin))', 'tinted: a thick top edge');
+  assert.equal(tabRule('boxes', '.tab')['border-radius'], 'var(--radius-box)');
+  assert.equal(tabRule('boxes', '.tab.open')['text-decoration-line'], 'underline', 'boxes: the open tab is underlined, a mark beyond colour');
+  // The token names resolve to a real weight gap.
+  const weight = (t: string) => Number(css.match(new RegExp(`${t}:\\s*(\\d+);`))?.[1]);
+  assert.ok(weight('--weight-strong') > weight('--weight-medium'), 'the open tab is heavier than a closed one');
   assert.match(css, /@media \(forced-colors: active\) \{[^@]*\.tab\.open/, 'forced colours mark the open tab');
 });
 
@@ -534,4 +585,57 @@ test('the Follow the organisation hint gives the true reason for Red (C117)', ()
     // A colour Kainow refuses (it cannot carry white text, as the organisation form says).
     assert.equal(followHint({ theme }, '#ffee58'), "Red, as the organisation's colour cannot be used here.");
   }
+});
+
+const saturationOf = (hex: string): number => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  return d === 0 ? 0 : (d / (1 - Math.abs(2 * l - 1))) * 100;
+};
+
+test('in Dark the side menu is neutral for every scheme and both menu choices', () => {
+  assert.match(css, /\[data-theme="dark"\] \.side-menu\s*\{[^}]*background:\s*var\(--well\)/);
+  assert.doesNotMatch(css, /\[data-theme="dark"\]\[data-menu="dark"\] \.side-menu\s*\{[^}]*background:\s*var\(--menu\)/);
+  // the scheme-coloured dark menu is a Light-only rule
+  assert.match(css, /\[data-theme="light"\]\[data-menu="dark"\] \.side-menu\s*\{[^}]*background:\s*var\(--menu\)/);
+});
+
+test('the current menu item reaches 3:1 against the menu: every scheme in Dark, Light dark menu, and organisation #1b1f3b and #000000', () => {
+  // Light: the six schemes stay as they are (spec 5.3), so the 3:1 step applies to organisation colours only.
+  const lights: [string, SchemeTokens][] = [];
+  const darks: [string, SchemeTokens][] = FIXED.map((k) => [`${k} dark`, ACCENTS[k].dark]);
+  for (const hex of ['#1b1f3b', '#000000']) {
+    const r = deriveScheme(hex);
+    assert.ok(r.ok, hex);
+    if (!r.ok) return;
+    lights.push([`${hex} light`, r.scheme]);
+    darks.push([`${hex} dark`, darkOrganisation(r.scheme)]);
+  }
+  for (const [where, s] of lights) assert.ok(contrastRatio(s.menuActive, s.menu) >= 3, `${where}: menuActive ${s.menuActive} on menu ${s.menu}`);
+  const { well } = THEME_TOKENS.dark;
+  for (const [where, s] of darks) {
+    assert.ok(contrastRatio(s.accent, well) >= 3, `${where}: the current item's fill ${s.accent} on the well`);
+    assert.ok(contrastRatio(s.accentContrast, s.accent) >= 4.5, `${where}: item text ${s.accentContrast} on the fill ${s.accent}`);
+    assert.ok(contrastRatio(s.accentContrast, s.accent) >= 3, `${where}: the item's edge inside its fill`);
+  }
+});
+
+test('in Dark the current menu item is filled with the accent, with the accent text colour and focus ring', () => {
+  assert.match(css, /\[data-theme="dark"\] \.side-menu a\[aria-current='page'\]\s*\{[^}]*background:\s*var\(--accent\);[^}]*color:\s*var\(--accent-contrast\)/);
+  assert.match(css, /\[data-theme="dark"\] \.side-menu a\[aria-current='page'\]:focus-visible\s*\{[^}]*outline-color:\s*var\(--accent-contrast\)/);
+});
+
+test('a very dark organisation colour does not turn the Dark accent grey', () => {
+  const r = deriveScheme('#1b1f3b');
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  const d = darkOrganisation(r.scheme);
+  const { well, surface, paper } = THEME_TOKENS.dark;
+  assert.ok(contrastRatio(d.accent, well) >= 3, d.accent);
+  assert.ok(contrastRatio(d.accent, surface) >= 4.5, d.accent);
+  assert.ok(contrastRatio(d.accent, paper) >= 4.5, d.accent);
+  assert.ok(saturationOf(d.accent) >= 25, `saturation ${saturationOf(d.accent)} for ${d.accent}`);
 });

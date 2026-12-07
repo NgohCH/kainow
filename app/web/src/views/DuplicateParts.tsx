@@ -5,6 +5,10 @@ import { UNITS } from '../resources.ts';
 import { WEEKDAY_NAMES } from '../settings.ts';
 import { TEMPLATE_LIMITS } from '../ui/stages.ts';
 import { CarriedField, type PartProps, carriedProps } from './DuplicateFields.tsx';
+import { Button } from '../ui/Button.tsx';
+import { dayLabel } from '../dashboard.ts';
+import { Empty } from '../ui/Empty.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const swap = <T,>(list: T[], i: number, j: number): T[] => {
   const out = [...list];
@@ -35,10 +39,10 @@ export function DuplicateStages(props: PartProps) {
                 )}
               </CarriedField>
               <div className="dup-tools">
-                <button type="button" className="quiet" disabled={i === 0} aria-label={`Move ${name} up`} onClick={() => stages((l) => swap(l, i, i - 1))}>Move up</button>
-                <button type="button" className="quiet" disabled={i === state.stages.length - 1} aria-label={`Move ${name} down`} onClick={() => stages((l) => swap(l, i, i + 1))}>Move down</button>
-                <button type="button" className="quiet" aria-label={`Remove ${name}`} onClick={() => stages((l) => l.filter((x) => x.uid !== st.uid))}>Remove stage</button>
-                <button type="button" className="quiet" aria-label={`Add a substage to ${name}`} disabled={st.substages.length >= TEMPLATE_LIMITS.substagesPerStage} onClick={() => stage(st.uid, (x) => ({ ...x, substages: [...x.substages, { uid: newUid(), name: '' }] }))}>Add a substage</button>
+                <Button variant="quiet" type="button" disabled={i === 0} aria-label={`Move ${name} up`} onClick={() => stages((l) => swap(l, i, i - 1))}>Move up</Button>
+                <Button variant="quiet" type="button" disabled={i === state.stages.length - 1} aria-label={`Move ${name} down`} onClick={() => stages((l) => swap(l, i, i + 1))}>Move down</Button>
+                <Button variant="danger" type="button" aria-label={`Remove ${name}`} onClick={() => stages((l) => l.filter((x) => x.uid !== st.uid))}>Remove stage</Button>
+                <Button variant="quiet" type="button" aria-label={`Add a substage to ${name}`} disabled={st.substages.length >= TEMPLATE_LIMITS.substagesPerStage} onClick={() => stage(st.uid, (x) => ({ ...x, substages: [...x.substages, { uid: newUid(), name: '' }] }))}>Add a substage</Button>
               </div>
               {st.substages.length > 0 && (
                 <ol className="substage-editor">
@@ -52,7 +56,7 @@ export function DuplicateStages(props: PartProps) {
                               Substage {n + 1} of {name}
                               <span className="dup-inline">
                                 <input id={fieldOf(subKey)} maxLength={TEMPLATE_LIMITS.nameChars} value={sub.name} aria-describedby={note} onChange={(e) => stage(st.uid, (x) => ({ ...x, substages: x.substages.map((y) => (y.uid === sub.uid ? { ...y, name: e.target.value } : y)) }))} />
-                                <button type="button" className="quiet" aria-label={`Remove substage ${sub.name || n + 1}`} onClick={() => stage(st.uid, (x) => ({ ...x, substages: x.substages.filter((y) => y.uid !== sub.uid) }))}>Remove</button>
+                                <Button variant="danger" type="button" aria-label={`Remove substage ${sub.name || n + 1}`} onClick={() => stage(st.uid, (x) => ({ ...x, substages: x.substages.filter((y) => y.uid !== sub.uid) }))}>Remove</Button>
                               </span>
                             </label>
                           )}
@@ -66,7 +70,7 @@ export function DuplicateStages(props: PartProps) {
           );
         })}
       </ol>
-      <button type="button" disabled={state.stages.length >= TEMPLATE_LIMITS.stages} onClick={() => stages((l) => [...l, { uid: newUid(), name: '', substages: [] }])}>Add a stage</button>
+      <Button type="button" disabled={state.stages.length >= TEMPLATE_LIMITS.stages} onClick={() => stages((l) => [...l, { uid: newUid(), name: '', substages: [] }])}>Add a stage</Button>
     </>
   );
 }
@@ -83,7 +87,7 @@ export function DuplicateHolidays(props: PartProps) {
   return (
     <>
       <p className="meta">A holiday is not a working day. Dates are as in the original: change them for the new project.</p>
-      {state.holidays.length === 0 && <p className="meta">No project holidays.</p>}
+      {state.holidays.length === 0 && <Empty>No project holidays.</Empty>}
       <ul className="plain">
         {state.holidays.map((h) => {
           const key = `holiday:${h.uid}`;
@@ -92,15 +96,12 @@ export function DuplicateHolidays(props: PartProps) {
               <CarriedField {...carriedProps(key, props)} text={h.name} keyless={!h.id}>
                 {(note) => (
                   <div className="dup-holiday">
-                    <label>
-                      Date
-                      <input id={`dup-holiday-date:${h.uid}`} type="date" value={h.date} onChange={(e) => edit(h.uid, { date: e.target.value })} />
-                    </label>
+                    <DateField label="Date" id={`dup-holiday-date:${h.uid}`} value={h.date} onChange={(e) => edit(h.uid, { date: e.target.value })} />
                     <label>
                       Name
                       <input id={fieldOf(key)} maxLength={200} value={h.name} aria-describedby={note} onChange={(e) => edit(h.uid, { name: e.target.value })} />
                     </label>
-                    <button type="button" className="quiet" aria-label={`Remove the holiday ${h.name || h.date}`} onClick={() => set((l) => l.filter((x) => x.uid !== h.uid))}>Remove</button>
+                    <Button variant="danger" type="button" aria-label={`Remove the holiday ${h.name || (h.date ? dayLabel(h.date) : '')}`} onClick={() => set((l) => l.filter((x) => x.uid !== h.uid))}>Remove</Button>
                   </div>
                 )}
               </CarriedField>
@@ -108,7 +109,7 @@ export function DuplicateHolidays(props: PartProps) {
           );
         })}
       </ul>
-      <button type="button" onClick={() => set((l) => [...l, { uid: newUid(), date: '', name: '' }])}>Add a holiday</button>
+      <Button type="button" onClick={() => set((l) => [...l, { uid: newUid(), date: '', name: '' }])}>Add a holiday</Button>
     </>
   );
 }
@@ -281,8 +282,8 @@ export function DuplicateRisks(props: PartProps) {
     <>
       <p className="meta">Tick the risks to carry over. Each becomes a proposal with its wording only; severity and the person responsible are given when it is authorised.</p>
       <div className="dup-tools">
-        <button type="button" onClick={() => all(true)}>Select all</button>
-        <button type="button" onClick={() => all(false)}>Select none</button>
+        <Button type="button" onClick={() => all(true)}>Select all</Button>
+        <Button type="button" onClick={() => all(false)}>Select none</Button>
         <span role="status">{offer.risks.filter((r) => state.risks[r.id].on).length} of {offer.risks.length} risks chosen</span>
       </div>
       <ul className="plain">
@@ -324,8 +325,8 @@ export function DuplicateResources(props: PartProps) {
     <>
       <p className="meta">Each ticked line is copied as Needed, with its quantity only. Dates, people, notes and money are not copied.</p>
       <div className="dup-tools">
-        <button type="button" onClick={() => all(true)}>Select all</button>
-        <button type="button" onClick={() => all(false)}>Select none</button>
+        <Button type="button" onClick={() => all(true)}>Select all</Button>
+        <Button type="button" onClick={() => all(false)}>Select none</Button>
         <span role="status">{offer.resources.filter((r) => state.resources[r.id].on).length} of {offer.resources.length} lines chosen</span>
       </div>
       <ul className="plain">

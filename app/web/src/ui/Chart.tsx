@@ -4,6 +4,7 @@ import type { ChartValue, Tone } from './homeValues.ts';
 import { toneMeaning } from './homeValues.ts';
 import { MEANINGS } from './meanings.ts';
 import { meaningVar } from './StatusLabel.tsx';
+import { Button } from './Button.tsx';
 
 /** The colour class of each series: its meaning's colour, or one of two plain fills for series with no tone. */
 function fills(series: { tone: Tone }[]): string[] {
@@ -39,7 +40,7 @@ function Plot({ value }: { value: ChartValue }) {
   const g = useMemo(() => barGeometry(value, width), [value, width]);
   const cls = fills(value.series);
   return (
-    <div ref={ref} className="chart-plot" style={{ height: g.height }}>
+    <div ref={ref} className="chart-plot">
       <svg role="img" aria-label={`${value.title}, ${value.period}. ${chartText(value)}`} width={g.width} height={g.height} viewBox={`0 0 ${g.width} ${g.height}`} className="chart-svg">
         {g.baseline !== undefined && <line className="chart-axis" x1={0} x2={g.width} y1={g.baseline} y2={g.baseline} />}
         {g.marks.filter((m) => m.w > 0 && m.h > 0).map((m) => (
@@ -133,9 +134,9 @@ export function Chart({ value, headingLevel = 3 }: { value: ChartValue; headingL
           <span className="chart-period">{value.period}</span>
         </span>
         {!empty && (
-          <button type="button" className="quiet chart-toggle" aria-pressed={table} onClick={() => setTable((t) => !t)}>
+          <Button variant="quiet" className="chart-toggle" aria-pressed={table} onClick={() => setTable((t) => !t)}>
             Show as a table
-          </button>
+          </Button>
         )}
       </figcaption>
       {empty ? (

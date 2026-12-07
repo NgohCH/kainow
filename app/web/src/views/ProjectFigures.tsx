@@ -15,8 +15,13 @@ import {
 import { formatWhen, plural } from '../format.ts';
 import { dashboardFinanceLines, resourceCountsLine } from '../resourceScreens.ts';
 import { Box } from '../ui/Box.tsx';
+import { BoxGrid } from '../ui/BoxGrid.tsx';
+import { Chart } from '../ui/Chart.tsx';
+import type { ChartValue } from '../ui/homeValues.ts';
 import { Bars } from './Bars.tsx';
 import { PersonList } from '../ui/PersonName.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { StatusLabel } from '../ui/StatusLabel.tsx';
 
 const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
 const SEVERITY_LABEL: Record<string, string> = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' };
@@ -48,11 +53,54 @@ export function useProjectDashboard(projectId: string, enabled: boolean): Dashbo
   return state;
 }
 
-/** The figures on the Overview tab (spec 5.1, 7.5), in boxes: only what `GET /projects/:id/dashboard` sends. */
+/** Risks by severity as a chart (open and mitigating ones), with no risk at all as its empty line. */
+export function riskChart(bySeverity: Record<(typeof SEVERITIES)[number], number>): ChartValue {
+  const total = SEVERITIES.reduce((n, s) => n + bySeverity[s], 0);
+  return {
+    kind: 'chart',
+    shape: 'bars',
+    title: 'Open and mitigating risks by severity',
+    period: '',
+    series: [{ key: 'open', label: 'Open or mitigating', tone: 'none' }],
+    rows: SEVERITIES.map((s) => ({ label: SEVERITY_LABEL[s], cells: [{ value: bySeverity[s], link: null }] })),
+    more: 0,
+    unit: 'count',
+    empty: total === 0 ? 'No risks.' : undefined,
+  };
+}
+
+/**
+ * "Risks and decisions" on the Overview (spec 7.2): risks by severity as a small bar chart, then decisions in force and
+ * open questions in one line, overdue risk reviews and the significant risks. Nothing until the figures are read.
+ */
+export function RisksAndDecisions({ state }: { state: DashboardState }) {
+  const d = state.d;
+  if (!d) return null;
+  const m = d.measures;
+  return (
+    <Box title="Risks and decisions">
+      <Chart value={riskChart(m.risks.bySeverity)} />
+      <p>{plural(d.decisions.active, 'decision')} in force · {plural(m.questions.open, 'question')} open</p>
+      <p className="meta">{plural(m.risks.overdueReviews, 'review')} overdue</p>
+      {d.risks.significant.length > 0 && (
+        <ul className="plain">
+          {d.risks.significant.map((r) => (
+            <li key={r.id}>
+              <strong>{SEVERITY_LABEL[r.severity] ?? r.severity}</strong> {r.description}
+              {r.reviewOn && <span className="meta"> (review {dayLabel(r.reviewOn)})</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Box>
+  );
+}
+
+/** The other figures on the Overview tab (spec 5.1, 7.2), in a grid of boxes: only what `GET /projects/:id/dashboard` sends. */
 export function ProjectFigures({ projectId, canReadWork, state }: { projectId: string; canReadWork: boolean; state: DashboardState }) {
   const { d, error, hidden } = state;
   if (hidden) return null;
-  if (error) return <p role="alert" className="error">{error}</p>;
+  if (error) return <Notice tone="error">{error}</Notice>;
   if (!d) return <p className="loading">Loading figures</p>;
   const m = d.measures;
   const c = m.completion;
@@ -67,7 +115,7 @@ export function ProjectFigures({ projectId, canReadWork, state }: { projectId: s
   return (
     <section aria-labelledby="figures-heading" className="overview-figures">
       <h2 id="figures-heading">Figures</h2>
-      <div className="overview-boxes">
+      <BoxGrid>
         <Box title="Task progress" headingLevel={3}>
           <Bars
             caption="Task progress"
@@ -103,9 +151,9 @@ export function ProjectFigures({ projectId, canReadWork, state }: { projectId: s
           </dl>
           {(m.flags.missingRole || m.flags.noIndependentEscalation || m.flags.deadlineReview) && (
             <ul className="plain">
-              {m.flags.missingRole && <li className="warn">A required role is vacant</li>}
-              {m.flags.noIndependentEscalation && <li className="warn">No independent escalation recipient</li>}
-              {m.flags.deadlineReview && <li className="warn">Deadline review required</li>}
+              {m.flags.missingRole && <li><StatusLabel meaning="attention" word="A required role is vacant" /></li>}
+              {m.flags.noIndependentEscalation && <li><StatusLabel meaning="attention" word="No independent escalation recipient" /></li>}
+              {m.flags.deadlineReview && <li><StatusLabel meaning="attention" word="Deadline review required" /></li>}
             </ul>
           )}
         </Box>
@@ -132,42 +180,11 @@ export function ProjectFigures({ projectId, canReadWork, state }: { projectId: s
           )}
         </Box>
 
-        <Box title="Risks" headingLevel={3}>
-          <table className="table">
-            <caption className="visually-hidden">Open and mitigating risks by severity</caption>
-            <thead>
-              <tr>
-                <th scope="col">Severity</th>
-                <th scope="col">Open or mitigating</th>
-              </tr>
-            </thead>
-            <tbody>
-              {SEVERITIES.map((s) => (
-                <tr key={s}>
-                  <th scope="row">{SEVERITY_LABEL[s]}</th>
-                  <td>{m.risks.bySeverity[s]}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="meta">{plural(m.risks.overdueReviews, 'review')} overdue</p>
-          {d.risks.significant.length > 0 && (
-            <ul className="plain">
-              {d.risks.significant.map((r) => (
-                <li key={r.id}>
-                  <strong>{SEVERITY_LABEL[r.severity] ?? r.severity}</strong> {r.description}
-                  {r.reviewOn && <span className="meta"> (review {dayLabel(r.reviewOn)})</span>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Box>
-
         <Box title="Resources" headingLevel={3}>
           <p>
             <a href={`#/projects/${projectId}/resources`}>{resourceCountsLine(d.resources.byStatus)}</a>
           </p>
-          {d.resources.neededByPassed > 0 && <p className="warn">Resources past needed-by date: {d.resources.neededByPassed}</p>}
+          {d.resources.neededByPassed > 0 && <Notice tone="warning" live={false}>Resources past needed-by date: {d.resources.neededByPassed}</Notice>}
           {d.resources.overlapping > 0 && <p className="meta">{plural(d.resources.overlapping, 'line')} also recorded by other projects in the same period. Usage records, not bookings.</p>}
         </Box>
 
@@ -177,7 +194,7 @@ export function ProjectFigures({ projectId, canReadWork, state }: { projectId: s
           ))}
           {'figures' in d.finance && <p className="meta"><a href={`#/projects/${projectId}/resources`}>Open Finance on the Resources tab</a></p>}
         </Box>
-      </div>
+      </BoxGrid>
 
       <details className="about-figures">
         <summary>About these figures</summary>

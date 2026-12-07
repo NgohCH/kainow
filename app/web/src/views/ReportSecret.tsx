@@ -1,6 +1,9 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { ApiError, type Project, api } from '../api.ts';
 import { type ItemKind, reportBody, reportProblems, reportSecret } from '../quarantine.ts';
+import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -25,6 +28,10 @@ export function ReportSecret({
   id,
   label,
   onReported,
+  quiet = false,
+  open: openProp,
+  onOpenChange,
+  hideButton = false,
 }: {
   projectId: string;
   kind: ItemKind;
@@ -32,9 +39,18 @@ export function ReportSecret({
   /** What the button is about, for screen readers: `task “Order the pipes”`. */
   label: string;
   onReported?: () => void;
+  /** Shown as the quiet button (underlined words) instead of a link-styled one. */
+  quiet?: boolean;
+  /** Controlled use: the owner says whether the form is open (and opens it from its own button, with `hideButton`), so the form outlasts the place the button sat in. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideButton?: boolean;
 }) {
   const uid = useId();
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const controlled = openProp !== undefined;
+  const open = controlled ? openProp : ownOpen;
+  const setOpen = (next: boolean) => (controlled ? onOpenChange?.(next) : setOwnOpen(next));
   const [marked, setMarked] = useState('');
   const [reason, setReason] = useState('');
   const [problems, setProblems] = useState<{ marked: string | null; reason: string | null }>({ marked: null, reason: null });
@@ -48,6 +64,11 @@ export function ReportSecret({
   const reasonBox = useRef<HTMLTextAreaElement>(null);
   const wasOpen = useRef(false);
 
+  // Opened by its owner (controlled): start the form as show() would, before focus moves into it.
+  useEffect(() => {
+    if (controlled && open && !wasOpen.current) begin();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   useEffect(() => {
     if (open) markedBox.current?.focus();
     else if (wasOpen.current) button.current?.focus();
@@ -56,10 +77,13 @@ export function ReportSecret({
 
   function show() {
     if (open) return close();
+    if (!controlled) begin();
+    setOpen(true);
+  }
+  function begin() {
     // Picked up before focus moves: pressing a button does not change the page selection.
     setMarked(selectedPageText());
     setReported(false);
-    setOpen(true);
     // The project's current people, for naming who holds the credential (optional).
     api.get<{ project: Project }>(`/projects/${projectId}`).then(
       (r) =>
@@ -102,20 +126,19 @@ export function ReportSecret({
 
   return (
     <>
-      <button type="button" ref={button} className="link-button" aria-expanded={open} aria-label={`Report a suspected secret in ${label}`} onClick={show}>
-        Report a suspected secret
-      </button>
+      {!hideButton && (
+        <Button ref={button} variant="quiet" size={quiet ? undefined : 'small'} aria-expanded={open} aria-label={`Report a suspected secret in ${label}`} onClick={show}>
+          Report a suspected secret
+        </Button>
+      )}
       {reported && (
         <p role="status" className="meta">
           Reported. The item is held while the text is removed from every copy. The Administrators have been told, and so have the item's author and any named holder. If the text is found in other places, the Project Manager and Deputies are told too.
         </p>
       )}
       {open && (
-        <form
-          className="panel stack delete-dialog"
-          role="dialog"
-          aria-modal="false"
-          aria-labelledby={`${uid}-title`}
+        <Box className="delete-dialog" role="dialog" aria-modal="false" labelledBy={`${uid}-title`}><form
+          className="stack"
           noValidate
           onSubmit={submit}
           onKeyDown={(e) => {
@@ -142,7 +165,7 @@ export function ReportSecret({
             aria-describedby={problems.marked ? `${uid}-marked-problem` : undefined}
             onChange={(e) => setMarked(e.target.value)}
           />
-          {problems.marked && <p id={`${uid}-marked-problem`} role="alert" className="error">{problems.marked}</p>}
+          {problems.marked && <p id={`${uid}-marked-problem`} role="alert" className="field-error">{problems.marked}</p>}
           <label htmlFor={`${uid}-reason`}>Why you think it is a secret (1 to 1,000 characters; do not type the secret here)</label>
           <textarea
             id={`${uid}-reason`}
@@ -153,7 +176,7 @@ export function ReportSecret({
             aria-describedby={problems.reason ? `${uid}-reason-problem` : undefined}
             onChange={(e) => setReason(e.target.value)}
           />
-          {problems.reason && <p id={`${uid}-reason-problem`} role="alert" className="error">{problems.reason}</p>}
+          {problems.reason && <p id={`${uid}-reason-problem`} role="alert" className="field-error">{problems.reason}</p>}
           <label htmlFor={`${uid}-holder`}>Who holds this credential? (optional)</label>
           <select id={`${uid}-holder`} value={holder} onChange={(e) => setHolder(e.target.value)} aria-describedby={`${uid}-holder-help`}>
             <option value="">Not named</option>
@@ -162,12 +185,12 @@ export function ReportSecret({
             ))}
           </select>
           <p id={`${uid}-holder-help`} className="meta">The person named is told at once, so they can revoke or rotate it.</p>
-          {error && <p role="alert" className="error">{error}</p>}
+          {error && <Notice tone="error">{error}</Notice>}
           <div className="decision">
-            <button className="primary" disabled={busy} aria-disabled={busy}>Report and hold</button>
-            <button type="button" onClick={close}>Cancel</button>
+            <Button type="submit" variant="main" disabled={busy} aria-disabled={busy}>Report and hold</Button>
+            <Button type="button" onClick={close}>Cancel</Button>
           </div>
-        </form>
+        </form></Box>
       )}
     </>
   );
@@ -178,7 +201,7 @@ export function ReportSecret({
  * check" on a place masked at once, "Credential removed — under review" on a cleaned record. Nothing when none.
  */
 export function QuarantineNote({ text }: { text?: string | null }) {
-  return text ? <p className="warn" role="note">{text}</p> : null;
+  return text ? <Notice tone="warning" live={false}>{text}</Notice> : null;
 }
 
 /** A record's quarantine line (`Credential removed — under review`, when it has one) and its Report a suspected secret button. */
@@ -199,7 +222,7 @@ export function QuarantineBar({
 }) {
   return (
     <>
-      {quarantineLabel && <p className="warn" role="note">{quarantineLabel}</p>}
+      {quarantineLabel && <Notice tone="warning" live={false}>{quarantineLabel}</Notice>}
       <div className="decision">
         <ReportSecret projectId={projectId} kind={kind} id={id} label={label} onReported={onReported} />
       </div>

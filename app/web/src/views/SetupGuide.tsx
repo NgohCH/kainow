@@ -4,6 +4,8 @@ import { dayText, installText } from '../golive.ts';
 import { firstBackupDueText } from '../operations.ts';
 import { STAGES, confirmedText, lineState, progressText, withFrom, type GuideLine, type GuideView } from '../setupGuide.ts';
 import { Box } from '../ui/Box.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
@@ -61,9 +63,9 @@ function Line({ l, busy, onAction }: { l: GuideLine; busy: boolean; onAction: On
         {l.kind === 'guide_confirm' && !asking && (
           <div className="golive-actions">
             {l.done ? (
-              <button type="button" disabled={busy} onClick={() => void onAction(l.key, 'withdraw', '')} aria-label={`Withdraw: ${l.text}`}>Withdraw</button>
+              <Button disabled={busy} onClick={() => void onAction(l.key, 'withdraw', '')} aria-label={`Withdraw: ${l.text}`}>Withdraw</Button>
             ) : (
-              <button type="button" disabled={busy} onClick={() => setAsking(true)} aria-label={`Confirm: ${l.text}`}>Confirm</button>
+              <Button disabled={busy} onClick={() => setAsking(true)} aria-label={`Confirm: ${l.text}`}>Confirm</Button>
             )}
           </div>
         )}
@@ -74,10 +76,10 @@ function Line({ l, busy, onAction }: { l: GuideLine; busy: boolean; onAction: On
               <input ref={field} type="text" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} autoFocus
                 aria-invalid={formError ? true : undefined} aria-describedby={formError ? errorId : undefined} />
             </label>
-            {formError && <p id={errorId} role="alert" className="error">{formError}</p>}
+            {formError && <Notice tone="error" id={errorId} role="alert">{formError}</Notice>}
             <div className="golive-actions">
-              <button className="primary" disabled={busy}>Confirm</button>
-              <button type="button" className="quiet" onClick={() => { setAsking(false); setNote(''); setFormError(null); item.current?.focus(); }}>Cancel</button>
+              <Button type="submit" variant="main" disabled={busy}>Confirm</Button>
+              <Button variant="quiet" onClick={() => { setAsking(false); setNote(''); setFormError(null); item.current?.focus(); }}>Cancel</Button>
             </div>
           </form>
         )}
@@ -135,11 +137,11 @@ export function SetupGuide() {
       />
       <p className="visually-hidden" role="status" aria-live="polite">{announce}</p>
       {error && (
-        <p role="alert" className="error">
-          {error} <button type="button" onClick={load}>Retry</button>
-        </p>
+        <Notice tone="error" role="alert">
+          {error} <Button onClick={load}>Retry</Button>
+        </Notice>
       )}
-      {actionError && <p role="alert" className="error">{actionError}</p>}
+      {actionError && <Notice tone="error" role="alert">{actionError}</Notice>}
       {!data && !error && <p className="loading" role="status">Loading</p>}
       {data && data.closedAt && (
         <Box title="Kainow is live" meaning="closed">

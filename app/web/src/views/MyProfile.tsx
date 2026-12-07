@@ -10,6 +10,8 @@ import { PageHeader } from '../ui/PageHeader.tsx';
 import { SettingsPage } from '../ui/SettingsPage.tsx';
 import { AppearanceChoice, useSaveStatus } from './Customise.tsx';
 import { DepartmentForm } from './DepartmentForm.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 /** Roles come without an id of their own, and the same role can be held twice: each row carries its place in the list. */
 type Row<T> = T & { key: number };
@@ -52,7 +54,7 @@ export function MyProfile({ prefs, ready, failed, onPrefs, orgColour, outside = 
   return (
     <main className="page my-profile">
       <PageHeader title="My profile" intro="Who you are in Kainow, the projects you take part in, and how Kainow looks for you." />
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {!profile && !error && <p role="status" className="loading">Loading…</p>}
       {profile && (
         <SettingsPage
@@ -93,17 +95,17 @@ export function MyProfile({ prefs, ready, failed, onPrefs, orgColour, outside = 
         <h2 id="my-appearance">Appearance</h2>
         <Box>
           <p className="hint">These choices change only how Kainow looks for you. They are saved as you make them.</p>
-          {failed && !ready && <p role="alert" className="error">Your saved preferences have not loaded, so they cannot be changed now. Reload the page to try again.</p>}
+          {failed && !ready && <Notice tone="error">Your saved preferences have not loaded, so they cannot be changed now. Reload the page to try again.</Notice>}
           <fieldset className="plain-fieldset" disabled={!ready}>
             <div className="stack">
               <AppearanceChoice prefs={prefs} orgColour={orgColour} save={save} name="my-profile" />
               <div className="actions">
                 {/* Puts back the Home page's starting arrangement too (11a.5 spec section 8). */}
-                <button type="button" onClick={() => save(resetPrefs(prefs, ['appearance', 'home']))}>{resetLabel(['appearance', 'home'])}</button>
+                <Button type="button" onClick={() => save(resetPrefs(prefs, ['appearance', 'home']))}>{resetLabel(['appearance', 'home'])}</Button>
               </div>
             </div>
           </fieldset>
-          <p role={saveFailed ? 'alert' : 'status'} className={saveFailed ? 'error' : 'meta'}>{status}</p>
+          {saveFailed ? <Notice tone="error">{status}</Notice> : <p role="status" className="meta">{status}</p>}
         </Box>
       </section>
     </main>

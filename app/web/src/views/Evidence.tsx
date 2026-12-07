@@ -3,6 +3,9 @@ import { ApiError, api, type VersionSummary } from '../api.ts';
 import { listDiscussion } from '../discussion.ts';
 import { formatWhen } from '../format.ts';
 import type { OutputSummary } from '../outputs.ts';
+import { Empty } from '../ui/Empty.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 /** One evidence line as the task page reads it: what it opens, or nothing when the reader may not open its source. */
 export interface EvidenceLine { id: string; label: string | null; readable: boolean; href: string | null }
@@ -46,7 +49,7 @@ export function TaskEvidence({ projectId, taskId, lines, mayAdd, onChanged }: {
   return (
     <div className="stack">
       {lines.length === 0 ? (
-        <p className="meta">No evidence yet.</p>
+        <Empty>No evidence yet.</Empty>
       ) : (
         <ul className="plain task-evidence">
           {lines.map((l) => (
@@ -55,19 +58,19 @@ export function TaskEvidence({ projectId, taskId, lines, mayAdd, onChanged }: {
               {mayAdd && removing !== l.id && (
                 <>
                   {' '}
-                  <button type="button" className="link-button" onClick={() => setRemoving(l.id)}>
+                  <Button type="button" variant="danger" size="small" onClick={() => setRemoving(l.id)}>
                     Remove<span className="visually-hidden"> {l.label ?? 'this evidence line'}</span>
-                  </button>
+                  </Button>
                 </>
               )}
               {removing === l.id && (
                 <div className="inline-form">
                   <p className="meta">Remove this line from the task? The file stays in the project; the task&apos;s history records the removal.</p>
                   <div className="decision">
-                    <button type="button" className="reject" disabled={busy} onClick={() => void send(() => api.post(`/records/tasks/${taskId}/evidence/${l.id}/remove`, {}), 'The evidence line was removed.')}>
+                    <Button type="button" variant="danger" disabled={busy} onClick={() => void send(() => api.post(`/records/tasks/${taskId}/evidence/${l.id}/remove`, {}), 'The evidence line was removed.')}>
                       Remove line
-                    </button>
-                    <button type="button" onClick={() => setRemoving(null)}>Cancel</button>
+                    </Button>
+                    <Button type="button" onClick={() => setRemoving(null)}>Cancel</Button>
                   </div>
                 </div>
               )}
@@ -77,15 +80,15 @@ export function TaskEvidence({ projectId, taskId, lines, mayAdd, onChanged }: {
       )}
       {mayAdd && mode === null && (
         <div className="decision">
-          <button type="button" onClick={() => setMode('upload')}>Add evidence</button>
-          <button type="button" className="link-button" onClick={() => setMode('source')}>Link a note or document</button>
-          <button type="button" className="link-button" onClick={() => setMode('output')}>Link an approved output</button>
+          <Button type="button" onClick={() => setMode('upload')}>Add evidence</Button>
+          <Button type="button" variant="link" onClick={() => setMode('source')}>Link a note or document</Button>
+          <Button type="button" variant="link" onClick={() => setMode('output')}>Link an approved output</Button>
         </div>
       )}
       {mode === 'upload' && <UploadEvidence taskId={taskId} busy={busy} send={send} onCancel={() => setMode(null)} />}
       {mode === 'source' && <LinkSource projectId={projectId} taskId={taskId} busy={busy} send={send} onCancel={() => setMode(null)} />}
       {mode === 'output' && <LinkOutput projectId={projectId} taskId={taskId} busy={busy} send={send} onCancel={() => setMode(null)} />}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
     </div>
   );
 }
@@ -116,8 +119,8 @@ function UploadEvidence({ taskId, busy, send, onCancel }: { taskId: string; busy
         <input maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
       </label>
       <div className="decision">
-        <button className="primary" disabled={busy || !file}>Upload and add</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <Button type="submit" variant="main" disabled={busy || !file}>Upload and add</Button>
+        <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );
@@ -171,10 +174,10 @@ function LinkSource({ projectId, taskId, busy, send, onCancel }: { projectId: st
           </select>
         </label>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="decision">
-        <button className="primary" disabled={busy || !versionId}>Link as evidence</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <Button type="submit" variant="main" disabled={busy || !versionId}>Link as evidence</Button>
+        <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );
@@ -205,10 +208,10 @@ function LinkOutput({ projectId, taskId, busy, send, onCancel }: { projectId: st
           </select>
         </label>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="decision">
-        <button className="primary" disabled={busy || !outputId}>Link as evidence</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <Button type="submit" variant="main" disabled={busy || !outputId}>Link as evidence</Button>
+        <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );

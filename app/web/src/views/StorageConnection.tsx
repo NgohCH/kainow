@@ -6,6 +6,9 @@ import {
 } from '../storage.ts';
 import { ReasonAction, type SettingsView, errText } from './storageUi.tsx';
 import { byDisplayName } from '../person.ts';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Empty } from '../ui/Empty.tsx';
 
 function PermissionsPanel({ lookup }: { lookup: boolean }) {
   return (
@@ -93,10 +96,10 @@ export function ConnectionForm({ view, reload, setNotice, close }: { view: Setti
           Reason for the change
           <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
         </label>
-        {error && <p role="alert" className="error">{error}</p>}
+        {error && <Notice tone="error">{error}</Notice>}
         <div className="actions">
-          <button className="primary" disabled={busy || unchanged}>Save connection</button>
-          <button type="button" className="quiet" onClick={close}>Cancel</button>
+          <Button variant="main" type="submit" disabled={busy || unchanged}>Save connection</Button>
+          <Button variant="quiet" type="button" onClick={close}>Cancel</Button>
         </div>
       </form>
     </div>
@@ -138,7 +141,7 @@ export function SecretForm({ view, reload, setNotice, close }: { view: SettingsV
 
   return (
     <form className="stack" onSubmit={saveSecret} aria-label="Client secret">
-      {!view.protectedKeyLoaded && <p className="warn">Storage credentials cannot be saved until the protected key is installed. See INSTALL.md.</p>}
+      {!view.protectedKeyLoaded && <Notice tone="warning" live={false}>Storage credentials cannot be saved until the protected key is installed. See INSTALL.md.</Notice>}
       <label>
         {view.secret === 'none' ? 'Client secret' : 'Replace the client secret'}
         <input type="password" autoComplete="new-password" spellCheck={false} maxLength={300} value={secret} onChange={(e) => setSecret(e.target.value)} aria-describedby="secret-hint" />
@@ -148,10 +151,10 @@ export function SecretForm({ view, reload, setNotice, close }: { view: SettingsV
         Reason for the change
         <textarea required rows={2} maxLength={1000} value={secretReason} onChange={(e) => setSecretReason(e.target.value)} />
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="actions">
-        <button className="primary" disabled={busy || secret === '' || !view.protectedKeyLoaded}>Save client secret</button>
-        <button type="button" className="quiet" onClick={close}>Cancel</button>
+        <Button variant="main" type="submit" disabled={busy || secret === '' || !view.protectedKeyLoaded}>Save client secret</Button>
+        <Button variant="quiet" type="button" onClick={close}>Cancel</Button>
       </div>
     </form>
   );
@@ -176,7 +179,7 @@ export function CheckConnection({ reload, setNotice, setError }: { reload: () =>
   }
   return (
     <div className="inline-form">
-      <button type="button" onClick={check} disabled={checking}>{checking ? 'Checking' : 'Check connection'}</button>
+      <Button type="button" onClick={check} disabled={checking}>{checking ? 'Checking' : 'Check connection'}</Button>
       <span className="hint">Asks Microsoft for a token. No files are touched.</span>
     </div>
   );
@@ -244,10 +247,10 @@ export function FormatsForm({ view, reload, setNotice, close }: { view: Settings
         Reason for the change
         <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="actions">
-        <button className="primary" disabled={busy || unchanged}>Save formats</button>
-        <button type="button" className="quiet" onClick={close}>Cancel</button>
+        <Button variant="main" type="submit" disabled={busy || unchanged}>Save formats</Button>
+        <Button variant="quiet" type="button" onClick={close}>Cancel</Button>
       </div>
     </form>
   );
@@ -322,10 +325,10 @@ export function AdminsCurrent({ a, reload, setNotice }: { a: StorageAdmins; relo
   return (
     <div className="stack">
       <p className="meta">A storage Administrator can open the source area directly in the provider (write access). Being an Enterprise Administrator gives no such access. You cannot designate yourself.</p>
-      {a.error && <p role="alert" className="error">{a.error}</p>}
-      {a.warning && <p className="warn" role="status">{a.warning}</p>}
+      {a.error && <Notice tone="error">{a.error}</Notice>}
+      {a.warning && <Notice tone="warning">{a.warning}</Notice>}
       {a.admins === null && !a.error && <p className="loading">Loading</p>}
-      {a.admins && a.admins.length === 0 && <p className="meta">No storage Administrators are designated.</p>}
+      {a.admins && a.admins.length === 0 && <Empty>No storage Administrators are designated.</Empty>}
       {a.admins && a.admins.length > 0 && (
         <ul className="plain">
           {a.admins.map((row) => (
@@ -336,6 +339,7 @@ export function AdminsCurrent({ a, reload, setNotice }: { a: StorageAdmins; relo
               </span>
               <ReasonAction
                 label={`End designation for ${row.displayName}`}
+                danger
                 prompt="Reason for ending it"
                 onSend={async (r) => {
                   await api.post(`/admin/storage/admins/${row.id}/end`, { reason: r });
@@ -393,10 +397,10 @@ export function AdminsForm({ a, reload, setNotice, close }: { a: StorageAdmins; 
         Reason
         <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="actions">
-        <button className="primary" disabled={busy}>Designate</button>
-        <button type="button" className="quiet" onClick={close}>Cancel</button>
+        <Button variant="main" type="submit" disabled={busy}>Designate</Button>
+        <Button variant="quiet" type="button" onClick={close}>Cancel</Button>
       </div>
     </form>
   );

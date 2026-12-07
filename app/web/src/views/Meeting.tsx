@@ -8,6 +8,10 @@ import { Box } from '../ui/Box.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { PersonName } from '../ui/PersonName.tsx';
 import { SharingNotice } from '../ui/SharingNotice.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { DateField } from '../ui/DateField.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -67,7 +71,7 @@ export function MeetingControls({
       <p><StatusLabel meaning={ended ? 'closed' : 'active'} word={ended ? 'Ended' : 'In progress'} /></p>
       <fieldset className="present" disabled={ended || !thread.canPost || busy}>
         <legend>Present</legend>
-        {candidates.length === 0 && <p className="meta">No one to mark present.</p>}
+        {candidates.length === 0 && <Empty>No one to mark present.</Empty>}
         <div className="present-list">
           {candidates.map((p) => (
             <label key={p.id} className="check">
@@ -77,17 +81,17 @@ export function MeetingControls({
         </div>
         {!ended && !thread.canPost && <p className="meta">You can read this meeting but not change who is present.</p>}
       </fieldset>
-      {canEnd && !ended && !confirmEnd && <button type="button" onClick={() => setConfirmEnd(true)}>End meeting</button>}
+      {canEnd && !ended && !confirmEnd && <Button variant="danger" type="button" onClick={() => setConfirmEnd(true)}>End meeting</Button>}
       {canEnd && !ended && confirmEnd && (
-        <div className="panel confirm-panel" role="group" aria-label="Confirm ending the meeting">
+        <Box as="div" className="confirm-panel" role="group" label="Confirm ending the meeting">
           <p>End this meeting? No more messages, edits or changes to who is present can be made, and a final draft of the minutes is requested. A meeting is not reopened.</p>
           <span className="actions">
-            <button type="button" className="primary" disabled={busy} onClick={() => void end()}>End meeting</button>
-            <button type="button" onClick={() => setConfirmEnd(false)}>Cancel</button>
+            <Button type="button" variant="danger" disabled={busy} onClick={() => void end()}>End meeting</Button>
+            <Button type="button" onClick={() => setConfirmEnd(false)}>Cancel</Button>
           </span>
-        </div>
+        </Box>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       </Box>
       <AudiencePanel audience={thread.audience} memberships={memberships} canChange={canChangeAudience} onChanged={onAudienceChanged} />
     </>
@@ -117,16 +121,13 @@ export function StartMeetingForm({ projectId, memberships, canRestrict }: { proj
   }
 
   return (
-    <section className="box" aria-label="Start meeting">
+    <Box label="Start meeting">
       <form className="stack" onSubmit={start}>
         <label>
           Title
           <input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} autoFocus />
         </label>
-        <label>
-          Meeting date
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-        </label>
+        <DateField label="Meeting date" value={date} onChange={(e) => setDate(e.target.value)} required />
         <AudienceChoice
           legend="Who can read"
           mode={mode}
@@ -137,10 +138,10 @@ export function StartMeetingForm({ projectId, memberships, canRestrict }: { proj
           canRestrict={canRestrict}
         />
         <p role="status" className="meta">{meetingStartConfirmation(memberships, mode, named)}</p>
-        {error && <p role="alert" className="error">{error}</p>}
+        {error && <Notice tone="error">{error}</Notice>}
         <SharingNotice projectId={projectId} />
-        <button className="primary" disabled={busy || title.trim() === ''}>Start meeting</button>
+        <Button type="submit" variant="main" disabled={busy || title.trim() === ''}>Start meeting</Button>
       </form>
-    </section>
+    </Box>
   );
 }

@@ -71,7 +71,7 @@ function ProjectRows({ projects }: { projects: PersonalProject[] }) {
           {/* On Hold: the name only, as on today's Home (no figures, nothing to open). */}
           {p.onHold || !p.header ? <strong className="home-list-head">{p.name}</strong> : <a href={`#/projects/${p.id}`} className="home-list-head">{p.name}</a>}
           <span className="home-list-meta">
-            {p.onHold || !p.header ? <span className="warn inline">Your membership is on hold</span> : <StatusLabel meaning={projectMeaning(p.header.status as ProjectStatus)} />}
+            {p.onHold || !p.header ? <StatusLabel meaning="attention" word="Your membership is on hold" /> : <StatusLabel meaning={projectMeaning(p.header.status as ProjectStatus)} />}
           </span>
           {p.header && !p.onHold && <ProgressBar completion={p.header.completion} />}
         </li>
