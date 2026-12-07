@@ -10,6 +10,10 @@ import {
 import { Holidays } from './Holidays.tsx';
 import { useRefreshCalendar } from './ProjectCalendar.tsx';
 import { PreviewList } from './PreviewList.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { dayLabel } from '../dashboard.ts';
+import { Box } from '../ui/Box.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 export const NOT_ALLOWED = 'The Administrator has not allowed projects to change this setting.';
@@ -81,7 +85,7 @@ export function NotificationSettingsForm({ projectId, onSaved }: { projectId?: s
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const previewBox = useRef<HTMLDivElement>(null);
-  const status = useRef<HTMLParagraphElement>(null);
+  const status = useRef<HTMLDivElement>(null);
   const refreshCalendar = useRefreshCalendar();
 
   const load = useCallback(() => {
@@ -103,7 +107,7 @@ export function NotificationSettingsForm({ projectId, onSaved }: { projectId?: s
     if (notice) status.current?.focus();
   }, [notice]);
 
-  if (!view || !draft) return error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>;
+  if (!view || !draft) return error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>;
   const proj = scope === 'project' ? (view as ProjectView) : null;
   const can = (g: Group) => (proj ? proj.canEdit[g] : true);
   const why = (g: Group) => (proj && !proj.delegation[g] ? NOT_ALLOWED : NOT_EDITOR);
@@ -123,9 +127,9 @@ export function NotificationSettingsForm({ projectId, onSaved }: { projectId?: s
   const source = (f: SourceKey) => proj?.sources[f];
   const backButton = (f: SourceKey) =>
     proj && proj.sources[f] === 'project' && can(GROUP_OF[f]) ? (
-      <button type="button" className="quiet" onClick={() => toggleBack(f)} aria-pressed={cleared.has(f)}>
+      <Button variant="quiet" type="button" onClick={() => toggleBack(f)} aria-pressed={cleared.has(f)}>
         {cleared.has(f) ? 'Keep the value set for this project' : "Use the organisation's value"}
-      </button>
+      </Button>
     ) : null;
   const off = (f: string) => cleared.has(f);
 
@@ -239,88 +243,100 @@ export function NotificationSettingsForm({ projectId, onSaved }: { projectId?: s
 
   return (
     <form className="stack" onSubmit={showPreview} aria-label={proj ? 'Notification settings for this project' : 'Notification settings for the organisation'}>
-      {error && <p role="alert" className="error">{error}</p>}
-      <fieldset className="panel stack settings-group">
-        <legend>Calendar</legend>
-        {calendar}
-      </fieldset>
-      <fieldset className="panel stack settings-group">
-        <legend>Reminders and escalation</legend>
-        {timings}
-      </fieldset>
+      {error && <Notice tone="error">{error}</Notice>}
+      <Box className="settings-fieldset-box">
+        <fieldset className="stack">
+          <legend>Calendar</legend>
+          {calendar}
+        </fieldset>
+      </Box>
+      <Box className="settings-fieldset-box">
+        <fieldset className="stack">
+          <legend>Reminders and escalation</legend>
+          {timings}
+        </fieldset>
+      </Box>
       {!proj && (
         <>
-          <fieldset className="panel stack settings-group">
-            <legend>Checking for due dates</legend>
-            {'noticesFrom' in view && view.noticesFrom && <p className="meta">{noticesStartLine(view.noticesFrom)}</p>}
-            <label>
-              Sweep interval in minutes
-              <input type="number" min={5} max={60} value={draft.sweep} onChange={(e) => edit({ sweep: e.target.value })} />
-              <span className="hint">How often Kainow looks for notices to send, 5–60 minutes.</span>
-            </label>
-          </fieldset>
-          <fieldset className="panel stack settings-group">
-            <legend>What projects may change for themselves</legend>
-            <label className="check"><input type="checkbox" checked={draft.mayCalendar} onChange={(e) => edit({ mayCalendar: e.target.checked })} /> The calendar (day counting, weekdays and holidays)</label>
-            <label className="check"><input type="checkbox" checked={draft.mayTimings} onChange={(e) => edit({ mayTimings: e.target.checked })} /> Reminder days and the escalation delay</label>
-            <label className="check"><input type="checkbox" checked={draft.mayDigest} onChange={(e) => edit({ mayDigest: e.target.checked })} /> The action-item email schedule</label>
-          </fieldset>
+          <Box className="settings-fieldset-box">
+            <fieldset className="stack">
+              <legend>Checking for due dates</legend>
+              {'noticesFrom' in view && view.noticesFrom && <p className="meta">{noticesStartLine(view.noticesFrom)}</p>}
+              <label>
+                Sweep interval in minutes
+                <input type="number" min={5} max={60} value={draft.sweep} onChange={(e) => edit({ sweep: e.target.value })} />
+                <span className="hint">How often Kainow looks for notices to send, 5–60 minutes.</span>
+              </label>
+            </fieldset>
+          </Box>
+          <Box className="settings-fieldset-box">
+            <fieldset className="stack">
+              <legend>What projects may change for themselves</legend>
+              <label className="check"><input type="checkbox" checked={draft.mayCalendar} onChange={(e) => edit({ mayCalendar: e.target.checked })} /> The calendar (day counting, weekdays and holidays)</label>
+              <label className="check"><input type="checkbox" checked={draft.mayTimings} onChange={(e) => edit({ mayTimings: e.target.checked })} /> Reminder days and the escalation delay</label>
+              <label className="check"><input type="checkbox" checked={draft.mayDigest} onChange={(e) => edit({ mayDigest: e.target.checked })} /> The action-item email schedule</label>
+            </fieldset>
+          </Box>
         </>
       )}
       {proj && (
-        <fieldset className="panel stack settings-group">
-          <legend>Action-item email schedule</legend>
-          {can('digest') ? (
-            <>
-              <label className="check"><input type="checkbox" checked={draft.digestEnabled} onChange={(e) => edit({ digestEnabled: e.target.checked })} /> Send the action-item email on a schedule</label>
-              {draft.digestEnabled && (
-                <>
-                  <label>
-                    How often
-                    <select value={draft.digestFrequency} onChange={(e) => edit({ digestFrequency: e.target.value as Draft['digestFrequency'] })}>
-                      <option value="daily">Every day</option>
-                      <option value="weekly">Every week</option>
-                    </select>
-                  </label>
-                  {draft.digestFrequency === 'weekly' && (
+        <Box className="settings-fieldset-box">
+          <fieldset className="stack">
+            <legend>Action-item email schedule</legend>
+            {can('digest') ? (
+              <>
+                <label className="check"><input type="checkbox" checked={draft.digestEnabled} onChange={(e) => edit({ digestEnabled: e.target.checked })} /> Send the action-item email on a schedule</label>
+                {draft.digestEnabled && (
+                  <>
                     <label>
-                      Weekday
-                      <select value={draft.digestWeekday} onChange={(e) => edit({ digestWeekday: Number(e.target.value) })}>
-                        {[1, 2, 3, 4, 5, 6, 7].map((d) => <option key={d} value={d}>{WEEKDAY_NAMES[d]}</option>)}
+                      How often
+                      <select value={draft.digestFrequency} onChange={(e) => edit({ digestFrequency: e.target.value as Draft['digestFrequency'] })}>
+                        <option value="daily">Every day</option>
+                        <option value="weekly">Every week</option>
                       </select>
                     </label>
-                  )}
-                  <label>
-                    Time (UTC+8)
-                    <input type="time" required value={draft.digestTime} onChange={(e) => edit({ digestTime: e.target.value })} />
-                  </label>
-                </>
-              )}
-            </>
-          ) : (
-            readOnly('digest', [['Action-item email schedule', digestText(proj.digest), undefined]])
-          )}
-        </fieldset>
+                    {draft.digestFrequency === 'weekly' && (
+                      <label>
+                        Weekday
+                        <select value={draft.digestWeekday} onChange={(e) => edit({ digestWeekday: Number(e.target.value) })}>
+                          {[1, 2, 3, 4, 5, 6, 7].map((d) => <option key={d} value={d}>{WEEKDAY_NAMES[d]}</option>)}
+                        </select>
+                      </label>
+                    )}
+                    <label>
+                      Time (UTC+8)
+                      <input type="time" required value={draft.digestTime} onChange={(e) => edit({ digestTime: e.target.value })} />
+                    </label>
+                  </>
+                )}
+              </>
+            ) : (
+              readOnly('digest', [['Action-item email schedule', digestText(proj.digest), undefined]])
+            )}
+          </fieldset>
+        </Box>
       )}
       {(can('calendar') || can('timings') || can('digest')) && (
-        <div className="panel stack">
-          <label>
-            Reason for the change
-            <textarea required rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
-          </label>
-          {!anyChange && <p className="meta">Change a setting to see what it would do.</p>}
-          <button className="primary" disabled={!anyChange}>Preview changes</button>
-        </div>
+        <Box>
+          <div className="stack">
+            <label>
+              Reason for the change
+              <textarea required rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+            </label>
+            {!anyChange && <p className="meta">Change a setting to see what it would do.</p>}
+            <Button variant="main" type="submit" disabled={!anyChange}>Preview changes</Button>
+          </div>
+        </Box>
       )}
       {/* Always in the page, so a screen reader announces the text when it appears; shown next to the Save step. */}
-      <p ref={status} role="status" tabIndex={-1} className={notice ? 'ok' : 'visually-hidden'}>{notice ?? ''}</p>
+      {notice && <Notice tone="success" focusRef={status}>{notice}</Notice>}
       <div ref={previewBox} tabIndex={-1} className="preview-box">
         {preview && (
           <>
             <PreviewList preview={preview} />
             <div className="decision">
-              <button type="button" className="primary" onClick={() => void save()}>Save changes</button>
-              <button type="button" onClick={() => setPreview(null)}>Back to editing</button>
+              <Button variant="main" type="button" onClick={() => void save()}>Save changes</Button>
+              <Button type="button" onClick={() => setPreview(null)}>Back to editing</Button>
             </div>
           </>
         )}
@@ -333,7 +349,7 @@ export function NotificationSettingsForm({ projectId, onSaved }: { projectId?: s
 interface HolidayRow { id: string; date: string; name: string; removedAt: string | null }
 
 const HOLIDAY_COLUMNS: Column<HolidayRow>[] = [
-  { key: 'date', header: 'Date', sortValue: (h) => h.date, cell: (h) => h.date },
+  { key: 'date', header: 'Date', sortValue: (h) => h.date, cell: (h) => dayLabel(h.date) },
   { key: 'name', header: 'Name', sortValue: (h) => h.name.toLowerCase(), cell: (h) => h.name },
 ];
 
@@ -358,7 +374,7 @@ export function NotificationsSettings() {
   };
   const glance = (
     <>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {!view && !error && <p className="loading">Loading</p>}
       {view && (
         <div className="stat-grid">

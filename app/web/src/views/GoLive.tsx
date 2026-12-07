@@ -6,6 +6,8 @@ import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Meaning } from '../ui/meanings.ts';
 import { CLOSING_RULE, closedText, installText, linkKind, stepLinkHidden, stepState, tickWaitText, type GoLive as GoLiveData, type GoLiveStep } from '../golive.ts';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const message = (e: unknown): string => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -62,26 +64,26 @@ function Step({ s, closed, onAction, busy }: { s: GoLiveStep; closed: boolean; o
       {s.note && <p className="meta">Note: {s.note}</p>}
       {waiting && !asking && (
         <div className="golive-actions">
-          <button type="button" disabled aria-describedby={waitId}>Mark done</button>
+          <Button type="button" disabled aria-describedby={waitId}>Mark done</Button>
           <span id={waitId} className="meta">{waiting}</span>
         </div>
       )}
       {(showTick || showSkip || s.canUntick) && !asking && (
         <div className="golive-actions">
           {showTick && (
-            <button type="button" disabled={busy} onClick={() => { setSkipping(false); setAsking(true); }} aria-label={`Mark done: ${s.text}`}>
+            <Button type="button" disabled={busy} onClick={() => { setSkipping(false); setAsking(true); }} aria-label={`Mark done: ${s.text}`}>
               Mark done
-            </button>
+            </Button>
           )}
           {showSkip && (
-            <button type="button" disabled={busy} onClick={() => { setSkipping(true); setAsking(true); }} aria-label={`Skip: ${s.text}`}>
+            <Button type="button" disabled={busy} onClick={() => { setSkipping(true); setAsking(true); }} aria-label={`Skip: ${s.text}`}>
               Skip
-            </button>
+            </Button>
           )}
           {s.canUntick && (
-            <button type="button" disabled={busy} onClick={() => onAction(s.key, 'untick', '')} aria-label={`Mark not done: ${s.text}`}>
+            <Button type="button" disabled={busy} onClick={() => onAction(s.key, 'untick', '')} aria-label={`Mark not done: ${s.text}`}>
               Mark not done
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -92,8 +94,8 @@ function Step({ s, closed, onAction, busy }: { s: GoLiveStep; closed: boolean; o
             <input type="text" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} autoFocus />
           </label>
           <div className="golive-actions">
-            <button className="primary" disabled={busy}>{skipping ? 'Skip this step' : 'Mark done'}</button>
-            <button type="button" className="quiet" onClick={() => { setAsking(false); setNote(''); item.current?.focus(); }}>Cancel</button>
+            <Button variant="main" type="submit" disabled={busy}>{skipping ? 'Skip this step' : 'Mark done'}</Button>
+            <Button variant="quiet" type="button" onClick={() => { setAsking(false); setNote(''); item.current?.focus(); }}>Cancel</Button>
           </div>
         </form>
       )}
@@ -152,11 +154,11 @@ export function GoLive() {
       />
       <p className="visually-hidden" role="status" aria-live="polite">{announce}</p>
       {error && (
-        <p role="alert" className="error">
-          {error} <button type="button" onClick={load}>Retry</button>
-        </p>
+        <Notice tone="error">
+          {error} <Button type="button" onClick={load}>Retry</Button>
+        </Notice>
       )}
-      {actionError && <p role="alert" className="error">{actionError}</p>}
+      {actionError && <Notice tone="error">{actionError}</Notice>}
       {!data && !error && <p className="loading" role="status">Loading</p>}
       {data && (
         <>

@@ -1,12 +1,17 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api, type Department, type Finding, type Grant, type Membership, type Project } from '../api.ts';
-import { formatWhen } from '../format.ts';
+import { dateInWords, formatWhen } from '../format.ts';
 import { type FolderChoice, MOVING_FILES, type TransferView, transferConfirmText } from '../outputs.ts';
 import { GRANT_MEANING, type GrantKind, handoverHint, sentExpiry, accessLabel, canManageGrants, grantStateLabel, roleLabel } from '../projects.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { personLabel } from '../person.ts';
 import { PersonName } from '../ui/PersonName.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Box } from '../ui/Box.tsx';
+import { Field } from '../ui/Field.tsx';
+import { dayLabel } from '../dashboard.ts';
 
 export type Act = (work: () => Promise<unknown>, done: string | ((result: unknown) => string)) => Promise<boolean>;
 
@@ -27,8 +32,8 @@ function ReasonForm({ label, button, onSubmit, onCancel }: { label: string; butt
       <label>
         {label} <input required value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      <button className="primary">{button}</button>
-      <button type="button" onClick={onCancel}>Cancel</button>
+      <Button variant="main" type="submit">{button}</Button>
+      <Button type="button" onClick={onCancel}>Cancel</Button>
     </form>
   );
 }
@@ -98,15 +103,22 @@ export function DepartmentCurrent({ project, act, state }: { project: Project; a
         {filed > 0 && <span className="meta"> · {filed === 1 ? '1 filed output file' : `${filed} filed output files`}</span>}
       </p>
       {transfer && transfer.label && (
-        <p className={transfer.state === 'move_failed' || transfer.state === 'rejected' ? 'warn' : 'meta'} role="status">
-          {transfer.label}
-          <span className="hint">Changed from {transfer.from.name} to {transfer.to.name} by {transfer.actor}, {formatWhen(transfer.at)}.</span>
-        </p>
+        (transfer.state === 'move_failed' || transfer.state === 'rejected' ? (
+          <Notice tone="warning">
+            {transfer.label}
+            <span className="hint">Changed from {transfer.from.name} to {transfer.to.name} by {transfer.actor}, {formatWhen(transfer.at)}.</span>
+          </Notice>
+        ) : (
+          <p className="meta" role="status">
+            {transfer.label}
+            <span className="hint">Changed from {transfer.from.name} to {transfer.to.name} by {transfer.actor}, {formatWhen(transfer.at)}.</span>
+          </p>
+        ))
       )}
       {transfer?.tryAgain && (
-        <button type="button" onClick={() => void act(() => api.post(`/projects/${project.id}/owning-department/retry`), `${MOVING_FILES}.`).then((ok) => ok && loadView())}>
+        <Button type="button" onClick={() => void act(() => api.post(`/projects/${project.id}/owning-department/retry`), `${MOVING_FILES}.`).then((ok) => ok && loadView())}>
           Try again
-        </button>
+        </Button>
       )}
     </>
   );
@@ -186,12 +198,12 @@ export function DepartmentMove({ project, act, state, onDone }: { project: Proje
             </fieldset>
           )}
           {confirming && (
-            <p className="warn" role="status">{transferConfirmText(filed, choice || null, project.owningDepartment.name, toName)}</p>
+            <Notice tone="warning">{transferConfirmText(filed, choice || null, project.owningDepartment.name, toName)}</Notice>
           )}
           <div className="decision">
-            <button className="primary">{confirming ? 'Change department' : 'Continue'}</button>
-            {confirming && <button type="button" onClick={() => setConfirming(false)}>Back</button>}
-            <button type="button" onClick={close}>Cancel</button>
+            <Button variant="main" type="submit">{confirming ? 'Change department' : 'Continue'}</Button>
+            {confirming && <Button type="button" onClick={() => setConfirming(false)}>Back</Button>}
+            <Button type="button" onClick={close}>Cancel</Button>
           </div>
       </form>
     </>
@@ -218,9 +230,9 @@ export function HoldActions({ m, project, act, canRestore }: { m: Membership; pr
     <div className="hold-actions">
       {mode === 'none' && (
         <>
-          <button className="link-button" onClick={() => setMode('finding')}>Record finding</button>{' '}
-          <button className="link-button" onClick={() => void loadFindings()}>Show findings</button>{' '}
-          {canRestore && <button className="link-button" onClick={() => setMode('restore')}>Restore</button>}
+          <Button variant="quiet" size="small" onClick={() => setMode('finding')}>Record finding</Button>{' '}
+          <Button variant="quiet" size="small" onClick={() => void loadFindings()}>Show findings</Button>{' '}
+          {canRestore && <Button variant="quiet" size="small" onClick={() => setMode('restore')}>Restore</Button>}
         </>
       )}
       {mode === 'finding' && (
@@ -246,8 +258,8 @@ export function HoldActions({ m, project, act, canRestore }: { m: Membership; pr
             </select>
           </label>
           <div className="decision">
-            <button className="primary">Record</button>
-            <button type="button" onClick={() => setMode('none')}>Cancel</button>
+            <Button variant="main" type="submit">Record</Button>
+            <Button type="button" onClick={() => setMode('none')}>Cancel</Button>
           </div>
         </form>
       )}
@@ -296,7 +308,7 @@ export function HandoverForm({ project, act }: { project: Project; act: Act }) {
     }
   }
   return (
-    <section aria-labelledby="handover-heading" className="box">
+    <Box labelledBy="handover-heading">
       <h2 id="handover-heading" className="box-title">Hand over</h2>
       {!open && <p className="meta">Name the new Project Manager. You stay Project Manager until they accept.</p>}
       {open ? (
@@ -314,15 +326,15 @@ export function HandoverForm({ project, act }: { project: Project; act: Act }) {
             </select>
           </label>
           <div className="decision">
-            <button className="primary">Send handover</button>
-            <button type="button" onClick={() => setOpen(false)}>Cancel</button>
+            <Button variant="main" type="submit">Send handover</Button>
+            <Button type="button" onClick={() => setOpen(false)}>Cancel</Button>
           </div>
           <p className="meta">{handoverHint(project.invitationValidDays)}</p>
         </form>
       ) : (
-        <button onClick={() => setOpen(true)}>Hand over the project</button>
+        <Button onClick={() => setOpen(true)}>Hand over the project</Button>
       )}
-    </section>
+    </Box>
   );
 }
 
@@ -332,19 +344,19 @@ export function GrantsSection({ project, act }: { project: Project; act: Act }) 
   const [recording, setRecording] = useState(false);
   if (!manager && project.grants.length === 0) return null;
   return (
-    <section aria-labelledby="grants-heading" className="box">
+    <Box labelledBy="grants-heading">
       <div className="settings-box-head">
         <h2 id="grants-heading" className="box-title">Audit and Oversight access</h2>
         {manager && (
-          <button className="quiet" onClick={() => setRecording((r) => !r)} aria-expanded={recording}>
+          <Button variant="quiet" onClick={() => setRecording((r) => !r)} aria-expanded={recording}>
             {recording ? 'Close' : 'Record a request'}
-          </button>
+          </Button>
         )}
       </div>
       <p className="meta">Read-only access for a set period: 30 days by default, at most 90 at a time. Someone other than the person who recorded the request approves it.</p>
       {recording && <GrantRequestForm project={project} act={act} onDone={() => setRecording(false)} />}
       <DataTable caption="Audit and Oversight access to this project" columns={grantColumns(manager, act)} rows={project.grants} rowKey={(g) => g.id} empty="No requests yet." />
-    </section>
+    </Box>
   );
 }
 
@@ -363,56 +375,52 @@ function GrantRequestForm({ project, act, onDone }: { project: Project; act: Act
     if (await act(() => api.post(`/projects/${project.id}/grants`, { userId, kind, purpose, scope, startsOn, expiresOn, inspectDeleted }), 'Request recorded. Another manager now approves or declines it.')) onDone();
   }
   return (
-    <form className="stack change-form box" onSubmit={submit} aria-label="Record an access request">
-      <p className="meta">Access is for a person who already has an account; choose from the project's people.</p>
-      <div className="grid-2">
+    <Box className="change-form">
+      <form className="stack" onSubmit={submit} aria-label="Record an access request">
+        <p className="meta">Access is for a person who already has an account; choose from the project's people.</p>
+        <div className="grid-2">
+          <label>
+            Person
+            <select required value={userId} onChange={(e) => setUserId(e.target.value)}>
+              <option value="">Choose a person</option>
+              {unique.map((m) => (
+                <option key={m.userId} value={m.userId}>
+                  {personLabel(m)} ({m.email})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Kind
+            <select value={kind} onChange={(e) => setKind(e.target.value as GrantKind)}>
+              <option value="audit">Audit</option>
+              <option value="oversight">Oversight</option>
+            </select>
+          </label>
+          <Field label="Starts on" hint={dateInWords(startsOn) || undefined}><input type="date" required value={startsOn} onChange={(e) => setStartsOn(e.target.value)} /></Field>
+          <Field label="Ends on" hint={dateInWords(expiresOn) || undefined}><input type="date" required value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} /></Field>
+        </div>
         <label>
-          Person
-          <select required value={userId} onChange={(e) => setUserId(e.target.value)}>
-            <option value="">Choose a person</option>
-            {unique.map((m) => (
-              <option key={m.userId} value={m.userId}>
-                {personLabel(m)} ({m.email})
-              </option>
-            ))}
-          </select>
+          Purpose
+          <input required maxLength={2000} value={purpose} onChange={(e) => setPurpose(e.target.value)} />
         </label>
         <label>
-          Kind
-          <select value={kind} onChange={(e) => setKind(e.target.value as GrantKind)}>
-            <option value="audit">Audit</option>
-            <option value="oversight">Oversight</option>
-          </select>
+          Requested scope
+          <input required maxLength={2000} value={scope} onChange={(e) => setScope(e.target.value)} />
         </label>
-        <label>
-          Starts on
-          <input type="date" required value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
-        </label>
-        <label>
-          Ends on
-          <input type="date" required value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
-        </label>
-      </div>
-      <label>
-        Purpose
-        <input required maxLength={2000} value={purpose} onChange={(e) => setPurpose(e.target.value)} />
-      </label>
-      <label>
-        Requested scope
-        <input required maxLength={2000} value={scope} onChange={(e) => setScope(e.target.value)} />
-      </label>
-      <div className="check-row">
-        <label className="check">
-          <input type="checkbox" checked={inspectDeleted} onChange={(e) => setInspectDeleted(e.target.checked)} aria-describedby="inspect-deleted-help" />
-          Include Inspect Deleted Content
-        </label>
-        <p id="inspect-deleted-help" className="meta">Lets this person read, but not change, what has been deleted from this project; each time they open an item is recorded. It cannot be added later.</p>
-      </div>
-      <div className="decision">
-        <button className="primary">Record request</button>
-        <button type="button" onClick={onDone}>Cancel</button>
-      </div>
-    </form>
+        <div className="check-row">
+          <label className="check">
+            <input type="checkbox" checked={inspectDeleted} onChange={(e) => setInspectDeleted(e.target.checked)} aria-describedby="inspect-deleted-help" />
+            Include Inspect Deleted Content
+          </label>
+          <p id="inspect-deleted-help" className="meta">Lets this person read, but not change, what has been deleted from this project; each time they open an item is recorded. It cannot be added later.</p>
+        </div>
+        <div className="decision">
+          <Button variant="main" type="submit">Record request</Button>
+          <Button type="button" onClick={onDone}>Cancel</Button>
+        </div>
+      </form>
+    </Box>
   );
 }
 
@@ -422,7 +430,7 @@ function grantColumns(manager: boolean, act: Act): Column<Grant>[] {
     { key: 'person', header: 'Person', sortValue: (g) => g.user.displayName.toLowerCase(), cell: (g) => <PersonName person={g.user} /> },
     { key: 'kind', header: 'Access', sortValue: (g) => g.kind, cell: (g) => accessLabel(g.kind) },
     { key: 'state', header: 'State', sortValue: (g) => grantStateLabel(g.state), cell: (g) => <StatusLabel meaning={GRANT_MEANING[g.state]} word={grantStateLabel(g.state)} /> },
-    { key: 'period', header: 'Period', sortValue: (g) => g.startsOn, cell: (g) => `${g.startsOn} to ${g.expiresOn}` },
+    { key: 'period', header: 'Period', sortValue: (g) => g.startsOn, cell: (g) => `${dayLabel(g.startsOn)} to ${dayLabel(g.expiresOn)}` },
     {
       key: 'terms',
       header: 'Purpose and scope',
@@ -463,14 +471,14 @@ function GrantActions({ g, act }: { g: Grant; act: Act }) {
         <div className="decision">
           {g.state === 'requested' && g.mayDecide && (
             <>
-              <button onClick={() => void post('approve', {}, 'Approved.')}>Approve</button>
-              <button onClick={() => setMode('decline')}>Decline</button>
+              <Button onClick={() => void post('approve', {}, 'Approved.')}>Approve</Button>
+              <Button onClick={() => setMode('decline')}>Decline</Button>
             </>
           )}
-          {!g.self && ['scheduled', 'active', 'expired', 'suspended'].includes(g.state) && <button onClick={() => setMode('extend')}>Extend</button>}
-          {['scheduled', 'active'].includes(g.state) && <button onClick={() => setMode('suspend')}>Suspend</button>}
-          {!g.self && g.state === 'suspended' && <button onClick={() => setMode('restore')}>Restore</button>}
-          {g.state !== 'revoked' && g.state !== 'declined' && <button className="reject" onClick={() => setMode('revoke')}>Revoke</button>}
+          {!g.self && ['scheduled', 'active', 'expired', 'suspended'].includes(g.state) && <Button onClick={() => setMode('extend')}>Extend</Button>}
+          {['scheduled', 'active'].includes(g.state) && <Button onClick={() => setMode('suspend')}>Suspend</Button>}
+          {!g.self && g.state === 'suspended' && <Button onClick={() => setMode('restore')}>Restore</Button>}
+          {g.state !== 'revoked' && g.state !== 'declined' && <Button variant="danger" onClick={() => setMode('revoke')}>Revoke</Button>}
         </div>
       )}
       {mode === 'decline' && reasoned('decline', 'Decline', 'Declined.')}
@@ -485,11 +493,9 @@ function GrantActions({ g, act }: { g: Grant; act: Act }) {
             if (await post('extend', { expiresOn: date }, 'Extended.')) setMode('none');
           }}
         >
-          <label>
-            New end <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-          </label>
-          <button className="primary">Save</button>
-          <button type="button" onClick={() => setMode('none')}>Cancel</button>
+          <Field label="New end" hint={dateInWords(date) || undefined}><input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Button variant="main" type="submit">Save</Button>
+          <Button type="button" onClick={() => setMode('none')}>Cancel</Button>
         </form>
       )}
     </div>

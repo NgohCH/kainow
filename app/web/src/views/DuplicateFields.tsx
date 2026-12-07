@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { type DupState, type Offer, type Part, type Problem, REPLACED, askedAbout, confirmText, fieldOf, termParts } from '../duplicate.ts';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 /** Changes the review page's state from what it is at that moment. The same function for the page's whole life. */
 export type Update = (change: (s: DupState) => DupState) => void;
@@ -23,7 +25,7 @@ export function goToField(id: string): void {
 
 /** The refusal a part of the page concerns, shown in its box. */
 export function PartError({ refusal, part }: { refusal: { message: string; part: Part | null } | null; part: Part }) {
-  return refusal?.part === part ? <p className="error">{refusal.message}</p> : null;
+  return refusal?.part === part ? <Notice tone="error">{refusal.message}</Notice> : null;
 }
 
 /**
@@ -127,9 +129,9 @@ export function ProblemList({ problems, projectId, all, onAll }: { problems: Pro
         ))}
       </ul>
       {problems.length > SHOWN && (
-        <button type="button" className="quiet" aria-expanded={all} onClick={onAll}>
+        <Button variant="quiet" type="button" aria-expanded={all} onClick={onAll}>
           {all ? 'Show fewer' : `Show all ${problems.length}`}
-        </button>
+        </Button>
       )}
     </>
   );

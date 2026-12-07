@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api, type AdminProjectRow, type Department } from '../api.ts';
-import { formatWhen } from '../format.ts';
+import { dateInWords, formatWhen } from '../format.ts';
 import { byDisplayName, markOfField, personLabel } from '../person.ts';
 import { PersonName } from '../ui/PersonName.tsx';
 import { dayLabel } from '../dashboard.ts';
@@ -9,6 +9,10 @@ import { todayUtc8 } from '../changes.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { SettingsPage } from '../ui/SettingsPage.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Field } from '../ui/Field.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -112,21 +116,15 @@ function GrantForm({ meId, onDone }: { meId: string; onDone: () => void }) {
           ))}
         </fieldset>
       )}
-      <label>
-        First day (UTC+8)
-        <input type="date" required value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
-      </label>
-      <label>
-        Last day, optional (UTC+8)
-        <input type="date" value={expiresOn} min={startsOn} onChange={(e) => setExpiresOn(e.target.value)} />
-      </label>
+      <Field label="First day (UTC+8)" hint={dateInWords(startsOn) || undefined}><input type="date" required value={startsOn} onChange={(e) => setStartsOn(e.target.value)} /></Field>
+      <Field label="Last day, optional (UTC+8)" hint={dateInWords(expiresOn) || undefined}><input type="date" value={expiresOn} min={startsOn} onChange={(e) => setExpiresOn(e.target.value)} /></Field>
       <p className="hint">Access works through the whole last day and ends at 00:00 UTC+8 the next day. Leave it empty for no end.</p>
       <label>
         Reason
         <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
-      <button className="primary" disabled={busy || !userId}>Give access</button>
+      {error && <Notice tone="error">{error}</Notice>}
+      <Button variant="main" type="submit" disabled={busy || !userId}>Give access</Button>
     </form>
   );
 }
@@ -180,28 +178,25 @@ function GrantRow({ g, onDone }: { g: Grant; onDone: () => void }) {
       </dl>
       {live && mode === null && (
         <div className="inline-form">
-          <button type="button" onClick={() => setMode('end')} aria-label={`Change the end date for ${g.userName}`}>Change end date</button>
-          {g.state !== 'ended' && <button type="button" onClick={() => setMode('revoke')} aria-label={`Revoke access for ${g.userName}`}>Revoke</button>}
+          <Button type="button" onClick={() => setMode('end')} aria-label={`Change the end date for ${g.userName}`}>Change end date</Button>
+          {g.state !== 'ended' && <Button variant="danger" type="button" onClick={() => setMode('revoke')} aria-label={`Revoke access for ${g.userName}`}>Revoke</Button>}
         </div>
       )}
       {mode !== null && (
         <form className="stack" onSubmit={submit} aria-label={mode === 'end' ? `Change end date for ${g.userName}` : `Revoke access for ${g.userName}`}>
           {mode === 'end' ? (
-            <label>
-              Last day, empty for no end (UTC+8)
-              <input type="date" value={expiresOn} min={g.startsOn} onChange={(e) => setExpiresOn(e.target.value)} />
-            </label>
+            <Field label="Last day, empty for no end (UTC+8)" hint={dateInWords(expiresOn) || undefined}><input type="date" value={expiresOn} min={g.startsOn} onChange={(e) => setExpiresOn(e.target.value)} /></Field>
           ) : (
-            <p className="warn">Revoking ends this access at once. To restore it, give access again.</p>
+            <Notice tone="warning">Revoking ends this access at once. To restore it, give access again.</Notice>
           )}
           <label>
             Reason
             <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
           </label>
-          {error && <p role="alert" className="error">{error}</p>}
+          {error && <Notice tone="error">{error}</Notice>}
           <div className="actions">
-            <button className="primary" disabled={busy}>{mode === 'end' ? 'Save end date' : 'Revoke access'}</button>
-            <button type="button" className="quiet" onClick={() => { setMode(null); setError(null); }}>Cancel</button>
+            <Button variant={mode === 'end' ? 'main' : 'danger'} type="submit" disabled={busy}>{mode === 'end' ? 'Save end date' : 'Revoke access'}</Button>
+            <Button variant="quiet" type="button" onClick={() => { setMode(null); setError(null); }}>Cancel</Button>
           </div>
         </form>
       )}
@@ -243,7 +238,7 @@ export function LeadershipGrants({ meId }: { meId: string }) {
 
   const glance = (
     <>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="stat-grid">
         <StatTile label="Active grants" value={String(live.filter((g) => g.state === 'active').length)} />
         <StatTile label="Scheduled grants" value={String(live.filter((g) => g.state === 'scheduled').length)} />
@@ -252,7 +247,7 @@ export function LeadershipGrants({ meId }: { meId: string }) {
       {notActive.length > 0 && <DataTable caption="Holder not active" columns={columns} rows={notActive} rowKey={(g) => g.id} empty="" />}
       <h3 id="grants-heading">Grants</h3>
       {!grants && !error && <p className="loading">Loading</p>}
-      {grants && grants.length === 0 && <p className="empty">No leadership access has been given.</p>}
+      {grants && grants.length === 0 && <Empty>No leadership access has been given.</Empty>}
       <ul className="plain home-projects" aria-labelledby="grants-heading">
         {grants?.map((g) => <GrantRow key={g.id} g={g} onDone={load} />)}
       </ul>

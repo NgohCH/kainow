@@ -14,7 +14,9 @@ import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Meaning } from '../ui/meanings.ts';
 import { AdminsCurrent, AdminsForm, CheckConnection, ConnectionForm, FormatsCurrent, FormatsForm, SecretForm, useStorageAdmins } from './StorageConnection.tsx';
-import { type CheckResult, type Destination, Notice, ReasonAction, type SettingsView, type Summary, errText } from './storageUi.tsx';
+import { type CheckResult, type Destination, Messages, ReasonAction, type SettingsView, type Summary, errText } from './storageUi.tsx';
+import { Button, ButtonLink } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const CONNECTION_MEANING: Record<'ok' | 'quiet' | 'warn', Meaning> = { ok: 'ok', quiet: 'off', warn: 'attention' };
 const DESTINATION_MEANING: Record<Destination['status'], Meaning> = { proposed: 'planned', approved: 'ok', retiring: 'attention', withdrawn: 'off' };
@@ -44,9 +46,9 @@ function Glance({ s, reload, setNotice, setError }: { s: Summary; reload: () => 
   return (
     <>
       {s.protectedKeyMissing && (
-        <p className="warn" role="status">
+        <Notice tone="warning">
           Waiting for the protected key. Until it is installed, storage credentials cannot be saved or used. {plural(s.queuedJobs, 'storage job')} {s.queuedJobs === 1 ? 'is' : 'are'} waiting. See INSTALL.md.
-        </p>
+        </Notice>
       )}
       <div className="stat-grid">
         <StatTile label="Connection" value={storageStateLabel(s.connection)} meaning={tone} word={tone === 'ok' ? 'Working' : tone === 'off' ? 'Not in use' : 'Needs attention'} note={lastCheckedLabel(s.lastCheckedAt)} />
@@ -56,7 +58,7 @@ function Glance({ s, reload, setNotice, setError }: { s: Summary; reload: () => 
         <StatTile label="Files withheld" value={String(s.withheld)} meaning={s.withheld > 0 ? 'attention' : undefined} />
         <StatTile label="Sharing to repair" value={String(s.sharingToRepair.length)} meaning={s.sharingToRepair.length > 0 ? 'attention' : 'ok'} word={s.sharingToRepair.length > 0 ? 'Needs attention' : 'Nothing to repair'} />
       </div>
-      {s.sourceArea.warning && <p className="warn" role="status">{s.sourceArea.warning}</p>}
+      {s.sourceArea.warning && <Notice tone="warning">{s.sourceArea.warning}</Notice>}
       {s.sourceAreaMove && <p role="status">{moveProgressText(s.sourceAreaMove)}</p>}
       <CheckConnection reload={reload} setNotice={setNotice} setError={setError} />
       <DataTable caption="Destinations and their checks" columns={columns} rows={s.destinations} rowKey={(d) => d.id} empty="No destinations yet. Add the source area and at least one outputs destination." />
@@ -67,7 +69,7 @@ function Glance({ s, reload, setNotice, setError }: { s: Summary; reload: () => 
       )}
       <Box title="Storage manifest" headingLevel={3}>
         <p className="meta">A CSV listing every stored file and where it is, for moving to another provider. Restricted items appear as "Restricted item". No content is included. Each download is recorded.</p>
-        <a className="button" href={api.url('/admin/storage/manifest')} download>Download storage manifest</a>
+        <ButtonLink variant="main" href={api.url('/admin/storage/manifest')} download>Download storage manifest</ButtonLink>
       </Box>
     </>
   );
@@ -122,7 +124,8 @@ function DestinationCard({ d, reload, setNotice }: { d: Destination; reload: () 
 
   const where = d.kind === 'onedrive' ? d.accountEmail : d.siteUrl;
   return (
-    <li className="panel stack">
+    <li>
+    <Box className="stack">
       <h4>{d.label}</h4>
       <p>
         <StatusLabel meaning={DESTINATION_MEANING[d.status]} word={STATUS_LABELS[d.status]} /> {PURPOSE_LABELS[d.purpose]} · {KIND_LABELS[d.kind]}
@@ -132,15 +135,15 @@ function DestinationCard({ d, reload, setNotice }: { d: Destination; reload: () 
         {d.lastCheckedAt ? `${lastCheckedLabel(d.lastCheckedAt)}: ${shown?.ok ? 'passed' : 'did not pass'}` : 'Not checked yet'}
         {shown ? ` · Space the provider reports: ${quotaLabel(shown.quotaBytes)}` : ''}
       </p>
-      {d.lastCheck?.sourceAreaWarning && <p className="warn" role="status">{d.lastCheck.sourceAreaWarning}</p>}
-      {d.lastCheck?.libraryWarning && d.purpose === 'outputs' && d.status !== 'withdrawn' && <p className="warn" role="status">{d.lastCheck.libraryWarning}</p>}
+      {d.lastCheck?.sourceAreaWarning && <Notice tone="warning">{d.lastCheck.sourceAreaWarning}</Notice>}
+      {d.lastCheck?.libraryWarning && d.purpose === 'outputs' && d.status !== 'withdrawn' && <Notice tone="warning">{d.lastCheck.libraryWarning}</Notice>}
       {shown && <CheckLines check={shown} />}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {d.kind !== 'local' && active && <GrantExample purpose={d.purpose} kind={d.kind} />}
       {active && (
         <div className="stack">
           <div className="inline-form">
-            <button type="button" onClick={check} disabled={checking} aria-label={`Check ${d.label}`}>{checking ? 'Checking' : 'Check this destination'}</button>
+            <Button type="button" onClick={check} disabled={checking} aria-label={`Check ${d.label}`}>{checking ? 'Checking' : 'Check this destination'}</Button>
           </div>
           {d.status === 'proposed' && (
             <ReasonAction
@@ -158,6 +161,7 @@ function DestinationCard({ d, reload, setNotice }: { d: Destination; reload: () 
           {d.status !== 'retiring' && (
             <ReasonAction
               label={`Withdraw ${d.label}`}
+              danger
               prompt="Reason for withdrawing this destination"
               onSend={async (reason) => {
                 await api.post(`/admin/storage/destinations/${d.id}/withdraw`, { reason });
@@ -170,6 +174,7 @@ function DestinationCard({ d, reload, setNotice }: { d: Destination; reload: () 
           )}
         </div>
       )}
+    </Box>
     </li>
   );
 }
@@ -249,10 +254,10 @@ function AddDestination({ lookup, reload, setNotice, close }: { lookup: boolean;
         Reason for adding it
         <textarea required rows={2} maxLength={1000} value={f.reason} onChange={(e) => set({ reason: e.target.value })} />
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="actions">
-        <button className="primary" disabled={busy}>Add and check</button>
-        <button type="button" className="quiet" onClick={close}>Cancel</button>
+        <Button variant="main" type="submit" disabled={busy}>Add and check</Button>
+        <Button variant="quiet" type="button" onClick={close}>Cancel</Button>
       </div>
     </form>
   );
@@ -277,7 +282,7 @@ function MoveForm({ destinations, reload, setNotice, close }: { destinations: De
   }, []);
   useEffect(load, [load, destinations]);
 
-  if (!info) return error ? <p role="alert" className="error">{error}</p> : <p className="loading" role="status">Loading</p>;
+  if (!info) return error ? <Notice tone="error">{error}</Notice> : <p className="loading" role="status">Loading</p>;
   if (info.move) {
     return (
       <div className="stack">
@@ -339,10 +344,10 @@ function MoveForm({ destinations, reload, setNotice, close }: { destinations: De
         Reason for the move
         <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="actions">
-        <button className="primary" disabled={busy}>Move the source area</button>
-        <button type="button" className="quiet" onClick={close}>Cancel</button>
+        <Button variant="main" type="submit" disabled={busy}>Move the source area</Button>
+        <Button variant="quiet" type="button" onClick={close}>Cancel</Button>
       </div>
     </form>
   );
@@ -384,7 +389,7 @@ export function StorageSettings() {
             current: (
               <>
                 <p role="status">{SECRET_STATE_LABEL[view.secret]}</p>
-                {!view.protectedKeyLoaded && <p className="warn">Storage credentials cannot be saved until the protected key is installed. See INSTALL.md.</p>}
+                {!view.protectedKeyLoaded && <Notice tone="warning">Storage credentials cannot be saved until the protected key is installed. See INSTALL.md.</Notice>}
               </>
             ),
             form: (close) => <SecretForm view={view} reload={reload} setNotice={setNotice} close={close} />,
@@ -435,7 +440,7 @@ export function StorageSettings() {
         }}
         glance={
           <>
-            <Notice error={error} notice={notice} />
+            <Messages error={error} notice={notice} />
             {!summary && !error && <p className="loading">Loading</p>}
             {summary && <Glance s={summary} reload={reload} setNotice={setNotice} setError={setError} />}
           </>

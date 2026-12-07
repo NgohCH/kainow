@@ -59,3 +59,13 @@ test('StageFlow takes the compact class only when asked', () => {
   assert.match(renderToStaticMarkup(h(StageFlow, { stages, compact: true })), /^<div class="stage-flow compact">/);
   assert.match(renderToStaticMarkup(h(StageFlow, { stages })), /^<div class="stage-flow">/);
 });
+
+test('a Box takes a label for an untitled box and extra classes', () => {
+  const out = renderToStaticMarkup(h(Box, { label: 'New project', className: 'change-form' }, 'x'));
+  assert.equal(out, '<section class="box change-form" aria-label="New project">x</section>');
+});
+
+test('a bare Box drops the frame but keeps its name and classes', () => {
+  assert.equal(renderToStaticMarkup(h(Box, { bare: true, labelledBy: 'h', className: 'catalogue-part' }, 'x')), '<section class="catalogue-part" aria-labelledby="h">x</section>');
+  assert.equal(renderToStaticMarkup(h(Box, { bare: true, meaning: 'ok' }, 'x')), '<section>x</section>');
+});

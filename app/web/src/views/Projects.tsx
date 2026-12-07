@@ -21,9 +21,12 @@ import { projectMeaning } from '../ui/meanings.ts';
 import { attentionLine, stateTiles } from '../ui/projectCards.ts';
 import { projectsChanged } from '../ui/menu.ts';
 import { foldSubProjects } from '../ui/parentGrid.ts';
-import { plural } from '../format.ts';
+import { dateInWords, plural } from '../format.ts';
 import type { StageTemplate } from '../ui/stages.ts';
 import { StageList } from './StageTemplates.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Field } from '../ui/Field.tsx';
 
 const STATES: ProjectStatus[] = ['draft', 'planned', 'active', 'deferred', 'closed'];
 
@@ -65,9 +68,9 @@ function SubProjectFold({ parent, subs }: { parent: Row; subs: Row[] }) {
   if (subs.length === 0) return null;
   return (
     <div className="sub-project-fold">
-      <button type="button" className="link-button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <Button variant="quiet" size="small" type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {open ? 'Hide' : 'Show'} its sub-projects<span className="visually-hidden"> of {parent.name}</span>
-      </button>
+      </Button>
       {open && (
         <ul className="plain">
           {subs.map((c) => (
@@ -244,9 +247,9 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
         intro="The projects you are in, by state."
         action={
           !showNewProject(outside, mayCreate) ? undefined : (
-            <button className="primary" onClick={() => setCreating((c) => !c)} aria-expanded={creating}>
+            <Button variant="main" onClick={() => setCreating((c) => !c)} aria-expanded={creating}>
               {creating ? 'Close' : 'New project'}
-            </button>
+            </Button>
           )
         }
       />
@@ -256,7 +259,7 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
         </p>
       )}
       {creating && <NewProject onCreated={(p) => go(`#/projects/${p.id}`)} />}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <FilterChip chip={projectsChip(filter)} />
       {filter.has ? <BehindThisNumber filter={filter} /> : (
       <>
@@ -267,7 +270,7 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
         ))}
       </div>
       <div className="table-filters">
-        {state && <button type="button" className="quiet" onClick={() => setState(null)}>Show every state</button>}
+        {state && <Button variant="quiet" type="button" onClick={() => setState(null)}>Show every state</Button>}
         {archivedCount > 0 && (
           <label className="check">
             <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Include archived ({archivedCount})
@@ -348,7 +351,7 @@ function BehindThisNumber({ filter }: { filter: ProjectsFilter }) {
   ];
   return (
     <section aria-label="Projects behind this number">
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {data && <p className="lede">{behindLine(filter, data.rows.length, data.total)} <span className="meta">· {updatedLabel(data.computedAt)}</span></p>}
       <DataTable caption="Projects behind this number" columns={columns} rows={data?.rows ?? []} rowKey={(r) => r.id} loading={!data && !error} empty="No project has anything to count here." />
     </section>
@@ -428,7 +431,7 @@ function NewProject({ onCreated }: { onCreated: (p: Project) => void }) {
   }
 
   return (
-    <section className="panel" aria-label="New project">
+    <Box label="New project">
       <form className="stack" onSubmit={submit}>
         <label>
           Name
@@ -485,10 +488,7 @@ function NewProject({ onCreated }: { onCreated: (p: Project) => void }) {
             <NewProjectLessons typeId={templateId} typeName={chosen?.name} />
           </div>
         )}
-        <label>
-          Planned end (optional)
-          <input type="date" value={plannedEnd} onChange={(e) => setPlannedEnd(e.target.value)} />
-        </label>
+        <Field label="Planned end (optional)" hint={dateInWords(plannedEnd) || undefined}><input type="date" value={plannedEnd} onChange={(e) => setPlannedEnd(e.target.value)} /></Field>
         <div>
           <label className="check">
             <input type="checkbox" checked={isParent} onChange={(e) => setIsParent(e.target.checked)} /> Parent of sub-projects
@@ -498,17 +498,17 @@ function NewProject({ onCreated }: { onCreated: (p: Project) => void }) {
           </p>
         </div>
         {!isParent && <ContractStep step={contract} />}
-        {departments.length === 0 && <p className="warn">No departments yet. An administrator adds them under Departments.</p>}
-        {error && <p role="alert" className="error">{error}</p>}
+        {departments.length === 0 && <Notice tone="warning">No departments yet. An administrator adds them under Departments.</Notice>}
+        {error && <Notice tone="error">{error}</Notice>}
         {madeId && <p><a href={`#/projects/${madeId}`}>Open the new project</a></p>}
         {!isParent && <p><strong>Importing tasks.</strong> {IMPORT_NOTICE_NEW}</p>}
-        <button className="primary" disabled={busy || madeId !== null}>Create project</button>
+        <Button variant="main" type="submit" disabled={busy || madeId !== null}>Create project</Button>
         <p className="meta">
           {isParent
             ? 'You become its Project Manager. It starts as a Draft; appoint an Owner or Sponsor before making it Planned, then create its sub-projects.'
             : 'You become its Project Manager. It starts as a Draft; appoint an Owner or Sponsor and a Member before making it Planned.'}
         </p>
       </form>
-    </section>
+    </Box>
   );
 }

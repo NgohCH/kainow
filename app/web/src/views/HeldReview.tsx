@@ -27,6 +27,8 @@ import { selectedPageText } from './ReportSecret.tsx';
 import { Box } from '../ui/Box.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Meaning } from '../ui/meanings.ts';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const CASE_MEANING: Record<string, Meaning> = { held: 'attention', cleaned: 'review', released: 'ok', released_unchanged: 'off' };
 
@@ -60,7 +62,7 @@ export function HeldForReviewList({ projectId }: { projectId: string }) {
   useEffect(() => {
     listHeld(projectId).then(setCases, (e) => setError(quiet(e) ? null : errText(e)));
   }, [projectId]);
-  if (error) return <p role="alert" className="error">{error}</p>;
+  if (error) return <Notice tone="error">{error}</Notice>;
   if (!cases || cases.length === 0) return null;
   return (
     <Box meaning="review">
@@ -74,7 +76,7 @@ export function HeldForReviewList({ projectId }: { projectId: string }) {
               <span className="meta">
                 Reported by {c.reporter}, {formatDay(c.reportedAt)} · {CASE_STATE_TEXT[c.state] ?? c.state}
               </span>
-              <span className="warn">{c.label ?? (c.state === 'held' ? HELD_LABEL : 'Credential removed — under review')}</span>
+              <StatusLabel meaning="attention" word={c.label ?? (c.state === 'held' ? HELD_LABEL : 'Credential removed — under review')} />
             </a>
           </li>
         ))}
@@ -90,7 +92,7 @@ export function CopiesAwaitingList({ projectId }: { projectId: string }) {
   useEffect(() => {
     listAwaiting(projectId).then(setCases, (e) => setError(quiet(e) ? null : errText(e)));
   }, [projectId]);
-  if (error) return <p role="alert" className="error">{error}</p>;
+  if (error) return <Notice tone="error">{error}</Notice>;
   if (!cases || cases.length === 0) return null;
   return (
     <Box meaning="review">
@@ -155,7 +157,7 @@ function MarkMore({ caseId, onDone }: { caseId: string; onDone: () => void }) {
   }
   return (
     <>
-      <button
+      <Button
         type="button"
         ref={button}
         aria-expanded={open}
@@ -167,11 +169,12 @@ function MarkMore({ caseId, onDone }: { caseId: string; onDone: () => void }) {
         }}
       >
         Mark more
-      </button>
+      </Button>
       {result && <p role="status" className="meta">{result}</p>}
       {open && (
+        <Box>
         <form
-          className="panel stack delete-dialog"
+          className="stack delete-dialog"
           role="dialog"
           aria-modal="false"
           aria-labelledby={`${uid}-title`}
@@ -188,13 +191,14 @@ function MarkMore({ caseId, onDone }: { caseId: string; onDone: () => void }) {
           <p className="meta">Select further text in the cleaned text before opening this form, or paste it (at least 4 characters, exactly as it appears).</p>
           <label htmlFor={`${uid}-marked`}>Text to remove</label>
           <textarea id={`${uid}-marked`} ref={box} rows={2} value={marked} autoComplete="off" spellCheck={false} aria-invalid={problem ? true : undefined} aria-describedby={problem ? `${uid}-p` : undefined} onChange={(e) => setMarked(e.target.value)} />
-          {problem && <p id={`${uid}-p`} role="alert" className="error">{problem}</p>}
-          {error && <p role="alert" className="error">{error}</p>}
+          {problem && <div id={`${uid}-p`}><Notice tone="error">{problem}</Notice></div>}
+          {error && <Notice tone="error">{error}</Notice>}
           <div className="decision">
-            <button className="primary" disabled={busy} aria-disabled={busy}>Remove it</button>
-            <button type="button" onClick={close}>Cancel</button>
+            <Button variant="danger" type="submit" disabled={busy} aria-disabled={busy}>Remove it</Button>
+            <Button type="button" onClick={close}>Cancel</Button>
           </div>
         </form>
+        </Box>
       )}
     </>
   );
@@ -269,7 +273,7 @@ export function PossibleCopies({ caseId, onChanged }: { caseId: string; onChange
                       {line.text}
                     </label>
                   )}
-                  {line.label && <span className="warn">{line.label}</span>}
+                  {line.label && <StatusLabel meaning="attention" word={line.label} />}
                 </li>
               );
             })}
@@ -278,11 +282,11 @@ export function PossibleCopies({ caseId, onChanged }: { caseId: string; onChange
       )}
       {open.length > 0 && (
         <div className="decision">
-          <button className="primary" disabled={busy} aria-disabled={busy} onClick={() => void decide('confirmed')}>Confirm selected</button>
-          <button disabled={busy} aria-disabled={busy} onClick={() => void decide('dismissed')}>Dismiss — not the secret</button>
+          <Button variant="main" disabled={busy} aria-disabled={busy} onClick={() => void decide('confirmed')}>Confirm selected</Button>
+          <Button disabled={busy} aria-disabled={busy} onClick={() => void decide('dismissed')}>Dismiss — not the secret</Button>
         </div>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {result && <p role="status" className="meta">{result}</p>}
     </Box>
   );
@@ -321,7 +325,7 @@ export function CasePage({ caseId }: { caseId: string }) {
         </nav>
         <h1 tabIndex={-1} ref={heading}>{view ? `A ${kindNoun(view.kind)} held for review` : 'Held for review'}</h1>
       </header>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {notice && <p role="status" className="meta">{notice}</p>}
       {view && (
         <>
@@ -334,13 +338,13 @@ export function CasePage({ caseId }: { caseId: string }) {
               {view.reference ? ` · ${view.reference}` : ''}
             </p>
             {view.reason && <p className="meta">Reason given: {view.reason}</p>}
-            {view.label && <p className="warn" role="note">{view.label}</p>}
+            {view.label && <Notice tone="warning">{view.label}</Notice>}
           </Box>
           {view.text !== null ? (
             <Box>
               <h2 id="cleaned-heading" className="box-title">Cleaned text</h2>
               <p className="meta">Each removed credential shows as [credential removed], boxed and underlined. The original is not shown here.</p>
-              <div className="cleaned-text panel" tabIndex={0} role="region" aria-labelledby="cleaned-heading">
+              <div className="cleaned-text" tabIndex={0} role="region" aria-labelledby="cleaned-heading">
                 <MarkedText text={view.text} />
               </div>
             </Box>
@@ -351,7 +355,7 @@ export function CasePage({ caseId }: { caseId: string }) {
             <Box title="What you can do">
               <div className="decision">
                 {view.text !== null && <MarkMore caseId={view.caseId} onDone={load} />}
-                <button type="button" ref={releaseButton} className="primary" aria-expanded={releasing} onClick={() => setReleasing((r) => !r)}>Release</button>
+                <Button variant="main" type="button" ref={releaseButton} aria-expanded={releasing} onClick={() => setReleasing((r) => !r)}>Release</Button>
               </div>
             </Box>
           )}

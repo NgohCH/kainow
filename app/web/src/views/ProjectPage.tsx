@@ -1,6 +1,6 @@
 import { Fragment, type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, type ChildMemberParent, type InvitationRow, type Membership, type Project, isChildMemberView } from '../api.ts';
-import { plural } from '../format.ts';
+import { dateInWords, plural } from '../format.ts';
 import {
   type ProjectRole,
   OUTCOME_LABEL,
@@ -83,6 +83,8 @@ import { PEOPLE_EFFORT_NOTE, formatDays, overviewEffortLine } from '../estimate.
 import { PersonName } from '../ui/PersonName.tsx';
 import { rolesFor, secondCheckText, type PersonMark } from '../person.ts';
 import { OutsideInviteNotice, useAddressCheck } from '../ui/OutsideInviteNotice.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Field } from '../ui/Field.tsx';
 
 /** What the address shows: a tab's key (`resources/report` sits under Resources), `run`, one run's review under Proposals, or `task`, one task's page under Work. */
 export type ProjectView = 'overview' | 'grid' | 'sub-projects' | 'shared-items' | 'announcements' | 'resources' | 'resources/report' | 'people' | 'discussion' | 'notes' | 'proposals' | 'work' | 'drafts' | 'review' | 'settings' | 'ai' | 'feedback' | 'closing' | 'deadline-review' | 'deleted' | 'history' | 'timeline' | 'outputs' | 'run' | 'task';
@@ -182,7 +184,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
   if (!project) {
     return (
       <main className="page narrow">
-        {error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>}
+        {error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>}
         <a href="#/">My Projects</a>
       </main>
     );
@@ -263,12 +265,12 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           onClose={() => setAsking(false)}
         />
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {notice && <p role="status" className="meta">{notice}</p>}
       {/* The Overview keeps its boxes; the other tabs are divided by thin rules (11a.2 spec 7). */}
       <div className={view === 'overview' ? 'project-tab' : 'project-tab ruled'}>
       {view === 'overview' && copiedWait && (
-        <p className="warn">{copiedWait} <a href={`${base}/proposals`}>Proposals</a>. {PROPOSALS_START}</p>
+        <Notice tone="warning">{copiedWait} <a href={`${base}/proposals`}>Proposals</a>. {PROPOSALS_START}</Notice>
       )}
       {view === 'overview' && <Overview project={project} act={act} contentAllowed={contentAllowed} leadsFromParent={leadsFromParent} loadFailures={loadFailures} onPropose={(p) => { setProposePrefill(p); window.location.hash = `#/projects/${project.id}/proposals`; }} />}
       {view === 'grid' && isParent && contentAllowed && <ParentGrid projectId={project.id} />}
@@ -331,7 +333,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
         />
       )}
       {view === 'notes' && contentAllowed && !isParent && <Notes projectId={project.id} canAdd={canAddNotes} canSubmit={canSubmitNotes} addRequest={addNotes} onAddHandled={() => setAddNotes(0)} />}
-      {view === 'proposals' && contentAllowed && !isParent && proposalsStopped(project.status) && <p className="warn">{proposalsStopped(project.status)}</p>}
+      {view === 'proposals' && contentAllowed && !isParent && proposalsStopped(project.status) && <Notice tone="warning">{proposalsStopped(project.status)}</Notice>}
       {view === 'proposals' && contentAllowed && !isParent && (
         <ProjectProposals
           projectId={project.id}
@@ -433,7 +435,7 @@ export function RunInProject({ runId, itemId, meId, prefs, prefsReady, prefsFail
   if (!projectId) {
     return (
       <main className="page narrow">
-        {error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>}
+        {error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>}
         <a href="#/projects">Projects</a>
       </main>
     );
@@ -724,7 +726,7 @@ function Overview({ project, act, contentAllowed, leadsFromParent, loadFailures,
       {(!isParent || extras) && (
         <Box title="Needs attention in this project">
           {reads.attentionError ? (
-            <p role="alert" className="error">{reads.attentionError}</p>
+            <Notice tone="error">{reads.attentionError}</Notice>
           ) : reads.attention === null ? (
             <p className="loading">Loading</p>
           ) : reads.attention && (reads.attention.length > 0 || !extras) ? (
@@ -759,7 +761,7 @@ function Overview({ project, act, contentAllowed, leadsFromParent, loadFailures,
  */
 function OverviewTiles({ base, reads, dashboard, today }: { base: string; reads: OverviewReads; dashboard: DashboardState; today: string }) {
   const { tasks, tasksError, milestones } = reads;
-  if (tasksError) return <p role="alert" className="error">{tasksError}</p>;
+  if (tasksError) return <Notice tone="error">{tasksError}</Notice>;
   if (tasks === null) return <p className="loading">Loading</p>;
   const done = tasks.filter((t) => t.status === 'completed').length;
   const counted = tasks.filter((t) => t.status !== 'cancelled').length;
@@ -870,7 +872,7 @@ function People({ project, act }: { project: Project; act: Act }) {
         </span>
       ),
     },
-    { key: 'dates', header: 'Dates', sortValue: (m) => m.startsOn, cell: (m) => `from ${m.startsOn}${m.expiresOn ? ` to ${m.expiresOn}` : ''}` },
+    { key: 'dates', header: 'Dates', sortValue: (m) => m.startsOn, cell: (m) => `from ${dayLabel(m.startsOn)}${m.expiresOn ? ` to ${dayLabel(m.expiresOn)}` : ''}` },
     ...(effort?.effort
       ? [{
           key: 'effort',
@@ -896,7 +898,7 @@ function People({ project, act }: { project: Project; act: Act }) {
   const pastColumns: Column<Membership>[] = [
     { key: 'person', header: 'Person', sortValue: (m) => m.displayName.toLowerCase(), cell: (m) => <PersonName person={m} /> },
     { key: 'role', header: 'Role', sortValue: (m) => roleLabel(m.role), cell: (m) => roleLabel(m.role) },
-    { key: 'from', header: 'From', sortValue: (m) => m.startsOn, cell: (m) => m.startsOn },
+    { key: 'from', header: 'From', sortValue: (m) => m.startsOn, cell: (m) => dayLabel(m.startsOn) },
     { key: 'state', header: 'State', cell: () => <StatusLabel meaning="off" word="Revoked" /> },
   ];
   const invitationColumns: Column<InvitationRow>[] = [
@@ -926,8 +928,7 @@ function People({ project, act }: { project: Project; act: Act }) {
         return (
           <span className="decision">
             {resend && (
-              <button
-                className="link-button"
+              <Button variant="quiet" size="small"
                 onClick={() =>
                   void act(
                     () => api.post(`/invitations/${i.id}/resend`),
@@ -936,12 +937,12 @@ function People({ project, act }: { project: Project; act: Act }) {
                 }
               >
                 Send again<span className="visually-hidden"> to {i.email}</span>
-              </button>
+              </Button>
             )}
             {canWithdraw && (
-              <button className="link-button" onClick={() => void act(() => api.post(`/invitations/${i.id}/revoke`), 'Invitation withdrawn.')}>
+              <Button variant="danger" size="small" onClick={() => void act(() => api.post(`/invitations/${i.id}/revoke`), 'Invitation withdrawn.')}>
                 Withdraw<span className="visually-hidden"> the invitation to {i.email}</span>
-              </button>
+              </Button>
             )}
           </span>
         );
@@ -956,7 +957,7 @@ function People({ project, act }: { project: Project; act: Act }) {
         <StatTile label="Invitations waiting" value={String(waitingInvitations)} />
         {project.grants.length > 0 && <StatTile label="Audit and Oversight access" value={String(project.grants.filter((g) => g.state === 'active').length)} note="Active now" />}
       </div>
-      <section aria-labelledby="members-heading" className="box">
+      <Box labelledBy="members-heading">
         <h2 id="members-heading" className="box-title">People</h2>
         <DataTable caption="Everyone who holds a role in this project" columns={memberColumns} rows={current} rowKey={(m) => m.id} empty="No one holds a role yet." />
         {past.length > 0 && (
@@ -965,21 +966,21 @@ function People({ project, act }: { project: Project; act: Act }) {
             <DataTable caption="Earlier appointments" columns={pastColumns} rows={past} rowKey={(m) => m.id} empty="None." />
           </details>
         )}
-      </section>
+      </Box>
 
       <HandoverForm project={project} act={act} />
       <GrantsSection project={project} act={act} />
 
       {invitable.length > 0 && (
-        <section aria-labelledby="invite-heading" className="box">
+        <Box labelledBy="invite-heading">
           <h2 id="invite-heading" className="box-title">Invite someone</h2>
           <InviteForm project={project} roles={invitable} act={act} />
-        </section>
+        </Box>
       )}
-      <section aria-labelledby="invitations-heading" className="box">
+      <Box labelledBy="invitations-heading">
         <h2 id="invitations-heading" className="box-title">Invitations</h2>
         <DataTable caption="Invitations to this project" columns={invitationColumns} rows={project.invitations} rowKey={(i) => i.id} empty="No invitations yet." />
-      </section>
+      </Box>
     </>
   );
 }
@@ -998,8 +999,8 @@ function MemberActions({ m, project, act }: { m: Membership; project: Project; a
       {m.state === 'on_hold' && <HoldActions m={m} project={project} act={act} canRestore={manage} />}
       {manage && mode === 'none' && (
         <span className="decision">
-          <button className="link-button" onClick={() => setMode('extend')}>Change expiry<span className="visually-hidden"> for {m.displayName}</span></button>
-          <button className="link-button" onClick={() => setMode('revoke')}>Remove<span className="visually-hidden"> {m.displayName} as {roleLabel(m.role)}</span></button>
+          <Button variant="quiet" size="small" onClick={() => setMode('extend')}>Change expiry<span className="visually-hidden"> for {m.displayName}</span></Button>
+          <Button variant="danger" size="small" onClick={() => setMode('revoke')}>Remove<span className="visually-hidden"> {m.displayName} as {roleLabel(m.role)}</span></Button>
         </span>
       )}
       {mode === 'extend' && (
@@ -1011,12 +1012,10 @@ function MemberActions({ m, project, act }: { m: Membership; project: Project; a
             if (await act(() => api.post(`/memberships/${m.id}/extend`, { expiresOn: date }), 'Expiry changed.')) setMode('none');
           }}
         >
-          <label>
-            New expiry <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-          </label>
+          <Field label="New expiry" hint={dateInWords(date) || undefined}><input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <div className="decision">
-            <button className="primary">Save</button>
-            <button type="button" onClick={() => setMode('none')}>Cancel</button>
+            <Button variant="main" type="submit">Save</Button>
+            <Button type="button" onClick={() => setMode('none')}>Cancel</Button>
           </div>
         </form>
       )}
@@ -1034,8 +1033,8 @@ function MemberActions({ m, project, act }: { m: Membership; project: Project; a
             Reason <input required value={reason} onChange={(e) => setReason(e.target.value)} />
           </label>
           <div className="decision">
-            <button className="reject">Remove</button>
-            <button type="button" onClick={() => setMode('none')}>Cancel</button>
+            <Button variant="danger" type="submit">Remove</Button>
+            <Button type="button" onClick={() => setMode('none')}>Cancel</Button>
           </div>
         </form>
       )}
@@ -1086,17 +1085,11 @@ function InviteForm({ project, roles, act }: { project: Project; roles: ProjectR
             ))}
           </select>
         </label>
-        <label>
-          Starts on
-          <input type="date" required value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
-        </label>
-        <label>
-          Expires on (optional)
-          <input type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
-        </label>
+        <Field label="Starts on" hint={dateInWords(startsOn) || undefined}><input type="date" required value={startsOn} onChange={(e) => setStartsOn(e.target.value)} /></Field>
+        <Field label="Expires on (optional)" hint={dateInWords(expiresOn) || undefined}><input type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} /></Field>
       </div>
       <OutsideInviteNotice check={asked} />
-      <button className="primary">Send invitation</button>
+      <Button variant="main" type="submit">Send invitation</Button>
       <p className="meta">The person signs in, then accepts. An external partner signs in with a Microsoft or Google account that uses this email address.{asked?.outside && asked.allowed ? '' : ' Unless external partners are allowed, only addresses in an eligible organisation domain can be invited.'}</p>
     </form>
   );

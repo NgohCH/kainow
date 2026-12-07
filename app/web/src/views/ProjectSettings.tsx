@@ -298,6 +298,7 @@ export function ProjectSettings({ project, reload, act, showFinance = false }: {
     items.push({
       key: 'record-deletion',
       title: 'Record deletion',
+      opener: project.recordDeletionDelegation ? 'Take back record deletion' : 'Allow the Project Manager to delete records',
       readOnly: !mayDelegate,
       current: <DeletionDelegationCurrent project={project} />,
       form: (close) => <DeletionDelegationForm project={project} act={act} onDone={close} />,

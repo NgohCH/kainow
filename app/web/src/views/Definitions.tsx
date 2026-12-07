@@ -3,6 +3,8 @@ import { ApiError, api } from '../api.ts';
 import { definitionParts } from '../analytics.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Box } from '../ui/Box.tsx';
 
 interface Definitions {
   version: string;
@@ -46,11 +48,11 @@ export function Definitions() {
   return (
     <main className="page">
       <PageHeader crumbs={[{ text: 'Analytics', href: '#/admin/analytics' }]} title="Definitions" intro="Every measure with its definition and version, and the catalogue of recorded events." />
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {!data && !error && <p className="loading">Loading</p>}
       {data && (
         <>
-          <section aria-labelledby="measures-heading" className="box">
+          <Box labelledBy="measures-heading">
             <h2 id="measures-heading" className="box-title">Measures</h2>
             <p className="meta">Measure definitions version {data.version}.</p>
             <dl className="definitions">
@@ -61,12 +63,12 @@ export function Definitions() {
                 </Fragment>
               ))}
             </dl>
-          </section>
-          <section aria-labelledby="events-heading" className="box definitions-events">
+          </Box>
+          <Box labelledBy="events-heading" className="definitions-events">
             <h2 id="events-heading" className="box-title">Event catalogue</h2>
             <p className="meta">Every action Kainow records, where it is recorded, and the measures read from it.</p>
             <DataTable caption="Event catalogue" columns={EVENT_COLUMNS} rows={data.events} rowKey={(e) => `${e.table}:${e.name}`} empty="No events are catalogued." />
-          </section>
+          </Box>
         </>
       )}
     </main>

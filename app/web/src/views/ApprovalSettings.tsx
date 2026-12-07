@@ -6,6 +6,9 @@ import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { SettingsPage } from '../ui/SettingsPage.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Box } from '../ui/Box.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -102,8 +105,8 @@ function ApprovalForm({ policy, impact, onSaved }: { policy: OrgPolicy; impact: 
         Reason for the change
         <textarea required rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
-      <button className="primary" disabled={unchanged}>Save</button>
+      {error && <Notice tone="error">{error}</Notice>}
+      <Button variant="main" type="submit" disabled={unchanged}>Save</Button>
     </form>
   );
 }
@@ -130,14 +133,14 @@ export function ApprovalSettings() {
     return (
       <main className="page">
         <PageHeader {...header} />
-        {error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>}
+        {error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>}
       </main>
     );
   }
   const glance = (
     <>
-      {error && <p role="alert" className="error">{error}</p>}
-      <p role="status" className="ok">{notice ?? ''}</p>
+      {error && <Notice tone="error">{error}</Notice>}
+      {notice && <Notice tone="success">{notice}</Notice>}
       <div className="stat-grid">
         <StatTile label="Approvals needed" value={String(policy.required)} note={policy.required === 1 ? 'One approval is enough' : `${policy.required} people must approve`} />
         <StatTile label="Projects set their own count" value={policy.projectsMayOverride ? 'Allowed' : 'Not allowed'} />
@@ -203,15 +206,15 @@ export type ProjectApprovalsState = ReturnType<typeof useProjectApprovals>;
 /** Project Settings → Approvals, as it stands: the sentence, any message, and the change history. */
 export function ProjectApprovalsCurrent({ state }: { state: ProjectApprovalsState }) {
   const { policy, error, notice } = state;
-  if (!policy) return error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>;
+  if (!policy) return error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>;
   return (
     <>
       <p>
         Changes in this project need {policy.effective} {policy.effective === 1 ? 'approval' : 'approvals'}
         {policy.own === null ? ', as set for the organisation.' : ', as set for this project.'}
       </p>
-      {error && <p role="alert" className="error">{error}</p>}
-      {notice && <p role="status" className="ok">{notice}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {notice && <Notice tone="success">{notice}</Notice>}
       {policy.history.length > 0 && (
         <details>
           <summary>Change history ({policy.history.length})</summary>
@@ -251,22 +254,24 @@ export function ProjectApprovalsForm({ state, onDone }: { state: ProjectApproval
   }
 
   return (
-    <form className="panel stack" onSubmit={save} aria-label="Approvals for this project">
-      <label>
-        Approvals needed in this project
-        <select value={choice} onChange={(e) => setChoice(e.target.value)}>
-          <option value="">Use the organisation's count</option>
-          {[1, 2, 3].map((n) => (
-            <option key={n} value={n}>{n}</option>
-          ))}
-        </select>
-      </label>
-      <PendingChoice pending={waiting} value={pending} onChange={setPending} />
-      <label>
-        Reason for the change
-        <textarea required rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
-      </label>
-      <button className="primary">Save</button>
-    </form>
+    <Box>
+      <form className="stack" onSubmit={save} aria-label="Approvals for this project">
+        <label>
+          Approvals needed in this project
+          <select value={choice} onChange={(e) => setChoice(e.target.value)}>
+            <option value="">Use the organisation's count</option>
+            {[1, 2, 3].map((n) => (
+              <option key={n} value={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+        <PendingChoice pending={waiting} value={pending} onChange={setPending} />
+        <label>
+          Reason for the change
+          <textarea required rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </label>
+        <Button variant="main" type="submit">Save</Button>
+      </form>
+    </Box>
   );
 }

@@ -6,6 +6,8 @@ import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { SettingsPage } from '../ui/SettingsPage.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -91,13 +93,13 @@ function TaskSettingsForm({ data, onSaved }: { data: Loaded; onSaved: () => void
           </div>
         );
       })}
-      {problem && <p role="alert" className="error">{problem}</p>}
-      {error && <p role="alert" className="error">{error}</p>}
+      {problem && <Notice tone="error">{problem}</Notice>}
+      {error && <Notice tone="error">{error}</Notice>}
       <label>
         Reason for the change
         <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      <button className="primary" disabled={busy || unchanged || problem !== null}>Save</button>
+      <Button variant="main" type="submit" disabled={busy || unchanged || problem !== null}>Save</Button>
     </form>
   );
 }
@@ -128,15 +130,15 @@ export function TaskSettings() {
     return (
       <main className="page">
         <PageHeader {...header} />
-        {error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>}
+        {error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>}
       </main>
     );
   }
   const s = data.settings;
   const glance = (
     <>
-      {error && <p role="alert" className="error">{error}</p>}
-      <p role="status" className="ok">{notice ?? ''}</p>
+      {error && <Notice tone="error">{error}</Notice>}
+      {notice && <Notice tone="success">{notice}</Notice>}
       <div className="stat-grid">
         {ROWS.map((r) => (
           <StatTile key={r.key} label={r.label} value={`${s[r.key]} ${r.unit}`} note={`Default ${data.defaults[r.key]}`} />

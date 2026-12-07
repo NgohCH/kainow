@@ -4,6 +4,8 @@ import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { SettingsPage, type SettingsPageItem } from '../ui/SettingsPage.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { type StageTemplate, TEMPLATE_LIMITS as L, validateTemplateDraft } from '../ui/stages.ts';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -84,9 +86,9 @@ function TemplateEditor({ template, onSaved, close }: { template?: StageTemplate
                   Stage {i + 1} name
                   <input maxLength={L.nameChars} value={s.name} onChange={(e) => patch(i, (x) => ({ ...x, name: e.target.value }))} />
                 </label>
-                <button type="button" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move stage ${i + 1} up`}>Move up</button>
-                <button type="button" disabled={i === stages.length - 1} onClick={() => move(i, 1)} aria-label={`Move stage ${i + 1} down`}>Move down</button>
-                <button type="button" onClick={() => setStages((all) => all.filter((_, j) => j !== i))} aria-label={`Remove stage ${i + 1}`}>Remove stage</button>
+                <Button type="button" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move stage ${i + 1} up`}>Move up</Button>
+                <Button type="button" disabled={i === stages.length - 1} onClick={() => move(i, 1)} aria-label={`Move stage ${i + 1} down`}>Move down</Button>
+                <Button variant="danger" type="button" onClick={() => setStages((all) => all.filter((_, j) => j !== i))} aria-label={`Remove stage ${i + 1}`}>Remove stage</Button>
               </div>
               <ul className="substage-editor">
                 {s.substages.map((sub, k) => (
@@ -99,35 +101,37 @@ function TemplateEditor({ template, onSaved, close }: { template?: StageTemplate
                         onChange={(e) => patch(i, (x) => ({ ...x, substages: x.substages.map((y) => (y.key === sub.key ? { ...y, name: e.target.value } : y)) }))}
                       />
                     </label>
-                    <button type="button" onClick={() => patch(i, (x) => ({ ...x, substages: x.substages.filter((y) => y.key !== sub.key) }))} aria-label={`Remove substage ${k + 1} of stage ${i + 1}`}>Remove</button>
+                    <Button variant="danger" type="button" onClick={() => patch(i, (x) => ({ ...x, substages: x.substages.filter((y) => y.key !== sub.key) }))} aria-label={`Remove substage ${k + 1} of stage ${i + 1}`}>Remove</Button>
                   </li>
                 ))}
               </ul>
-              <button
+              <Button
                 type="button"
                 disabled={s.substages.length >= L.substagesPerStage}
                 onClick={() => patch(i, (x) => ({ ...x, substages: [...x.substages, { key: nextKey++, name: '' }] }))}
               >
                 Add a substage to stage {i + 1}
-              </button>
+              </Button>
             </li>
           ))}
         </ol>
-        <button type="button" disabled={stages.length >= L.stages} onClick={() => setStages((all) => [...all, { key: nextKey++, name: '', substages: [] }])}>Add a stage</button>
+        <Button type="button" disabled={stages.length >= L.stages} onClick={() => setStages((all) => [...all, { key: nextKey++, name: '', substages: [] }])}>Add a stage</Button>
       </fieldset>
       <label>
         Reason for the change
         <input required maxLength={L.reasonChars} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
       {problems.length > 0 && (
-        <ul role="alert" className="error">
-          {problems.map((p) => <li key={p}>{p}</li>)}
-        </ul>
+        <Notice tone="error">
+          <ul className="plain">
+            {problems.map((p) => <li key={p}>{p}</li>)}
+          </ul>
+        </Notice>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="row">
-        <button className="primary" disabled={busy}>{template ? 'Save template' : 'Add template'}</button>
-        <button type="button" onClick={close}>Cancel</button>
+        <Button variant="main" type="submit" disabled={busy}>{template ? 'Save template' : 'Add template'}</Button>
+        <Button type="button" onClick={close}>Cancel</Button>
       </div>
     </form>
   );
@@ -160,8 +164,8 @@ function StatusForm({ template, onSaved, close }: { template: StageTemplate; onS
         Reason
         <input required maxLength={L.reasonChars} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
-      <button className="primary">{retiring ? 'Retire template' : 'Bring back template'}</button>
+      {error && <Notice tone="error">{error}</Notice>}
+      <Button variant={retiring ? 'danger' : 'main'} type="submit">{retiring ? 'Retire template' : 'Bring back template'}</Button>
     </form>
   );
 }
@@ -220,7 +224,7 @@ export function StageTemplates() {
         header={{ crumbs: [{ text: 'Settings', href: '#/settings' }], title: 'Stage templates', intro: 'Ready-made stage lists. A new project chooses one and starts in its first stage.' }}
         glance={
           <>
-            {error && <p role="alert" className="error">{error}</p>}
+            {error && <Notice tone="error">{error}</Notice>}
             <DataTable caption="Stage templates" columns={columns} rows={list ?? []} rowKey={(t) => t.id} loading={list === null && !error} empty="No templates yet." />
           </>
         }

@@ -11,6 +11,9 @@ import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Meaning } from '../ui/meanings.ts';
 import { DepartmentForm } from './DepartmentForm.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Box } from '../ui/Box.tsx';
 
 interface Person {
   id: string;
@@ -53,22 +56,24 @@ function ActPanel({ act, onDone, onCancel }: { act: Act; onDone: () => Promise<v
     }
   }
   return (
-    <form className="stack box" onSubmit={(e) => void run(e)} aria-label={what}>
-      <p>
-        {act.kind === 'mark'
-          ? 'Changing this signs them out and unlinks their Microsoft and Google accounts. They sign in again under the new rules.'
-          : 'Unlinking signs them out. Their next sign-in links again under the usual rules.'}
-      </p>
-      <label>
-        Reason for the change
-        <textarea required rows={2} maxLength={1000} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} />
-      </label>
-      {error && <p role="alert" className="error">{error}</p>}
-      <div className="inline-form">
-        <button className="primary" disabled={busy}>{what}</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
-      </div>
-    </form>
+    <Box>
+      <form className="stack" onSubmit={(e) => void run(e)} aria-label={what}>
+        <p>
+          {act.kind === 'mark'
+            ? 'Changing this signs them out and unlinks their Microsoft and Google accounts. They sign in again under the new rules.'
+            : 'Unlinking signs them out. Their next sign-in links again under the usual rules.'}
+        </p>
+        <label>
+          Reason for the change
+          <textarea required rows={2} maxLength={1000} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} />
+        </label>
+        {error && <Notice tone="error">{error}</Notice>}
+        <div className="inline-form">
+          <Button variant="main" type="submit" disabled={busy}>{what}</Button>
+          <Button type="button" onClick={onCancel}>Cancel</Button>
+        </div>
+      </form>
+    </Box>
   );
 }
 
@@ -184,21 +189,21 @@ export function People({ meId }: { meId: string }) {
       header: 'Action',
       cell: (p) => (
         <>
-          <button type="button" onClick={() => setAct({ person: p, kind: 'mark' })}>
+          <Button type="button" onClick={() => setAct({ person: p, kind: 'mark' })}>
             Change<span className="visually-hidden"> whether {p.displayName} is outside the organisation</span>
-          </button>
+          </Button>
           {(p.identities ?? []).map((i) => (
-            <button key={i.provider} type="button" onClick={() => setAct({ person: p, kind: 'unlink', provider: i.provider })}>
+            <Button key={i.provider} type="button" onClick={() => setAct({ person: p, kind: 'unlink', provider: i.provider })}>
               Unlink<span className="visually-hidden"> the {identityWord(i.provider)} account of {p.displayName}</span>
-            </button>
+            </Button>
           ))}
         {p.status === 'disabled' ? (
-          <button onClick={() => void enable(p)} aria-label={`Enable ${p.displayName}`}>Enable</button>
+          <Button onClick={() => void enable(p)} aria-label={`Enable ${p.displayName}`}>Enable</Button>
         ) : (
           <>
-            <button className="reject" onClick={() => void disable(p)} disabled={keptAdmin(p)} aria-label={`Disable ${p.displayName}`} aria-describedby={keptAdmin(p) ? `kept-${p.id}` : undefined}>
+            <Button variant="danger" onClick={() => void disable(p)} disabled={keptAdmin(p)} aria-label={`Disable ${p.displayName}`} aria-describedby={keptAdmin(p) ? `kept-${p.id}` : undefined}>
               Disable
-            </button>
+            </Button>
             {keptAdmin(p) && <span id={`kept-${p.id}`} className="hint">Administrators can be disabled only while two or more are active. Add another first.</span>}
           </>
         )}
@@ -209,9 +214,9 @@ export function People({ meId }: { meId: string }) {
 
   const glance = (
     <>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {people && active < 2 && (
-        <p className="warn">Only {active} active administrator. Add a second one now, and agree who holds recovery.</p>
+        <Notice tone="warning">Only {active} active administrator. Add a second one now, and agree who holds recovery.</Notice>
       )}
       <div className="stat-grid">
         <StatTile label="Active administrators" value={String(active)} meaning={people ? (active < 2 ? 'attention' : 'ok') : undefined} word={active < 2 ? 'Add another' : 'Enough'} note="Keep at least two" />
@@ -241,7 +246,7 @@ export function People({ meId }: { meId: string }) {
               <form className="stack" onSubmit={(e) => void add(e, close)} aria-label="Add an administrator">
                 <label>Name<input value={name} onChange={(e) => setName(e.target.value)} required /></label>
                 <label>Work email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
-                <button className="primary" disabled={busy}>Add administrator</button>
+                <Button variant="main" type="submit" disabled={busy}>Add administrator</Button>
               </form>
             ),
           },

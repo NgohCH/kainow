@@ -58,6 +58,9 @@ import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { Box } from '../ui/Box.tsx';
 import type { Meaning } from '../ui/meanings.ts';
+import { Button } from '../ui/Button.tsx';
+import { Empty } from '../ui/Empty.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -133,9 +136,9 @@ export function GrowthChart({ rows, location, id }: { rows: GrowthRow[]; locatio
     <section aria-labelledby={id}>
       <div className="row">
         <h4 id={id}>{label}: used space by day</h4>
-        <button type="button" className="quiet" aria-pressed={table} aria-label={`${table ? 'Show as chart' : 'Show as table'}: ${label} growth`} onClick={() => setTable((x) => !x)}>
+        <Button variant="quiet" type="button" aria-pressed={table} aria-label={`${table ? 'Show as chart' : 'Show as table'}: ${label} growth`} onClick={() => setTable((x) => !x)}>
           {table ? 'Show as chart' : 'Show as table'}
-        </button>
+        </Button>
       </div>
       {!table ? (
         <svg className="ops-chart" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${label}: used space on each of ${plural(sorted.length, 'day')}, from ${formatBytes(sorted[0].maxUsedBytes)} on ${sorted[0].day} to ${formatBytes(sorted[sorted.length - 1].maxUsedBytes)} on ${sorted[sorted.length - 1].day}. Choose Show as table for every figure.`} preserveAspectRatio="none">
@@ -208,7 +211,7 @@ function DrillBlock({ d, heading }: { d: Drill; heading: string }) {
       </p>
       {lines.length > 0 && (
         <ul className="plain" aria-label="Why the drill failed">
-          {lines.map((l) => <li key={l} className="error">{l}</li>)}
+          {lines.map((l) => <li key={l}><Notice tone="error">{l}</Notice></li>)}
         </ul>
       )}
       {d.checks.length > 0 && <DataTable caption="Checks in this drill" columns={columns} rows={d.checks} rowKey={(c) => c.name} empty="No checks were recorded." />}
@@ -279,7 +282,7 @@ function ResumeForm({ onDone }: { onDone: () => void }) {
     }
   }
 
-  if (!open) return <button type="button" className="primary" onClick={show}>Resume normal use</button>;
+  if (!open) return <Button variant="main" type="button" onClick={show}>Resume normal use</Button>;
   const allPassed = checks !== null && checks.checks.every((c) => c.passed);
   return (
     <form className="stack settings-form" onSubmit={confirm} aria-label="Resume normal use">
@@ -298,16 +301,16 @@ function ResumeForm({ onDone }: { onDone: () => void }) {
           ))}
         </ul>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       {failing.length > 0 && (
         <ul className="plain" aria-label="Checks that failed">
-          {failing.map((f) => <li key={f} className="error">Failed: {resumeCheckWords(f)}</li>)}
+          {failing.map((f) => <li key={f}><Notice tone="error">Failed: {resumeCheckWords(f)}</Notice></li>)}
         </ul>
       )}
       <div className="inline-form">
-        <button type="button" onClick={load}>Check again</button>
-        <button className="primary" disabled={busy || !allPassed}>Confirm</button>
-        <button type="button" className="quiet" onClick={() => setOpen(false)}>Cancel</button>
+        <Button type="button" onClick={load}>Check again</Button>
+        <Button variant="main" type="submit" disabled={busy || !allPassed}>Confirm</Button>
+        <Button variant="quiet" type="button" onClick={() => setOpen(false)}>Cancel</Button>
       </div>
       {checks && !allPassed && <p className="hint">Confirm is available when every check has passed.</p>}
     </form>
@@ -397,7 +400,7 @@ function WindowForm({ label, submitLabel, initial, onSubmit, onClose }: {
         <label htmlFor={`${id}-start`}>Start (UTC+8)</label>
         <div className="inline-form">
           <input id={`${id}-start`} type="datetime-local" required value={startsAt} aria-describedby={`${id}-start-hint`} onChange={(e) => setStartsAt(e.target.value)} />
-          <button type="button" onClick={() => setStartsAt(soonestStartValue(new Date()))}>As soon as possible</button>
+          <Button type="button" onClick={() => setStartsAt(soonestStartValue(new Date()))}>As soon as possible</Button>
         </div>
         <p id={`${id}-start-hint`} className="hint">At least 15 minutes from now and no more than 30 days ahead.</p>
       </div>
@@ -413,11 +416,11 @@ function WindowForm({ label, submitLabel, initial, onSubmit, onClose }: {
         Reason
         <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      {touched && problem && !error && <p role="alert" className="error">{problem}</p>}
-      {error && <p role="alert" className="error">{error}</p>}
+      {touched && problem && !error && <Notice tone="error">{problem}</Notice>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="inline-form">
-        <button className="primary" disabled={busy}>{submitLabel}</button>
-        <button type="button" className="quiet" onClick={onClose}>Close</button>
+        <Button variant="main" type="submit" disabled={busy}>{submitLabel}</Button>
+        <Button variant="quiet" type="button" onClick={onClose}>Close</Button>
       </div>
     </form>
   );
@@ -449,10 +452,10 @@ function CancelUpdateForm({ id, onDone, onClose }: { id: string; onDone: () => v
         <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
       <p className="hint">Everyone is emailed that the update is cancelled.</p>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="inline-form">
-        <button className="primary" disabled={busy}>Cancel the update</button>
-        <button type="button" className="quiet" onClick={onClose}>Keep it</button>
+        <Button variant="danger" type="submit" disabled={busy}>Cancel the update</Button>
+        <Button variant="quiet" type="button" onClick={onClose}>Keep it</Button>
       </div>
     </form>
   );
@@ -485,7 +488,7 @@ function CurrentUpdate({ u, onChanged }: { u: UpdateView; onChanged: () => void 
         <li>From v{u.fromVersion} to v{u.toVersion}</li>
         <li>Starts: {formatWhen(u.startsAt)}, for about {plural(u.expectedMinutes, 'minute')}</li>
         <li>Approved by {u.approvedBy.name} on {formatWhen(u.approvedAt)}. Reason: {u.reason}</li>
-        {u.failureText && <li className="error">Failure: {u.failureText}</li>}
+        {u.failureText && <li><Notice tone="error">Failure: {u.failureText}</Notice></li>}
       </ul>
       <StepsTable steps={u.steps} />
       {u.releaseNotes !== null ? (
@@ -498,8 +501,8 @@ function CurrentUpdate({ u, onChanged }: { u: UpdateView; onChanged: () => void 
       )}
       {changeable && open === null && (
         <div className="inline-form">
-          <button type="button" onClick={() => setOpen('time')}>Change time</button>
-          <button type="button" onClick={() => setOpen('cancel')}>Cancel the update</button>
+          <Button type="button" onClick={() => setOpen('time')}>Change time</Button>
+          <Button variant="danger" type="button" onClick={() => setOpen('cancel')}>Cancel the update</Button>
         </div>
       )}
       {changeable && open === 'time' && (
@@ -573,16 +576,16 @@ function UpdatesSection({ onChanged }: { onChanged: () => void }) {
     }
   }
 
-  if (!data) return error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>;
+  if (!data) return error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>;
   const c = data.lastCheck;
   const canApprove = !!data.available && !data.current && !data.needsRecovery;
   return (
     <>
       {data.needsRecovery && (
-        <p role="alert" className="error">
+        <Notice tone="error">
           <strong>Update failed. </strong>
           The last update failed after the database update started. The server operator must run the recovery command (INSTALL.md, &quot;After a failed update&quot;). No new update can be approved until then.
-        </p>
+        </Notice>
       )}
       <ul className="plain">
         <li>Running version: v{data.running}</li>
@@ -598,7 +601,7 @@ function UpdatesSection({ onChanged }: { onChanged: () => void }) {
         </p>
       )}
       <div className="inline-form">
-        <button type="button" onClick={checkNow} disabled={checking}>Check now</button>
+        <Button type="button" onClick={checkNow} disabled={checking}>Check now</Button>
         {checkNote && <span role="status">{checkNote}</span>}
       </div>
 
@@ -610,7 +613,7 @@ function UpdatesSection({ onChanged }: { onChanged: () => void }) {
             <a href={data.available.releaseUrl} target="_blank" rel="noopener noreferrer">Release page on GitHub (opens in a new tab)</a>
           </p>
           <p className="hint">{RELEASE_CHECK_NOTE}</p>
-          {canApprove && !approving && <button type="button" className="primary" onClick={() => setApproving(true)}>Approve update</button>}
+          {canApprove && !approving && <Button variant="main" type="button" onClick={() => setApproving(true)}>Approve update</Button>}
           {canApprove && approving && (
             <>
               <p>{APPROVAL_HINT}</p>
@@ -665,7 +668,7 @@ function useOpsSettings() {
 
 /** What is in force now: each of the five settings, and the change history. */
 function SettingsCurrent({ data, error }: { data: SettingsData | null; error: string | null }) {
-  if (!data) return error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>;
+  if (!data) return error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>;
   return (
     <>
       <dl className="facts">
@@ -752,16 +755,16 @@ function SettingsForm({ data, onSaved, onClose }: { data: SettingsData; onSaved:
           </div>
         );
       })}
-      {problem && <p role="alert" className="error">{problem}</p>}
+      {problem && <Notice tone="error">{problem}</Notice>}
       <label>
         Reason for the change
         <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
-      {notice && <p role="status" className="ok">{notice}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {notice && <Notice tone="success">{notice}</Notice>}
       <div className="inline-form">
-        <button className="primary" disabled={busy || unchanged || problem !== null}>Save</button>
-        <button type="button" className="quiet" onClick={onClose}>Close</button>
+        <Button variant="main" type="submit" disabled={busy || unchanged || problem !== null}>Save</Button>
+        <Button variant="quiet" type="button" onClick={onClose}>Close</Button>
       </div>
     </form>
   );
@@ -793,7 +796,7 @@ export function Operations() {
     return (
       <main className="page">
         <PageHeader {...header} />
-        {error && <p role="alert" className="error">{error}</p>}
+        {error && <Notice tone="error">{error}</Notice>}
         {!error && <p className="loading">Loading</p>}
       </main>
     );
@@ -801,7 +804,7 @@ export function Operations() {
 
   const glance = (
     <>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <StatusStrip status={{ backups: data.backups, lastDrill: data.drills.last, storage: data.storage, protective: data.protective, updates: data.updates }} />
 
       <Box title="Backups" headingLevel={3} meaning={TONE_MEANING[backupTone(data.backups.status, data.backups.firstDue)]}>
@@ -811,7 +814,7 @@ export function Operations() {
           <ul className="plain">
             <li>Last success: {data.backups.lastSuccess ? `${when(data.backups.lastSuccess.finishedAt ?? data.backups.lastSuccess.startedAt)}, ${KIND_WORDS[data.backups.lastSuccess.kind].toLowerCase()}, backup size (encrypted) ${formatBytes(data.backups.lastSuccess.databaseEncryptedBytes)}, ${data.backups.lastSuccess.filesTotal ?? 0} source files` : 'None yet'}</li>
             <li>Last attempt: {data.backups.lastAttempt ? `${when(data.backups.lastAttempt.startedAt)}, ${runOutcomeWords(data.backups.lastAttempt).toLowerCase()}` : 'None yet'}</li>
-            {data.backups.lastAttempt?.failureText && <li className="error">Failure: {data.backups.lastAttempt.failureText}</li>}
+            {data.backups.lastAttempt?.failureText && <li><Notice tone="error">Failure: {data.backups.lastAttempt.failureText}</Notice></li>}
             <li>Kept for: {plural(data.backups.retentionDays, 'day')}</li>
             <li>Backup folder: {data.backups.folderLabel ?? 'Not shown'}</li>
             <li>Key id: {data.backups.keyId ?? 'Not recorded'}</li>
@@ -829,7 +832,7 @@ export function Operations() {
 
       <Box title="Restore drills" headingLevel={3} meaning={data.drills.last ? TONE_MEANING[data.drills.last.outcome === 'passed' ? 'good' : data.drills.last.outcome === 'failed' ? 'bad' : 'warn'] : 'off'}>
         <div className="stack">
-          {data.drills.last ? <DrillBlock d={data.drills.last} heading="Last drill" /> : <p className="empty">No restore drill has run yet.</p>}
+          {data.drills.last ? <DrillBlock d={data.drills.last} heading="Last drill" /> : <Empty>No restore drill has run yet.</Empty>}
           {data.drills.earlier.length > 0 && (
             <DataTable
               caption="Earlier drills, newest first"

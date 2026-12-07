@@ -3,7 +3,7 @@ import { IMPORT_NOTICE_DUPLICATE } from '../imports.ts';
 import { ApiError, api, setCsrfToken, type Department, type Project, type User } from '../api.ts';
 import { go } from '../App.tsx';
 import { dayLabel } from '../dashboard.ts';
-import { plural } from '../format.ts';
+import { plural, dateInWords } from '../format.ts';
 import { PROPOSALS_START } from '../projects.ts';
 import { type DupState, type Loaded, type Offer, type Page, type Refusal, allTasks, buildBody, fieldOf, loadedAgain, problemsOf, blockedReason, purposeUnchanged, readRefusal, replacedOf, startPage, termsOf, withServerTerms } from '../duplicate.ts';
 import { Box } from '../ui/Box.tsx';
@@ -15,6 +15,8 @@ import { useLeaveGuard } from '../ui/useLeaveGuard.ts';
 import { CarriedField, PartError, ProblemList, carriedProps } from './DuplicateFields.tsx';
 import { DuplicateHolidays, DuplicateResources, DuplicateRisks, DuplicateSettings, DuplicateStages } from './DuplicateParts.tsx';
 import { DuplicateTasks } from './DuplicateTasks.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -45,7 +47,7 @@ export function DuplicateProject({ projectId, meId }: { projectId: string; meId:
   if (!loaded) {
     return (
       <main className="page narrow">
-        {error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>}
+        {error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>}
         <a href={`#/projects/${projectId}`}>Back to the project</a>
       </main>
     );
@@ -77,7 +79,7 @@ function Review({ first, meId }: { first: Loaded; meId: string }) {
   // What a refusal named as no longer available.
   const unavailable = useRef<string[]>([]);
   const errorBox = useRef<HTMLDivElement>(null);
-  const noticeBox = useRef<HTMLParagraphElement>(null);
+  const noticeBox = useRef<HTMLDivElement>(null);
 
   const unsaved = state !== useRef(state).current;
   useLeaveGuard(unsaved);
@@ -173,12 +175,12 @@ function Review({ first, meId }: { first: Loaded; meId: string }) {
         title="Duplicate project"
         intro="Nothing is created until you press Create. Everything below is filled in from the original: change whatever differs for the new project."
       />
-      {notice && <p ref={noticeBox} tabIndex={-1} className="ok">{notice}</p>}
+      {notice && <Notice tone="success" focusRef={noticeBox}>{notice}</Notice>}
 
       {blocked && (
         <Box title="This project cannot be copied now" meaning="blocked">
           <p>{blocked}</p>
-          <button type="button" disabled={busy} onClick={() => void loadAgain()}>Load again</button>
+          <Button type="button" disabled={busy} onClick={() => void loadAgain()}>Load again</Button>
         </Box>
       )}
       {replaced.length > 0 && (
@@ -210,6 +212,7 @@ function Review({ first, meId }: { first: Loaded; meId: string }) {
             <label>
               Planned end
               <input id="dup-planned-end" type="date" aria-describedby={has('dup-planned-end') ? 'dup-planned-end-note' : undefined} disabled={state.noPlannedEnd} value={state.noPlannedEnd ? '' : state.plannedEnd} onChange={(e) => set({ plannedEnd: e.target.value })} />
+              {!state.noPlannedEnd && dateInWords(state.plannedEnd) && <span className="hint">{dateInWords(state.plannedEnd)}</span>}
               <span className="hint">{offer.original.plannedEnd ? `The original ends on ${dayLabel(offer.original.plannedEnd)}.` : 'The original has no planned end.'}</span>
             </label>
             {has('dup-planned-end') && <p id="dup-planned-end-note" className="carried-note"><StatusLabel meaning="attention" word="Must be changed" /></p>}
@@ -321,24 +324,24 @@ function Review({ first, meId }: { first: Loaded; meId: string }) {
         <p className="meta">Not copied: people, notes, discussions, decisions, questions, outputs, files, history, budget, AI settings, access and change requests. The original is not changed.</p>
         <p><StatusLabel meaning={problems.length > 0 ? 'attention' : 'ok'} word={left} /></p>
         {problems.length > 0 && list}
-        {blocked && <p className="error">{blocked}</p>}
+        {blocked && <Notice tone="error">{blocked}</Notice>}
         {refusal && (
           <div ref={errorBox} tabIndex={-1} role="group" aria-label="Why the project was not created" className="stack">
             {refusal.created !== null && <p>{refusal.message} <a href={`#/projects/${refusal.created}`} onClick={(e) => !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) && leaveGuard.release()}>Open the new project</a></p>}
-            {refusal.created === null && <p className="error">The project was not created{refusal.uncertain ? ' as far as Kainow can tell' : ''}. {refusal.problems.length === 0 && refusal.message}</p>}
-            {refusal.problems.length > 0 && <ul>{refusal.problems.map((p) => <li key={p} className="error">{p}</li>)}</ul>}
+            {refusal.created === null && <Notice tone="error">The project was not created{refusal.uncertain ? ' as far as Kainow can tell' : ''}. {refusal.problems.length === 0 && refusal.message}</Notice>}
+            {refusal.problems.length > 0 && <Notice tone="error"><ul>{refusal.problems.map((p) => <li key={p}>{p}</li>)}</ul></Notice>}
             {refusal.uncertain && <p>It may have been created all the same: look in <a href="#/projects" target="_blank" rel="noreferrer">Projects (opens in a new tab)</a> before you press Create again.</p>}
             {refusal.loadAgain && (
               <div>
                 {refusal.hint && <p className="meta">{refusal.hint}</p>}
-                <button type="button" disabled={busy} onClick={() => void loadAgain()}>Load again</button>
+                <Button type="button" disabled={busy} onClick={() => void loadAgain()}>Load again</Button>
               </div>
             )}
           </div>
         )}
         <p><strong>Importing tasks.</strong> {IMPORT_NOTICE_DUPLICATE}</p>
         <div className="decision">
-          <button type="button" className="primary" disabled={busy || problems.length > 0 || blocked !== null} onClick={() => void create()}>{busy ? 'Working' : 'Create project'}</button>
+          <Button variant="main" type="button" disabled={busy || problems.length > 0 || blocked !== null} onClick={() => void create()}>{busy ? 'Working' : 'Create project'}</Button>
           <a href={`#/projects/${id}`}>Cancel</a>
         </div>
       </Box>
