@@ -59,7 +59,7 @@ export function OrganisationAnalysisCurrent({ version = 0 }: { version?: number 
   return (
     <>
       <p className="meta">{explanationSentence(view)} Projects use this unless you let them set their own. Changes never reprocess past messages.</p>
-      <p>{view.automatic ? 'On' : 'Off'} · quiet period {view.quietMinutes} minutes · projects {view.projectsMayChange ? 'may' : 'may not'} change it</p>
+      {view.projectsMayChange && <p>Projects may change automatic analysis</p>}
     </>
   );
 }

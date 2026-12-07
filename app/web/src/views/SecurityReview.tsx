@@ -566,6 +566,19 @@ export function ReviewersForm({ meId, reviewers, options, load }: { meId: string
   }, [adding]);
   return (
     <div className="stack">
+      <div className="row">
+        <label htmlFor={`${uid}-who`}>Person</label>
+        <select id={`${uid}-who`} value={pick} onChange={(e) => setPick(e.target.value)}>
+          <option value="">Choose a person</option>
+          {options.map((u) => (
+            <option key={u.id} value={u.id}>{u.displayName} ({u.email})</option>
+          ))}
+        </select>
+        <Button ref={addButton} aria-expanded={adding} disabled={pick === ''} aria-disabled={pick === ''} aria-describedby={pick === '' ? `${uid}-why` : undefined} onClick={() => setAdding((a) => !a)}>
+          Designate
+        </Button>
+        {pick === '' && <span id={`${uid}-why`} className="hint">Choose a person first.</span>}
+      </div>
       {reviewers && reviewers.length > 0 && (
         <ul className="list">
           {reviewers.map((r) => (
@@ -588,19 +601,6 @@ export function ReviewersForm({ meId, reviewers, options, load }: { meId: string
           ))}
         </ul>
       )}
-      <div className="row">
-        <label htmlFor={`${uid}-who`}>Person</label>
-        <select id={`${uid}-who`} value={pick} onChange={(e) => setPick(e.target.value)}>
-          <option value="">Choose a person</option>
-          {options.map((u) => (
-            <option key={u.id} value={u.id}>{u.displayName} ({u.email})</option>
-          ))}
-        </select>
-        <Button ref={addButton} aria-expanded={adding} disabled={pick === ''} aria-disabled={pick === ''} aria-describedby={pick === '' ? `${uid}-why` : undefined} onClick={() => setAdding((a) => !a)}>
-          Designate
-        </Button>
-        {pick === '' && <span id={`${uid}-why`} className="hint">Choose a person first.</span>}
-      </div>
       {adding && pick !== '' && (
         <ReasonDialog
           title="Designate a security reviewer"
@@ -705,6 +705,7 @@ function ExtendForm({ g, onClose, onDone }: { g: Grant; onClose: () => void; onD
     >
       <label htmlFor={`${id}-h`}>Hours from now</label>
       <input id={`${id}-h`} type="number" min={1} step={1} value={hours} onChange={(e) => setHours(e.target.value)} />
+      <p className="meta">Extend this access (a fresh approval), counted from now.</p>
       <p className="meta">Another Administrator must approve an extension.</p>
     </ReasonDialog>
   );
@@ -796,6 +797,11 @@ export function GrantRequestsSection({ meId }: { meId: string }) {
   // A form shows only while its action is still offered: the same conditions as the buttons.
   const can = row ? grantActions(row, meId) : null;
   const allowed = !!can && !!kind && (kind === 'approve' || kind === 'decline' ? can.decide : kind === 'extend' ? can.extend : can.revoke);
+  useEffect(() => {
+    // A form whose action is no longer offered is closed, not left open behind the table.
+    if (rows.form && grants && !allowed) rows.close(rows.form.kind, rows.form.id, 'done');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allowed, grants, rows.form]);
   const done = () => {
     if (row && kind) rows.close(kind, row.id, 'done');
     load();
