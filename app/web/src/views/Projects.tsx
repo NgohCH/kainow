@@ -265,7 +265,7 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
       <>
       <div className="stat-grid" role="group" aria-label="Show projects in one state">
         {stateTiles(STATES, counts).map((t) => (
-          // The label says the state, so the status mark shows only its symbol: the word is not said twice.
+          // The label says the state, so only its symbol sits beside the label: the word is not said twice.
           <StatTile key={t.state} label={t.label} value={t.value} meaning={t.state} word="" pressed={state === t.state} onPress={() => setState(state === t.state ? null : t.state)} />
         ))}
       </div>

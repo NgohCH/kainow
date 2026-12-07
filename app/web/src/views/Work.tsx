@@ -719,8 +719,9 @@ export function Evidence({ source, projectId }: { source: EvidenceSource; projec
 /** The proposal a record came from, when the reader may open it (the server gives it only then). */
 export function ProposalLink({ proposal, projectId, title }: { proposal: ProposalRef | null | undefined; projectId: string; title: string }) {
   if (!proposal) return null;
+  // A link the reader acts on, so it is at body size, not in the small grey meta type.
   return (
-    <p className="meta">
+    <p>
       <a href={proposalHref(projectId, proposal)}>Open its proposal<span className="visually-hidden">: {title}</span></a>
     </p>
   );

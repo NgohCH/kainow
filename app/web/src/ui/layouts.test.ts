@@ -54,6 +54,13 @@ test('a StatTile shows its children after the note, inside its one link', () => 
   assert.ok(out.indexOf('class="pic"') < out.indexOf('</a>'));
 });
 
+test('a StatTile with an empty word puts the symbol beside its label, with no wordless status mark', () => {
+  const out = renderToStaticMarkup(h(StatTile, { label: 'Deferred', value: '1', meaning: 'deferred', word: '' }));
+  assert.match(out, /<span class="stat-label"><span aria-hidden="true" class="status-symbol">[^<]+ <\/span>Deferred<\/span>/);
+  assert.ok(!out.includes('status-label'));
+  assert.match(renderToStaticMarkup(h(StatTile, { label: 'Status', value: 'Ready', meaning: 'ok', word: 'Ready' })), /class="status-label m-ok"/);
+});
+
 test('StageFlow takes the compact class only when asked', () => {
   const stages = [{ name: 'Plan', state: 'current' }];
   assert.match(renderToStaticMarkup(h(StageFlow, { stages, compact: true })), /^<div class="stage-flow compact">/);

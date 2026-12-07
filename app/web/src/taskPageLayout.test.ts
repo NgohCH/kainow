@@ -18,10 +18,10 @@ test('the task page is a DetailLayout with the facts in a labelled panel', () =>
   assert.doesNotMatch(page, /Task breadcrumb/);
 });
 
-test('the project header carries the one breadcrumb: Projects, the project, Work, and no separate name line', () => {
+test('the project header carries the one breadcrumb: Projects, the project, Work; the name line beside the state is plain text', () => {
   const header = read('./views/ProjectHeader.tsx');
   assert.match(header, /<li><a href="#\/projects">Projects<\/a><\/li>\s*\{workHref && <li><a href=\{base\}>\{project\.name\}<\/a><\/li>\}\s*\{workHref && <li><a href=\{workHref\}>Work<\/a><\/li>\}/);
-  assert.match(header, /!workHref && <p className="t-page-sub">/);
+  assert.match(header, /<p className="t-page-sub">\{workHref \? project\.name : /);
   assert.match(read('./views/ProjectPage.tsx'), /workHref=\{view === 'task' && itemId \? `\$\{base\}\/work\/\$\{itemId\}` : undefined\}/);
   assert.doesNotMatch(page, /<nav|TaskBreadcrumb/);
   assert.match(css, /\.crumbs li \{[^}]*overflow-wrap: anywhere/);

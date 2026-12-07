@@ -81,8 +81,8 @@ export function TaskEvidence({ projectId, taskId, lines, mayAdd, onChanged }: {
       {mayAdd && mode === null && (
         <div className="decision">
           <Button type="button" onClick={() => setMode('upload')}>Add evidence</Button>
-          <Button type="button" variant="quiet" size="small" onClick={() => setMode('source')}>Link a note or document</Button>
-          <Button type="button" variant="quiet" size="small" onClick={() => setMode('output')}>Link an approved output</Button>
+          <Button type="button" variant="link" onClick={() => setMode('source')}>Link a note or document</Button>
+          <Button type="button" variant="link" onClick={() => setMode('output')}>Link an approved output</Button>
         </div>
       )}
       {mode === 'upload' && <UploadEvidence taskId={taskId} busy={busy} send={send} onCancel={() => setMode(null)} />}

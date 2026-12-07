@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
 import { meaningVar, StatusLabel } from './StatusLabel.tsx';
-import type { Meaning } from './meanings.ts';
+import { MEANINGS, type Meaning } from './meanings.ts';
 
 /** A figure with its label, and an optional note or meter. The meter always states its value in text. */
 export function StatTile({ label, value, note, meter, meaning, word, href, cue, pressed, onPress, children }: {
-  label: string; value: string; note?: string; meter?: { value: number; max: number; text: string }; meaning?: Meaning; word?: string; href?: string;
+  label: string; value: string; note?: string; meter?: { value: number; max: number; text: string }; meaning?: Meaning;
+  /** The status mark's word. An empty word, when the label already says the state, puts only the symbol beside the label. */
+  word?: string; href?: string;
   /** A linked tile's "Open ›": last, at the bottom right, in the flow after the note, inside the tile's one link. */
   cue?: string;
   /** With onPress the tile is a toggle button (a filter); `pressed` says whether it is on. */
@@ -13,11 +15,15 @@ export function StatTile({ label, value, note, meter, meaning, word, href, cue, 
   children?: ReactNode;
 }) {
   const pct = meter && meter.max > 0 ? Math.max(0, Math.min(100, (meter.value / meter.max) * 100)) : 0;
+  const symbolOnly = meaning !== undefined && word === '';
   const body = (
     <>
-      <span className="stat-label">{label}</span>
+      <span className="stat-label">
+        {symbolOnly && <span aria-hidden="true" className="status-symbol">{MEANINGS[meaning].symbol} </span>}
+        {label}
+      </span>
       <span className="stat-value">{value}</span>
-      {meaning && <StatusLabel meaning={meaning} word={word} />}
+      {meaning && !symbolOnly && <StatusLabel meaning={meaning} word={word} />}
       {note && <span className="stat-note">{note}</span>}
       {children}
       {meter && (

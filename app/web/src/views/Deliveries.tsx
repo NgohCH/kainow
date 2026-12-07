@@ -37,7 +37,11 @@ const STATUS_MEANING: Record<string, Meaning> = {
 const kindText = (k: string) => k.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 /** Email deliveries, newest first, 50 at a time. With `onResend` (Administrator) failed and uncertain rows can be sent again, and failed ones are listed first. */
-export function DeliveryHistory({ path, onResend, reloadKey = 0, onLoaded }: { path: string; onResend?: (id: string) => Promise<void>; reloadKey?: number; onLoaded?: (rows: Delivery[], more: boolean) => void }) {
+export function DeliveryHistory({ path, onResend, reloadKey = 0, onLoaded, captionHidden }: {
+  path: string; onResend?: (id: string) => Promise<void>; reloadKey?: number; onLoaded?: (rows: Delivery[], more: boolean) => void;
+  /** When a heading beside the list already says "Email delivery": the caption is kept for screen readers only. */
+  captionHidden?: boolean;
+}) {
   const [rows, setRows] = useState<Delivery[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -115,6 +119,7 @@ export function DeliveryHistory({ path, onResend, reloadKey = 0, onLoaded }: { p
       {error && <Notice tone="error">{error}</Notice>}
       <DataTable
         caption={onResend ? 'Email delivery, failures first, then newest first' : 'Email delivery, newest first'}
+        captionHidden={captionHidden}
         columns={columns}
         rows={shown}
         rowKey={(r) => r.id}

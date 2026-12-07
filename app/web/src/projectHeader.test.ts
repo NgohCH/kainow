@@ -14,9 +14,9 @@ test('the Overview call passes showFacts false, every other tab true', () => {
   assert.match(page, /showFacts=\{view !== 'overview'\}/);
 });
 
-test('the task page call passes titleIsHeading false; the name is then a t-page-sub link, not the h1', () => {
+test('the task page call passes titleIsHeading false; the name is then a t-page-sub line beside its state, not the h1', () => {
   assert.match(page, /titleIsHeading=\{view !== 'task'\}/);
-  assert.match(header, /titleIsHeading \? <h1>\{project\.name\}<\/h1> : !workHref && <p className="t-page-sub"><a href=\{base\}>/);
+  assert.match(header, /titleIsHeading \? <h1>\{project\.name\}<\/h1> : <p className="t-page-sub">\{workHref \? project\.name : <a href=\{base\}>\{project\.name\}<\/a>\}<\/p>\}\s*<StatusLabel/);
 });
 
 test('the task page has the task title as its one h1', () => {

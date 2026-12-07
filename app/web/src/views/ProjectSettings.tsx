@@ -314,7 +314,7 @@ export function ProjectSettings({ project, reload, act, showFinance = false }: {
         <>
           {project.status === 'active' && <DigestSend bare projectId={projectId} onSent={() => setDeliveriesKey((n) => n + 1)} />}
           <h4>Email delivery</h4>
-          <DeliveryHistory path={`/projects/${projectId}/deliveries`} reloadKey={deliveriesKey} />
+          <DeliveryHistory path={`/projects/${projectId}/deliveries`} reloadKey={deliveriesKey} captionHidden />
         </>
       ),
       form: () => null,

@@ -602,7 +602,7 @@ test('in Dark the side menu is neutral for every scheme and both menu choices', 
   assert.match(css, /\[data-theme="light"\]\[data-menu="dark"\] \.side-menu\s*\{[^}]*background:\s*var\(--menu\)/);
 });
 
-test('the current menu item reaches 3:1 against the menu: every scheme, Light dark menu, and organisation #1b1f3b and #000000', () => {
+test('the current menu item reaches 3:1 against the menu: every scheme in Dark, Light dark menu, and organisation #1b1f3b and #000000', () => {
   // Light: the six schemes stay as they are (spec 5.3), so the 3:1 step applies to organisation colours only.
   const lights: [string, SchemeTokens][] = [];
   const darks: [string, SchemeTokens][] = FIXED.map((k) => [`${k} dark`, ACCENTS[k].dark]);
@@ -616,9 +616,15 @@ test('the current menu item reaches 3:1 against the menu: every scheme, Light da
   for (const [where, s] of lights) assert.ok(contrastRatio(s.menuActive, s.menu) >= 3, `${where}: menuActive ${s.menuActive} on menu ${s.menu}`);
   const { well } = THEME_TOKENS.dark;
   for (const [where, s] of darks) {
-    assert.ok(contrastRatio(s.accent, well) >= 3, `${where}: the edge ${s.accent} on the well`);
-    assert.ok(contrastRatio(s.accentDeep, s.accentWash) >= 4.5, `${where}: item text on the wash`);
+    assert.ok(contrastRatio(s.accent, well) >= 3, `${where}: the current item's fill ${s.accent} on the well`);
+    assert.ok(contrastRatio(s.accentContrast, s.accent) >= 4.5, `${where}: item text ${s.accentContrast} on the fill ${s.accent}`);
+    assert.ok(contrastRatio(s.accentContrast, s.accent) >= 3, `${where}: the item's edge inside its fill`);
   }
+});
+
+test('in Dark the current menu item is filled with the accent, with the accent text colour and focus ring', () => {
+  assert.match(css, /\[data-theme="dark"\] \.side-menu a\[aria-current='page'\]\s*\{[^}]*background:\s*var\(--accent\);[^}]*color:\s*var\(--accent-contrast\)/);
+  assert.match(css, /\[data-theme="dark"\] \.side-menu a\[aria-current='page'\]:focus-visible\s*\{[^}]*outline-color:\s*var\(--accent-contrast\)/);
 });
 
 test('a very dark organisation colour does not turn the Dark accent grey', () => {

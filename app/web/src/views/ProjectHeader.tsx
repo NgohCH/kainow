@@ -23,7 +23,7 @@ export function ProjectHeader({
   base: string;
   showFacts: boolean;
   titleIsHeading: boolean;
-  /** On a task page: the Work tab's address. The breadcrumb then reads Projects › the project › Work, and the name line is left out. */
+  /** On a task page: the Work tab's address. The breadcrumb then reads Projects › the project › Work, and the name line is plain text (the link is in the breadcrumb). */
   workHref?: string;
   contentAllowed: boolean;
   isParent: boolean;
@@ -48,7 +48,8 @@ export function ProjectHeader({
       </nav>
       <div className="page-header-row">
         <div className="project-title">
-          {titleIsHeading ? <h1>{project.name}</h1> : !workHref && <p className="t-page-sub"><a href={base}>{project.name}</a></p>}
+          {/* On a task page the name stays beside its state, so someone arriving from search sees which project the task is in. */}
+          {titleIsHeading ? <h1>{project.name}</h1> : <p className="t-page-sub">{workHref ? project.name : <a href={base}>{project.name}</a>}</p>}
           <StatusLabel meaning={projectMeaning(project.status)} word={STATUS_LABEL[project.status]} />
           {project.archived && <StatusLabel meaning="off" word="Archived" />}
         </div>

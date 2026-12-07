@@ -304,9 +304,13 @@ p { margin: 0 0 var(--space-3); }
 .side-menu a:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 .side-menu-plain { flex-wrap: wrap; justify-content: flex-start; gap: 0 var(--space-2); }
 .side-menu-note { color: var(--muted); font-size: var(--text-small); }
-/* In Dark the side menu is neutral for every scheme and both menu choices (D176): the well colour, with the current item
-   in the accent wash and a 4 px accent edge (the rule above), so the scheme colour only marks the current page. */
+/* In Dark the side menu is neutral for every scheme and both menu choices (D176): the well colour, so the scheme colour
+   only marks the current page. */
 [data-theme="dark"] .side-menu { background: var(--well); }
+/* A dark wash sits too close to the dark well to say "you are here" (it was about 1.3:1), so in Dark the current item is
+   filled with the accent, which stands at 3:1 or more against the well in every scheme, with the accent's own text colour. */
+[data-theme="dark"] .side-menu a[aria-current='page'] { background: var(--accent); color: var(--accent-contrast); border-left-color: var(--accent-contrast); }
+[data-theme="dark"] .side-menu a[aria-current='page']:focus-visible { outline-color: var(--accent-contrast); }
 /* The dark menu, a personal choice in Light: the scheme's own menu colour. */
 [data-theme="light"][data-menu="dark"] .side-menu { background: var(--menu); color: var(--menu-ink); border-right: 0; }
 [data-theme="light"][data-menu="dark"] .side-menu-name { border-bottom-color: var(--menu-active); }
@@ -945,6 +949,8 @@ details > summary { cursor: pointer; font-weight: var(--weight-strong); }
 .stat-tile { display: flex; flex-direction: column; gap: calc(var(--space-1) / 2); background: var(--surface); border: 1px solid var(--muted-wash); border-radius: var(--radius-box); padding: var(--space-3) var(--space-4); color: var(--ink); text-decoration: none; }
 a.stat-tile.linked:hover { border-color: var(--accent); }
 .stat-label { font-size: var(--text-small); color: var(--muted); }
+/* A state tile whose label says the state carries the state's symbol beside the label, in the state's colour. */
+.stat-label > .status-symbol { color: var(--mc); }
 .stat-note { font-size: var(--text-small); color: var(--muted); }
 .meter { display: block; height: 6px; background: var(--muted-wash); border-radius: var(--radius-control); overflow: hidden; margin-top: var(--space-1); }
 .meter > span { display: block; height: 100%; background: var(--muted); }
@@ -1051,8 +1057,10 @@ a.tab:hover { text-decoration: underline; }
 a.tab:focus-visible { z-index: 2; }
 
 /* Boxes: separate buttons, a gap before the content. */
-:is([data-tabs="boxes"] .binder-tabs, .tabs-boxes) .tab-row { gap: var(--space-2); padding: 0 0 var(--space-1); align-items: center; }
-:is([data-tabs="boxes"] .binder-tabs, .tabs-boxes) .tab { border-width: 2px; border-color: var(--muted); border-radius: var(--radius-box); padding: var(--space-2) var(--space-3); background: var(--surface); color: var(--ink); }
+/* 6 px between boxes and 10 px inside them: the eight main tabs and More then fit one row from a 1200 px window (at 8 and
+   12 px they took 949 px and More fell alone to a second row below 1280). */
+:is([data-tabs="boxes"] .binder-tabs, .tabs-boxes) .tab-row { gap: var(--space-2) calc(var(--space-1) + var(--space-1) / 2); padding: 0 0 var(--space-1); align-items: center; }
+:is([data-tabs="boxes"] .binder-tabs, .tabs-boxes) .tab { border-width: 2px; border-color: var(--muted); border-radius: var(--radius-box); padding: var(--space-2) calc(var(--space-2) + var(--space-1) / 2); background: var(--surface); color: var(--ink); }
 :is([data-tabs="boxes"] .binder-tabs, .tabs-boxes) .tab.open { border-color: var(--accent); padding: var(--space-2) var(--space-4); background: var(--accent); color: var(--accent-contrast); font-weight: var(--weight-strong); text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 0.3em; }
 
 /* Both kinds of divider: the row overhangs its sides a little, so a focus outline on the first tab is not cut. */
