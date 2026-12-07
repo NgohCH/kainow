@@ -243,8 +243,7 @@ test('type, spacing and shape tokens are in :root with the spec values', () => {
   for (const [k, v] of Object.entries(want)) assert.equal(root[k], v, k);
   for (const c of ['t-page', 't-section', 't-box', 't-sub', 't-small', 't-tiny', 't-figure']) assert.match(css, new RegExp(String.raw`\.${c}\b`), c);
   const compact = rule('[data-density="compact"]');
-  assert.equal(compact['--space-8'], 'var(--space-7)');
-  assert.equal(compact['--space-2'], 'var(--space-1)');
+  ['4px', '8px', '12px', '16px', '20px', '24px', '32px'].forEach((v, i) => assert.equal(compact[`--space-${i + 2}`], v, `compact --space-${i + 2}`));
 });
 
 test('danger reads 4.5:1 on its wash, the surface and the page, Light and Dark', () => {
