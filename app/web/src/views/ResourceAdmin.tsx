@@ -13,6 +13,7 @@ import { Button } from '../ui/Button.tsx';
 import { Empty } from '../ui/Empty.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { Box } from '../ui/Box.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -106,7 +107,8 @@ function Maintainers({ bare = false, onChanged }: { bare?: boolean; onChanged?: 
         <Button variant="main" type="submit">Add maintainer</Button>
       </form>
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <Notice tone="success">{notice}</Notice>}
+      {/* Always mounted, so a screen reader announces the text when it appears. */}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {list && list.length === 0 && <Empty>No one besides the Administrators maintains the catalogue.</Empty>}
       {list && list.length > 0 && (
         <ul className="list">

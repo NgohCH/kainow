@@ -9,6 +9,7 @@ import { StatTile } from '../ui/StatTile.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { Box } from '../ui/Box.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -140,7 +141,8 @@ export function ApprovalSettings() {
   const glance = (
     <>
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <Notice tone="success">{notice}</Notice>}
+      {/* Always mounted, so a screen reader announces the text when it appears. */}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       <div className="stat-grid">
         <StatTile label="Approvals needed" value={String(policy.required)} note={policy.required === 1 ? 'One approval is enough' : `${policy.required} people must approve`} />
         <StatTile label="Projects set their own count" value={policy.projectsMayOverride ? 'Allowed' : 'Not allowed'} />

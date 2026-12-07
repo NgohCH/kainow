@@ -127,6 +127,7 @@ export function DeadlineReview({ project }: { project: Project }) {
       wide: true,
       cell: (t) => {
         const date = dates[t.id] ?? '';
+        const words = dateInWords(date);
         return (
           <div className="work-details">
             <label>
@@ -135,14 +136,14 @@ export function DeadlineReview({ project }: { project: Project }) {
                 type="date"
                 value={date}
                 onChange={(e) => setDates({ ...dates, [t.id]: e.target.value })}
-                aria-describedby={`dr-words-${t.id} dr-hint-${t.id} dr-nwd-${t.id}`}
+                aria-describedby={`${words ? `dr-words-${t.id} ` : ''}dr-hint-${t.id} dr-nwd-${t.id}`}
               />
             </label>
-            {date !== '' && <span id={`dr-words-${t.id}`} className="hint">{dateInWords(date)}</span>}
+            {words && <span id={`dr-words-${t.id}`} className="hint">{words}</span>}
             <NonWorkingDayNote date={date} id={`dr-nwd-${t.id}`} />
             <span id={`dr-hint-${t.id}`} className="hint">
               {date !== '' && date === t.previousDueOn && 'This is the date it already has. Choose a different one.'}
-              {date !== '' && isPastDay(date) && `This date is before today (${todayUtc8()}).`}
+              {date !== '' && isPastDay(date) && `This date is before today (${dayLabel(todayUtc8())}).`}
               {date !== '' && t.parentDueOn && date > t.parentDueOn && `Later than its parent task, due ${dayLabel(t.parentDueOn)}. It will be flagged, not changed.`}
             </span>
             <Button variant="quiet" size="small" type="button" aria-expanded={reconciling === t.id} onClick={() => setReconciling(reconciling === t.id ? null : t.id)}>

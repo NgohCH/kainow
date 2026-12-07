@@ -140,7 +140,7 @@ export function SecretForm({ view, reload, setNotice, close }: { view: SettingsV
 
   return (
     <form className="stack" onSubmit={saveSecret} aria-label="Client secret">
-      {!view.protectedKeyLoaded && <Notice tone="warning">Storage credentials cannot be saved until the protected key is installed. See INSTALL.md.</Notice>}
+      {!view.protectedKeyLoaded && <Notice tone="warning" live={false}>Storage credentials cannot be saved until the protected key is installed. See INSTALL.md.</Notice>}
       <label>
         {view.secret === 'none' ? 'Client secret' : 'Replace the client secret'}
         <input type="password" autoComplete="new-password" spellCheck={false} maxLength={300} value={secret} onChange={(e) => setSecret(e.target.value)} aria-describedby="secret-hint" />

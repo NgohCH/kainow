@@ -389,7 +389,7 @@ export function StorageSettings() {
             current: (
               <>
                 <p role="status">{SECRET_STATE_LABEL[view.secret]}</p>
-                {!view.protectedKeyLoaded && <Notice tone="warning">Storage credentials cannot be saved until the protected key is installed. See INSTALL.md.</Notice>}
+                {!view.protectedKeyLoaded && <Notice tone="warning" live={false}>Storage credentials cannot be saved until the protected key is installed. See INSTALL.md.</Notice>}
               </>
             ),
             form: (close) => <SecretForm view={view} reload={reload} setNotice={setNotice} close={close} />,

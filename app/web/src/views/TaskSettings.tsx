@@ -8,6 +8,7 @@ import { SettingsPage } from '../ui/SettingsPage.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -138,7 +139,8 @@ export function TaskSettings() {
   const glance = (
     <>
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <Notice tone="success">{notice}</Notice>}
+      {/* Always mounted, so a screen reader announces the text when it appears. */}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       <div className="stat-grid">
         {ROWS.map((r) => (
           <StatTile key={r.key} label={r.label} value={`${s[r.key]} ${r.unit}`} note={`Default ${data.defaults[r.key]}`} />

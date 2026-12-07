@@ -19,7 +19,7 @@ const todayUtc8 = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().sli
 const plusDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** A reason box with one button, used for archive, suspend, restore and similar changes. */
-function ReasonForm({ label, button, onSubmit, onCancel }: { label: string; button: string; onSubmit: (reason: string) => Promise<boolean>; onCancel: () => void }) {
+function ReasonForm({ label, button, onSubmit, onCancel, danger = false }: { label: string; button: string; onSubmit: (reason: string) => Promise<boolean>; onCancel: () => void; danger?: boolean }) {
   const [reason, setReason] = useState('');
   return (
     <form
@@ -32,7 +32,7 @@ function ReasonForm({ label, button, onSubmit, onCancel }: { label: string; butt
       <label>
         {label} <input required value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      <Button variant="main" type="submit">{button}</Button>
+      <Button variant={danger ? 'danger' : 'main'} type="submit">{button}</Button>
       <Button type="button" onClick={onCancel}>Cancel</Button>
     </form>
   );
@@ -453,10 +453,11 @@ function GrantActions({ g, act }: { g: Grant; act: Act }) {
   const [mode, setMode] = useState<'none' | 'decline' | 'extend' | 'suspend' | 'restore' | 'revoke'>('none');
   const [date, setDate] = useState(g.expiresOn);
   const post = (path: string, body: object, done: string) => act(() => api.post(`/grants/${g.id}/${path}`, body), done);
-  const reasoned = (path: string, button: string, done: string) => (
+  const reasoned = (path: string, button: string, done: string, danger = false) => (
     <ReasonForm
       label="Reason"
       button={button}
+      danger={danger}
       onCancel={() => setMode('none')}
       onSubmit={async (reason) => {
         const ok = await post(path, { reason }, done);
@@ -484,7 +485,7 @@ function GrantActions({ g, act }: { g: Grant; act: Act }) {
       {mode === 'decline' && reasoned('decline', 'Decline', 'Declined.')}
       {mode === 'suspend' && reasoned('suspend', 'Suspend', 'Suspended.')}
       {mode === 'restore' && reasoned('restore', 'Restore', 'Restored.')}
-      {mode === 'revoke' && reasoned('revoke', 'Revoke', 'Revoked.')}
+      {mode === 'revoke' && reasoned('revoke', 'Revoke', 'Revoked.', true)}
       {mode === 'extend' && (
         <form
           className="inline-form"

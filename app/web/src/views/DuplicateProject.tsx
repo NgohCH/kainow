@@ -324,12 +324,12 @@ function Review({ first, meId }: { first: Loaded; meId: string }) {
         <p className="meta">Not copied: people, notes, discussions, decisions, questions, outputs, files, history, budget, AI settings, access and change requests. The original is not changed.</p>
         <p><StatusLabel meaning={problems.length > 0 ? 'attention' : 'ok'} word={left} /></p>
         {problems.length > 0 && list}
-        {blocked && <Notice tone="error">{blocked}</Notice>}
+        {blocked && <Notice tone="error" live={false}>{blocked}</Notice>}
         {refusal && (
           <div ref={errorBox} tabIndex={-1} role="group" aria-label="Why the project was not created" className="stack">
             {refusal.created !== null && <p>{refusal.message} <a href={`#/projects/${refusal.created}`} onClick={(e) => !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) && leaveGuard.release()}>Open the new project</a></p>}
-            {refusal.created === null && <Notice tone="error">The project was not created{refusal.uncertain ? ' as far as Kainow can tell' : ''}. {refusal.problems.length === 0 && refusal.message}</Notice>}
-            {refusal.problems.length > 0 && <Notice tone="error"><ul>{refusal.problems.map((p) => <li key={p}>{p}</li>)}</ul></Notice>}
+            {refusal.created === null && <Notice tone="error" live={false}>The project was not created{refusal.uncertain ? ' as far as Kainow can tell' : ''}. {refusal.problems.length === 0 && refusal.message}</Notice>}
+            {refusal.problems.length > 0 && <Notice tone="error" live={false}><ul>{refusal.problems.map((p) => <li key={p}>{p}</li>)}</ul></Notice>}
             {refusal.uncertain && <p>It may have been created all the same: look in <a href="#/projects" target="_blank" rel="noreferrer">Projects (opens in a new tab)</a> before you press Create again.</p>}
             {refusal.loadAgain && (
               <div>

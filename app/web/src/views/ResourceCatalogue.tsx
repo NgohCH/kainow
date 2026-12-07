@@ -9,6 +9,7 @@ import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { Box } from '../ui/Box.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 const KINDS: Array<[string, string]> = [['equipment', 'Equipment'], ['facility', 'Facility']];
@@ -323,7 +324,8 @@ export function ResourceCatalogue({ embedded = false, bare = false, onChanged }:
           </div>
         </header>
       )}
-      {notice && <Notice tone="success">{notice}</Notice>}
+      {/* Always mounted, so a screen reader announces the text when it appears. */}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {error && <Notice tone="error">{error}</Notice>}
 
       {items && !bare && (

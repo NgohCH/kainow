@@ -9,6 +9,7 @@ import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Meaning } from '../ui/meanings.ts';
 import { Button, ButtonLink } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 const STATE_MEANING: Record<string, Meaning> = { 'Set up': 'ok', 'Not set up': 'off', Failing: 'failing' };
@@ -66,7 +67,8 @@ function RedirectAddress({ address }: { address: string }) {
           Copy<span className="visually-hidden"> the redirect address</span>
         </Button>
       </div>
-      {copied && <Notice tone="success">{copied}</Notice>}
+      {/* Always mounted, so a screen reader announces the text when it appears. */}
+      <StatusRegion>{copied && <Notice tone="success" live={false}>{copied}</Notice>}</StatusRegion>
     </div>
   );
 }
@@ -118,7 +120,7 @@ function MicrosoftForms({ v, done }: { v: SignInView['microsoft']; done: () => v
         </label>
         <p id={`${id}-secret`} className="hint">The secret is stored encrypted and is never shown again. {v.hasSecret ? 'Typing a new one replaces the saved one.' : 'No secret is saved yet.'}</p>
       </Reasoned>
-      <Notice tone="warning">Removing stops this sign-in method for everyone who uses it.</Notice>
+      <Notice tone="warning" live={false}>Removing stops this sign-in method for everyone who uses it.</Notice>
       <Reasoned label="Remove Microsoft sign-in" danger done={done} submit={(reason) => api.delete('/admin/sign-in/microsoft', { reason })} />
     </div>
   );
@@ -140,7 +142,7 @@ function GoogleForms({ v, done }: { v: SignInView['google']; done: () => void })
         </label>
         <p id={`${id}-secret`} className="hint">The secret is stored encrypted and is never shown again. {v.hasSecret ? 'Typing a new one replaces the saved one.' : 'No secret is saved yet.'}</p>
       </Reasoned>
-      <Notice tone="warning">Removing stops this sign-in method for everyone who uses it.</Notice>
+      <Notice tone="warning" live={false}>Removing stops this sign-in method for everyone who uses it.</Notice>
       <Reasoned label="Remove Google sign-in" danger done={done} submit={(reason) => api.delete('/admin/sign-in/google', { reason })} />
     </div>
   );
@@ -203,7 +205,8 @@ export function SignInSettings({ hash }: { hash: string }) {
     <>
       {result && <Notice tone={result.ok ? 'success' : 'error'}>{result.text}</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <Notice tone="success">{notice}</Notice>}
+      {/* Always mounted, so a screen reader announces the text when it appears. */}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       <div className="stat-grid">
         <StatTile label="Microsoft" value={ms} meaning={STATE_MEANING[ms]} word={ms} />
         <StatTile label="Google" value={g} meaning={STATE_MEANING[g]} word={g} />

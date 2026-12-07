@@ -338,7 +338,7 @@ export function CasePage({ caseId }: { caseId: string }) {
               {view.reference ? ` · ${view.reference}` : ''}
             </p>
             {view.reason && <p className="meta">Reason given: {view.reason}</p>}
-            {view.label && <Notice tone="warning">{view.label}</Notice>}
+            {view.label && <Notice tone="warning" live={false}>{view.label}</Notice>}
           </Box>
           {view.text !== null ? (
             <Box>

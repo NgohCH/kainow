@@ -187,7 +187,7 @@ function GrantRow({ g, onDone }: { g: Grant; onDone: () => void }) {
           {mode === 'end' ? (
             <Field label="Last day, empty for no end (UTC+8)" hint={dateInWords(expiresOn) || undefined}><input type="date" value={expiresOn} min={g.startsOn} onChange={(e) => setExpiresOn(e.target.value)} /></Field>
           ) : (
-            <Notice tone="warning">Revoking ends this access at once. To restore it, give access again.</Notice>
+            <Notice tone="warning" live={false}>Revoking ends this access at once. To restore it, give access again.</Notice>
           )}
           <label>
             Reason

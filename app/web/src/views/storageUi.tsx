@@ -4,6 +4,7 @@ import type { ConnectionState, DestinationKind, DestinationPurpose, MoveProgress
 import { STATUS_LABELS, reasonProblem } from '../storage.ts';
 import { Notice } from '../ui/Notice.tsx';
 import { Button } from '../ui/Button.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 export const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -62,7 +63,8 @@ export function Messages({ error, notice }: { error: string | null; notice: stri
   return (
     <>
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <Notice tone="success">{notice}</Notice>}
+      {/* The status region is always mounted so a screen reader announces the text when it appears. */}
+      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
     </>
   );
 }

@@ -211,7 +211,7 @@ function DrillBlock({ d, heading }: { d: Drill; heading: string }) {
       </p>
       {lines.length > 0 && (
         <ul className="plain" aria-label="Why the drill failed">
-          {lines.map((l) => <li key={l}><Notice tone="error">{l}</Notice></li>)}
+          {lines.map((l) => <li key={l}><Notice tone="error" live={false}>{l}</Notice></li>)}
         </ul>
       )}
       {d.checks.length > 0 && <DataTable caption="Checks in this drill" columns={columns} rows={d.checks} rowKey={(c) => c.name} empty="No checks were recorded." />}
@@ -304,7 +304,7 @@ function ResumeForm({ onDone }: { onDone: () => void }) {
       {error && <Notice tone="error">{error}</Notice>}
       {failing.length > 0 && (
         <ul className="plain" aria-label="Checks that failed">
-          {failing.map((f) => <li key={f}><Notice tone="error">Failed: {resumeCheckWords(f)}</Notice></li>)}
+          {failing.map((f) => <li key={f}><Notice tone="error" live={false}>Failed: {resumeCheckWords(f)}</Notice></li>)}
         </ul>
       )}
       <div className="inline-form">
@@ -488,7 +488,7 @@ function CurrentUpdate({ u, onChanged }: { u: UpdateView; onChanged: () => void 
         <li>From v{u.fromVersion} to v{u.toVersion}</li>
         <li>Starts: {formatWhen(u.startsAt)}, for about {plural(u.expectedMinutes, 'minute')}</li>
         <li>Approved by {u.approvedBy.name} on {formatWhen(u.approvedAt)}. Reason: {u.reason}</li>
-        {u.failureText && <li><Notice tone="error">Failure: {u.failureText}</Notice></li>}
+        {u.failureText && <li><Notice tone="error" live={false}>Failure: {u.failureText}</Notice></li>}
       </ul>
       <StepsTable steps={u.steps} />
       {u.releaseNotes !== null ? (
@@ -814,7 +814,7 @@ export function Operations() {
           <ul className="plain">
             <li>Last success: {data.backups.lastSuccess ? `${when(data.backups.lastSuccess.finishedAt ?? data.backups.lastSuccess.startedAt)}, ${KIND_WORDS[data.backups.lastSuccess.kind].toLowerCase()}, backup size (encrypted) ${formatBytes(data.backups.lastSuccess.databaseEncryptedBytes)}, ${data.backups.lastSuccess.filesTotal ?? 0} source files` : 'None yet'}</li>
             <li>Last attempt: {data.backups.lastAttempt ? `${when(data.backups.lastAttempt.startedAt)}, ${runOutcomeWords(data.backups.lastAttempt).toLowerCase()}` : 'None yet'}</li>
-            {data.backups.lastAttempt?.failureText && <li><Notice tone="error">Failure: {data.backups.lastAttempt.failureText}</Notice></li>}
+            {data.backups.lastAttempt?.failureText && <li><Notice tone="error" live={false}>Failure: {data.backups.lastAttempt.failureText}</Notice></li>}
             <li>Kept for: {plural(data.backups.retentionDays, 'day')}</li>
             <li>Backup folder: {data.backups.folderLabel ?? 'Not shown'}</li>
             <li>Key id: {data.backups.keyId ?? 'Not recorded'}</li>

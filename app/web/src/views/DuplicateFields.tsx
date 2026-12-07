@@ -25,7 +25,7 @@ export function goToField(id: string): void {
 
 /** The refusal a part of the page concerns, shown in its box. */
 export function PartError({ refusal, part }: { refusal: { message: string; part: Part | null } | null; part: Part }) {
-  return refusal?.part === part ? <Notice tone="error">{refusal.message}</Notice> : null;
+  return refusal?.part === part ? <Notice tone="error" live={false}>{refusal.message}</Notice> : null;
 }
 
 /**

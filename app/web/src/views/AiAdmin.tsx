@@ -321,7 +321,7 @@ function LimitsForm({ part, settings, onSaved, onCancel }: { part: LimitsPart; s
   const label = part === 'spending' ? 'Spending limits' : part === 'places' ? 'AI requests at once' : 'Project policy and data handling';
   return (
     <form className="stack" onSubmit={save} aria-label={label}>
-      {!settings && <Notice tone="warning">No limits are saved yet, so every AI request is refused. Save the exchange rate and the spending limits here first.</Notice>}
+      {!settings && <Notice tone="warning" live={false}>No limits are saved yet, so every AI request is refused. Save the exchange rate and the spending limits here first.</Notice>}
       {part === 'spending' && (
         <>
           <label>
@@ -472,7 +472,7 @@ function Glance({ spend, models, usage, usageError, keyLoaded }: { spend: SpendV
       </div>
       {issues.length > 0 && (
         <ul className="plain" aria-label="What needs attention">
-          {issues.map((t) => <li key={t}><Notice tone="warning">{t}</Notice></li>)}
+          {issues.map((t) => <li key={t}><Notice tone="warning" live={false}>{t}</Notice></li>)}
         </ul>
       )}
       <DataTable caption="Models in use" columns={modelColumns} rows={rows} rowKey={(r) => r.key} loading={!models} empty="No model is approved yet, so no project can use AI." initialSort={{ key: 'month', dir: 'desc' }} />

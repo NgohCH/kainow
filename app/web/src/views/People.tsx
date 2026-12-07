@@ -216,7 +216,7 @@ export function People({ meId }: { meId: string }) {
     <>
       {error && <Notice tone="error">{error}</Notice>}
       {people && active < 2 && (
-        <Notice tone="warning">Only {active} active administrator. Add a second one now, and agree who holds recovery.</Notice>
+        <Notice tone="warning" live={false}>Only {active} active administrator. Add a second one now, and agree who holds recovery.</Notice>
       )}
       <div className="stat-grid">
         <StatTile label="Active administrators" value={String(active)} meaning={people ? (active < 2 ? 'attention' : 'ok') : undefined} word={active < 2 ? 'Add another' : 'Enough'} note="Keep at least two" />

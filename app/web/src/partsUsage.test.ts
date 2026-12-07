@@ -14,10 +14,16 @@ export const MOVED_SCREENS = [
 
 const OLD = new Set(['primary', 'quiet', 'link-button', 'approve', 'reject', 'button', 'panel', 'box', 'warn', 'ok', 'error', 'empty']);
 
-/** True when a class attribute on the line names an old class as a whole word: in a string, in a template literal (outside its ${...} parts) or in a quoted choice. */
+/** The words of a template literal: its own text, plus any quoted strings inside its ${...} parts (a bare variable such as ${ok} is not a class). */
+function templateWords(t: string): string {
+  const inner = [...t.matchAll(/\$\{[^}]*\}/g)].flatMap((e) => [...e[0].matchAll(/'([^']*)'/g)].map((q) => q[1]));
+  return `${t.replace(/\$\{[^}]*\}/g, ' ')} ${inner.join(' ')}`;
+}
+
+/** True when a class attribute on the line names an old class as a whole word: in a string, in a template literal or in a quoted choice. */
 export function namesOldClass(line: string): boolean {
   for (const m of line.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\}|\{([^`{}]*)\})/g)) {
-    const words = m[1] ?? m[2]?.replace(/\$\{[^}]*\}/g, ' ') ?? [...(m[3] ?? '').matchAll(/'([^']*)'/g)].map((q) => q[1]).join(' ');
+    const words = m[1] ?? (m[2] !== undefined ? templateWords(m[2]) : [...(m[3] ?? '').matchAll(/'([^']*)'/g)].map((q) => q[1]).join(' '));
     if (words.split(/\s+/).some((w) => OLD.has(w))) return true;
   }
   return false;
@@ -32,6 +38,7 @@ test('the old-class check reads words, not variables', () => {
   assert.equal(namesOldClass("<p className={x ? 'ok' : 'meta'}>"), true);
   assert.equal(namesOldClass('<div className={`box edge-left m-${ready}`}>'), true);
   assert.equal(namesOldClass("<div className={`carried ${ok ? 'a' : 'b'}`}>"), false);
+  assert.equal(namesOldClass("<div className={`row ${bad ? 'error' : ''}`}>"), true);
   assert.equal(namesOldClass('<div className="btn btn-main">'), false);
 });
 

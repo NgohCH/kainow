@@ -498,7 +498,7 @@ function NewProject({ onCreated }: { onCreated: (p: Project) => void }) {
           </p>
         </div>
         {!isParent && <ContractStep step={contract} />}
-        {departments.length === 0 && <Notice tone="warning">No departments yet. An administrator adds them under Departments.</Notice>}
+        {departments.length === 0 && <Notice tone="warning" live={false}>No departments yet. An administrator adds them under Departments.</Notice>}
         {error && <Notice tone="error">{error}</Notice>}
         {madeId && <p><a href={`#/projects/${madeId}`}>Open the new project</a></p>}
         {!isParent && <p><strong>Importing tasks.</strong> {IMPORT_NOTICE_NEW}</p>}

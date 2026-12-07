@@ -270,7 +270,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
       {/* The Overview keeps its boxes; the other tabs are divided by thin rules (11a.2 spec 7). */}
       <div className={view === 'overview' ? 'project-tab' : 'project-tab ruled'}>
       {view === 'overview' && copiedWait && (
-        <Notice tone="warning">{copiedWait} <a href={`${base}/proposals`}>Proposals</a>. {PROPOSALS_START}</Notice>
+        <Notice tone="warning" live={false}>{copiedWait} <a href={`${base}/proposals`}>Proposals</a>. {PROPOSALS_START}</Notice>
       )}
       {view === 'overview' && <Overview project={project} act={act} contentAllowed={contentAllowed} leadsFromParent={leadsFromParent} loadFailures={loadFailures} onPropose={(p) => { setProposePrefill(p); window.location.hash = `#/projects/${project.id}/proposals`; }} />}
       {view === 'grid' && isParent && contentAllowed && <ParentGrid projectId={project.id} />}
@@ -333,7 +333,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
         />
       )}
       {view === 'notes' && contentAllowed && !isParent && <Notes projectId={project.id} canAdd={canAddNotes} canSubmit={canSubmitNotes} addRequest={addNotes} onAddHandled={() => setAddNotes(0)} />}
-      {view === 'proposals' && contentAllowed && !isParent && proposalsStopped(project.status) && <Notice tone="warning">{proposalsStopped(project.status)}</Notice>}
+      {view === 'proposals' && contentAllowed && !isParent && proposalsStopped(project.status) && <Notice tone="warning" live={false}>{proposalsStopped(project.status)}</Notice>}
       {view === 'proposals' && contentAllowed && !isParent && (
         <ProjectProposals
           projectId={project.id}

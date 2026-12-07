@@ -22,9 +22,10 @@ interface Person {
 }
 
 /** A small form with its own fields, a reason, Save and Cancel. Every change to the setup asks for a reason. */
-function ReasonForm({ label, submitText = 'Save', onCancel, onDone, send, children }: {
+function ReasonForm({ label, submitText = 'Save', danger = false, onCancel, onDone, send, children }: {
   label: string;
   submitText?: string;
+  danger?: boolean;
   onCancel: () => void;
   onDone: (notice: string) => void;
   send: (reason: string) => Promise<string>;
@@ -56,7 +57,7 @@ function ReasonForm({ label, submitText = 'Save', onCancel, onDone, send, childr
       </label>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="inline-form">
-        <Button variant="main" type="submit" disabled={busy}>{submitText}</Button>
+        <Button variant={danger ? 'danger' : 'main'} type="submit" disabled={busy}>{submitText}</Button>
         <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
@@ -122,6 +123,7 @@ function Categories({ cats, open, setOpen, done }: { cats: ContractCategory[]; o
                 <ReasonForm
                   label={`${c.status === 'active' ? 'Retire' : 'Restore'} category ${c.name}`}
                   submitText={c.status === 'active' ? 'Retire' : 'Restore'}
+                  danger={c.status === 'active'}
                   onCancel={() => setOpen(null)}
                   onDone={finish}
                   send={async (reason) => {
@@ -194,7 +196,7 @@ function GroupBox({ g, cats, people, open, setOpen, done }: {
                 {m.accountDisabled && <span className="meta"> · Account disabled</span>}
               </p>
               {open === `m-remove-${g.id}-${m.userId}` ? (
-                <ReasonForm label={`Remove ${m.name} from ${g.name}`} submitText="Remove" onCancel={() => setOpen(null)} onDone={finish} send={async (reason) => {
+                <ReasonForm label={`Remove ${m.name} from ${g.name}`} submitText="Remove" danger onCancel={() => setOpen(null)} onDone={finish} send={async (reason) => {
                   await api.post(`/admin/contracts/groups/${g.id}/members/${m.userId}/remove`, { reason });
                   return 'Member removed.';
                 }} />
@@ -235,7 +237,7 @@ function GroupBox({ g, cats, people, open, setOpen, done }: {
               <li key={r.id}>
                 <p>{what}</p>
                 {open === `r-remove-${g.id}-${r.id}` ? (
-                  <ReasonForm label={`Remove the right ${what} from ${g.name}`} submitText="Remove" onCancel={() => setOpen(null)} onDone={finish} send={async (reason) => {
+                  <ReasonForm label={`Remove the right ${what} from ${g.name}`} submitText="Remove" danger onCancel={() => setOpen(null)} onDone={finish} send={async (reason) => {
                     await api.post(`/admin/contracts/groups/${g.id}/rights/${r.id}/remove`, { reason });
                     return 'Right removed.';
                   }} />
