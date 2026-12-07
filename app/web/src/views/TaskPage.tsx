@@ -6,6 +6,8 @@ import { TaskFacts, TaskMain } from './TaskDetailParts.tsx';
 import { TaskLabels } from './Work.tsx';
 import { useTaskDetail } from './useTaskDetail.ts';
 import { Notice } from '../ui/Notice.tsx';
+import { ProposeTaskButton } from './ProposeTask.tsx';
+import { mayProposeTask } from '../proposeTask.ts';
 
 /** One task in full, inside its project with the Work tab open: what it is, what it came from, and the same actions as its row in Work. */
 export function TaskPage({
@@ -17,12 +19,14 @@ export function TaskPage({
   const { data, refused, loadError, error, notice, act, propose, changed, actionsHeading, message } = useTaskDetail(projectId, taskId);
   // An opened form is drawn in the main column, though its button is in the panel.
   const [formSlot, setFormSlot] = useState<HTMLElement | null>(null);
+  // "Propose a follow-up task" (U05) says it was sent here, beside the task's own messages.
+  const [proposed, setProposed] = useState<string | null>(null);
 
   const messages = (
     <>
       {error && <Notice tone="error">{error}</Notice>}
       {loadError && <Notice tone="error">{loadError}</Notice>}
-      <div ref={message} tabIndex={-1} role="status" className="status-region">{notice && <Notice tone="success" live={false}>{notice}</Notice>}</div>
+      <div ref={message} tabIndex={-1} role="status" className="status-region">{(notice ?? proposed) && <Notice tone="success" live={false}>{notice ?? proposed}</Notice>}</div>
     </>
   );
   if (!data) {
@@ -42,6 +46,7 @@ export function TaskPage({
       <div className="task-page-head">
         <h1>{t.title}</h1>
         <TaskLabels t={t} />
+        {mayProposeTask(roles, status) && t.status !== 'cancelled' && <ProposeTaskButton label="Propose a follow-up task" variant="quiet" projectId={projectId} people={people} followUpOf={t.title} onSent={setProposed} />}
       </div>
       {messages}
       <DetailLayout

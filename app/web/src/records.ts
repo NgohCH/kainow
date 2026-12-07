@@ -62,12 +62,16 @@ function cleanName(name: string): string {
 }
 
 /**
- * The one project person a written name most likely means: someone whose display name or email contains the
- * name's first word. Null when nobody or more than one person matches, so the reviewer chooses.
+ * The one project person a written name most likely means: the person with exactly that display name, else someone
+ * whose display name or email contains the name's first word. Null when nobody or more than one person matches, so the reviewer chooses.
  */
 export function likelyAssignee(name: string | null, people: Array<{ userId: string; displayName: string; email: string }>): string | null {
   if (!name) return null;
-  const first = cleanName(name).split(' ')[0];
+  // A proposal made with the people picker carries the person's exact name ("Propose a task", U05): that wins.
+  const whole = cleanName(name);
+  const exact = people.filter((p) => cleanName(p.displayName) === whole);
+  if (exact.length === 1) return exact[0].userId;
+  const first = whole.split(' ')[0];
   if (!first) return null;
   const matches = people.filter((p) => p.displayName.toLowerCase().split(/\s+/).includes(first) || p.email.toLowerCase().split('@')[0].includes(first));
   const unique = [...new Set(matches.map((p) => p.userId))];

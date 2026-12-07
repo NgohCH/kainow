@@ -15,6 +15,8 @@ import { FilterChip } from '../ui/FilterChip.tsx';
 import { filterTasks, myBoardColumns, myTasksQuery } from '../ui/myBoard.ts';
 import { myTasksChip, myTasksFilter, parseRoute } from '../route.ts';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
+import { ProposeTaskAnywhere } from './ProposeTask.tsx';
 
 const columns: Column<TaskRow>[] = [
   { key: 'task', header: 'Task', sortValue: (t) => t.title.toLowerCase(), cell: (t) => <a href={taskHref(t.projectId, t.id)}>{t.title}</a> },
@@ -76,12 +78,16 @@ export function MyTasks({ hash = '#/my-tasks', meId, meName, prefs, ready, faile
   const statuses = useMemo(() => [...new Set([...all.map((t) => t.status), ...(status ? [status] : [])])].sort(), [all, status]);
   const projects = useMemo(() => [...new Map(all.map((t) => [t.projectId, t.projectName] as const)).entries()].sort((a, b) => a[1].localeCompare(b[1])), [all]);
   const rows = useMemo(() => filterTasks(all, status, project, extra), [all, status, project, extra]);
+  // Projects a task can be proposed in from here: open ones the person is not on hold in.
+  const proposable = useMemo(() => (d?.projects ?? []).filter((p) => !p.onHold && !p.archived && ['draft', 'planned', 'active'].includes(p.header?.status ?? '')).map((p) => ({ id: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name)), [d]);
+  const [proposed, setProposed] = useState<string | null>(null);
   const board = useMemo(() => myBoardColumns(rows, { id: meId, name: meName }, todayUtc8()).columns, [rows, meId, meName]);
 
   return (
     <main className="page">
-      <PageHeader title="My tasks" intro="Your tasks in every project, overdue first." />
+      <PageHeader title="My tasks" intro="Your tasks in every project, overdue first." action={<ProposeTaskAnywhere projects={proposable} onSent={setProposed} />} />
       {error && <Notice tone="error">{error}</Notice>}
+      <StatusRegion>{proposed && <Notice tone="success" live={false}>{proposed}</Notice>}</StatusRegion>
       {saveError && <Notice tone="error">{saveError}</Notice>}
       <FilterChip chip={myTasksChip({ ...extra, ...(status === address.status ? { status: address.status } : {}) })} />
       <div className="table-filters">

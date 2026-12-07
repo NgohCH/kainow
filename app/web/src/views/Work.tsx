@@ -46,6 +46,8 @@ import { Button } from '../ui/Button.tsx';
 import { Assignee, type Person, who } from './AuthoriseForm.tsx';
 import { ModeLabel } from './ProjectCalendar.tsx';
 import { type RequestView } from '../changes.ts';
+import { ProposeTaskButton } from './ProposeTask.tsx';
+import { mayProposeTask } from '../proposeTask.ts';
 import { ChangeRequestPanel, useRequests } from './ChangeRequest.tsx';
 import { ChangeSelected } from './ChangeSelected.tsx';
 import { LIMIT_TEXT, MAX_BULK, SELECT_ALL_LABEL, type BatchResult, approveSummary, changeSelectedLabel, groupWaiting, isOpenTask, selectAllOpen, stillPicked, toggle } from '../bulkChange.ts';
@@ -512,7 +514,10 @@ export function Work({
         )}
       </Box>
       <Box labelledBy="tasks-heading">
-        <h2 id="tasks-heading" className="box-title" tabIndex={-1}>Tasks</h2>
+        <div className="box-head">
+          <h2 id="tasks-heading" className="box-title" tabIndex={-1}>Tasks</h2>
+          {mayProposeTask(roles, status) && <ProposeTaskButton projectId={projectId} people={people} onSent={setNotice} />}
+        </div>
         <ImportEntry projectId={projectId} roles={roles} />
         <ExportControls projectId={projectId} kind="tasks" policy={policy} onSaved={exported} />
         {records.tasks.length > 0 && (

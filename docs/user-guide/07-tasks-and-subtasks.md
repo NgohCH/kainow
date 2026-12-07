@@ -146,7 +146,7 @@ A **milestone** marks a point in the project, such as a hand-over or a go-live. 
 - It may start after other tasks, and other tasks may start after it. The forecast treats it as a task that takes no time.
 - Its assignee completes it like any task, with evidence where the project asks for it.
 - An open milestone past its date shows **Missed**, not a number of days overdue.
-- A task is marked as a milestone with the tick box **This is a milestone**, which says: "A milestone marks a point in the project, such as a hand-over or a go-live. It has a date and no length." It is on **Propose something** (for an action), on **Authorise** (ticked already when the proposal was a milestone), and on **Propose a change**. An imported task is marked by putting **yes** in its **Milestone** column (see [Importing tasks](05-projects.md#importing-tasks)).
+- A task is marked as a milestone with the tick box **This is a milestone**, which says: "A milestone marks a point in the project, such as a hand-over or a go-live. It has a date and no length." It is on **Propose a task** (under **More details**), on **Propose something** (for a task), on **Authorise** (ticked already when the proposal was a milestone), and on **Propose a change**. An imported task is marked by putting **yes** in its **Milestone** column (see [Importing tasks](05-projects.md#importing-tasks)).
 - While the box is ticked, the form shows "Planned start: none. A milestone has no planned start." instead of the planned start, and **Authorise** creates no subtasks. On a milestone, **Add subtask** is not offered. Untick the box (by proposing a change) to make it an ordinary task again.
 - The box cannot be ticked on a subtask, on a task shared from a parent project, on a copy of a repeating task, or on a task with subtasks that are not cancelled. The form then says why under the box.
 
@@ -177,7 +177,7 @@ An estimate is never a judgement. Kainow does not add one person's estimates acr
 
 A **repeating task** is a task that comes back on a rule: every Monday, on the 1st of each month, every 3 working days. A person proposes it once. The Owner or a Sponsor authorises it once, and that authorises the whole series. A daily job then creates each copy as an ordinary authorised task.
 
-**Proposing one.** On the **Proposals** tab, choose **Propose something**, kind **Action**, and turn on the switch **Repeats**. It is off by default. Then choose:
+**Proposing one.** On the **Proposals** tab, choose **Propose something**, kind **Task**, and turn on the switch **Repeats**. It is off by default. Then choose:
 
 - **How often**: **Weekly**, **Monthly** or **Every N working days**.
   - Weekly: tick the days under **Repeats on**, Monday to Friday.

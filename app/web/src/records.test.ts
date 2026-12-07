@@ -17,6 +17,8 @@ test('a written name suggests one person, or nobody when unsure', () => {
   ];
   assert.equal(likelyAssignee('Ms Su Ling', people), 'a');
   assert.equal(likelyAssignee('Mr Daniel', people), null, 'two people called Daniel');
+  assert.equal(likelyAssignee('Daniel Lee', people), 'c', 'the exact name the people picker sends');
+  assert.equal(likelyAssignee('Load Person 002', [{ userId: 'x', displayName: 'Load Person 002', email: 'load-002@example.org' }, { userId: 'y', displayName: 'Load Person 003', email: 'load-003@example.org' }]), 'x');
   assert.equal(likelyAssignee('Puan Nora', people), null);
   assert.equal(likelyAssignee(null, people), null);
 });

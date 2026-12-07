@@ -65,7 +65,7 @@ You cannot simply edit an authorised task's wording, assignee or due date. On th
 
 ## 5. Propose something new
 
-Spotted work nobody has noted? On the project's **Proposals** tab, choose **Propose something**, fill in what it is and choose **Propose**. It is labelled as a person's proposal with your name, and becomes a record only when the Owner or a Sponsor authorises it.
+Spotted work nobody has noted? Choose **Propose a task** on the project's **Work** tab or on **My tasks**, write the task, optionally pick who and by when, and choose **Send proposal**. (For a decision, question or risk, use **Propose something** on the **Proposals** tab.) It is labelled as a person's proposal with your name, and becomes a record only when the Owner or a Sponsor authorises it.
 
 ## 6. Share notes and take part in discussion
 

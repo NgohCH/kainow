@@ -2,6 +2,7 @@
    schemes (red, the default, is also in :root). The values must agree with THEME_TOKENS and ACCENTS in prefs.ts (prefs.test.ts checks it, and checks the contrast). */
 :root {
   --paper: #ffffff;
+  --panel-width: 30rem;
   --well: #f3f5f5;
   --surface: #ffffff;
   --ink: #13262b;
@@ -691,6 +692,12 @@ mark { background: var(--marker-wash); color: inherit; font-weight: var(--weight
 .ask-panel { position: fixed; inset: 0 0 0 auto; width: min(28rem, 100%); z-index: 20; overflow-y: auto; padding: var(--space-4); background: var(--paper); border-left: var(--edge-thin) solid var(--ink); box-shadow: -4px 0 12px var(--shadow); }
 @media (max-width: 719px) { .ask-panel { inset: 0; width: 100%; border-left: 0; box-shadow: none; } }
 .ask-panel h2:focus { outline: none; }
+/* SidePanel (UI/UX review 04 §4.2): a modal <dialog> on the right; the page stays visible behind a light veil. */
+.side-panel { position: fixed; inset: 0 0 0 auto; margin: 0; max-height: none; height: 100%; width: min(var(--panel-width), 100%); max-width: 100%; overflow-y: auto; padding: var(--space-4); color: var(--ink); background: var(--paper); border: 0; border-left: var(--edge-thin) solid var(--ink); box-shadow: -4px 0 12px var(--shadow); }
+.side-panel::backdrop { background: var(--shadow); }
+.side-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }
+.side-panel-head .box-title { margin: 0; }
+@media (max-width: 767px) { .side-panel { width: 100%; border-left: 0; box-shadow: none; } }
 .ask-list { list-style: none; margin: var(--space-2) 0; padding: 0; display: grid; gap: var(--space-3); }
 .ask-card { padding: var(--space-2) var(--space-3); background: var(--surface); overflow-wrap: anywhere; }
 .ask-card .meta .ai-label, .ai-answer .ai-label { margin-right: var(--space-2); }
