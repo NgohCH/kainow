@@ -116,7 +116,11 @@ test('the detail layout is a main column and a 20rem panel, the panel first belo
 });
 
 test('tile rows and box grids stretch to equal height', () => {
-  assert.equal(rule('.tile-row')['grid-template-columns'], 'repeat(auto-fit, minmax(11rem, 1fr))');
+  assert.equal(rule('.tile-row')['grid-template-columns'], 'repeat(auto-fit, minmax(max(11rem, calc((100% - 4 * var(--space-3)) / 5)), 1fr))');
+  assert.equal(rule('.tile-row').gap, 'var(--space-3)');
+  const shrink = rule('.stat-tile, .tile-row > *, .box-grid > .box');
+  assert.equal(shrink['min-width'], '0');
+  assert.equal(shrink['overflow-wrap'], 'anywhere');
   assert.equal(rule('.tile-row')['grid-auto-rows'], '1fr');
   assert.equal(rule('.box-grid')['grid-template-columns'], 'repeat(auto-fit, minmax(16rem, 1fr))');
   assert.equal(rule('.box-grid')['align-items'], 'stretch');

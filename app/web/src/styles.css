@@ -957,10 +957,11 @@ details > summary { cursor: pointer; font-weight: 600; }
 @media (max-width: 899px) { .detail-layout { grid-template-columns: minmax(0, 1fr); } .facts-panel { order: -1; } }
 
 /* Tile rows and box grids: every item in a row is as tall as the tallest. */
-.tile-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); grid-auto-rows: 1fr; gap: var(--space-3); margin: 0 0 var(--space-4); }
+.tile-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(11rem, calc((100% - 4 * var(--space-3)) / 5)), 1fr)); grid-auto-rows: 1fr; gap: var(--space-3); margin: 0 0 var(--space-4); }
 @media (max-width: 479px) { .tile-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .box-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); align-items: stretch; gap: var(--space-4); margin: 0 0 var(--space-4); }
 .box-grid > .box { height: 100%; margin: 0; }
+.stat-tile, .tile-row > *, .box-grid > .box { min-width: 0; overflow-wrap: anywhere; }
 
 .stat-tile { display: flex; flex-direction: column; gap: 0.15rem; background: var(--surface); border: 1px solid var(--muted-wash); border-radius: 6px; padding: 0.7rem 1rem; color: var(--ink); text-decoration: none; }
 a.stat-tile.linked:hover { border-color: var(--accent); }
