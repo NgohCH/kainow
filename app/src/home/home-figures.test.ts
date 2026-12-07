@@ -110,7 +110,7 @@ describe('home figures', () => {
 
 /** The same list is asserted in web/src/ui/attention.test.ts (the web's Review and decisions group), so the two cannot drift (U01). */
 test('Home counts as waiting for review exactly the kinds the Reviews page and menu badge list', () => {
-  assert.deepEqual([...REVIEW_KINDS].sort(), ['approval', 'deadline_review', 'minutes', 'proposal', 'question']);
+  assert.deepEqual([...REVIEW_KINDS].sort(), ['approval', 'deadline_review', 'minutes', 'proposal', 'question', 'role_request']);
 });
 
 test('significant risks show as needing attention, not as overdue; on time shows no tone (U02)', () => {

@@ -66,7 +66,7 @@ export interface ProjectDashboard {
 }
 
 export interface NeedsYouItem {
-  kind: 'approval' | 'minutes' | 'question' | 'copies' | 'deadline_review' | 'resources' | 'overdue' | 'blocked' | 'due_soon' | 'risk_review' | 'proposal';
+  kind: 'approval' | 'minutes' | 'question' | 'copies' | 'deadline_review' | 'resources' | 'overdue' | 'blocked' | 'due_soon' | 'risk_review' | 'proposal' | 'role_request';
   projectId: string;
   projectName: string;
   label: string;

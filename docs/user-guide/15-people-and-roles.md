@@ -42,10 +42,11 @@ From top to bottom:
 
 1. **Tiles**: **People with a role** (each person counted once, with how many appointments), **On Hold** (with "Investigation needed" when there is one), **Invitations waiting**, and **Audit and Oversight access** when there is any.
 2. **People**: the table of roles.
-3. **Hand over**: for the Project Manager only.
-4. **Audit and Oversight access**.
-5. **Invite someone**: for the people who may invite.
-6. **Invitations**: every invitation sent for this project.
+3. **Owner and Sponsor**: what the two roles are, any open requests for one of them, and, for the Project Manager and Deputies, the form **Ask for an Owner or Sponsor** (see below).
+4. **Hand over**: for the Project Manager only.
+5. **Audit and Oversight access**.
+6. **Invite someone**: for the people who may invite.
+7. **Invitations**: every invitation sent for this project.
 
 ### The People table
 
@@ -114,6 +115,64 @@ An invitation cannot be accepted while the project is Deferred or Closed. It can
 A task can be given to someone who is not yet in the project: choose **Invite by email…** as its assignee when the task is authorised or changed (see [Proposals and authorising](08-proposals-and-authorising.md) and [Changing approved work](09-changing-approved-work.md)). Kainow sends that person an invitation. As on the invite form, when the address is outside the organisation the form says so before sending ("**This person is outside your organisation.** …"), for the people who may invite Members (the Project Manager, the Owner or a Sponsor).
 
 Until they accept and their role is Active, the task shows **Awaiting Membership**, with the invitation's state when there is one, for example **Awaiting Membership (invitation declined)**. The same label shows when the assignee's role has expired, been removed or put On Hold. Meanwhile the assignee cannot start the task; the Project Manager or a Deputy can still complete it.
+
+## Owner or Sponsor?
+
+A project needs at least one of the two before it can be made Planned, and people often ask which to appoint. Kainow explains it on the People tab and in the [setup guide](05-projects.md#the-setup-guide), in the box **Owner and Sponsor**:
+
+> **Owner** accountable for the project; there is one at a time. Appointed by an Enterprise Administrator.> **Sponsor** backs the project; there may be several. Appointed by an Enterprise Administrator or the Owner.> Both review and authorise proposals and changes. The project needs at least one of them before it can be Planned.
+
+In short: choose an Owner when one person should answer for the project; add Sponsors for others who back it and should also authorise its work. A project may have an Owner and Sponsors together.
+
+## Asking for an Owner or Sponsor
+
+*Project Manager and Deputy. The Administrators and the Owner act on the request.*
+
+You may not invite an Owner or a Sponsor yourself (see [Who appoints whom](#who-appoints-whom)). Instead you can ask the people who may. On the People tab, in the box **Owner and Sponsor**, and in step 2 of the setup guide, the form **Ask for an Owner or Sponsor** offers only the roles you may not invite. An Enterprise Administrator never sees it, because an Administrator invites them directly. It is not offered on a sub-project (its leadership is the parent project's), or once the project is Deferred or Closed.
+
+1. Choose the **Role**: **Owner** or **Sponsor**.
+2. Optionally give the **Suggested person's name** and **Their work email**, and a **Note**. The note may be up to 1000 characters.
+3. Choose **Ask for Owner** or **Ask for Sponsor**.
+
+Kainow says "Your request for Owner is waiting." (or "…for Sponsor…"). The request is only a request: it appoints nobody. Whoever may appoint that role is told under **Needs you** on Home: every Enterprise Administrator, and, for a Sponsor, the project's Owner too. The item reads for example "Appoint an Owner: suggested Jane Tan (jane@example.org)", or "Appoint a Sponsor" when you named nobody, under the project's name, and opens the project's People tab. No email is sent for it.
+
+### What a request shows
+
+Open requests are listed in the **Owner and Sponsor** box, for the Administrators, the Project Manager, Deputies, the Owner and Sponsors (Members see the explanation of Owner and Sponsor, but not the requests), with who asked and when, the suggestion and the note. Each is in one of these states:
+
+| What the box says | What it means |
+| --- | --- |
+| "Waiting for an Enterprise Administrator to invite someone" | An Owner has been asked for and nobody has invited one yet. The item is in Needs you. |
+| "Waiting for an Enterprise Administrator or the Owner to invite someone" | The same for a Sponsor. |
+| "Invitation sent, waiting for them to accept" | An invitation for that role was sent after the request. The item leaves Needs you, because the person who appoints has acted. |
+
+A request closes by itself once someone is appointed to the role after it was made, and so disappears from the list. If the invitation is declined, withdrawn or expires first, the request goes back to waiting and returns to Needs you.
+
+### Withdrawing a request
+
+**Withdraw** closes a request that is no longer needed. The person who asked and the Project Manager may withdraw it. Kainow says "Request withdrawn."
+
+### Acting on a request
+
+An Enterprise Administrator (and, for a Sponsor, the Owner) opens the item from Needs you, which opens the People tab. Beside the request, **Invite them** fills the **Invite someone** form with the suggested email, name and role. Check it and choose **Send invitation** as usual: the ordinary rules apply, including the list of eligible email domains, and the person must still accept. If nobody was suggested, fill the form in yourself.
+
+> **Kainow says:** "Only the Project Manager or a Deputy can ask for an Owner or Sponsor."> **Why:** the request is the Project Manager's tool, because they cannot invite these roles.
+
+> **Kainow says:** "Ask for an Owner or Sponsor while the project is Draft, Planned or Active."
+
+> **Kainow says:** "Enter a work email address, or leave it empty."
+
+> **Kainow says:** "Keep the name under 200 characters." / "Keep the note under 1000 characters."
+
+> **Kainow says:** "This project already has an Owner."> **Why:** an Owner holds the role or has been invited. A project has one Owner at a time. See [Changing a role](#changing-a-role).
+
+> **Kainow says:** "An Owner has already been asked for." / "A Sponsor has already been asked for."> **Why:** one open request for each role is enough. Withdraw it first if you want to ask again with different details.
+
+> **Kainow says:** "A sub-project's Project Manager, Owner and Sponsors are the parent project's. Appoint them on the parent project."
+
+> **Kainow says:** "Only the person who asked, or the Project Manager, can withdraw this request."
+
+> **Kainow says:** "This request is already closed."> **Why:** it was withdrawn, or someone has since been appointed to the role.
 
 ## External partners
 

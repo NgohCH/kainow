@@ -41,6 +41,8 @@ export interface MenuContext {
   hasContracts?: boolean;
   /** An external partner sees Work and their projects only (spec 4.4), whatever else the context says. */
   outside?: boolean;
+  /** D173: the go-live checklist is open, so Administrators see the Setup guide. */
+  setupGuide?: boolean;
   /** The person's current projects (menuProjects); left out, or none, and the group is not shown. */
   projects?: { items: MenuItem[]; more: boolean };
 }
@@ -109,6 +111,7 @@ export function sideMenuGroups(ctx: MenuContext): MenuGroup[] {
     {
       heading: 'Administration',
       items: pick([
+        ctx.isAdmin && ctx.setupGuide === true && { href: '#/setup-guide', text: 'Setup guide' },
         ctx.isAdmin && { href: '#/settings', text: 'Settings' },
         ctx.isAdmin && { href: '#/admin/operations', text: 'Operations' },
         ctx.reviewer && { href: '#/security/cases', text: 'Security review' },
@@ -133,7 +136,7 @@ const SETTINGS_PAGES = new Set([
   'escalated-feedback', 'settings/sign-in',
 ]);
 
-const OWN_ITEMS = new Set(['my-tasks', 'reviews', 'projects', 'leadership', 'my-ai-usage', 'resource-catalogue', 'contracts', 'admin/operations', 'admin/analytics']);
+const OWN_ITEMS = new Set(['setup-guide', 'my-tasks', 'reviews', 'projects', 'leadership', 'my-ai-usage', 'resource-catalogue', 'contracts', 'admin/operations', 'admin/analytics']);
 
 /**
  * The menu item a page belongs to (its href), or '' when it belongs to none (notifications, search, My profile). A page of

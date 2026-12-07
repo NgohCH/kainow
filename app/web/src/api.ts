@@ -525,6 +525,21 @@ export interface Project {
   subProjectCount?: number;
   /** On a sub-project: its lead, or the parent's Project Manager standing in (`marked` false). */
   lead?: ({ userId: string; displayName: string; marked: boolean } & PersonMark) | null;
+  /** The setup guide's state (D172): whether it was used to create the project, and how it was closed. */
+  setup: { guided: boolean; closed: null | 'finished' | 'hidden' };
+  /** For an Administrator, Project Manager, Deputy, Owner or Sponsor: the open requests to appoint an Owner or Sponsor. */
+  roleRequests?: RoleRequestView[];
+}
+
+export interface RoleRequestView {
+  id: string;
+  role: 'owner' | 'sponsor';
+  suggestedName: string | null;
+  suggestedEmail: string | null;
+  note: string | null;
+  requestedBy: { id: string; displayName: string };
+  createdAt: string;
+  state: 'waiting' | 'invited';
 }
 
 /** A shared item's common part, as a sub-project's people read it on the parent (D144). */

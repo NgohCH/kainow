@@ -9,7 +9,6 @@ import {
   canManage,
   formatExpiry,
   sentExpiry,
-  manageableRoles,
   INVITATION_MEANING,
   MEMBERSHIP_MEANING,
   membershipStateLabel,
@@ -63,7 +62,7 @@ import { DeletedItemsList } from './DeletedItems.tsx';
 import { ProjectFigures, RisksAndDecisions, type DashboardState, useProjectDashboard } from './ProjectFigures.tsx';
 import { EDIT_DETAILS, ManageForm, ProjectManage, focusFirst } from './ProjectManage.tsx';
 import { manageActions, showDelegationLine } from '../manage.ts';
-import { Button } from '../ui/Button.tsx';
+import { Button, ButtonLink } from '../ui/Button.tsx';
 import { DetailLayout } from '../ui/DetailLayout.tsx';
 import { FactsPanel } from '../ui/FactsPanel.tsx';
 import { TileRow } from '../ui/TileRow.tsx';
@@ -85,6 +84,8 @@ import { type MilestoneSummary, overviewMilestoneLines } from '../milestones.ts'
 import { PEOPLE_EFFORT_NOTE, formatDays, overviewEffortLine } from '../estimate.ts';
 import { PersonName } from '../ui/PersonName.tsx';
 import { rolesFor, secondCheckText, type PersonMark } from '../person.ts';
+import { RoleRequests, type InvitePrefill } from './RoleRequests.tsx';
+import { clearSetupNotice, inviteRoles, peekSetupNotice, resumeFrom, setupHref, showsSetupBox } from '../projectSetup.ts';
 import { OutsideInviteNotice, useAddressCheck } from '../ui/OutsideInviteNotice.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatusRegion } from '../ui/StatusRegion.tsx';
@@ -140,6 +141,17 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
   const [counts, setCounts] = useState<TabCounts>(NO_COUNTS);
   // Someone who reaches a parent only through a sub-project sees its name, announcements and shared items (D144).
   const project = loaded && !isChildMemberView(loaded) ? loaded : null;
+  // Finish setup or Hide in the setup guide leaves a line for this page: shown once, with focus on the project's name (D172).
+  const titleHeading = useRef<HTMLHeadingElement>(null);
+  const shownId = project?.id;
+  useEffect(() => {
+    if (!shownId) return;
+    const text = peekSetupNotice(shownId);
+    if (!text) return;
+    clearSetupNotice();
+    setNotice(text);
+    titleHeading.current?.focus();
+  }, [shownId]);
   const status = project?.status;
   const myRoles = project?.myRoles.join(',');
   useEffect(() => {
@@ -248,6 +260,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
       <ProjectHeader
         project={project}
         base={base}
+        titleRef={titleHeading}
         showFacts={view !== 'overview'}
         titleIsHeading={view !== 'task'}
         compact={compact ? { open: tabsOpen, controls: tabsId, onToggle: () => setTabsOpen((v) => !v) } : undefined}
@@ -336,7 +349,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
       {view === 'history' && <ProjectHistory project={project} />}
       {view === 'closing' && <Closing project={project} act={act} />}
       {view === 'deadline-review' && <DeadlineReview project={project} />}
-      {view === 'people' && <People project={project} act={act} />}
+      {view === 'people' && <People project={project} act={act} meId={meId} />}
       {view === 'discussion' && contentAllowed && !isParent && (
         <Discussion
           projectId={project.id}
@@ -733,6 +746,7 @@ function Overview({ project, act, contentAllowed, leadsFromParent, loadFailures,
 
   const main = (
     <>
+      {showsSetupBox(project) && <SetupBox project={project} act={act} />}
       {opened && formOffered && <ManageForm key={opened} formKey={opened} actions={actions} project={project} closure={closure} act={act} run={run} onDone={close} />}
       {isParent && contentAllowed && <ParentOverview projectId={project.id} subProjects={project.subProjectCount ?? 0} waiting={dashboard.d ? (dashboard.d.proposals?.waiting ?? 0) : null} canAuthorise={isOS} />}
       {!isParent && contentAllowed && <OverviewTiles base={base} reads={reads} dashboard={dashboard} today={today} canAuthorise={isOS} />}
@@ -852,14 +866,45 @@ function DueSoon({ projectId, reads, today }: { projectId: string; reads: Overvi
   );
 }
 
+/** For the Project Manager of a Draft made through the setup guide, until the setup is finished or hidden (D172). */
+function SetupBox({ project, act }: { project: Project; act: Act }) {
+  // Read only while the box shows: whether any proposal is waiting decides the step to resume at.
+  const [proposals, setProposals] = useState<{ reviewStatus: string; importBatchId?: string | null }[] | null>(null);
+  useEffect(() => {
+    let stale = false;
+    api.get<{ proposals: { reviewStatus: string; importBatchId?: string | null }[] }>(`/projects/${project.id}/proposals`).then(
+      (r) => !stale && setProposals(r.proposals),
+      () => !stale && setProposals([]),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [project.id]);
+  const step = resumeFrom({ invitations: project.invitations, roleRequests: project.roleRequests ?? [], proposals: proposals ?? [] });
+  async function hide() {
+    // The box goes away with its buttons: focus goes to the project's name, above the notice.
+    if (await act(() => api.post(`/projects/${project.id}/setup`, { how: 'hidden' }), 'The setup guide is hidden for this project. Nothing you saved in it was undone.')) {
+      document.querySelector<HTMLElement>('main h1')?.focus();
+    }
+  }
+  return (
+    <Box title="Set up this project">
+      <p>The setup guide helps you appoint the people the project needs and file its first commitments, and says what is still missing before it can be Planned.</p>
+      <div className="decision">
+        <ButtonLink href={setupHref(project.id, step)}>Continue setup</ButtonLink>
+        <Button onClick={() => void hide()}>Hide<span className="visually-hidden"> the setup guide</span></Button>
+      </div>
+    </Box>
+  );
+}
+
 const INVITATION_STATE_WORD: Record<InvitationRow['status'], string> = { invited: 'Waiting', accepted: 'Accepted', declined: 'Declined', revoked: 'Withdrawn', expired: 'Expired' };
 
 /** The project's People tab (spec 7.6): who holds which role, hand-over, Audit and Oversight access, and invitations. */
-function People({ project, act }: { project: Project; act: Act }) {
+function People({ project, act, meId }: { project: Project; act: Act; meId: string }) {
+  const [prefill, setPrefill] = useState<InvitePrefill | undefined>(undefined);
   // A parent has no Members; a sub-project's Owner, Sponsor and Project Manager come from its parent (D144).
-  const invitable = manageableRoles(project.myRoles, project.isAdmin, project.status).filter((r) =>
-    project.isParent ? r !== 'member' : project.parent ? r === 'deputy_pm' || r === 'member' : true,
-  );
+  const invitable = inviteRoles(project);
   const current = project.memberships.filter((m) => m.state !== 'revoked');
   const past = project.memberships.filter((m) => m.state === 'revoked');
   const onHold = current.filter((m) => m.state === 'on_hold').length;
@@ -996,13 +1041,14 @@ function People({ project, act }: { project: Project; act: Act }) {
         )}
       </Box>
 
+      <RoleRequests project={project} act={act} meId={meId} onInvite={invitable.length > 0 ? (p) => setPrefill({ ...p }) : undefined} />
       <HandoverForm project={project} act={act} />
       <GrantsSection project={project} act={act} />
 
       {invitable.length > 0 && (
         <Box labelledBy="invite-heading">
           <h2 id="invite-heading" className="box-title">Invite someone</h2>
-          <InviteForm project={project} roles={invitable} act={act} />
+          <InviteForm project={project} roles={invitable} act={act} prefill={prefill} />
         </Box>
       )}
       <Box labelledBy="invitations-heading">
@@ -1070,7 +1116,9 @@ function MemberActions({ m, project, act }: { m: Membership; project: Project; a
   );
 }
 
-function InviteForm({ project, roles, act }: { project: Project; roles: ProjectRole[]; act: Act }) {
+/** `prefill` (a new object each time) fills the form from a role request and moves focus to its first field. */
+export function InviteForm({ project, roles, act, prefill }: { project: Project; roles: ProjectRole[]; act: Act; prefill?: InvitePrefill }) {
+  const emailField = useRef<HTMLInputElement>(null);
   const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -1079,6 +1127,15 @@ function InviteForm({ project, roles, act }: { project: Project; roles: ProjectR
   const [expiresOn, setExpiresOn] = useState('');
   // Whether the typed address is outside the organisation (spec 5.2), asked of the server once it looks like an address.
   const asked = useAddressCheck(project.id, email);
+  useEffect(() => {
+    if (!prefill) return;
+    setEmail(prefill.email);
+    setDisplayName(prefill.displayName);
+    if (roles.includes(prefill.role)) setRole(prefill.role);
+    emailField.current?.focus();
+    // Only a new prefill acts; the roles on offer are read as they are then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefill]);
   const offered = rolesFor(roles, asked);
   const chosenRole = offered.includes(role) ? role : (offered[0] ?? role);
   async function submit(e: FormEvent) {
@@ -1097,7 +1154,7 @@ function InviteForm({ project, roles, act }: { project: Project; roles: ProjectR
       <div className="grid-2">
         <label>
           Work email
-          <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input ref={emailField} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
         <label>
           Name (optional)

@@ -646,6 +646,7 @@ mark { background: var(--marker-wash); color: inherit; font-weight: var(--weight
 
 /* Go-live checklist */
 .golive-banner { border: 1px solid var(--rule); border-left-width: var(--edge); border-radius: var(--radius-control); padding: var(--space-2) var(--space-4); background: var(--surface); margin: var(--space-3) 0; }
+.guide-back { margin: var(--space-3) 0 0; }
 .golive-list { list-style: none; padding: 0; margin: var(--space-4) 0; display: grid; gap: var(--space-3); }
 .golive-step { margin: 0; }
 .golive-step .box { margin: 0; }

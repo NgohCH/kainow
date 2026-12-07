@@ -59,6 +59,8 @@ import { parseNoteHash, parseRunHash } from './proposalLinks.ts';
 import { parseDuplicateHash } from './duplicate.ts';
 import { leaveGuard } from './ui/leaveGuard.ts';
 import { DuplicateProject } from './views/DuplicateProject.tsx';
+import { ProjectSetup } from './views/ProjectSetup.tsx';
+import { parseSetupHash } from './projectSetup.ts';
 import { parseProjectHash } from './ui/projectTabs.ts';
 import { SettingsHub } from './views/SettingsHub.tsx';
 import { Definitions } from './views/Definitions.tsx';
@@ -68,6 +70,9 @@ import { ResourceCatalogue } from './views/ResourceCatalogue.tsx';
 import { DEFAULT_PREFS, applyAppearance, createPrefsSaver, type Prefs } from './prefs.ts';
 import { ABOUT_HREF } from './about.ts';
 import { About, AboutSignedOut } from './views/About.tsx';
+import { SetupGuide } from './views/SetupGuide.tsx';
+import { useGoLiveSummary } from './views/goLiveSummary.ts';
+import { GUIDE_HREF, showBackLink } from './setupGuide.ts';
 import { Notice } from './ui/Notice.tsx';
 import { Button } from './ui/Button.tsx';
 import { StatusRegion } from './ui/StatusRegion.tsx';
@@ -83,8 +88,10 @@ function useHash(): string {
   return hash;
 }
 
-export function go(path: string): void {
-  window.location.hash = path;
+export function go(path: string, opts?: { replace?: boolean }): void {
+  // `replace` swaps the current history entry (still a same-page hash change, so the page re-renders): Back skips it.
+  if (opts?.replace) window.location.replace(window.location.href.split('#')[0] + path);
+  else window.location.hash = path;
 }
 
 /** The providers' own marks, on a plain button as their branding rules ask. Decorative: the words beside them name the provider. */
@@ -416,6 +423,9 @@ export function App() {
   useEffect(() => applyAppearance(prefs, branding?.colour ?? null), [prefs, branding]);
   const savePrefs = saver.save;
 
+  // D173: while the go-live checklist is open, Administrators see the Setup guide in the side menu.
+  const goLiveOpen = useGoLiveSummary(!!member && user?.role === 'enterprise_administrator') !== null;
+
   // A designated security reviewer gets the Security review page; for anyone else the link stays hidden.
   const [reviewer, setReviewer] = useState(false);
   useEffect(() => {
@@ -620,7 +630,7 @@ export function App() {
           <Onboarding
             onFinished={() => {
               loadBranding();
-              go('#/');
+              go(GUIDE_HREF);
             }}
           />
         </div>
@@ -632,6 +642,7 @@ export function App() {
   const run = parseRunHash(hash);
   const project = parseProjectHash(hash);
   const duplicating = parseDuplicateHash(hash);
+  const setupGuide = parseSetupHash(hash);
   const deletedItem = /^#\/projects\/([0-9a-f-]{36})\/deleted\/([a-z]+)\/([0-9a-f-]{36})$/i.exec(hash);
   const quarantineCase = /^#\/quarantine\/cases\/([0-9a-f-]{36})(?:\/copies)?$/i.exec(hash);
   const contractContract = /^#\/contracts\/([0-9a-f-]{36})$/i.exec(path);
@@ -639,7 +650,7 @@ export function App() {
   const summary = /^#\/summaries\/([0-9a-f-]{36})$/i.exec(hash);
   const thread = parseThreadHash(hash);
   const searching = isSearchHash(hash);
-  const adminPage = /^#\/(people|ai|departments|domains|organisation|approvals|notifications-settings|deliveries|go-live|escalated-feedback|leadership-grants|access-settings|contract-admin|task-settings|storage|report-types|stage-templates|resources-admin|ai\/usage|admin\/analytics|admin\/analytics\/definitions|admin\/operations)$/.exec(path)?.[1];
+  const adminPage = /^#\/(people|ai|departments|domains|organisation|approvals|notifications-settings|deliveries|go-live|setup-guide|escalated-feedback|leadership-grants|access-settings|contract-admin|task-settings|storage|report-types|stage-templates|resources-admin|ai\/usage|admin\/analytics|admin\/analytics\/definitions|admin\/operations)$/.exec(path)?.[1];
 
   let page;
   if (invitation) page = <Invitation token={invitation[1]} user={user} onSignedIn={setUser} />;
@@ -653,6 +664,7 @@ export function App() {
   else if (isAdmin && adminPage === 'notifications-settings') page = <NotificationsSettings />;
   else if (isAdmin && adminPage === 'deliveries') page = <Deliveries />;
   else if (isAdmin && adminPage === 'go-live') page = <GoLive />;
+  else if (isAdmin && adminPage === 'setup-guide') page = <SetupGuide />;
   else if (isAdmin && adminPage === 'escalated-feedback') page = <EscalatedFeedback />;
   else if (isAdmin && adminPage === 'leadership-grants') page = <LeadershipGrants meId={user.id} />;
   else if (isAdmin && adminPage === 'access-settings') page = <AccessSettings />;
@@ -684,6 +696,7 @@ export function App() {
   else if (run) page = <RunInProject key={run.runId} runId={run.runId} itemId={run.itemId} meId={user.id} prefs={prefs} prefsReady={prefsLoaded} prefsFailed={prefsFailed} onPrefs={savePrefs} />;
   else if (note) page = <NoteDetail sourceId={note.sourceId} versionNo={note.versionNo} place={note.place} />;
   else if (duplicating) page = <DuplicateProject key={duplicating} projectId={duplicating} meId={user.id} />;
+  else if (setupGuide) page = <ProjectSetup key={hash} projectId={setupGuide.projectId} step={setupGuide.step} meId={user.id} outside={user.outside === true} />;
   else if (project) page = <ProjectPage key={project.projectId} projectId={project.projectId} meId={user.id} tab={project.tab as ProjectView} itemId={project.itemId} prefs={prefs} prefsReady={prefsLoaded} prefsFailed={prefsFailed} onPrefs={savePrefs} />;
   else if (path === '#/projects' || parseHistoryHash(hash)) page = <Projects isAdmin={isAdmin} outside={user.outside === true} history={parseHistoryHash(hash)} hash={hash} />;
   else if (path === '#/my-tasks') page = <MyTasks hash={hash} meId={user.id} meName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} />;
@@ -714,12 +727,15 @@ export function App() {
       hash={hash}
       branding={branding}
       userName={user.displayName}
-      access={{ isAdmin, hasGrant, hasContracts: contractsMe?.show === true, maintainer, reviewer, outside: user.outside === true }}
+      access={{ isAdmin, setupGuide: goLiveOpen, hasGrant, hasContracts: contractsMe?.show === true, maintainer, reviewer, outside: user.outside === true }}
       onSignOut={signOut}
       onSignOutEverywhere={signOutEverywhere}
       navKeys={prefs.keys?.navigation !== false}
     >
       {secondCheck && <SecondCheckNotice onDismiss={dismissNotice} />}
+      {isAdmin && showBackLink(hash) && (
+        <nav aria-label="Setup guide" className="guide-back"><a href={GUIDE_HREF}>Back to the setup guide</a></nav>
+      )}
       <StatusRegion>{noticeSeen === 'unsaved' && <p className="meta">{NOTICE_NOT_SAVED} <Button variant="quiet" onClick={() => setNoticeSeen('seen')}>Dismiss</Button></p>}</StatusRegion>
       {page}
       {idleWarning}

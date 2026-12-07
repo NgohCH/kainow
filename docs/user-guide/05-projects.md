@@ -31,7 +31,7 @@ When you are in no project: "You are not in any project yet. Create one, or acce
 
 ## How to create a project
 
-1. Choose **New project**. It shows only if you may create a project now: the organisation's first project is created by an Enterprise Administrator, and later ones by an Administrator or anyone at an eligible email domain. External partners never see it.
+1. Choose **New project**. It shows only if you may create a project now: the organisation's first project is created by an Enterprise Administrator, and later ones by an Administrator or anyone at an eligible email domain. External partners never see it. If you have never been a Project Manager, **New project** takes you to the setup guide instead (see [The setup guide](#the-setup-guide)); the form below is its first step. Everyone else gets the form on this page.
 2. Fill in:
    - **Name** (required, up to 200 characters).
    - **Purpose** (required).
@@ -63,6 +63,47 @@ The project opens. It is a **Draft**, in the first stage of its type, and you ar
 
 > **Kainow says:** "Choose a type of project that is still offered."\
 > **Why:** that type of project has been retired by an Administrator.
+
+## The setup guide
+
+*For a new Project Manager. Anyone may use it; it opens by itself only for someone who has never been a Project Manager and is not an Enterprise Administrator.*
+
+A new project starts as a Draft with a long Overview and many tabs. The setup guide walks you through the four things a project needs at the start, in order, and ends with a plain list of what is still missing before the project can be made Planned. It uses the same rules as the ordinary pages: it adds nothing of its own, and nothing is authorised while the project is a Draft.
+
+### Who gets it
+
+- **A person who has never been a Project Manager** goes to the guide when they choose **New project**.
+- **Anyone who has ever been a Project Manager** (in any project, in any state) gets the plain form. It ends with the line "New to running a Kainow project? Use the setup guide.", which opens the guide.
+- **An Enterprise Administrator** always gets the plain form, with the same line. The organisation's first project, which an Administrator creates, never offers the guide.
+- The guide is not for a parent of sub-projects. Step 1 says "Setting up a parent of sub-projects? Use the plain form."
+
+### The four steps
+
+The page is called **Set up your project**. A list of the four steps shows where you are, and each finished step becomes a link once the project exists. Each step saves as you go, so you can leave and come back.
+
+1. **Define the project.** The same form as in [How to create a project](#how-to-create-a-project), with the same checks, except that **Parent of sub-projects** is not offered. Choose **Save and continue**. This creates the Draft, and you become its Project Manager.
+2. **Assign responsibility.**
+   - **Who holds a role now** and **Invitations waiting** show who is already in.
+   - **Invite someone** is the ordinary invitation form, for the roles you may invite (Deputy Project Manager and Member). Each invitation is sent when you choose **Send invitation**.
+   - **Owner and Sponsor** explains the difference between them (see [Owner or Sponsor?](15-people-and-roles.md#owner-or-sponsor)). You may not invite an Owner or a Sponsor yourself, so the form **Ask for an Owner or Sponsor** raises a request instead (see [Asking for an Owner or Sponsor](15-people-and-roles.md#asking-for-an-owner-or-sponsor)). If you are also an Enterprise Administrator, you invite them in the ordinary form and there is no request form.
+   - You may continue with nothing done here. The last step says what is missing.
+3. **First commitments.** Kainow explains: "These become proposals. Nothing is a task until the Owner or a Sponsor authorises it, and that can happen only once the project is Planned or Active." For each commitment, fill in **What** (required), **Who (optional)**, **By when (optional)** and, if it applies, tick **This is a milestone**, then choose **Add**. Each one is filed as a proposal straight away, the same as **Propose something** on the Proposals tab (see [Proposals and authorising](08-proposals-and-authorising.md)). **Proposals waiting** lists them. For estimates, dependencies and repeating tasks, use the Proposals tab.
+4. **Review.** A summary, each part with a link to change it: **The project** (its name, purpose, departments, type, planned end and contract), **People** (who holds a role, invitations waiting and requests for an Owner or Sponsor), **Proposals waiting**, and **Before this project can be Planned**. That last list says **Done** or **Not yet** for each of: "An Owner or Sponsor holds a role" and "A Member holds a role". An invitation that nobody has accepted yet shows "Not yet" with the note "Invited, not yet accepted". Choose **Finish setup**.
+
+After **Finish setup**, the Overview opens with a line such as "Setup finished. Before the project can be made Planned, it still needs an Owner or Sponsor and a Member to hold a role.", or "Setup finished. Nothing is missing before the project can be made Planned."
+
+### Skipping, leaving and coming back
+
+- On step 1, **Skip the guide and use the plain form** opens the Projects page with the plain form ready.
+- On steps 2 and 3, **Continue** goes to the next step; on steps 3 and 4, **Back** goes to the one before; on step 4, **Finish setup** closes the guide. **Finish later** goes to the project's Overview and leaves the guide waiting for you. **Hide setup for this project** closes the guide for good. Nothing you have already saved is undone either way.
+- While the project is a Draft that you created through the guide, and you have neither finished nor hidden its setup, its Overview shows the box **Set up this project**. **Continue setup** takes you to the first step not yet done: step 2 if you have sent no invitation or request, otherwise step 3 if no proposal is waiting, otherwise step 4. **Hide** closes the guide; the notice reads "The setup guide is hidden for this project. Nothing you saved in it was undone."
+- A project you created with the plain form never shows the box. The guide's page keeps working for the project's Project Manager while the project is Draft, Planned or Active.
+
+> **Kainow says:** "This project's setup is done from its own pages."> **Why:** you are not this project's Project Manager, or it is Deferred or Closed. Open the project and use its tabs.
+
+> **Kainow says:** "You cannot create a project now."> **Why:** you may not create a project at the moment. See [How to create a project](#how-to-create-a-project).
+
+> **Kainow says:** "Only the Project Manager can finish or hide the setup."> **Why:** the guide belongs to the project's Project Manager.
 
 ## How to duplicate a project
 

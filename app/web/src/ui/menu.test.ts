@@ -42,7 +42,7 @@ test('currentMenuHref: settings pages mark Settings, project pages mark Projects
   assert.equal(currentMenuHref('#/ai/usage'), '#/settings');
   assert.equal(currentMenuHref('#/settings'), '#/settings');
   for (const g of SETTINGS_GROUPS) for (const i of g.items) {
-    const expected = i.href === '#/admin/operations' || i.href === '#/security/cases' ? i.href : '#/settings';
+    const expected = i.href === '#/admin/operations' || i.href === '#/security/cases' || i.href === '#/setup-guide' ? i.href : '#/settings';
     assert.equal(currentMenuHref(i.href), expected, i.href);
   }
   assert.equal(currentMenuHref(`#/projects/${ID}/work`), '#/projects');
@@ -171,7 +171,7 @@ test('the menu list refreshes when a project is created, duplicated or changes s
   const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
   assert.equal(PROJECTS_CHANGED, 'projects-changed');
   assert.match(read('./AppShell.tsx'), /addEventListener\(PROJECTS_CHANGED/);
-  for (const f of ['../views/Projects.tsx', '../views/DuplicateProject.tsx', '../views/ProjectPage.tsx']) assert.match(read(f), /projectsChanged\(\)/, f);
+  for (const f of ['../views/NewProjectForm.tsx', '../views/DuplicateProject.tsx', '../views/ProjectPage.tsx']) assert.match(read(f), /projectsChanged\(\)/, f);
 });
 
 test("an external partner's menu has Work and their projects only", () => {
@@ -212,4 +212,13 @@ test('Needs you sits above Reviews with its own count (U20)', () => {
   const work = sideMenuGroups(ctx)[0].items;
   assert.deepEqual(work.map((i) => [i.text, i.badge]), [['Home', undefined], ['My tasks', undefined], ['Needs you', 9], ['Reviews', 2], ['Projects', undefined]]);
   assert.equal(sideMenuGroups({ ...ctx, needsYouCount: 0 })[0].items[2].badge, undefined);
+});
+
+test('the Setup guide is in Administration while go-live is open', () => {
+  const admin = { isAdmin: true, hasGrant: false, maintainer: false, reviewer: false, reviewCount: 0 };
+  const admin2 = sideMenuGroups({ ...admin, setupGuide: true }).find((g) => g.heading === 'Administration');
+  assert.deepEqual(admin2?.items.map((i) => i.href), ['#/setup-guide', '#/settings', '#/admin/operations']);
+  assert.equal(sideMenuGroups({ ...admin, setupGuide: false }).find((g) => g.heading === 'Administration')?.items.some((i) => i.href === '#/setup-guide'), false);
+  assert.equal(sideMenuGroups({ ...admin, isAdmin: false, setupGuide: true }).some((g) => g.items.some((i) => i.href === '#/setup-guide')), false);
+  assert.equal(currentMenuHref('#/setup-guide'), '#/setup-guide');
 });

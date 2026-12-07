@@ -1,14 +1,13 @@
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { IMPORT_NOTICE_NEW } from '../imports.ts';
-import { ApiError, api, type AdminProjectRow, type Department, type Project, type ProjectSummary } from '../api.ts';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ApiError, api, type AdminProjectRow, type ProjectSummary } from '../api.ts';
 import { go } from '../App.tsx';
 import { dayLabel, onTimeLabel, type OnTime, type PersonalDashboard, type PersonalProject, updatedLabel } from '../dashboard.ts';
 import { behindCell, behindLine, behindQuery, type ProjectsFilter, parseRoute, projectsChip, projectsFilter } from '../route.ts';
 import { FilterChip } from '../ui/FilterChip.tsx';
 import { bannerText } from '../golive.ts';
 import { useGoLiveSummary } from './goLiveSummary.ts';
-import { ContractStep, useContractStep } from './ContractStep.tsx';
-import { NewProjectLessons } from './NewProjectLessons.tsx';
+import { NewProjectForm } from './NewProjectForm.tsx';
+import { opensGuide } from '../projectSetup.ts';
 import { matchesSearch, roleSummary } from '../adminProjects.ts';
 import { PersonName } from '../ui/PersonName.tsx';
 import { Empty } from '../ui/Empty.tsx';
@@ -22,14 +21,10 @@ import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { attentionFlags, groupProjects } from '../ui/home.ts';
 import { projectMeaning } from '../ui/meanings.ts';
 import { attentionLine, stateTiles } from '../ui/projectCards.ts';
-import { projectsChanged } from '../ui/menu.ts';
 import { foldSubProjects } from '../ui/parentGrid.ts';
 import { plural } from '../format.ts';
-import type { StageTemplate } from '../ui/stages.ts';
-import { StageList } from './StageTemplates.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
-import { DateField } from '../ui/DateField.tsx';
 
 const STATES: ProjectStatus[] = ['draft', 'planned', 'active', 'deferred', 'closed'];
 
@@ -164,7 +159,8 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
   const [all, setAll] = useState<AdminProjectRow[] | null>(null);
   const [measures, setMeasures] = useState<Map<string, PersonalProject>>(new Map());
   const [error, setError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(parseRoute(hash).query.get('new') === 'plain');
+  const [pmBefore, setPmBefore] = useState(false);
   // "New project" only when the server would accept one now (D166 item 13); hidden until the list says so.
   const [mayCreate, setMayCreate] = useState(false);
   const [state, setState] = useState<ProjectStatus | null>(filter.status ?? null);
@@ -175,11 +171,12 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
   const goLive = useGoLiveSummary(isAdmin);
 
   useEffect(() => {
-    api.get<{ projects: ProjectSummary[]; all?: AdminProjectRow[]; mayCreateProject?: boolean }>('/projects').then(
+    api.get<{ projects: ProjectSummary[]; all?: AdminProjectRow[]; mayCreateProject?: boolean; hasBeenProjectManager?: boolean }>('/projects').then(
       (r) => {
         setProjects(r.projects);
         setAll(r.all ?? null);
         setMayCreate(r.mayCreateProject === true);
+        setPmBefore(r.hasBeenProjectManager === true);
       },
       (e: Error) => setError(e.message),
     );
@@ -250,7 +247,7 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
         intro="The projects you are in, by state."
         action={
           !showNewProject(outside, mayCreate) ? undefined : (
-            <Button variant="main" onClick={() => setCreating((c) => !c)} aria-expanded={creating}>
+            <Button variant="main" onClick={() => (!creating && opensGuide({ isAdmin, hasBeenProjectManager: pmBefore }) ? go('#/projects/new/setup') : setCreating((c) => !c))} aria-expanded={creating}>
               {creating ? 'Close' : 'New project'}
             </Button>
           )
@@ -258,10 +255,10 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
       />
       {goLive && (
         <p className="golive-banner">
-          <strong>{bannerText(goLive.done, goLive.total)}</strong> <a href="#/go-live">Open the go-live checklist</a>
+          <strong>{bannerText(goLive.done, goLive.total)}</strong> <a href="#/go-live">Open the go-live checklist</a> · <a href="#/setup-guide">Open the setup guide</a>
         </p>
       )}
-      {creating && <NewProject onCreated={(p) => go(`#/projects/${p.id}`)} />}
+      {creating && <NewProjectForm focusName={parseRoute(hash).query.get('new') === 'plain'} offerGuide={!(isAdmin && all !== null && all.length === 0)} onCreated={(p) => go(`#/projects/${p.id}`)} />}
       {error && <Notice tone="error">{error}</Notice>}
       <FilterChip chip={projectsChip(filter)} />
       {filter.has ? <BehindThisNumber filter={filter} /> : (
@@ -430,145 +427,6 @@ function AllProjects({ all }: { all: AdminProjectRow[] }) {
         rowKey={(p) => p.id}
         empty={all.length === 0 ? 'No projects yet. Add a department and an eligible email domain, then create the first project.' : 'No project matches this search.'}
       />
-    </Box>
-  );
-}
-
-function NewProject({ onCreated }: { onCreated: (p: Project) => void }) {
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [name, setName] = useState('');
-  const [purpose, setPurpose] = useState('');
-  const [owning, setOwning] = useState('');
-  const [contributing, setContributing] = useState<string[]>([]);
-  const [plannedEnd, setPlannedEnd] = useState('');
-  const [templates, setTemplates] = useState<StageTemplate[]>([]);
-  const [templateId, setTemplateId] = useState('');
-  const [isParent, setIsParent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const contract = useContractStep();
-  const [madeId, setMadeId] = useState<string | null>(null);
-
-  useEffect(() => {
-    api.get<{ departments: Department[] }>('/departments').then((r) => setDepartments(r.departments), () => setDepartments([]));
-    api.get<{ templates: StageTemplate[] }>('/stage-templates').then(
-      (r) => {
-        setTemplates(r.templates);
-        setTemplateId((cur) => cur || (r.templates.find((t) => t.name === 'General') ?? r.templates[0])?.id || '');
-      },
-      () => setTemplates([]),
-    );
-  }, []);
-  const chosen = templates.find((t) => t.id === templateId);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await api.post<{ project: Project }>('/projects', {
-        name,
-        purpose,
-        owningDepartmentId: owning,
-        contributingDepartmentIds: contributing,
-        plannedEnd: plannedEnd || null,
-        ...(templateId ? { stageTemplateId: templateId } : {}),
-        ...(isParent ? { isParent: true } : {}),
-        ...(isParent ? {} : contract.body),
-      });
-      projectsChanged();
-      const warning = isParent ? null : await contract.after(r.project.id);
-      if (warning) {
-        // The project exists; stay here so it is not created twice, and say what did not happen.
-        setMadeId(r.project.id);
-        setError(warning);
-      } else onCreated(r.project);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'The project was not created. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Box label="New project">
-      <form className="stack" onSubmit={submit}>
-        <label>
-          Name
-          <input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label>
-          Purpose
-          <textarea required rows={3} maxLength={4000} value={purpose} onChange={(e) => setPurpose(e.target.value)} />
-        </label>
-        <label>
-          Owning department
-          <select required value={owning} onChange={(e) => setOwning(e.target.value)}>
-            <option value="">Choose a department</option>
-            {departments.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {departments.length > 1 && (
-          <fieldset>
-            <legend>Contributing departments (optional)</legend>
-            {departments
-              .filter((d) => d.id !== owning)
-              .map((d) => (
-                <label key={d.id} className="check">
-                  <input
-                    type="checkbox"
-                    checked={contributing.includes(d.id)}
-                    onChange={(e) => setContributing((c) => (e.target.checked ? [...c, d.id] : c.filter((x) => x !== d.id)))}
-                  />{' '}
-                  {d.name}
-                </label>
-              ))}
-          </fieldset>
-        )}
-        {templates.length > 0 && (
-          <div>
-            <label>
-              Type of project
-              <select required value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
-                {templates.map((t) => (
-                  <option key={t.id} value={t.id}>{t.name}</option>
-                ))}
-              </select>
-            </label>
-            {chosen && (
-              <div className="template-preview" aria-live="polite">
-                <p className="meta">{chosen.description ? `${chosen.description} ` : ''}It starts in {chosen.stages[0]?.name}. Stages, in order:</p>
-                <StageList stages={chosen.stages} />
-              </div>
-            )}
-            <NewProjectLessons typeId={templateId} typeName={chosen?.name} />
-          </div>
-        )}
-        <DateField label="Planned end (optional)" value={plannedEnd} onChange={(e) => setPlannedEnd(e.target.value)} />
-        <div>
-          <label className="check">
-            <input type="checkbox" checked={isParent} onChange={(e) => setIsParent(e.target.checked)} /> Parent of sub-projects
-          </label>
-          <p className="hint">
-            For work that repeats the same checklist across many teams, such as programmes or branches. The work happens in its sub-projects; it shares its leadership and items with each. This cannot be changed later.
-          </p>
-        </div>
-        {!isParent && <ContractStep step={contract} />}
-        {departments.length === 0 && <Notice tone="warning" live={false}>No departments yet. An administrator adds them under Departments.</Notice>}
-        {error && <Notice tone="error">{error}</Notice>}
-        {madeId && <p><a href={`#/projects/${madeId}`}>Open the new project</a></p>}
-        {!isParent && <p><strong>Importing tasks.</strong> {IMPORT_NOTICE_NEW}</p>}
-        <Button variant="main" type="submit" disabled={busy || madeId !== null}>Create project</Button>
-        <p className="meta">
-          {isParent
-            ? 'You become its Project Manager. It starts as a Draft; appoint an Owner or Sponsor before making it Planned, then create its sub-projects.'
-            : 'You become its Project Manager. It starts as a Draft; appoint an Owner or Sponsor and a Member before making it Planned.'}
-        </p>
-      </form>
     </Box>
   );
 }

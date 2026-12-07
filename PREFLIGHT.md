@@ -76,6 +76,8 @@ There are four stages:
 
 ## C. Within 14 days
 
+In Kainow, the **Setup guide** (side menu) shows stages B to D live: Kainow ticks each line it can see done, and counts down the 14 days until the first backup succeeds.
+
 Kainow gives a new installation **14 days** from registering the organisation to make its first successful backup. It stays quiet for the first 10 days. From day 10, each Enterprise Administrator gets one reminder a day, by email and in Kainow, with the date and the days left. From day 14, a missing backup is an urgent alert and a warning band across every Administrator page, until a backup succeeds. **Updates are refused until a backup succeeds**, during the 14 days too.
 
 - [ ] The first backup made by hand succeeded: `run <id> succeeded` ("Backups", step 3).
@@ -87,7 +89,7 @@ Kainow gives a new installation **14 days** from registering the organisation to
 
 ## D. Before go-live
 
-The go-live checklist in Kainow (**Settings › Go-live checklist**) is the in-app record of this stage. It ticks most steps itself. These lines match it, plus what it cannot see.
+The go-live checklist in Kainow (**Settings › Go-live checklist**) is the in-app record of this stage; the **Setup guide** shows it with the server lines beside it, and records two lines only a person can confirm: the keys' recovery copies and the HTTPS sign-off. It ticks most steps itself. These lines match it, plus what it cannot see.
 
 - [ ] A second Enterprise Administrator is appointed.
 - [ ] The recovery custodian is recorded on the Organisation page, and `recover-admin --dry-run` was tested on the server ("Recovery custodian").

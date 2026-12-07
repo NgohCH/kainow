@@ -43,7 +43,7 @@ export type ListValue = {
  * side menu's Reviews badge counts, so the "Waiting for my review" tile gives the same number (U01). The same list is
  * asserted in src/home/home-figures.test.ts (server) and web/src/ui/attention.test.ts (web), so the two cannot drift.
  */
-export const REVIEW_KINDS: ReadonlySet<string> = new Set(['approval', 'minutes', 'question', 'deadline_review', 'proposal']);
+export const REVIEW_KINDS: ReadonlySet<string> = new Set(['approval', 'minutes', 'question', 'deadline_review', 'proposal', 'role_request']);
 
 export type TaskGroup = 'overdue' | 'dueSoon' | 'later' | 'awaitingReview';
 export type HomeValue = TileValue | ChartValue | ListValue | { kind: 'unavailable'; reason: string };
