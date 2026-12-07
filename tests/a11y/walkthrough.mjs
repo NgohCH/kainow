@@ -612,11 +612,31 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
   await both('organisation, a quarantine grant request with its Approve form open', '#/organisation', (page) => page.click(`main button[id="approve-${grantId}"]`));
   // The Dark side menu in every scheme (D176), with a very dark organisation colour for the organisation's own scheme.
   must('organisation colour', await api('PUT', '/organisation/colour', { colour: '#1b1f3b', reason: 'Access check: a very dark organisation colour' }));
+  const menuNotes = [];
   for (const accent of ['red', 'teal', 'blue', 'plum', 'slate', 'organisation']) {
     must('preferences', await api('PUT', '/me/preferences', { theme: 'dark', accent, accentChosen: true, menu: 'dark', tabStyle: 'boxes' }));
     await open(wide, `#/projects/${walkId}`);
+    // The preferences took effect, and the current item stands out from the menu by 3:1 (D176), its words by 4.5:1, measured
+    // from the drawn colours as the board edges are.
+    const menu = await wide.evaluate(() => {
+      const rgb = (c) => (c.match(/[\d.]+/g) ?? []).slice(0, 4).map(Number);
+      const lum = ([r, g, b]) => [r, g, b].map((v) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const ratio = (a, b) => { const [x, y] = [lum(rgb(a)), lum(rgb(b))].sort((p, q) => q - p); return Math.round(((x + 0.05) / (y + 0.05)) * 100) / 100; };
+      const h = document.documentElement;
+      const side = document.querySelector('.side-menu');
+      const current = side?.querySelector("a[aria-current='page']");
+      if (!current) return null;
+      const c = getComputedStyle(current);
+      return { theme: h.dataset.theme, accent: h.dataset.accent, menu: h.dataset.menu, fill: ratio(c.backgroundColor, getComputedStyle(side).backgroundColor), words: ratio(c.color, c.backgroundColor) };
+    });
+    say(menu !== null, `dark side menu, ${accent}: no current item in the side menu`);
+    say(menu.theme === 'dark' && menu.accent === accent && menu.menu === 'dark', `dark side menu, ${accent}: the page shows ${JSON.stringify(menu)}`);
+    say(menu.fill >= 3, `dark side menu, ${accent}: the current item is ${menu.fill}:1 against the menu (D176 asks 3:1)`);
+    say(menu.words >= 4.5, `dark side menu, ${accent}: the current item's words are ${menu.words}:1 on its fill`);
+    menuNotes.push(`${accent}: current item ${menu.fill}:1 against the menu, its words ${menu.words}:1`);
     await check(`wide: dark side menu, ${accent} scheme`, wide);
   }
+  console.log(`Dark side menu, current item (D176): ${menuNotes.join('; ')}`);
   must('organisation colour', await api('PUT', '/organisation/colour', { colour: null, reason: 'Access check: back to the default' }));
   must('preferences', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false, menu: 'light', tabStyle: 'boxes' }));
 }

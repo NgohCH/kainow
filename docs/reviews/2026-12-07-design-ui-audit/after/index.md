@@ -20,8 +20,8 @@ Every picture is 900 px wide. A 1200 px page is scaled to 900; a 375 px page kee
 | 12 | `12-projects-light-1200.jpg` | Projects table (7.6) | Light, 1200 |
 | 13 | `13-home-charts-light-1200.jpg` | Home for the Administrator: tiles and charts (7.7) | Light, 1200 |
 | 14 | `14-home-charts-dark-375.jpg` | Home for the Administrator (7.7) | Dark, 375 |
-| 15 | `15-organisation-settings-light-1200.jpg` | Organisation settings, a quarantine case (after: its Details open) (7.8) | Light, 1200 |
+| 15 | `15-organisation-settings-light-1200.jpg` | Organisation settings, a quarantine case (after: with a grant request waiting in its table) (7.8) | Light, 1200 |
 | 16 | `16-project-settings-light-1200.jpg` | Project Settings tab (7.2, moved boxes) | Light, 1200 |
 | 17 | `17-project-settings-light-375.jpg` | Project Settings tab | Light, 375 |
 | 18 | `18-approvals-moved-light-1200.jpg` | Before: the Overview with the project's approvals; after: the same project's Settings with Approvals, Owning department and Record deletion (7.2) | Light, 1200 |
-| 19 | `19-dark-menu-six-schemes.jpg` | The Dark side menu in Red, Teal, Blue, Plum, Slate and the organisation colour `#1b1f3b` (D176) | Dark, 1200 |
+| 19 | `19-dark-menu-six-schemes.jpg` | The Dark side menu in Red, Teal, Blue, Plum, Slate and the organisation colour `#1b1f3b` (D176); after the fix the current item is filled with the accent | Dark, 1200 |

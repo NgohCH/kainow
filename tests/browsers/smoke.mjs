@@ -774,7 +774,8 @@ async function moveTo(page, label) {
   // button is pressed again then, up to three times.
   const form = page.getByRole('form', { name: label });
   for (let i = 0; ; i++) {
-    await page.locator('main').getByRole('button', { name: label, exact: true }).first().click();
+    // The lifecycle buttons are under "Manage this project" in the Overview's facts panel (README row 27).
+    await page.locator('main aside').getByRole('button', { name: label, exact: true }).first().click();
     try {
       await form.waitFor({ timeout: 4000 });
       break;
