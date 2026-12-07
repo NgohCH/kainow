@@ -179,75 +179,39 @@ export function ApprovalSettings() {
   );
 }
 
-/** Project Overview → Approvals: the project's own count, when the organisation allows it. */
-export function ProjectApprovals({ projectId }: { projectId: string }) {
+/**
+ * The project's approval policy and the requests waiting, read once for the Settings tab's glance row, box and form.
+ * The policy is the person's to see when the server answers it; otherwise it stays null and nothing shows.
+ */
+export function useProjectApprovals(projectId: string) {
   const [policy, setPolicy] = useState<ProjectPolicy | null>(null);
   const [waiting, setWaiting] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [choice, setChoice] = useState<string>('');
-  const [reason, setReason] = useState('');
-  const [pending, setPending] = useState<'keep' | 'restart'>('keep');
-
   const load = useCallback(() => {
-    api.get<ProjectPolicy>(`/projects/${projectId}/approval-policy`).then(
-      (p) => {
-        setPolicy(p);
-        setChoice(p.own === null ? '' : String(p.own));
-      },
-      (e) => setError(errText(e)),
-    );
+    api.get<ProjectPolicy>(`/projects/${projectId}/approval-policy`).then(setPolicy, (e) => setError(errText(e)));
     api.get<{ requests: Array<{ status: string }> }>(`/projects/${projectId}/changes?status=pending`).then(
       (r) => setWaiting(r.requests.filter((x) => x.status === 'pending').length),
       () => setWaiting(null),
     );
   }, [projectId]);
   useEffect(load, [load]);
+  return { projectId, policy, waiting, error, setError, notice, setNotice, load };
+}
+export type ProjectApprovalsState = ReturnType<typeof useProjectApprovals>;
 
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setNotice(null);
-    try {
-      await api.post(`/projects/${projectId}/approval-policy`, { required: choice === '' ? null : Number(choice), reason, pending });
-      setReason('');
-      setPending('keep');
-      setNotice('Saved.');
-      load();
-    } catch (err) {
-      setError(errText(err));
-    }
-  }
-
-  if (!policy) return error ? <p role="alert" className="error">{error}</p> : null;
+/** Project Settings → Approvals, as it stands: the sentence, any message, and the change history. */
+export function ProjectApprovalsCurrent({ state }: { state: ProjectApprovalsState }) {
+  const { policy, error, notice } = state;
+  if (!policy) return error ? <p role="alert" className="error">{error}</p> : <p className="loading">Loading</p>;
   return (
-    <section aria-labelledby="project-approvals">
-      <h2 id="project-approvals">Approvals</h2>
+    <>
       <p>
         Changes in this project need {policy.effective} {policy.effective === 1 ? 'approval' : 'approvals'}
         {policy.own === null ? ', as set for the organisation.' : ', as set for this project.'}
       </p>
       {error && <p role="alert" className="error">{error}</p>}
       {notice && <p role="status" className="ok">{notice}</p>}
-      {policy.mayEdit && (
-        <form className="panel stack" onSubmit={save} aria-label="Approvals for this project">
-          <label>
-            Approvals needed in this project
-            <select value={choice} onChange={(e) => setChoice(e.target.value)}>
-              <option value="">Use the organisation's count</option>
-              {[1, 2, 3].map((n) => (
-                <option key={n} value={n}>{n}</option>
-              ))}
-            </select>
-          </label>
-          <PendingChoice pending={waiting} value={pending} onChange={setPending} />
-          <label>
-            Reason for the change
-            <textarea required rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
-          </label>
-          <button className="primary">Save</button>
-        </form>
-      )}
       {policy.history.length > 0 && (
         <details>
           <summary>Change history ({policy.history.length})</summary>
@@ -260,6 +224,49 @@ export function ProjectApprovals({ projectId }: { projectId: string }) {
           </ul>
         </details>
       )}
-    </section>
+    </>
+  );
+}
+
+/** The project's own count, when the organisation allows it. Only someone who may change it is given the form. */
+export function ProjectApprovalsForm({ state, onDone }: { state: ProjectApprovalsState; onDone: () => void }) {
+  const { policy, waiting, setError, setNotice, load } = state;
+  const [choice, setChoice] = useState<string>(policy?.own == null ? '' : String(policy.own));
+  const [reason, setReason] = useState('');
+  const [pending, setPending] = useState<'keep' | 'restart'>('keep');
+  if (!policy?.mayEdit) return null;
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    try {
+      await api.post(`/projects/${state.projectId}/approval-policy`, { required: choice === '' ? null : Number(choice), reason, pending });
+      setNotice('Saved.');
+      load();
+      onDone();
+    } catch (err) {
+      setError(errText(err));
+    }
+  }
+
+  return (
+    <form className="panel stack" onSubmit={save} aria-label="Approvals for this project">
+      <label>
+        Approvals needed in this project
+        <select value={choice} onChange={(e) => setChoice(e.target.value)}>
+          <option value="">Use the organisation's count</option>
+          {[1, 2, 3].map((n) => (
+            <option key={n} value={n}>{n}</option>
+          ))}
+        </select>
+      </label>
+      <PendingChoice pending={waiting} value={pending} onChange={setPending} />
+      <label>
+        Reason for the change
+        <textarea required rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </label>
+      <button className="primary">Save</button>
+    </form>
   );
 }

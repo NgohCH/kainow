@@ -11,7 +11,7 @@ interface DigestPreview { recipients: number; asAt: string; subject: string; bod
  * Project Manager, Owner or Sponsor of an Active project: preview the action-item email, then confirm. `onSent` tells
  * the page the emails are queued, so its Email delivery list reloads.
  */
-export function DigestSend({ projectId, onSent }: { projectId: string; onSent?: () => void }) {
+export function DigestSend({ projectId, onSent, bare = false }: { projectId: string; onSent?: () => void; bare?: boolean }) {
   const [preview, setPreview] = useState<DigestPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
@@ -52,9 +52,10 @@ export function DigestSend({ projectId, onSent }: { projectId: string; onSent?: 
     }
   }
 
+  const Wrap = bare ? 'div' : 'section';
   return (
-    <section aria-labelledby="digest-heading">
-      <h2 id="digest-heading">Action-item email</h2>
+    <Wrap {...(bare ? {} : { 'aria-labelledby': 'digest-heading' })}>
+      {!bare && <h2 id="digest-heading">Action-item email</h2>}
       <p className="meta">Send everyone on the project a list of their open tasks and the other open tasks, now.</p>
       {error && <p role="alert" className="error">{error}</p>}
       {result && <p role="status" className="ok">{result}</p>}
@@ -78,7 +79,7 @@ export function DigestSend({ projectId, onSent }: { projectId: string; onSent?: 
           </div>
         </div>
       )}
-    </section>
+    </Wrap>
   );
 }
 

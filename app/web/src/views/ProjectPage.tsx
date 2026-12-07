@@ -39,7 +39,6 @@ import { projectMeaning } from '../ui/meanings.ts';
 import { projectTabs, projectViewFor, splitTabs, tabForHash } from '../ui/projectTabs.ts';
 import { ProjectProposals } from './ProjectProposals.tsx';
 import { Review } from './Review.tsx';
-import { ProjectApprovals } from './ApprovalSettings.tsx';
 import { Closing, type ClosedSummary, type ClosureView } from './Closing.tsx';
 import { DeadlineReview } from './DeadlineReview.tsx';
 import { AskPanel } from './AskPanel.tsx';
@@ -53,8 +52,6 @@ import { ProjectOutputs } from './ProjectOutputs.tsx';
 import { CopiedFromLabel } from './CopiedFromLabel.tsx';
 import { Resources } from './Resources.tsx';
 import { ResourcesReport } from './ResourcesReport.tsx';
-import { DeliveryHistory } from './Deliveries.tsx';
-import { DigestSend } from './DigestSend.tsx';
 import { Feedback } from './Feedback.tsx';
 import { ProjectSettings } from './ProjectSettings.tsx';
 import { ProjectAi } from './ProjectAi.tsx';
@@ -70,13 +67,12 @@ import { FactsPanel } from '../ui/FactsPanel.tsx';
 import { TileRow } from '../ui/TileRow.tsx';
 import { Timeline } from './Timeline.tsx';
 import type { Prefs } from '../prefs.ts';
-import { DeletionDelegationPanel } from './DeleteRestore.tsx';
 import { ProjectHistory } from './ProjectHistory.tsx';
 import { LessonsSection } from './Lessons.tsx';
 import { ProjectContract } from './ProjectContract.tsx';
 import type { ProposalPrefill } from '../contracts.ts';
 import { CopiesAwaitingList, HeldForReviewList } from './HeldReview.tsx';
-import { type Act, ArchiveNote, DepartmentMove, GrantsSection, HandoverForm, HoldActions } from './ProjectAccessPanels.tsx';
+import { type Act, ArchiveNote, GrantsSection, HandoverForm, HoldActions } from './ProjectAccessPanels.tsx';
 import { Announcements } from './Announcements.tsx';
 import { ParentGrid } from './ParentGrid.tsx';
 import { ParentOverview } from './ParentOverview.tsx';
@@ -302,7 +298,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
       {view === 'drafts' && contentAllowed && <Drafts projectId={project.id} draftId={itemId} />}
       {view === 'review' && contentAllowed && <AssistReview projectId={project.id} roles={roles} />}
       {view === 'feedback' && contentAllowed && <Feedback projectId={project.id} />}
-      {view === 'settings' && <ProjectSettings project={project} reload={load} showFinance={project.isAdmin || roles.some((r) => ['pm', 'deputy_pm', 'owner', 'sponsor'].includes(r))} />}
+      {view === 'settings' && <ProjectSettings project={project} reload={load} act={act} showFinance={project.isAdmin || roles.some((r) => ['pm', 'deputy_pm', 'owner', 'sponsor'].includes(r))} />}
       {view === 'outputs' && contentAllowed && (
         <ProjectOutputs
           key={itemId ?? 'register'}
@@ -531,12 +527,9 @@ function Overview({ project, act, contentAllowed, leadsFromParent, loadFailures,
   const [markedTasks, setMarkedTasks] = useState(0);
   const [atClosure, setAtClosure] = useState<ClosedSummary | null>(null);
   const [tick, setTick] = useState(0);
-  // Shared by the action-item email and the Email delivery list: a sent digest shows up in the list at once.
-  const [deliveriesKey, setDeliveriesKey] = useState(0);
   const closable = ['planned', 'active', 'deferred'].includes(project.status);
   const isOS = roles.some((r) => r === 'owner' || r === 'sponsor');
   const isPmOrDeputy = roles.some((r) => r === 'pm' || r === 'deputy_pm');
-  const isEmailManager = roles.some((r) => r === 'pm' || r === 'owner' || r === 'sponsor');
   useEffect(() => {
     if (!closable || roles.length === 0) return setClosure(null);
     api.get<ClosureView>(`/projects/${project.id}/closure`).then(setClosure, () => setClosure(null));
@@ -752,18 +745,6 @@ function Overview({ project, act, contentAllowed, leadsFromParent, loadFailures,
           onPropose={onPropose}
         />
       )}
-
-      {/* Settings still on the Overview until they move to the Settings tab (Task 9). */}
-      <ProjectApprovals projectId={project.id} />
-      {isEmailManager && project.status === 'active' && <DigestSend projectId={project.id} onSent={() => setDeliveriesKey((n) => n + 1)} />}
-      {isEmailManager && (
-        <section aria-labelledby="deliveries-heading" className="box">
-          <h2 id="deliveries-heading" className="box-title">Email delivery</h2>
-          <DeliveryHistory path={`/projects/${project.id}/deliveries`} reloadKey={deliveriesKey} />
-        </section>
-      )}
-      <DepartmentMove project={project} act={act} />
-      <DeletionDelegationPanel project={project} act={act} />
     </>
   );
 

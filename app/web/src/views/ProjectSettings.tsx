@@ -7,11 +7,17 @@ import type { FinanceSettingsView } from '../finance.ts';
 import { plural } from '../format.ts';
 import { EXPORT_ROLE_LABEL, effectiveSourceLabel, formatLabel } from '../outputs.ts';
 import { authorityText, thresholdsText } from '../resourceScreens.ts';
+import { type GlanceRow, YOURS, projectGlanceRows } from '../projectSettings.ts';
 import { leadDaysText } from '../settings.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { SettingsPage, type SettingsPageItem } from '../ui/SettingsPage.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { ProjectAnalysisSettings } from './AnalysisSettings.tsx';
+import { ProjectApprovalsCurrent, ProjectApprovalsForm, useProjectApprovals } from './ApprovalSettings.tsx';
+import { DeletionDelegationCurrent, DeletionDelegationForm, showsDeletionDelegation } from './DeleteRestore.tsx';
+import { DeliveryHistory } from './Deliveries.tsx';
+import { DigestSend } from './DigestSend.tsx';
+import { type Act, DepartmentCurrent, DepartmentMove, useDepartmentMove } from './ProjectAccessPanels.tsx';
 import { Holidays } from './Holidays.tsx';
 import { type Group, NOT_ALLOWED, NOT_EDITOR, NotificationSettingsForm, type ProjectView, SOURCE_TEXT, dayList, digestText } from './NotificationSettings.tsx';
 import { useRefreshCalendar } from './ProjectCalendar.tsx';
@@ -21,10 +27,6 @@ import { StagesEditor, StagesSummary, stagesEditable } from './ProjectStages.tsx
 import { ProjectOutputSettings, useOutputPolicy, who as outputWho } from './ProjectOutputSettings.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
-const YOURS = 'You may change this.';
-
-/** One line of the "At a glance" table: a value in force, where it comes from and who may change it. */
-interface GlanceRow { key: string; setting: string; value: string; warning?: string; source: string; who: string }
 
 const COLUMNS: Column<GlanceRow>[] = [
   { key: 'setting', header: 'Setting', cell: (r) => r.setting },
@@ -52,8 +54,16 @@ interface HolidaysResponse { holidays: Array<{ removedAt: string | null }>; orga
 /** On a parent (D144): its leadership gets one digest for every sub-project, on this project's schedule. */
 export const PARENT_DIGEST_NOTE = 'Digests for the sub-projects follow this setting for the Project Manager, Deputy, Owner and Sponsor.';
 
-export function ProjectSettings({ project, reload, showFinance = false }: { project: Project; reload: () => void; showFinance?: boolean }) {
+export function ProjectSettings({ project, reload, act, showFinance = false }: { project: Project; reload: () => void; act: Act; showFinance?: boolean }) {
   const projectId = project.id;
+  const approvals = useProjectApprovals(projectId);
+  const department = useDepartmentMove(project);
+  // Shared by the Send button and the Email delivery list: a sent digest shows up in the list at once.
+  const [deliveriesKey, setDeliveriesKey] = useState(0);
+  const roles = project.myRoles;
+  const isEmailManager = roles.some((r) => r === 'pm' || r === 'owner' || r === 'sponsor');
+  const showsDeletion = showsDeletionDelegation(project);
+  const mayDelegate = roles.some((r) => r === 'owner' || r === 'sponsor');
   const [notices, setNotices] = useState<ProjectView | null>(null);
   const [holidays, setHolidays] = useState<{ own: number; organisation: number } | null>(null);
   const [analysis, setAnalysis] = useState<ProjectAnalysisView | null>(null);
@@ -156,11 +166,18 @@ export function ProjectSettings({ project, reload, showFinance = false }: { proj
     rows.push({ key: 'contract', setting: 'Contract management', value: contract.required ? 'Required' : 'Not required', source: 'Set for this project', who: contract.mayEdit ? YOURS : 'The Project Manager or a Deputy changes it.' });
   }
 
+  const allRows = projectGlanceRows({
+    existing: rows,
+    approvals: approvals.policy ? { effective: approvals.policy.effective, own: approvals.policy.own !== null, mayEdit: approvals.policy.mayEdit } : null,
+    department: project.isAdmin ? { name: project.owningDepartment.name, mayEdit: true } : null,
+    recordDeletion: showsDeletion ? { delegated: Boolean(project.recordDeletionDelegation), mayEdit: mayDelegate } : null,
+  });
+
   const loading = !notices && !error;
   const glance = (
     <>
       {error && <p role="alert" className="error">{error}</p>}
-      <DataTable caption="Settings in force for this project" columns={COLUMNS} rows={rows} rowKey={(r) => r.key} loading={loading} empty="No settings could be read." />
+      <DataTable caption="Settings in force for this project" columns={COLUMNS} rows={allRows} rowKey={(r) => r.key} loading={loading} empty="No settings could be read." />
     </>
   );
 
@@ -258,6 +275,47 @@ export function ProjectSettings({ project, reload, showFinance = false }: { proj
         ) : (
           <p className="meta">Only the Project Manager or a Deputy changes this, and only while the project is open.</p>
         ),
+    });
+  }
+
+  // The settings that used to sit at the end of the Overview, with the same people seeing them as before.
+  items.push({
+    key: 'approvals',
+    title: 'Approvals',
+    readOnly: !approvals.policy?.mayEdit,
+    current: <ProjectApprovalsCurrent state={approvals} />,
+    form: (close) => <ProjectApprovalsForm state={approvals} onDone={close} />,
+  });
+  if (project.isAdmin) {
+    items.push({
+      key: 'department',
+      title: 'Owning department',
+      current: <DepartmentCurrent project={project} act={act} state={department} />,
+      form: (close) => <DepartmentMove project={project} act={act} state={department} onDone={close} />,
+    });
+  }
+  if (showsDeletion) {
+    items.push({
+      key: 'record-deletion',
+      title: 'Record deletion',
+      readOnly: !mayDelegate,
+      current: <DeletionDelegationCurrent project={project} />,
+      form: (close) => <DeletionDelegationForm project={project} act={act} onDone={close} />,
+    });
+  }
+  if (isEmailManager) {
+    items.push({
+      key: 'action-item-email',
+      title: 'Action-item email',
+      readOnly: true,
+      current: (
+        <>
+          {project.status === 'active' && <DigestSend bare projectId={projectId} onSent={() => setDeliveriesKey((n) => n + 1)} />}
+          <h4>Email delivery</h4>
+          <DeliveryHistory path={`/projects/${projectId}/deliveries`} reloadKey={deliveriesKey} />
+        </>
+      ),
+      form: () => null,
     });
   }
 

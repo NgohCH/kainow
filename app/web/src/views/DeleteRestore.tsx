@@ -224,17 +224,16 @@ export function RestoreAction({
  * Record deletion delegation (D83). Everyone in the project sees who it is delegated to; an Owner or Sponsor can allow the
  * Project Manager to delete and restore authorised records, or take that back, each with a reason.
  */
-export function DeletionDelegationPanel({ project, act }: { project: Project; act: Act }) {
+/** Whether the Record deletion box is shown at all: someone in the project, and either it is delegated or they may delegate it. */
+export const showsDeletionDelegation = (project: Project): boolean =>
+  project.myRoles.length > 0 && (Boolean(project.recordDeletionDelegation) || mayDelegateDeletion(project.myRoles));
+
+/** Project Settings → Record deletion, as it stands: who it is delegated to, with the word beside it. */
+export function DeletionDelegationCurrent({ project }: { project: Project }) {
   const d = project.recordDeletionDelegation ?? null;
-  const may = mayDelegateDeletion(project.myRoles);
-  const { open, setOpen, button } = useOpener();
-  if (project.myRoles.length === 0 || (!d && !may)) return null;
   return (
-    <section aria-labelledby="delegation-heading" className="box">
-      <div className="settings-box-head">
-        <h2 id="delegation-heading" className="box-title">Record deletion</h2>
-        <StatusLabel meaning={d ? 'active' : 'off'} word={d ? 'Project Manager allowed' : 'Owners and Sponsors only'} />
-      </div>
+    <>
+      <p><StatusLabel meaning={d ? 'active' : 'off'} word={d ? 'Project Manager allowed' : 'Owners and Sponsors only'} /></p>
       {d ? (
         <p>
           {delegationLabel(d.pm, d.by)}. <span className="meta">{formatDay(d.at)}: {d.reason}</span>
@@ -242,35 +241,34 @@ export function DeletionDelegationPanel({ project, act }: { project: Project; ac
       ) : (
         <p className="meta">Only an Owner or Sponsor may delete and restore tasks, decisions, questions and risks. You can allow the Project Manager to as well.</p>
       )}
-      {may && (
-        <>
-          <button type="button" ref={button} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-            {d ? 'Take back record deletion' : 'Allow the Project Manager to delete records'}
-          </button>
-          {open && (
-            <ReasonDialog
-              title={d ? 'Take back record deletion' : 'Allow the Project Manager to delete and restore records'}
-              confirm={d ? 'Take back' : 'Allow'}
-              onClose={() => setOpen(false)}
-              onConfirm={async (reason) => {
-                // The server's refusal shows in this dialog; a no-op change then reloads the project and posts the notice.
-                await (d ? revokeDeletionDelegation(project.id, reason) : delegateDeletion(project.id, reason));
-                setOpen(false);
-                await act(
-                  async () => undefined,
-                  d ? 'The Project Manager can no longer delete or restore records.' : 'The Project Manager may now delete and restore records. Owners and Sponsors are told each time.',
-                );
-              }}
-            >
-              <p className="meta">
-                {d
-                  ? 'Any Owner or Sponsor may do this. It also ends by itself if the Project Manager changes.'
-                  : 'It applies to the current Project Manager and ends by itself if the Project Manager changes. Each Owner and Sponsor gets a notice whenever it is used.'}
-              </p>
-            </ReasonDialog>
-          )}
-        </>
-      )}
-    </section>
+    </>
+  );
+}
+
+/** An Owner or Sponsor allows the Project Manager to delete and restore records, or takes that back: the reason dialog opens at once. */
+export function DeletionDelegationForm({ project, act, onDone }: { project: Project; act: Act; onDone: () => void }) {
+  const d = project.recordDeletionDelegation ?? null;
+  if (!mayDelegateDeletion(project.myRoles)) return null;
+  return (
+    <ReasonDialog
+      title={d ? 'Take back record deletion' : 'Allow the Project Manager to delete and restore records'}
+      confirm={d ? 'Take back' : 'Allow'}
+      onClose={onDone}
+      onConfirm={async (reason) => {
+        // The server's refusal shows in this dialog; a no-op change then reloads the project and posts the notice.
+        await (d ? revokeDeletionDelegation(project.id, reason) : delegateDeletion(project.id, reason));
+        onDone();
+        await act(
+          async () => undefined,
+          d ? 'The Project Manager can no longer delete or restore records.' : 'The Project Manager may now delete and restore records. Owners and Sponsors are told each time.',
+        );
+      }}
+    >
+      <p className="meta">
+        {d
+          ? 'Any Owner or Sponsor may do this. It also ends by itself if the Project Manager changes.'
+          : 'It applies to the current Project Manager and ends by itself if the Project Manager changes. Each Owner and Sponsor gets a notice whenever it is used.'}
+      </p>
+    </ReasonDialog>
   );
 }

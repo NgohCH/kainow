@@ -2,8 +2,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useReturnFocus } from '../views/useReturnFocus.ts';
 import { PageHeader, type PageHeaderProps } from './PageHeader.tsx';
 
-/** `opener` names the button when the person may only look (for example "Details"); "Change" otherwise. */
-export interface SettingsPageItem { key: string; title: string; current: ReactNode; form: (close: () => void) => ReactNode; opener?: string }
+/**
+ * `opener` names the button when the person may only look (for example "Details"); "Change" otherwise. `readOnly` gives
+ * the box no button at all: its current value (and anything with its own controls, such as a Send button) is all there is.
+ */
+export interface SettingsPageItem { key: string; title: string; current: ReactNode; form: (close: () => void) => ReactNode; opener?: string; readOnly?: boolean }
 
 /**
  * Template for a setting's own page: header, "At a glance", then "Settings" boxes whose Change button opens the form in
@@ -25,15 +28,17 @@ export function SettingsPage({ header, glance, settings }: { header?: PageHeader
       <section aria-labelledby="settings-area" className="settings-area">
         <h2 id="settings-area">Settings</h2>
         {settings.map((s) => {
-          const isOpen = open === s.key;
+          const isOpen = !s.readOnly && open === s.key;
           const formId = `setting-form-${s.key}`;
           return (
             <section key={s.key} className="box settings-box" aria-labelledby={`setting-${s.key}`}>
               <div className="settings-box-head">
                 <h3 id={`setting-${s.key}`} className="box-title">{s.title}</h3>
-                <button type="button" data-opener={s.key} aria-expanded={isOpen} aria-controls={formId} onClick={() => setOpen(isOpen ? null : s.key)}>
-                  {isOpen ? 'Close' : (s.opener ?? 'Change')}<span className="visually-hidden"> {s.title}</span>{isOpen ? '' : '…'}
-                </button>
+                {!s.readOnly && (
+                  <button type="button" data-opener={s.key} aria-expanded={isOpen} aria-controls={formId} onClick={() => setOpen(isOpen ? null : s.key)}>
+                    {isOpen ? 'Close' : (s.opener ?? 'Change')}<span className="visually-hidden"> {s.title}</span>{isOpen ? '' : '…'}
+                  </button>
+                )}
               </div>
               <div className="settings-current">{s.current}</div>
               {isOpen && (

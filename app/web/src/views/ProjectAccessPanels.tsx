@@ -1,8 +1,7 @@
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api, type Department, type Finding, type Grant, type Membership, type Project } from '../api.ts';
 import { formatWhen } from '../format.ts';
 import { type FolderChoice, MOVING_FILES, type TransferView, transferConfirmText } from '../outputs.ts';
-import { useReturnFocus } from './ProjectOutputSettings.tsx';
 import { GRANT_MEANING, type GrantKind, handoverHint, sentExpiry, accessLabel, canManageGrants, grantStateLabel, roleLabel } from '../projects.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
@@ -71,27 +70,60 @@ export function ArchiveForm({ project, act, onDone }: { project: Project; act: A
   );
 }
 
-/** The Administrator moves the project to another owning department, with a reason. */
-export function DepartmentMove({ project, act }: { project: Project; act: Act }) {
-  const [open, setOpen] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [view, setView] = useState<{ department: { id: string; name: string }; filedFiles: number; transfer: TransferView | null } | null>(null);
-  const [to, setTo] = useState('');
-  const [reason, setReason] = useState('');
-  const [choice, setChoice] = useState<FolderChoice | ''>('');
-  const opener = useRef<HTMLButtonElement>(null);
-  useReturnFocus(open, opener);
+type DepartmentView = { department: { id: string; name: string }; filedFiles: number; transfer: TransferView | null };
+
+/** The owning department's transfer state, read for an Administrator (the only one who is offered the move). */
+export function useDepartmentMove(project: Project) {
+  const [view, setView] = useState<DepartmentView | null>(null);
   const owning = project.owningDepartment.id;
   const loadView = useCallback(() => {
-    api.get<NonNullable<typeof view>>(`/projects/${project.id}/owning-department`).then(setView, () => setView(null));
+    api.get<DepartmentView>(`/projects/${project.id}/owning-department`).then(setView, () => setView(null));
   }, [project.id]);
   useEffect(() => {
     if (project.isAdmin) loadView();
   }, [project.isAdmin, loadView, owning]);
+  return { view, loadView };
+}
+export type DepartmentMoveState = ReturnType<typeof useDepartmentMove>;
+
+/** Project Settings → Owning department, as it stands: the name, filed files, the transfer's state and Try again. */
+export function DepartmentCurrent({ project, act, state }: { project: Project; act: Act; state: DepartmentMoveState }) {
+  const { view, loadView } = state;
+  const filed = view?.filedFiles ?? 0;
+  const transfer = view?.transfer ?? null;
+  return (
+    <>
+      <p>
+        {project.owningDepartment.name}
+        {filed > 0 && <span className="meta"> · {filed === 1 ? '1 filed output file' : `${filed} filed output files`}</span>}
+      </p>
+      {transfer && transfer.label && (
+        <p className={transfer.state === 'move_failed' || transfer.state === 'rejected' ? 'warn' : 'meta'} role="status">
+          {transfer.label}
+          <span className="hint">Changed from {transfer.from.name} to {transfer.to.name} by {transfer.actor}, {formatWhen(transfer.at)}.</span>
+        </p>
+      )}
+      {transfer?.tryAgain && (
+        <button type="button" onClick={() => void act(() => api.post(`/projects/${project.id}/owning-department/retry`), `${MOVING_FILES}.`).then((ok) => ok && loadView())}>
+          Try again
+        </button>
+      )}
+    </>
+  );
+}
+
+/** The Administrator moves the project to another owning department, with a reason. */
+export function DepartmentMove({ project, act, state, onDone }: { project: Project; act: Act; state: DepartmentMoveState; onDone: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [to, setTo] = useState('');
+  const [reason, setReason] = useState('');
+  const [choice, setChoice] = useState<FolderChoice | ''>('');
+  const { view, loadView } = state;
+  const owning = project.owningDepartment.id;
   useEffect(() => {
-    if (open) api.get<{ departments: Department[] }>('/departments').then((r) => setDepartments(r.departments), () => setDepartments([]));
-  }, [open]);
+    api.get<{ departments: Department[] }>('/departments').then((r) => setDepartments(r.departments), () => setDepartments([]));
+  }, []);
   if (!project.isAdmin) return null;
   const contributing = new Set(project.contributingDepartments.map((d) => d.id));
   const choices = departments.filter((d) => d.status === 'active' && d.id !== owning && !contributing.has(d.id));
@@ -100,8 +132,8 @@ export function DepartmentMove({ project, act }: { project: Project; act: Act })
   const busy = transfer?.state === 'moving' || transfer?.state === 'move_failed';
   const toName = departments.find((d) => d.id === to)?.name ?? 'the new department';
   function close() {
-    setOpen(false);
     setConfirming(false);
+    onDone();
   }
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -122,26 +154,11 @@ export function DepartmentMove({ project, act }: { project: Project; act: Act })
       loadView();
     }
   }
+  // The files are still moving: the department cannot be changed until they are.
+  if (busy) return <p id="department-busy" className="hint">The department can be changed again once the files are moved.</p>;
   return (
-    <section aria-labelledby="department-heading" className="box">
-      <h2 id="department-heading" className="box-title">Owning department</h2>
-      <p>
-        {project.owningDepartment.name}
-        {filed > 0 && <span className="meta"> · {filed === 1 ? '1 filed output file' : `${filed} filed output files`}</span>}
-      </p>
-      {transfer && transfer.label && (
-        <p className={transfer.state === 'move_failed' || transfer.state === 'rejected' ? 'warn' : 'meta'} role="status">
-          {transfer.label}
-          <span className="hint">Changed from {transfer.from.name} to {transfer.to.name} by {transfer.actor}, {formatWhen(transfer.at)}.</span>
-        </p>
-      )}
-      {transfer?.tryAgain && (
-        <button type="button" onClick={() => void act(() => api.post(`/projects/${project.id}/owning-department/retry`), `${MOVING_FILES}.`).then((ok) => ok && loadView())}>
-          Try again
-        </button>
-      )}
-      {open ? (
-        <form className="stack change-form" onSubmit={submit} aria-label="Change owning department" onKeyDown={(e) => e.key === 'Escape' && close()}>
+    <>
+      <form className="stack change-form" onSubmit={submit} aria-label="Change owning department" onKeyDown={(e) => e.key === 'Escape' && close()}>
           <label>
             New owning department
             <select required value={to} disabled={confirming} onChange={(e) => setTo(e.target.value)}>
@@ -176,12 +193,8 @@ export function DepartmentMove({ project, act }: { project: Project; act: Act })
             {confirming && <button type="button" onClick={() => setConfirming(false)}>Back</button>}
             <button type="button" onClick={close}>Cancel</button>
           </div>
-        </form>
-      ) : (
-        <button ref={opener} onClick={() => setOpen(true)} disabled={busy} aria-describedby={busy ? 'department-busy' : undefined}>Change owning department</button>
-      )}
-      {busy && !open && <p id="department-busy" className="hint">The department can be changed again once the files are moved.</p>}
-    </section>
+      </form>
+    </>
   );
 }
 
