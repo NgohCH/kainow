@@ -30,15 +30,15 @@ test('the facts come in the order of the panel, empty ones dropped', () => {
   } as TaskView;
   const extra = { forecastFinish: '2026-12-09', lateDays: 1, slack: 'Can slip 2 working days', estimate: '6 h', authorisedBy: 'Hana Lim, 1 Dec 2026' };
   assert.deepEqual(terms(full, extra), [
-    'What it means', 'Assignee', 'Due', 'Planned start', 'Starts after', 'Forecast finish', 'Slack', 'Estimate', 'Authorised by', 'Milestone', 'Series',
+    'What it means', 'Assignee', 'Due', 'Planned start', 'Starts after', 'Forecast finish', 'Slack', 'Estimate', 'Authorised by', 'Series',
   ]);
   assert.deepEqual(terms(base), ['What it means', 'Assignee', 'Due']);
   assert.equal(value(full, 'Forecast finish', extra), `${dayLabel('2026-12-09')} (1 working day late)`);
   assert.equal(value(full, 'Planned start', extra), dayLabel('2026-12-01'));
 });
 
-test('an unassigned task says so, and an overdue open task says it is overdue', () => {
+test('an unassigned task says so, and Due is only the date (the Overdue label shows the rest)', () => {
   assert.equal(value({ ...base, notAssigned: true, assignee: { id: null, displayName: 'Not assigned' } } as TaskView, 'Assignee'), 'Not assigned');
-  assert.equal(value({ ...base, dueOn: '2026-12-01' }, 'Due'), `${dayLabel('2026-12-01')} (overdue)`);
+  assert.equal(value({ ...base, dueOn: '2026-12-01' }, 'Due'), dayLabel('2026-12-01'));
   assert.equal(value({ ...base, dueOn: '2026-12-01', status: 'completed' }, 'Due'), dayLabel('2026-12-01'));
 });

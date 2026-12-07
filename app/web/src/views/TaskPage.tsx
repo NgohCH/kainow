@@ -6,34 +6,17 @@ import { TaskFacts, TaskMain } from './TaskDetailParts.tsx';
 import { TaskLabels } from './Work.tsx';
 import { useTaskDetail } from './useTaskDetail.ts';
 
-/**
- * Projects › the project's name › Work, the way back up. The last link opens the Work tab (with this task's row
- * in focus when it is known). The project header above names the project too; this one is the way back up.
- */
-function TaskBreadcrumb({ projectId, projectName, taskId }: { projectId: string; projectName: string; taskId: string | null }) {
-  return (
-    <nav aria-label="Task breadcrumb" className="crumbs task-crumbs no-print">
-      <ol>
-        <li><a href="#/projects">Projects</a></li>
-        <li><a href={`#/projects/${projectId}`}>{projectName}</a></li>
-        <li><a href={`#/projects/${projectId}/work${taskId ? `/${taskId}` : ''}`}>Work</a></li>
-      </ol>
-    </nav>
-  );
-}
-
 /** One task in full, inside its project with the Work tab open: what it is, what it came from, and the same actions as its row in Work. */
 export function TaskPage({
-  projectId, projectName, taskId, people, meId, canClear, roles, status, delegated,
+  projectId, taskId, people, meId, canClear, roles, status, delegated,
 }: {
-  projectId: string; projectName: string; taskId: string; people: Person[]; meId: string; canClear: boolean;
+  projectId: string; taskId: string; people: Person[]; meId: string; canClear: boolean;
   roles: ProjectRole[]; status: ProjectStatus; delegated: boolean;
 }) {
   const { data, refused, loadError, error, notice, act, propose, changed, actionsHeading, message } = useTaskDetail(projectId, taskId);
   // An opened form is drawn in the main column, though its button is in the panel.
   const [formSlot, setFormSlot] = useState<HTMLElement | null>(null);
 
-  const crumbs = <TaskBreadcrumb projectId={projectId} projectName={projectName} taskId={data ? taskId : null} />;
   const messages = (
     <>
       {error && <p role="alert" className="error">{error}</p>}
@@ -44,7 +27,6 @@ export function TaskPage({
   if (!data) {
     return (
       <>
-        {crumbs}
         {messages}
         {/* Once the person has deleted or reported it themselves, the message above already says why it is gone. */}
         {refused !== null ? notice === null && <p role="alert" className="error">{refused}</p> : !loadError && <p className="loading">Loading</p>}
@@ -55,16 +37,16 @@ export function TaskPage({
   const t = data.reply.task;
   return (
     <div className="task-page">
+      {/* The title leads at every width; below 900 px the facts panel then comes before the rest of the main column. */}
+      <div className="task-page-head">
+        <h1>{t.title}</h1>
+        <TaskLabels t={t} />
+      </div>
+      {messages}
       <DetailLayout
         panelLabel="Task details"
         main={(
           <>
-            {crumbs}
-            <div className="task-page-head">
-              <h1>{t.title}</h1>
-              <TaskLabels t={t} />
-            </div>
-            {messages}
             <TaskMain
               detail={data}
               projectId={projectId}

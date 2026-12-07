@@ -238,6 +238,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
         base={base}
         showFacts={view !== 'overview'}
         titleIsHeading={view !== 'task'}
+        workHref={view === 'task' && itemId ? `${base}/work/${itemId}` : undefined}
         contentAllowed={contentAllowed}
         isParent={isParent}
         leadsFromParent={leadsFromParent}
@@ -348,7 +349,6 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
         <TaskPage
           key={itemId}
           projectId={project.id}
-          projectName={project.name}
           taskId={itemId}
           people={people}
           meId={meId}

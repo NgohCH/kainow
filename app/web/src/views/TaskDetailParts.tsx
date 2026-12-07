@@ -72,7 +72,7 @@ export function TaskMain({
   return (
     <>
       {waiting.length > 0 && (
-        <Notice tone="info">
+        <Notice tone="review">
           <H className="box-title">Waiting for authorisation</H>
           {waiting.map((r) => <ChangeRequestPanel key={`${r.id}:${r.version}`} request={r} work={work} onChanged={changed} projectId={projectId} level={level === 4 ? 5 : 3} />)}
         </Notice>

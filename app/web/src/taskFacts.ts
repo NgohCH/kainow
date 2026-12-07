@@ -14,22 +14,20 @@ export interface TaskFactsExtra {
   authorisedBy?: string | null;
 }
 
-/** Order: What it means, Assignee, Due, Planned start, Starts after, Forecast finish, Slack, Estimate, Authorised by, Milestone, Series. Empty values are dropped. */
-export function taskFacts(t: TaskView, today: string, extra: TaskFactsExtra = {}): { term: string; value: string }[] {
-  const open = t.status !== 'completed' && t.status !== 'cancelled';
+/** Order: What it means, Assignee, Due, Planned start, Starts after, Forecast finish, Slack, Estimate, Authorised by, Series. Empty values are dropped. The overdue and milestone marks are the task's labels, not facts. */
+export function taskFacts(t: TaskView, _today: string, extra: TaskFactsExtra = {}): { term: string; value: string }[] {
   const late = extra.lateDays ?? 0;
   const links = (t.startsAfter ?? []).map(startLinkWords).join(', ');
   return factsWithValues([
     { term: 'What it means', value: statusMeaning(t.status) },
     { term: 'Assignee', value: t.notAssigned ? 'Not assigned' : t.assignee.displayName },
-    { term: 'Due', value: `${dayLabel(t.dueOn)}${open && t.dueOn < today ? ' (overdue)' : ''}` },
+    { term: 'Due', value: dayLabel(t.dueOn) },
     { term: 'Planned start', value: t.plannedStart ? dayLabel(t.plannedStart) : '' },
     { term: 'Starts after', value: links },
     { term: 'Forecast finish', value: extra.forecastFinish ? `${dayLabel(extra.forecastFinish)}${late > 0 ? ` (${late} working ${late === 1 ? 'day' : 'days'} late)` : ''}` : '' },
     { term: 'Slack', value: extra.slack ?? '' },
     { term: 'Estimate', value: extra.estimate ?? '' },
     { term: 'Authorised by', value: extra.authorisedBy ?? '' },
-    { term: 'Milestone', value: t.isMilestone ? 'Marks a moment, not a stretch of work' : '' },
     { term: 'Series', value: t.series ? t.series.description : '' },
   ]);
 }

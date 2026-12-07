@@ -10,14 +10,14 @@ export function buttonClass(variant: ButtonVariant = 'plain', size: ButtonSize =
   return ['btn', `btn-${v}`, size === 'small' ? 'btn-small' : '', extra ?? ''].filter(Boolean).join(' ');
 }
 
-export type NoticeTone = 'info' | 'success' | 'warning' | 'error';
+export type NoticeTone = 'info' | 'success' | 'warning' | 'error' | 'review';
 
-/** Only an error interrupts a screen reader; the other tones wait their turn. */
-export function noticeRole(tone: NoticeTone): 'alert' | 'status' {
-  return tone === 'error' ? 'alert' : 'status';
+/** Only an error interrupts a screen reader; info, success and warning wait their turn. A review notice holds forms, so it is no live region at all. */
+export function noticeRole(tone: NoticeTone): 'alert' | 'status' | undefined {
+  return tone === 'error' ? 'alert' : tone === 'review' ? undefined : 'status';
 }
 
-export const NOTICE_SYMBOL: Record<NoticeTone, string> = { info: 'ℹ', success: '✓', warning: '⚠', error: '✕' };
+export const NOTICE_SYMBOL: Record<NoticeTone, string> = { info: 'ℹ', success: '✓', warning: '⚠', error: '✕', review: '◆' };
 
 /** The words a count badge speaks: "3 overdue", or just "1" with no meaning. */
 export function countWords(count: number, meaning?: Meaning): string {

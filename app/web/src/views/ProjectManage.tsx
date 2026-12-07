@@ -42,7 +42,7 @@ export function ProjectManage({ actions, opened, onOpen, onAction }: {
         {actions.map((a) => (
           <li key={a.key}>
             {a.kind === 'danger-link' || a.kind === 'link' ? (
-              <ButtonLink variant={a.kind === 'danger-link' ? 'danger' : 'link'} href={a.href ?? '#'}>{a.label}</ButtonLink>
+              <ButtonLink variant={a.kind === 'danger-link' ? 'danger' : 'plain'} href={a.href ?? '#'}>{a.label}</ButtonLink>
             ) : a.kind === 'action' ? (
               <Button data-opener={a.key} onClick={() => onAction(a.key)}>{a.label}</Button>
             ) : (

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const page = read('./views/TaskPage.tsx');
 const parts = read('./views/TaskDetailParts.tsx');
 const panel = read('./views/TaskPanel.tsx');
@@ -15,16 +15,24 @@ test('the task page is a DetailLayout with the facts in a labelled panel', () =>
   assert.match(page, /<TaskMain/);
   assert.match(page, /<TaskFacts/);
   assert.doesNotMatch(page, /Back to Work/);
+  assert.doesNotMatch(page, /Task breadcrumb/);
 });
 
-test('the breadcrumb is an ordered list: Projects, the project, Work', () => {
-  assert.match(page, /<nav aria-label="[^"]*[Bb]readcrumb[^"]*"/);
-  assert.match(page, /<ol>\s*<li><a href="#\/projects">Projects<\/a><\/li>\s*<li><a href=\{`#\/projects\/\$\{projectId\}`\}>\{projectName\}<\/a><\/li>\s*<li><a href=\{`#\/projects\/\$\{projectId\}\/work/);
-  assert.match(css, /\.task-crumbs li \{[^}]*overflow-wrap: anywhere/);
+test('the project header carries the one breadcrumb: Projects, the project, Work, and no separate name line', () => {
+  const header = read('./views/ProjectHeader.tsx');
+  assert.match(header, /<li><a href="#\/projects">Projects<\/a><\/li>\s*\{workHref && <li><a href=\{base\}>\{project\.name\}<\/a><\/li>\}\s*\{workHref && <li><a href=\{workHref\}>Work<\/a><\/li>\}/);
+  assert.match(header, /!workHref && <p className="t-page-sub">/);
+  assert.match(read('./views/ProjectPage.tsx'), /workHref=\{view === 'task' && itemId \? `\$\{base\}\/work\/\$\{itemId\}` : undefined\}/);
+  assert.doesNotMatch(page, /<nav|TaskBreadcrumb/);
+  assert.match(css, /\.crumbs li \{[^}]*overflow-wrap: anywhere/);
 });
 
-test('waiting for authorisation is an info Notice at the top of the main column, with its words', () => {
-  assert.match(parts, /<Notice tone="info">\s*<H className="box-title">Waiting for authorisation<\/H>/);
+test('the task title leads above the layout at every width', () => {
+  assert.ok(page.indexOf('<h1>{t.title}</h1>') < page.indexOf('<DetailLayout'));
+});
+
+test('waiting for authorisation is a review Notice (no live region) at the top of the main column, with its words', () => {
+  assert.match(parts, /<Notice tone="review">\s*<H className="box-title">Waiting for authorisation<\/H>/);
 });
 
 test('history is folded in a details with the History summary', () => {

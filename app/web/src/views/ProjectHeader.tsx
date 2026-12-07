@@ -17,12 +17,14 @@ import { EscalationFlags } from './DigestSend.tsx';
  * `titleIsHeading` is false on a task page: the task's title is the page's h1 there, and the project's name is a link.
  */
 export function ProjectHeader({
-  project, base, showFacts, titleIsHeading, contentAllowed, isParent, leadsFromParent, notesLabel, asking, askButton, onAsk, onNotes,
+  project, base, showFacts, titleIsHeading, workHref, contentAllowed, isParent, leadsFromParent, notesLabel, asking, askButton, onAsk, onNotes,
 }: {
   project: Project;
   base: string;
   showFacts: boolean;
   titleIsHeading: boolean;
+  /** On a task page: the Work tab's address. The breadcrumb then reads Projects › the project › Work, and the name line is left out. */
+  workHref?: string;
   contentAllowed: boolean;
   isParent: boolean;
   leadsFromParent: boolean;
@@ -38,11 +40,15 @@ export function ProjectHeader({
   return (
     <header className="page-header project-header">
       <nav aria-label="Breadcrumb" className="crumbs no-print">
-        <ol><li><a href="#/projects">Projects</a></li></ol>
+        <ol>
+          <li><a href="#/projects">Projects</a></li>
+          {workHref && <li><a href={base}>{project.name}</a></li>}
+          {workHref && <li><a href={workHref}>Work</a></li>}
+        </ol>
       </nav>
       <div className="page-header-row">
         <div className="project-title">
-          {titleIsHeading ? <h1>{project.name}</h1> : <p className="t-page-sub"><a href={base}>{project.name}</a></p>}
+          {titleIsHeading ? <h1>{project.name}</h1> : !workHref && <p className="t-page-sub"><a href={base}>{project.name}</a></p>}
           <StatusLabel meaning={projectMeaning(project.status)} word={STATUS_LABEL[project.status]} />
           {project.archived && <StatusLabel meaning="off" word="Archived" />}
         </div>

@@ -28,10 +28,13 @@ test('buttonClass names the variant and size', () => {
   assert.equal(buttonClass('main', 'normal', 'wide'), 'btn btn-main wide');
 });
 
-test('only an error notice is an alert', () => {
+test('only an error notice is an alert, and a review notice (it holds forms) is no live region', () => {
   const tones: NoticeTone[] = ['info', 'success', 'warning', 'error'];
   for (const t of tones) assert.equal(noticeRole(t), t === 'error' ? 'alert' : 'status');
-  assert.deepEqual(NOTICE_SYMBOL, { info: 'ℹ', success: '✓', warning: '⚠', error: '✕' });
+  assert.equal(noticeRole('review'), undefined);
+  assert.deepEqual(NOTICE_SYMBOL, { info: 'ℹ', success: '✓', warning: '⚠', error: '✕', review: '◆' });
+  assert.equal(rule('.notice-review')['border-left-color'], 'var(--m-review)');
+  assert.equal(rule('.notice-review').background, 'var(--m-review-wash)');
 });
 
 test('countWords gives the number, then the meaning word', () => {
@@ -72,7 +75,7 @@ test('stylesheet: tick-box and radio labels in a Field are 16px, weight 400', ()
 });
 
 test('notice and field-error colours reach 4.5:1 in Light and Dark', () => {
-  const tones: [string, Meaning][] = [['info', 'planned'], ['success', 'ok'], ['warning', 'attention']];
+  const tones: [string, Meaning][] = [['info', 'planned'], ['success', 'ok'], ['warning', 'attention'], ['review', 'review']];
   for (const theme of ['light', 'dark'] as const) {
     const t = THEME_TOKENS[theme];
     for (const [tone, m] of tones) {
@@ -116,7 +119,7 @@ test('the detail layout is a main column and a 20rem panel, the panel first belo
 });
 
 test('tile rows and box grids stretch to equal height', () => {
-  assert.equal(rule('.tile-row')['grid-template-columns'], 'repeat(auto-fit, minmax(max(11rem, calc((100% - 4 * var(--space-3)) / 5)), 1fr))');
+  assert.equal(rule('.tile-row')['grid-template-columns'], 'repeat(auto-fit, minmax(max(8rem, calc((100% - 4 * var(--space-3)) / 5)), 1fr))');
   assert.equal(rule('.tile-row').gap, 'var(--space-3)');
   const shrink = rule('.stat-tile, .tile-row > *, .box-grid > .box');
   assert.equal(shrink['min-width'], '0');
