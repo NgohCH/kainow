@@ -7,6 +7,7 @@ import type { Prefs } from '../prefs.ts';
 import { REFUSED_PAGE } from '../route.ts';
 import { canArrange as prefsAllowArranging, shownIndexFor } from '../ui/arrange.ts';
 import { ArrangeBand, handleId, type ArrangeItem } from '../ui/Arrange.tsx';
+import { BoxGrid } from '../ui/BoxGrid.tsx';
 import { Chart } from '../ui/Chart.tsx';
 import { HomeList } from '../ui/HomeList.tsx';
 import { HomeTile } from '../ui/HomeTile.tsx';
@@ -47,7 +48,7 @@ function Band({ id, heading, className, loading, count, children }: { id: string
   return (
     <section className="home-band-section" aria-labelledby={id}>
       <h2 id={id} className="visually-hidden">{heading}</h2>
-      {loading ? <p className="loading">Loading</p> : <div className={`home-band ${className}`}>{children}</div>}
+      {loading ? <p className="loading">Loading</p> : className === 'home-charts' ? <BoxGrid className={`home-band ${className}`}>{children}</BoxGrid> : <div className={`home-band ${className}`}>{children}</div>}
     </section>
   );
 }

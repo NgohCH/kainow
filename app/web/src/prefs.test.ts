@@ -269,6 +269,23 @@ test('no colour is hard-coded outside the token blocks, and the AI-proposed rule
   assert.match(css, /\.ai-label\.approved \{[^}]*border-style: solid/);
 });
 
+test('chart rules never use the accent, and the plot height is a token', () => {
+  const chartRules = [...css.matchAll(/(?:^|\n)([^\n{}@]*\.chart[^\n{}]*)\{([^}]*)\}/g)];
+  assert.ok(chartRules.length > 10, 'found the chart rules');
+  // The accent and its washes are out; --accent-deep stays allowed, as the colour of every link (a legend word is one).
+  for (const [, selector, body] of chartRules) assert.doesNotMatch(body, /var\(--accent(?!-deep)/, `${selector.trim()} uses the accent`);
+  assert.equal(rule(':root')['--chart-height'], '14rem');
+});
+
+test('chart fills reach 3:1 against the chart surface, Light and Dark', () => {
+  const toks = { light: rule(':root'), dark: { ...rule(':root'), ...rule('[data-theme="dark"]') } };
+  // The meanings a series tone maps to (done is "ok"), and the two plain fills of a series with no tone.
+  const fills = ['--m-overdue', '--m-due-soon', '--m-blocked', '--m-ok', '--m-review', '--muted', '--control-border'];
+  for (const [theme, t] of Object.entries(toks)) {
+    for (const f of fills) assert.ok(contrastRatio(t[f], t['--surface']) >= 3, `${theme}: ${f} on the surface`);
+  }
+});
+
 test('saver: saves run in order, the last response wins, and a rollback never undoes a later success', async () => {
   const { createPrefsSaver } = await import('./prefs.ts');
   const shown: string[] = [];

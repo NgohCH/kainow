@@ -106,6 +106,20 @@ export const TARGET = 24;
 /** The least width of a segment with something in it, so a small share still shows. */
 const MIN_SEGMENT = 4;
 
+/** The plot's height in pixels: `--chart-height` (14rem) at the usual 16 px root size. The columns are drawn to fill it. */
+export const CHART_HEIGHT = 224;
+
+/** Columns for a series of consecutive periods (weeks, months), which the server marks with the shape `columns`; bars otherwise. */
+export const chartLayout = (c: Pick<ChartValue, 'shape'>): 'horizontal' | 'vertical' => (c.shape === 'columns' ? 'vertical' : 'horizontal');
+
+/** A week's label cut to where it starts, with the month borrowed from its end: "30 Nov – 6 Dec" is "30 Nov", "7–13 Dec" is "7 Dec". */
+export function shortLabel(label: string): string {
+  const [a, b] = label.split(/\s*–\s*/);
+  if (b === undefined || /[A-Za-z]/.test(a)) return a;
+  const month = /[A-Za-z]+/.exec(b)?.[0];
+  return month ? `${a} ${month}` : a;
+}
+
 const textWidth = (s: string) => s.length * CHAR;
 const fit = (s: string, room: number) => {
   const n = Math.floor(room / CHAR);
@@ -132,21 +146,24 @@ export function columnLines(label: string, room: number): string[] | null {
   return lines.length > MAX_LINES ? null : lines;
 }
 
-/** Bars lying down, one line per series, each value written just past its bar end. */
+/** Bars lying down. With one series the label and its value share a line, the bar below; with several, one line per series, each value just past its bar end. */
 function horizontal(c: ChartValue, W: number): Geometry {
   const marks: Mark[] = [];
   const texts: ChartText[] = [];
   const max = scaleMax(c);
-  const many = c.series.length > 1;
+  const many = c.series.length > 1 && c.shape !== 'columns';
   const bar = many ? 12 : 14;
   // With several series each line gets a full target's height, the bar in its middle.
   const pitch = many ? TARGET : bar + 2;
   const values = c.rows.flatMap((r) => r.cells.map((x, i) => (x.value === null ? '' : seriesText(c, x, i))));
-  const room = Math.max(0, W - Math.min(W / 2, Math.max(0, ...values.map(textWidth)) + 8));
+  const room = many ? Math.max(0, W - Math.min(W / 2, Math.max(0, ...values.map(textWidth)) + 8)) : W;
   let y = 0;
   c.rows.forEach((r, ri) => {
     const top = y;
-    texts.push({ x: 0, y: y + 13, text: fit(r.label, W), anchor: 'start', kind: 'label' });
+    const first = r.cells[0];
+    const inline = !many && first !== undefined && first.value !== null ? seriesText(c, first, 0) : null;
+    texts.push({ x: 0, y: y + 13, text: fit(r.label, inline === null ? W : Math.max(0, W - textWidth(inline) - 8)), anchor: 'start', kind: 'label' });
+    if (inline !== null) texts.push({ x: W, y: y + 13, text: inline, anchor: 'end', kind: 'value' });
     y += LABEL;
     const cells = c.shape === 'columns' ? r.cells.slice(0, 1) : r.cells;
     cells.forEach((x, ci) => {
@@ -155,7 +172,7 @@ function horizontal(c: ChartValue, W: number): Geometry {
       const hit = { x: 0, y: many ? y : top, w: W, h: many ? pitch : 0 };
       marks.push({ row: ri, cell: ci, x: 0, y: by, w, h: bar, hit });
       if (x.value === null) texts.push({ x: 0, y: by + bar - 2, text: fit(cellText(c, x), W), anchor: 'start', kind: 'note' });
-      else texts.push({ x: w + 6, y: by + bar - 2, text: seriesText(c, x, ci), anchor: 'start', kind: 'value' });
+      else if (many) texts.push({ x: w + 6, y: by + bar - 2, text: seriesText(c, x, ci), anchor: 'start', kind: 'value' });
       y += pitch;
     });
     if (!many) for (const m of marks) if (m.row === ri && m.hit) m.hit.h = y - top;
@@ -206,17 +223,31 @@ function stacked(c: ChartValue, W: number): Geometry {
   return { width: W, height: Math.max(1, y), layout: 'horizontal', marks, texts };
 }
 
-/** Columns standing up, each value written above its column and the label wrapped beneath; null when a label cannot fit. */
+/** The labels under the columns: in full, else cut to their start day, else only every second (third...) one, each with the room it has. */
+function columnLabels(c: ChartValue, slot: number): string[][] {
+  const rows = c.rows.map((r) => r.label);
+  const tries = (labels: string[], step: number) => labels.map((l, i) => (i % step === 0 ? columnLines(l, slot * step - 4) : []));
+  const ok = (l: (string[] | null)[]): l is string[][] => l.every((x) => x !== null);
+  const full = tries(rows, 1);
+  if (ok(full)) return full;
+  const short = rows.map(shortLabel);
+  for (let step = 1; step <= rows.length; step++) {
+    const t = tries(short, step);
+    if (ok(t)) return t;
+  }
+  return rows.map(() => []);
+}
+
+/** Columns standing up, each value written above its column and the label wrapped beneath; null when the slots are under a target wide. */
 function vertical(c: ChartValue, W: number): Geometry | null {
   const n = c.rows.length;
   if (n === 0) return null;
   const slot = W / n;
   if (slot < TARGET) return null;
-  const lines = c.rows.map((r) => columnLines(r.label, slot - 4));
-  if (lines.some((l) => l === null)) return null;
+  const lines = columnLabels(c, slot);
   const top = 18;
-  const plot = 120;
-  const depth = Math.max(...lines.map((l) => l!.length));
+  const depth = Math.max(1, ...lines.map((l) => l.length));
+  const plot = Math.max(40, CHART_HEIGHT - top - 6 - depth * 14);
   const height = top + plot + 6 + depth * 14;
   const colW = Math.min(32, slot * 0.6);
   const max = scaleMax(c);
@@ -228,7 +259,10 @@ function vertical(c: ChartValue, W: number): Geometry | null {
     const h = x.value === null ? 0 : (plot * Math.min(num(x.value), max)) / max;
     marks.push({ row: ri, cell: 0, x: mid - colW / 2, y: top + plot - h, w: colW, h, hit: { x: ri * slot, y: 0, w: slot, h: height } });
     texts.push({ x: mid, y: top + plot - h - 4, text: cellText(c, x), anchor: 'middle', kind: x.value === null ? 'note' : 'value' });
-    lines[ri]!.forEach((t, k) => texts.push({ x: mid, y: top + plot + 6 + (k + 1) * 13, text: t, anchor: 'middle', kind: 'tick' }));
+    const widest = Math.max(0, ...lines[ri].map((t) => t.length * TICK_CHAR));
+    // A label wider than its column keeps inside the chart's edges by starting or ending there.
+    const [tx, anchor] = mid - widest / 2 < 0 ? [0, 'start' as const] : mid + widest / 2 > W ? [W, 'end' as const] : [mid, 'middle' as const];
+    lines[ri].forEach((t, k) => texts.push({ x: tx, y: top + plot + 6 + (k + 1) * 13, text: t, anchor, kind: 'tick' }));
   });
   return { width: W, height, layout: 'vertical', marks, texts, baseline: top + plot };
 }
@@ -237,6 +271,6 @@ function vertical(c: ChartValue, W: number): Geometry | null {
 export function barGeometry(c: ChartValue, width: number): Geometry {
   const W = Number.isFinite(width) ? Math.max(0, width) : 0;
   if (c.shape === 'stack') return stacked(c, W);
-  if (c.shape === 'columns') return vertical(c, W) ?? horizontal(c, W);
+  if (chartLayout(c) === 'vertical') return vertical(c, W) ?? horizontal(c, W);
   return horizontal(c, W);
 }

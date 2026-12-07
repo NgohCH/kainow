@@ -39,7 +39,7 @@ function Plot({ value }: { value: ChartValue }) {
   const g = useMemo(() => barGeometry(value, width), [value, width]);
   const cls = fills(value.series);
   return (
-    <div ref={ref} className="chart-plot" style={{ height: g.height }}>
+    <div ref={ref} className="chart-plot">
       <svg role="img" aria-label={`${value.title}, ${value.period}. ${chartText(value)}`} width={g.width} height={g.height} viewBox={`0 0 ${g.width} ${g.height}`} className="chart-svg">
         {g.baseline !== undefined && <line className="chart-axis" x1={0} x2={g.width} y1={g.baseline} y2={g.baseline} />}
         {g.marks.filter((m) => m.w > 0 && m.h > 0).map((m) => (
