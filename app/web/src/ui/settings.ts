@@ -29,7 +29,7 @@ export interface SettingEntry { key: SettingKey; group: SettingGroup; title: str
 /** The organisation-wide settings, in the order of spec 7.8, with the address each one keeps. */
 export const SETTINGS_CATALOGUE: SettingEntry[] = [
   { key: 'organisation', group: 'Organisation and people', title: 'Organisation', purpose: 'Name, logos, colour and recovery custodian.', href: '#/organisation' },
-  { key: 'administrators', group: 'Organisation and people', title: 'Administrators', purpose: 'Who can administer Kainow, and their accounts.', href: '#/people' },
+  { key: 'administrators', group: 'Organisation and people', title: 'People and access', purpose: 'Everyone who can use Kainow, from the organisation and outside it, and the administrators.', href: '#/people' },
   { key: 'departments', group: 'Organisation and people', title: 'Departments', purpose: 'The list projects choose their owning department from.', href: '#/departments' },
   { key: 'domains', group: 'Organisation and people', title: 'Email domains', purpose: 'The email domains people may be invited at.', href: '#/domains' },
   { key: 'leadership', group: 'Organisation and people', title: 'Leadership access', purpose: 'Who sees leadership summaries, for which projects, until when.', href: '#/leadership-grants' },

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, test } from 'node:test';
 import type { INestApplication } from '@nestjs/common';
 import { Pool } from 'pg';
 import { createApp } from '../bootstrap';
-import { seedOrganisation } from '../testing/projects';
+import { seedOrganisation, seedProject, seedUser } from '../testing/projects';
 import { loadConfig } from '../config';
 import { runMigrations } from '../db/migrate';
 import { SKIP_NO_DB, resetPublicSchema, testDatabaseUrl } from '../testing/db';
@@ -65,6 +65,19 @@ describe('people over HTTP', { skip: SKIP_NO_DB }, () => {
     await api('POST', '/users', { email: 'second@example.org', displayName: 'Second' });
     const { users } = (await api('GET', '/users')).body;
     assert.deepEqual(users.map((u: any) => [u.email, u.status, u.role]), [[EMAIL, 'active', 'enterprise_administrator'], ['second@example.org', 'active', 'enterprise_administrator']]);
+  });
+
+  test('each person carries how many projects they work in today: not Closed, and only an Active role counts (D180)', async () => {
+    const member = await seedUser(pool, 'member@example.org');
+    const gone = await seedUser(pool, 'gone@example.org');
+    await seedProject(pool, { status: 'active', members: [{ userId: adminId, role: 'pm' }, { userId: member, role: 'member' }, { userId: gone, role: 'member', revoked: true }] });
+    await seedProject(pool, { status: 'planned', members: [{ userId: adminId, role: 'pm' }, { userId: adminId, role: 'owner' }, { userId: member, role: 'member', startsOn: '2026-12-01' }] });
+    await seedProject(pool, { status: 'closed', members: [{ userId: adminId, role: 'pm' }, { userId: member, role: 'member' }] });
+    const { users } = (await api('GET', '/users')).body;
+    const count = (email: string) => users.find((u: any) => u.email === email).projects;
+    assert.equal(count(EMAIL), 2, 'two roles in one project count once; a Closed project does not count');
+    assert.equal(count('member@example.org'), 1, 'a role that starts later does not count yet');
+    assert.equal(count('gone@example.org'), 0, 'a revoked role does not count');
   });
 
   test('a disabled person can be enabled again, which is audited, clears any lock and is safe to repeat', async () => {

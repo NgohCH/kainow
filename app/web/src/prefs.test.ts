@@ -442,7 +442,7 @@ test('menu, spacing and view choices have the server defaults and read an older 
   const { menuOf, densityOf, viewsOf } = await import('./prefs.ts');
   assert.equal(DEFAULT_PREFS.menu, 'light');
   assert.equal(DEFAULT_PREFS.density, 'comfortable');
-  assert.deepEqual(DEFAULT_PREFS.views, { work: 'board', workBy: 'status', myTasks: 'board', needsYou: 'board', timeline: 'gantt' });
+  assert.deepEqual(DEFAULT_PREFS.views, { work: 'board', workBy: 'status', myTasks: 'board', needsYou: 'board', timeline: 'gantt', homeLists: 'rows', discussion: 'list', proposals: 'full' });
   assert.equal(menuOf({}), 'light');
   assert.equal(menuOf({ menu: 'dark' }), 'dark');
   assert.equal(densityOf({}), 'comfortable');
@@ -458,6 +458,14 @@ test('views.timeline defaults to gantt and drops unknown values', async () => {
   assert.equal(viewsOf({}).timeline, 'gantt');
   for (const v of ['gantt', 'bars', 'list'] as const) assert.equal(viewsOf({ views: { timeline: v } }).timeline, v);
   for (const v of ['board', 'Gantt', 3, null]) assert.equal(viewsOf({ views: { timeline: v as never } }).timeline, 'gantt');
+});
+
+test('D181: the table views are kept, and anything else falls back to the usual view', async () => {
+  const { viewsOf } = await import('./prefs.ts');
+  const tables = viewsOf({ views: { needsYou: 'table', homeLists: 'table', discussion: 'table', proposals: 'compact' } });
+  assert.deepEqual([tables.needsYou, tables.homeLists, tables.discussion, tables.proposals], ['table', 'table', 'table', 'compact']);
+  const odd = viewsOf({ views: { needsYou: 'grid' as never, homeLists: 'board' as never, discussion: 'rows' as never, proposals: 'table' as never } });
+  assert.deepEqual([odd.needsYou, odd.homeLists, odd.discussion, odd.proposals], ['board', 'rows', 'list', 'full']);
 });
 
 // ---- The light side menu, spacing and following the organisation (11a.2 spec 7, 8) ----

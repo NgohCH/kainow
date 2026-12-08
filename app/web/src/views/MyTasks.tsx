@@ -96,7 +96,7 @@ export function MyTasks({ hash = '#/my-tasks', meId, meName, prefs, ready, faile
           <select value={view} disabled={!ready && !failed} onChange={(e) => choose(e.target.value === 'due' ? 'due' : e.target.value === 'project' ? 'project' : 'board')}>
             <option value="board">Board</option>
             <option value="project">By project</option>
-            <option value="due">Due date</option>
+            <option value="due">Table, by due date</option>
           </select>
         </label>
         <label>
