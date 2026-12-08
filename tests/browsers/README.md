@@ -12,7 +12,7 @@
 | 6 | Work board by assignee | Columns By assignee: one column per person, then By status again |
 | 7 | Completed folded, then unfolded | the Completed column starts folded and opens in place (below 700 px it is chosen in the board's Column list first) |
 | 8 | Open a box in the side panel and close it | a box's title opens the side panel with the task's name, Open full page and its parts; Close removes it and focus is back on the box |
-| 9 | Save a task progress change from the Work list | View List; in the Tasks table, blocks an In progress task with a reason ("Block: done.", the task shows Blocked); when none is left, unblocks a Blocked one ("Unblock: done.", In progress) |
+| 9 | Save a task progress change from the Work list | View List; in the Tasks table, blocks an In progress task with a reason ("Task marked blocked.", the task shows Blocked); when none is left, unblocks a Blocked one ("Task unblocked: back in progress.", In progress) |
 | 10 | Follow a task link to its page | the first task of the Work list: its page with the title as its heading, its Description (or, when it has none, the one line "No description … yet.", U14), and what its status means in its facts panel ("Task details"); then Work in its breadcrumb (Projects › the project › Work) and View Board again |
 | 11 | Post a discussion comment | the Discussion tab, a thread: the comment appears under Messages |
 | 12 | Open a note | back to the project, the Notes tab, a note: the note's heading |

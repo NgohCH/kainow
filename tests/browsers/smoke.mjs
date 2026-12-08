@@ -196,7 +196,7 @@ const STEPS = [
     await task.getByRole('button', { name: action, exact: true }).click();
     await task.getByLabel(prompt).fill(note);
     await task.getByRole('form', { name: `${action} task` }).getByRole('button', { name: action, exact: true }).click();
-    await page.getByRole('status').filter({ hasText: `${action}: done.` }).waitFor();
+    await page.getByRole('status').filter({ hasText: action === 'Block' ? 'Task marked blocked.' : 'Task unblocked: back in progress.' }).waitFor();
     await task.getByText(after, { exact: true }).first().waitFor();
   }],
   ['Follow a task link to its page', async (page) => {

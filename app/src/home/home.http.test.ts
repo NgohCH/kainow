@@ -132,7 +132,7 @@ describe('home dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     const expected = HOME_ITEMS.filter((i) => i.group === 'my' || (i.group === 'projects' && !i.management)).map((i) => i.key).sort();
     assert.deepEqual(keys, expected);
 
-    assert.deepEqual(tile(r, 'my.overdue'), { kind: 'tile', value: 2, note: 'Oldest 4 days late', link: '#/my-tasks?show=overdue', tone: 'overdue' });
+    assert.deepEqual(tile(r, 'my.overdue'), { kind: 'tile', value: 2, note: 'Oldest 2 working days late', link: '#/my-tasks?show=overdue', tone: 'overdue' });
     assert.deepEqual(tile(r, 'my.dueSoon'), { kind: 'tile', value: 1, note: '1 due today', link: '#/my-tasks?show=due-soon', tone: 'dueSoon' });
     assert.equal(tile(r, 'my.blocked').value, 1);
     assert.equal(tile(r, 'my.blocked').link, '#/my-tasks?status=blocked');
