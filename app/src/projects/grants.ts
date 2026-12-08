@@ -55,6 +55,19 @@ export function mayDecide(input: { deciderId: string; grant: GrantRow }): { allo
   return { allowed: true };
 }
 
+/**
+ * Extending needs the same second person as the first decision (Configuration C03: "separate eligible approver
+ * grants/extends"): neither the holder nor the person who recorded the request. An expired grant is not revived;
+ * a new request is recorded instead (spec: expiry always removes access as scheduled).
+ */
+export function mayExtend(input: { extenderId: string; grant: GrantRow }): { allowed: true } | { allowed: false; reason: string } {
+  if (input.extenderId === input.grant.userId) return { allowed: false, reason: 'Nobody can extend their own access.' };
+  if (input.extenderId === input.grant.requestedBy) return { allowed: false, reason: 'The person who recorded the request cannot also extend it.' };
+  return { allowed: true };
+}
+
+export const EXPIRED_NO_EXTEND = 'This access has ended; record a new request instead.';
+
 /** An Active grant gives access unless one of the holder's memberships in the same project is On Hold. */
 export function grantGivesAccess(g: GrantRow, today: string, memberships: MembershipRow[]): boolean {
   if (grantState(g, today) !== 'active') return false;

@@ -11,8 +11,20 @@ import { notDeletedRecordRefSql } from '../history/deleted-sql';
 import { ProjectAccess, canReadContent } from '../projects/access.service';
 import { todayUtc8 } from '../projects/membership';
 import { escalationFlags } from './escalation-flags';
+import { mentionReaderSql } from '../discussion/mentions-sql';
 
 const PAGE = 30;
+
+/**
+ * SQL: a mention notice (`n`, trigger `tr`) is still shown only while its message is visible and unheld and the person
+ * still reads it (D164), the same test the email dispatcher applies before sending; any other notice passes.
+ */
+const mentionStillReadSql = (todayParam: string): string =>
+  `(n.kind <> 'mentioned' OR tr.record_kind IS DISTINCT FROM 'message' OR EXISTS (
+     SELECT 1 FROM discussion_messages mm JOIN discussion_threads mt ON mt.id = mm.thread_id JOIN audiences ma ON ma.id = mt.audience_id
+       JOIN users mu ON mu.id = n.user_id
+      WHERE mm.id = tr.record_id AND mm.state = 'visible' AND mm.held_case_id IS NULL AND mt.held_case_id IS NULL
+        AND ${mentionReaderSql('n.user_id', 'mu', 'mm', 'mt', 'ma', todayParam)}))`;
 const CHOICES = ['daily_urgent_immediate', 'immediate', 'daily', 'off'] as const;
 const LABELS: Record<(typeof CHOICES)[number], string> = {
   daily_urgent_immediate: 'Daily, urgent immediately',
@@ -80,9 +92,10 @@ export class NotificationsController {
               COALESCE((tr.detail->>'minimal')::boolean, false) AS minimal
          FROM notifications n LEFT JOIN projects p ON p.id = n.project_id
          LEFT JOIN notification_triggers tr ON tr.id = n.trigger_id
-        WHERE n.user_id = $1 AND ($5::text IS NULL OR n.kind = $5) AND ${notDeletedRecordRefSql('tr.record_kind', 'tr.record_id')} AND ($2::timestamptz IS NULL OR (n.created_at, n.id) < ($2::timestamptz, $3::uuid))
+        WHERE n.user_id = $1 AND ($5::text IS NULL OR n.kind = $5) AND ${notDeletedRecordRefSql('tr.record_kind', 'tr.record_id')} AND ${mentionStillReadSql('$6')}
+          AND ($2::timestamptz IS NULL OR (n.created_at, n.id) < ($2::timestamptz, $3::uuid))
         ORDER BY n.created_at DESC, n.id DESC LIMIT $4`,
-      [user.id, cursor?.at ?? null, cursor?.id ?? null, PAGE + 1, kind ?? null],
+      [user.id, cursor?.at ?? null, cursor?.id ?? null, PAGE + 1, kind ?? null, todayUtc8(this.now())],
     );
     const readable = new Map<string, boolean>();
     for (const r of rows.slice(0, PAGE)) {
@@ -196,7 +209,7 @@ export class NotificationsController {
   @AnySignedInUser()
   async unread(@Req() req: HttpRequest) {
     const { rows } = await this.pool.query(`SELECT count(*)::int AS n FROM notifications n LEFT JOIN notification_triggers tr ON tr.id = n.trigger_id
-        WHERE n.user_id = $1 AND n.read_at IS NULL AND ${notDeletedRecordRefSql('tr.record_kind', 'tr.record_id')}`, [who(req).id]);
+        WHERE n.user_id = $1 AND n.read_at IS NULL AND ${notDeletedRecordRefSql('tr.record_kind', 'tr.record_id')} AND ${mentionStillReadSql('$2')}`, [who(req).id, todayUtc8(this.now())]);
     return { count: rows[0].n as number };
   }
 
