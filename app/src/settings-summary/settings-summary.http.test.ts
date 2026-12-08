@@ -93,7 +93,7 @@ describe('settings summary over HTTP', { skip: SKIP_NO_DB }, () => {
     assert.ok(ai.values.some((v: any) => v.value.includes('gpt-test-1 (OpenAI)')));
   });
 
-  test('email delivery is failing after an email failed in the last 24 hours, and ok once it is older', async () => {
+  test('email delivery is failing after an email failed in the last 24 hours; with the log-only test provider it is otherwise "Not sending"', async () => {
     const insert = (createdAt: Date) =>
       t.pool.query(
         `INSERT INTO email_outbox (id, to_address, subject, text_body, kind, initiated_by, status, created_at)
@@ -102,7 +102,8 @@ describe('settings summary over HTTP', { skip: SKIP_NO_DB }, () => {
       );
     await insert(new Date(t.clock.now().getTime() - 2 * 86_400_000));
     const pick = async () => (await admin.request('GET', '/admin/settings/summary')).body.settings.find((s: any) => s.key === 'emailDelivery');
-    assert.equal((await pick()).state, 'ok');
+    const before = await pick();
+    assert.deepEqual([before.state, before.stateWord], ['attention', 'Not sending']);
     await insert(new Date(t.clock.now().getTime() - 3_600_000));
     assert.equal((await pick()).state, 'failing');
   });

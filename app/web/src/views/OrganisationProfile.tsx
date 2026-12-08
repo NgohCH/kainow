@@ -13,6 +13,7 @@ import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatusRegion } from '../ui/StatusRegion.tsx';
 import { Empty } from '../ui/Empty.tsx';
+import { useOnce } from '../ui/useOnce.ts';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -43,19 +44,22 @@ export function OrganisationName({ current, onSaved, bare = false }: { current: 
   const [name, setName] = useState(current ?? '');
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const { busy, once } = useOnce();
   useEffect(() => setName(current ?? ''), [current]);
 
-  async function save(e: FormEvent) {
+  function save(e: FormEvent) {
     e.preventDefault();
-    setError(null);
-    setSaved(false);
-    try {
-      await api.post('/organisation/name', { name });
-      setSaved(true);
-      onSaved();
-    } catch (err) {
-      setError(errText(err));
-    }
+    void once(async () => {
+      setError(null);
+      setSaved(false);
+      try {
+        await api.post('/organisation/name', { name });
+        setSaved(true);
+        onSaved();
+      } catch (err) {
+        setError(errText(err));
+      }
+    });
   }
 
   return (
@@ -64,7 +68,7 @@ export function OrganisationName({ current, onSaved, bare = false }: { current: 
         <label>
           Name <input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} placeholder="Example Organisation" />
         </label>
-        <Button type="submit" variant="main">Save name</Button>
+        <Button type="submit" variant="main" disabled={busy}>Save name</Button>
       </form>
       <StatusRegion>{saved && <Notice tone="success" live={false}>Name saved.</Notice>}</StatusRegion>
       {error && <Notice tone="error">{error}</Notice>}
@@ -89,15 +93,21 @@ export function LogoUploads({ profile, onChanged, bare = false }: { profile: Pro
     }
   }
 
-  async function remove(shape: LogoShape) {
-    setError(null);
-    try {
-      await api.post(`/organisation/logos/${shape}/remove`);
-      onChanged();
-    } catch (err) {
-      setError(errText(err));
-    }
-  }
+  /** The logo whose Remove was pressed: asked once more, as it disappears from headers, emails and reports. */
+  const [removing, setRemoving] = useState<LogoShape | null>(null);
+  const { busy, once } = useOnce();
+
+  const remove = (shape: LogoShape) =>
+    once(async () => {
+      setError(null);
+      try {
+        await api.post(`/organisation/logos/${shape}/remove`);
+        setRemoving(null);
+        onChanged();
+      } catch (err) {
+        setError(errText(err));
+      }
+    });
 
   return (
     <Wrap bare={bare} id="logos-heading" title="Logos">
@@ -131,11 +141,19 @@ export function LogoUploads({ profile, onChanged, bare = false }: { profile: Pro
               {logo ? `Replace the ${label.toLowerCase()}` : `Add a ${label.toLowerCase()}`}{' '}
               <input type="file" accept="image/png,image/jpeg" onChange={(e) => void upload(shape, e.target.files?.[0])} />
             </label>
-            {logo && (
-              <Button variant="danger" size="small" onClick={() => void remove(shape)}>
+            {logo && removing === shape ? (
+              <div role="group" aria-label={`Confirm removing the ${label.toLowerCase()}`}>
+                <p className="meta">Remove the {label.toLowerCase()}? It leaves the page header, sign-in page, emails and reports. You can upload it again.</p>
+                <div className="decision">
+                  <Button variant="danger" size="small" disabled={busy} onClick={() => void remove(shape)}>Yes, remove it</Button>
+                  <Button size="small" disabled={busy} onClick={() => setRemoving(null)}>Keep it</Button>
+                </div>
+              </div>
+            ) : logo ? (
+              <Button variant="danger" size="small" disabled={busy} onClick={() => setRemoving(shape)}>
                 Remove the {label.toLowerCase()}
               </Button>
-            )}
+            ) : null}
           </div>
         );
       })}
