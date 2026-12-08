@@ -4,7 +4,7 @@ import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './renderHarness.ts';
 
-const m = await loadUi('layouts-test', ['meanings.ts', 'StatusLabel.tsx', 'Box.tsx', 'parts.ts', 'FactsPanel.tsx', 'DetailLayout.tsx', 'TileRow.tsx', 'BoxGrid.tsx', 'StatTile.tsx', 'graphics.ts', 'StageFlow.tsx']);
+const m = await loadUi('layouts-test', ['meanings.ts', 'StatusLabel.tsx', 'Box.tsx', 'parts.ts', 'FactsPanel.tsx', 'useMedia.ts', 'DetailLayout.tsx', 'TileRow.tsx', 'BoxGrid.tsx', 'StatTile.tsx', 'graphics.ts', 'StageFlow.tsx']);
 const { Box } = m['Box.tsx'] as { Box: never };
 const { FactsPanel } = m['FactsPanel.tsx'] as { FactsPanel: never };
 const { DetailLayout } = m['DetailLayout.tsx'] as { DetailLayout: never };
@@ -31,6 +31,18 @@ test('a Box passes id and labelledBy to the section', () => {
 test('DetailLayout renders main, then the labelled facts aside', () => {
   const out = renderToStaticMarkup(h(DetailLayout, { main: h('p', null, 'Main'), panel: h('p', null, 'Side'), panelLabel: 'Project facts' }));
   assert.equal(out, '<div class="detail-layout"><div class="detail-main"><p>Main</p></div><aside class="facts-panel" aria-label="Project facts"><p>Side</p></aside></div>');
+});
+
+test('DetailLayout puts the facts aside first in the page below 900 px, so reading order matches what is drawn (audit M1)', () => {
+  const g = globalThis as { window?: unknown };
+  const before = g.window;
+  g.window = { matchMedia: (q: string) => ({ matches: q === '(max-width: 899px)', addEventListener() {}, removeEventListener() {} }) };
+  try {
+    const out = renderToStaticMarkup(h(DetailLayout, { main: h('p', null, 'Main'), panel: h('p', null, 'Side'), panelLabel: 'Task details' }));
+    assert.equal(out, '<div class="detail-layout"><aside class="facts-panel" aria-label="Task details"><p>Side</p></aside><div class="detail-main"><p>Main</p></div></div>');
+  } finally {
+    g.window = before;
+  }
 });
 
 test('FactsPanel lists only non-empty facts, then the children', () => {

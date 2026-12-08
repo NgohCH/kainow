@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ProjectRole, ProjectStatus } from '../projects.ts';
 import { DetailLayout } from '../ui/DetailLayout.tsx';
-import { PHONE_MEDIA, useMedia } from '../ui/useMedia.ts';
+import { PHONE_MEDIA, STACKED_MEDIA, useMedia } from '../ui/useMedia.ts';
 import type { Person } from './AuthoriseForm.tsx';
 import { TaskFacts, TaskMain } from './TaskDetailParts.tsx';
 import { TaskLabels } from './Work.tsx';
@@ -23,6 +23,8 @@ export function TaskPage({
   // "Propose a follow-up task" (U05) says it was sent here, beside the task's own messages.
   const [proposed, setProposed] = useState<string | null>(null);
   const phone = useMedia(PHONE_MEDIA);
+  // Below 900 px the panel sits above the main column: a form opens under the button pressed, not at the foot of the page.
+  const stacked = useMedia(STACKED_MEDIA);
 
   const messages = (
     <>
@@ -44,11 +46,11 @@ export function TaskPage({
   const t = data.reply.task;
   return (
     <div className="task-page">
-      {/* The title leads at every width; below 900 px the facts panel then comes before the rest of the main column. */}
+      {/* The title leads at every width; below 900 px the facts panel then comes before the rest of the main column, in the page itself. */}
       <div className="task-page-head">
         <h1>{t.title}</h1>
         <TaskLabels t={t} />
-        {mayProposeTask(roles, status) && t.status !== 'cancelled' && <ProposeTaskButton label="Propose a follow-up task" variant="quiet" projectId={projectId} people={people} followUpOf={t.title} onSent={setProposed} />}
+        {mayProposeTask(roles, status) && t.status !== 'cancelled' && <ProposeTaskButton label="Propose a follow-up task" variant="quiet" projectId={projectId} people={people} followUpOf={t.title} followUpTo={t.id} onSent={setProposed} />}
       </div>
       {messages}
       <DetailLayout
@@ -82,7 +84,7 @@ export function TaskPage({
             changed={changed}
             actionsHeading={actionsHeading}
             actionsHeadingId="task-actions-heading"
-            formTarget={formSlot}
+            formTarget={stacked ? null : formSlot}
             actionsFirst={phone}
           />
         )}
