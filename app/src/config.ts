@@ -11,6 +11,8 @@ export interface AuthSettings {
   idleMinutes: number;
   /** Design detail, not an accepted product default: minimum gap between codes for one account. */
   codeResendSeconds: number;
+  /** At most this many emailed codes for one account in any hour (D180). Raised only for local test runs. */
+  emailCodesPerHour: number;
 }
 
 /** How email leaves Kainow: sign-in codes, invitations and everything in the outbox. */
@@ -57,6 +59,7 @@ export const DEFAULT_AUTH_SETTINGS: AuthSettings = {
   sessionHours: 12,
   idleMinutes: 30,
   codeResendSeconds: 60,
+  emailCodesPerHour: 4,
 };
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -160,6 +163,20 @@ export function devOidcIssuerFrom(env: NodeJS.ProcessEnv): string | null {
   return raw.replace(/\/+$/, '');
 }
 
+/**
+ * KAINOW_DEV_CODES_PER_HOUR: a higher hourly cap on emailed codes for the browser walks, which sign the same test
+ * account in many times. Honoured only with the log email provider, which is itself refused in production and unless
+ * APP_URL is this computer, so no real installation can raise the cap.
+ */
+export function devCodesPerHourFrom(env: NodeJS.ProcessEnv, email: EmailConfig): number {
+  const raw = env.KAINOW_DEV_CODES_PER_HOUR?.trim();
+  if (!raw) return DEFAULT_AUTH_SETTINGS.emailCodesPerHour;
+  if (email.provider !== 'log') throw new Error('KAINOW_DEV_CODES_PER_HOUR is refused unless the log email provider is in use (LOG_SIGN_IN_CODES=true on this computer)');
+  const n = Number(raw);
+  if (!/^\d+$/.test(raw) || n < 1 || n > 1000) throw new Error('KAINOW_DEV_CODES_PER_HOUR must be a whole number from 1 to 1000');
+  return n;
+}
+
 /** Where the release check reads the tags list. Both default in code; installations leave them unset. */
 export interface ReleaseSource {
   repo: string;
@@ -223,7 +240,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   return {
     ...database,
     port,
-    auth: { ...DEFAULT_AUTH_SETTINGS },
+    auth: { ...DEFAULT_AUTH_SETTINGS, emailCodesPerHour: devCodesPerHourFrom(env, email) },
     authSecret,
     // Browsers accept Secure cookies on http://localhost; set COOKIE_SECURE=false only if a browser does not.
     cookieSecure: env.COOKIE_SECURE !== 'false',

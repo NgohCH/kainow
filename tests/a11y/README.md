@@ -35,6 +35,7 @@ It needs no Docker and no AI key. It needs a scratch database and the API runnin
 createdb kainow_a11y
 export DATABASE_URL=postgres://.../kainow_a11y AUTH_SECRET=<32+ random characters> LOG_SIGN_IN_CODES=true COOKIE_SECURE=false PORT=3066 APP_URL=http://localhost:3066
 export KAINOW_DEV_OIDC_ISSUER=http://127.0.0.1:3199 KAINOW_PROTECTED_KEY_FILE=/tmp/a11y/protected.key   # a throwaway 32-byte key file
+export KAINOW_DEV_CODES_PER_HOUR=200   # the walk signs the same account in many times; Kainow otherwise allows 4 emailed codes an hour (D180)
 cd app && npm run build && npm run build:web && npm run migrate
 node ../tests/fake-oidc-serve.mjs 3199 > /tmp/a11y/fake.log 2>&1 &   # the fake Microsoft and Google (loopback only, never production)
 npm run setup-invite -- a11y@example.org "Access Check" > /tmp/a11y/setup.log   # the one-time setup link

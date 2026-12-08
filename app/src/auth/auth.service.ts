@@ -3,7 +3,7 @@ import { ConflictException, HttpException, HttpStatus, Inject, Injectable, Logge
 import type { Pool, PoolClient } from 'pg';
 import { writeAudit } from '../audit/audit';
 import { uuidv7 } from '../common/uuid7';
-import { APP_CONFIG, type AppConfig } from '../config';
+import { APP_CONFIG, DEFAULT_AUTH_SETTINGS, type AppConfig } from '../config';
 import { PG_POOL } from '../db/database.module';
 import { RECOVERY_NO_LONGER_USABLE, acceptSetupOnSignIn, setupLapsed } from '../organisation/setup-accept';
 import { outsideForNewAccount } from '../people/outside';
@@ -55,7 +55,7 @@ const addMinutes = (date: Date, minutes: number): Date => new Date(date.getTime(
  * guesses on one account to twenty an hour, without an account lock a stranger could set off. Beyond it, requests are
  * ignored with the usual answer until the oldest of them is an hour old.
  */
-export const EMAIL_CODES_PER_HOUR = 4;
+export const EMAIL_CODES_PER_HOUR = DEFAULT_AUTH_SETTINGS.emailCodesPerHour;
 
 /**
  * Says whether a request that costs something (a code to send, a guess on a real account) may still be served this
@@ -107,7 +107,7 @@ export class AuthService {
       user.id,
       new Date(now.getTime() - 3_600_000),
     ]);
-    if (issued.rows[0].n >= EMAIL_CODES_PER_HOUR) {
+    if (issued.rows[0].n >= this.config.auth.emailCodesPerHour) {
       await this.ignored(now, 'hourly_limit', user.id);
       return;
     }

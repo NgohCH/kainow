@@ -25,8 +25,19 @@ test('defaults the port and keeps the accepted sign-in settings', () => {
     sessionHours: 12,
     idleMinutes: 30,
     codeResendSeconds: 60,
+    emailCodesPerHour: 4,
   });
   assert.deepEqual(config.auth, DEFAULT_AUTH_SETTINGS);
+});
+
+test('KAINOW_DEV_CODES_PER_HOUR raises the hourly code cap only with the log email provider', () => {
+  const logged = { ...base, EMAIL_PROVIDER: 'log', LOG_SIGN_IN_CODES: 'true', APP_URL: 'http://localhost:3000' };
+  assert.equal(loadConfig({ ...logged, KAINOW_DEV_CODES_PER_HOUR: '200' }).auth.emailCodesPerHour, 200);
+  assert.throws(() => loadConfig({ ...logged, KAINOW_DEV_CODES_PER_HOUR: '0' }), /whole number from 1 to 1000/);
+  assert.throws(() => loadConfig({ ...logged, KAINOW_DEV_CODES_PER_HOUR: 'lots' }), /whole number from 1 to 1000/);
+  const smtp = { ...base, EMAIL_PROVIDER: 'smtp', SMTP_URL: 'smtp://mail.example.org', EMAIL_FROM: 'kainow@example.org' };
+  assert.throws(() => loadConfig({ ...smtp, KAINOW_DEV_CODES_PER_HOUR: '200' }), /refused unless the log email provider/);
+  assert.equal(loadConfig(smtp).auth.emailCodesPerHour, 4);
 });
 
 test('rejects a port that is not an integer from 1 to 65535', () => {
