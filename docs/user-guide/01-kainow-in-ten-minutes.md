@@ -72,7 +72,7 @@ Separately, a project has a **stage**, such as Initiation, Planning or Execution
 
 ![Kainow's Home page, with the side menu on the left and the top bar across the top](images/home.png)
 
-1. **Side menu** (left). Under **Work**: **Home**, **My tasks**, **Reviews** (a number shows how many things wait for you) and **Projects**. Then **Your projects**: the current projects you belong to, so you can jump straight in. Then **Organisation** and, for Administrators, **Administration**. You only see the items you can use. On a narrow screen, the side menu folds away behind the **Menu** button.
+1. **Side menu** (left). Under **Work**: **Home**, **My tasks**, **Needs you** and **Reviews** (each with a number when something waits for you) and **Projects**. Press **Ctrl + K** to go to a page, project or task by name, or **?** for the other keys (see [My profile](25-my-profile-and-display.md#appearance)). Then **Your projects**: the current projects you belong to, so you can jump straight in. Then **Organisation** and, for Administrators, **Administration**. You only see the items you can use. On a narrow screen, the side menu folds away behind the **Menu** button.
 2. **Search** (top bar). Finds words in the projects you can see: notes, discussion, records and proposals. Inside a project, it searches that project only.
 3. **Notifications bell.** Shows how many notices you have not read. Your email choices and away dates are on the same page.
 4. **Your name** (top right) opens the person menu: **My profile**, **Arrange my Home page**, **Sign out** and **Sign out everywhere**. Your colour scheme, light or dark, and other display choices are on **My profile**.

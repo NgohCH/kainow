@@ -361,7 +361,7 @@ The tables below show Kainow's defaults. Some depend on settings your Administra
 | Add notes, run the AI on them | Project Manager, Deputy, Owner, Sponsor |
 | Submit notes for review | Members |
 | Correct an AI proposal | Project Manager, Owner, Sponsor |
-| Propose something | Anyone with a role in the project |
+| Propose a task, Propose something | Anyone with a role in the project |
 | Authorise or reject a proposal | Owner, Sponsor |
 | Propose a change to a task (its estimate and milestone mark included), add a subtask, propose cancellation | The assignee, Project Manager, Deputy, Owner, Sponsor |
 | Approve or reject a change | Owner, Sponsor |

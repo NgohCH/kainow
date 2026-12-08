@@ -55,7 +55,7 @@ On a narrow screen the board shows one column at a time; pick it from **Column**
 - **Start** and **Due**, with the project's calendar;
 - **Details and actions**: the source quote, **Open its proposal**, the task's buttons and **History**.
 
-The **Show** box above the list chooses **All tasks**, **Milestones only** or **Missed milestones**.
+The **Show** box above the list chooses **All tasks**, **Mine** (the tasks assigned to you), **Milestones only** or **Missed milestones**.
 
 When there are no tasks: "No tasks yet. Authorise an action on the review screen to create one."
 
@@ -64,6 +64,8 @@ When there are no tasks: "No tasks yet. Authorise an action on the review screen
 Open a task by its title, or choose **Open full page** in the side panel. The page has these boxes:
 
 ![A task's page: status and dates, description, source, evidence, subtasks, actions and history](images/task-page.png)
+
+**On a phone** (a screen narrower than 768 px), the task comes first. The project's header is one line: the project's name, its state and a **Tabs** button. **Tabs** shows the project's tabs, its buttons (such as **Ask about this project**) and its facts; select it again to hide them. The task's **Actions**, with its main action, come straight after its title, then its status and dates.
 
 1. **Status and dates**:
    - what the status means (for example "Blocked: the work cannot continue. The due date has not moved.");
@@ -74,11 +76,13 @@ Open a task by its title, or choose **Open full page** in the side panel. The pa
    - **Authorised by**;
    - links to its parent and to the tasks it follows.
 2. **Description**: written by a person, never by the AI.
-3. **Source**: the quoted passage it came from and **Open its proposal**, or "No quote from a note or discussion."
+3. **Source**: the quoted passage it came from and **Open its proposal**.
 4. **Evidence**: files, notes and approved outputs showing the work.
 5. **Subtasks**.
+
+   A box with nothing in it is not shown: one line says what is empty, such as "No description, source or subtasks yet." 
 6. **Waiting for authorisation**: a change waiting for this task, if any.
-7. **Actions**: the buttons below.
+7. **Actions**: the buttons below. The next step for the task is the main (filled) button and comes first: **Start** for a task not started, **Complete** for one in progress, **Unblock** for a blocked one. **Propose cancellation** is a red button. **Propose a follow-up task**, beside the title, opens **Propose a task** for a new task that follows this one (see [Propose a task](08-proposals-and-authorising.md#propose-a-task)).
 8. **History**: every step, with who and when. Changes show before and after.
 
 ### Task statuses
@@ -111,7 +115,7 @@ These buttons work only while the project is **Active**. The Owner and Sponsors 
 - **Add subtask**.
 - **Propose cancellation**.
 - **Propose follow-up task**: for a cancelled task, which is final.
-- **Report a suspected secret**: see [Reported secrets, held and deleted items](22-held-and-deleted-items.md).
+- **Report a suspected secret**, under **More** on each task, decision, question and risk on the Work tab: see [Reported secrets, held and deleted items](22-held-and-deleted-items.md).
 - **Delete**: the Owner or a Sponsor, or the Project Manager if they have delegated it.
 
 **Propose a change**, **Add subtask** and **Propose cancellation** show only while the project is **Active**, and only to the task's assignee, the Project Manager, a Deputy, the Owner or a Sponsor. **Propose follow-up task** shows to anyone with a role in the project while it is Draft, Planned or Active. Kainow shows a button only when it would let you use it.
@@ -146,7 +150,7 @@ A **milestone** marks a point in the project, such as a hand-over or a go-live. 
 - It may start after other tasks, and other tasks may start after it. The forecast treats it as a task that takes no time.
 - Its assignee completes it like any task, with evidence where the project asks for it.
 - An open milestone past its date shows **Missed**, not a number of days overdue.
-- A task is marked as a milestone with the tick box **This is a milestone**, which says: "A milestone marks a point in the project, such as a hand-over or a go-live. It has a date and no length." It is on **Propose something** (for an action), on **Authorise** (ticked already when the proposal was a milestone), and on **Propose a change**. An imported task is marked by putting **yes** in its **Milestone** column (see [Importing tasks](05-projects.md#importing-tasks)).
+- A task is marked as a milestone with the tick box **This is a milestone**, which says: "A milestone marks a point in the project, such as a hand-over or a go-live. It has a date and no length." It is on **Propose a task** (under **More details**), on **Propose something** (for a task), on **Authorise** (ticked already when the proposal was a milestone), and on **Propose a change**. An imported task is marked by putting **yes** in its **Milestone** column (see [Importing tasks](05-projects.md#importing-tasks)).
 - While the box is ticked, the form shows "Planned start: none. A milestone has no planned start." instead of the planned start, and **Authorise** creates no subtasks. On a milestone, **Add subtask** is not offered. Untick the box (by proposing a change) to make it an ordinary task again.
 - The box cannot be ticked on a subtask, on a task shared from a parent project, on a copy of a repeating task, or on a task with subtasks that are not cancelled. The form then says why under the box.
 
@@ -177,7 +181,7 @@ An estimate is never a judgement. Kainow does not add one person's estimates acr
 
 A **repeating task** is a task that comes back on a rule: every Monday, on the 1st of each month, every 3 working days. A person proposes it once. The Owner or a Sponsor authorises it once, and that authorises the whole series. A daily job then creates each copy as an ordinary authorised task.
 
-**Proposing one.** On the **Proposals** tab, choose **Propose something**, kind **Action**, and turn on the switch **Repeats**. It is off by default. Then choose:
+**Proposing one.** On the **Proposals** tab, choose **Propose something**, kind **Task**, and turn on the switch **Repeats**. It is off by default. Then choose:
 
 - **How often**: **Weekly**, **Monthly** or **Every N working days**.
   - Weekly: tick the days under **Repeats on**, Monday to Friday.

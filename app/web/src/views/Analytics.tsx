@@ -127,6 +127,11 @@ export function Analytics({ hash = '#/admin/analytics' }: { hash?: string }) {
   const f = config.filters;
   const query = filtersToQuery(f);
   const shown = (p: ViewPanel) => !config.panels.hidden.includes(p);
+  // Each panel folds (U22): only the first shown, and one the address names, start open. A folded panel is not read.
+  const [folds, setFolds] = useState<Partial<Record<ViewPanel, boolean>>>({});
+  const firstShown = config.panels.order.find(shown);
+  const isOpen = (p: ViewPanel) => folds[p] ?? (p === firstShown || p === address.panel);
+  const live = (p: ViewPanel) => shown(p) && isOpen(p);
 
   useEffect(() => {
     let stale = false;
@@ -145,12 +150,12 @@ export function Analytics({ hash = '#/admin/analytics' }: { hash?: string }) {
   // A drill-down belongs to the filters it was opened with.
   useEffect(() => setDrill(null), [query]);
 
-  const progress = usePanel<ProgressPanel>('progress', query, shown('progress'));
-  const problems = usePanel<ProblemsPanel>('problems', query, shown('problems'));
-  const system = usePanel<SystemPanel>('system', query, shown('system'));
-  const trends = usePanel<TrendsPanel>('trends', query, shown('trends'));
-  const resources = usePanel<ResourcesPanel>('resources', query, shown('resources'));
-  const operations = usePanel<OperationsPanelData>('operations', query, shown('operations'));
+  const progress = usePanel<ProgressPanel>('progress', query, live('progress'));
+  const problems = usePanel<ProblemsPanel>('problems', query, live('problems'));
+  const system = usePanel<SystemPanel>('system', query, live('system'));
+  const trends = usePanel<TrendsPanel>('trends', query, live('trends'));
+  const resources = usePanel<ResourcesPanel>('resources', query, live('resources'));
+  const operations = usePanel<OperationsPanelData>('operations', query, live('operations'));
 
   const setFilters = (patch: Partial<ViewConfig['filters']>) => setConfig((c) => ({ ...c, filters: { ...c.filters, ...patch } }));
   const setColumns = (panel: ColumnPanel, order: string[], hidden: string[]) => setConfig((c) => ({ ...c, columns: { ...c.columns, [panel]: { order, hidden } } }));
@@ -357,8 +362,12 @@ export function Analytics({ hash = '#/admin/analytics' }: { hash?: string }) {
       {panels.length === 0 && <Empty>Every panel is hidden. Show one under Arrange panels and columns, or choose Reset.</Empty>}
       {panels.map((p) => (
         <Box key={p} className="analytics-panel" labelledBy={`panel-${p}`}>
-          <h2 id={`panel-${p}`} className="box-title">{PANEL_LABELS[p]}</h2>
-          {body(p)}
+          <h2 id={`panel-${p}`} className="box-title">
+            <button type="button" className="disclosure" aria-expanded={isOpen(p)} aria-controls={isOpen(p) ? `panel-body-${p}` : undefined} onClick={() => setFolds((f) => ({ ...f, [p]: !isOpen(p) }))}>
+              {PANEL_LABELS[p]}
+            </button>
+          </h2>
+          {isOpen(p) && <div id={`panel-body-${p}`}>{body(p)}</div>}
         </Box>
       ))}
     </main>

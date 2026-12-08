@@ -8,6 +8,7 @@ import { Box } from './Box.tsx';
 import { type ListValue, type TaskGroup, type Unavailable, taskUrgency } from './homeValues.ts';
 import { projectMeaning } from './meanings.ts';
 import { ProgressBar } from './ProgressBar.tsx';
+import { AttentionLine } from './AttentionLine.tsx';
 import { meaningVar, StatusLabel } from './StatusLabel.tsx';
 
 /**
@@ -62,7 +63,13 @@ function TaskRows({ tasks, today }: { tasks: (MyTask & { group?: TaskGroup })[];
   );
 }
 
-/** My projects, compact: name, state and progress. The detail is on the project's own Figures. */
+const GRANT_WORD: Record<string, string> = { audit: 'Audit access (read-only)', oversight: 'Oversight access (read-only)' };
+
+/**
+ * My projects, compact: name, state, progress and the attention statement (D177). A project read through an Audit or
+ * Oversight grant alone also says so and links straight to its records (D178, U16): the proposals and their decisions,
+ * the work with its decisions, and the change history. The detail is on the project's own Figures.
+ */
 function ProjectRows({ projects }: { projects: PersonalProject[] }) {
   return (
     <ul className="home-list-rows">
@@ -74,6 +81,30 @@ function ProjectRows({ projects }: { projects: PersonalProject[] }) {
             {p.onHold || !p.header ? <StatusLabel meaning="attention" word="Your membership is on hold" /> : <StatusLabel meaning={projectMeaning(p.header.status as ProjectStatus)} />}
           </span>
           {p.header && !p.onHold && <ProgressBar completion={p.header.completion} />}
+          {p.header && !p.onHold && (
+            <AttentionLine
+              as="span"
+              className="home-list-attention"
+              facts={{
+                overdue: p.header.flags.overdue,
+                blocked: p.header.flags.blocked,
+                significantRisks: p.significantRisks,
+                missingRole: p.header.flags.missingRole,
+                noIndependentEscalation: p.header.flags.noIndependentEscalation,
+                deadlineReview: p.header.flags.deadlineReview,
+              }}
+            />
+          )}
+          {p.header && !p.onHold && p.grant && (
+            <span className="home-list-audit">
+              <span className="meta">{GRANT_WORD[p.grant] ?? 'Read-only access'}</span>
+              <span className="link-row">
+                <a href={`#/projects/${p.id}/proposals`}>Proposals and decisions ›</a>
+                <a href={`#/projects/${p.id}/work`}>Work ›</a>
+                <a href={`#/projects/${p.id}/history`}>Change history ›</a>
+              </span>
+            </span>
+          )}
         </li>
       ))}
     </ul>
@@ -84,7 +115,7 @@ function ProjectRows({ projects }: { projects: PersonalProject[] }) {
  * One Home list (11a.5 spec section 4): the first rows of Needs you, My tasks or My projects, and an "All n ›" link to
  * the full list.
  */
-export function HomeList({ itemKey, value, today = todayUtc8() }: { itemKey: HomeItemKey; value: ListValue | Unavailable; today?: string }) {
+export function HomeList({ itemKey, value, today = todayUtc8(), tasksOnPage = false }: { itemKey: HomeItemKey; value: ListValue | Unavailable; today?: string; tasksOnPage?: boolean }) {
   const label = itemOf(itemKey).label;
   const all = ALL[itemKey];
   if (value.kind === 'unavailable') {
@@ -94,14 +125,19 @@ export function HomeList({ itemKey, value, today = todayUtc8() }: { itemKey: Hom
       </Box>
     );
   }
+  // With My tasks on the page, Needs you leaves the person's own tasks to it, so no task is listed twice (U18).
+  const besides = itemKey === 'list.needsYou' && tasksOnPage ? value.besidesTasks : undefined;
+  const taskCount = besides ? value.total - besides.total : 0;
+  const rows = besides ? besides.rows : value.rows;
   const body =
-    value.rows.length === 0 ? <p className="attention-empty">{all?.empty ?? 'Nothing to show.'}</p>
-    : itemKey === 'list.needsYou' ? <NeedsYouRows items={value.rows as NeedsYouItem[]} />
+    rows.length === 0 ? <p className="attention-empty">{besides && taskCount > 0 ? 'Nothing else needs you now.' : (all?.empty ?? 'Nothing to show.')}</p>
+    : itemKey === 'list.needsYou' ? <NeedsYouRows items={rows as NeedsYouItem[]} />
     : itemKey === 'list.myTasks' ? <TaskRows tasks={value.rows as (MyTask & { group?: TaskGroup })[]} today={today} />
     : <ProjectRows projects={value.rows as PersonalProject[]} />;
   return (
     <Box title={label} headingLevel={3}>
       {body}
+      {besides && taskCount > 0 && <p className="meta">Your overdue, blocked and due-soon tasks are in My tasks.</p>}
       {all && (
         <p className="home-list-all">
           {itemKey === 'list.myProjects' && value.history ? (

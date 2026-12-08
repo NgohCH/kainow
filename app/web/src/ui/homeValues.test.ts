@@ -9,12 +9,14 @@ test('toneMeaning maps each tone to the existing meanings, and none to nothing',
   assert.equal(toneMeaning('blocked'), 'blocked');
   assert.equal(toneMeaning('done'), 'ok');
   assert.equal(toneMeaning('review'), 'review');
+  assert.equal(toneMeaning('attention'), 'attention');
   assert.equal(toneMeaning('none'), undefined);
 });
 
 test('a tone carries its word, so colour is never the only sign', () => {
   assert.equal(toneWord('done'), 'Done');
   assert.equal(toneWord('overdue'), 'Overdue');
+  assert.equal(toneWord('attention'), 'Needs attention');
   assert.equal(toneWord('none'), undefined);
 });
 

@@ -40,6 +40,19 @@ Colours that mark a state (for example overdue, blocked or done) do not change w
 
 Kainow does not follow your device's light or dark setting. Choose it here.
 
+**Keyboard keys for moving between pages** is on unless you turn it off here. With it on:
+
+| Keys | What they do |
+| --- | --- |
+| **Ctrl + K**, or **/** | Open the **Go to** box: type part of a name to find a page, a project or a task, use the arrow keys to choose, and **Enter** to open it |
+| **G** then **H** | Go to Home |
+| **G** then **T** | Go to My tasks |
+| **G** then **N** | Go to Needs you |
+| **G** then **R** | Go to Reviews |
+| **?** | List these keys |
+
+The keys only move between pages. None of them approves, completes or changes anything. They do nothing while you are typing in a box. The Go to box offers only pages you can open, and finds projects and tasks with the same search as the top bar, so it never shows something you cannot read.
+
 ## Your Home page and Leadership fields
 
 - **Your Home page**: choose **Arrange my Home page** in the person menu, or **Arrange my page** on Home, to add, remove and move its boxes, charts and lists. See [Home and Needs you](03-home.md).
@@ -47,7 +60,7 @@ Kainow does not follow your device's light or dark setting. Choose it here.
 
 ## Other personal settings
 
-- **Email preferences** and **Away dates** are on the Notifications page (the bell). See [Reminders, notifications and emails](21-reminders-and-emails.md).
+- **Notifications**, on this page: your **Email preferences** for each project and your **Away dates**. The Notifications page (the bell) links here. See [Reminders, notifications and emails](21-reminders-and-emails.md).
 - **My AI use** in the side menu shows how much AI you have used this month, by project. It shows counts and amounts only, never what was asked.
 
 > **Kainow says:** "Your saved preferences have not loaded, so they cannot be changed now. Reload the page to try again."

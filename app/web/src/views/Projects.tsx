@@ -8,6 +8,9 @@ import { bannerText } from '../golive.ts';
 import { useGoLiveSummary } from './goLiveSummary.ts';
 import { NewProjectForm } from './NewProjectForm.tsx';
 import { opensGuide } from '../projectSetup.ts';
+import { matchesSearch, roleSummary } from '../adminProjects.ts';
+import { PersonName } from '../ui/PersonName.tsx';
+import { Empty } from '../ui/Empty.tsx';
 import { OUTCOME_LABEL, STATUS_LABEL, type ProjectStatus, accessLabel, roleLabel, showNewProject } from '../projects.ts';
 import { Box } from '../ui/Box.tsx';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
@@ -305,8 +308,17 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
       {(shown.deferred || shown.closed) && (
         <div ref={historyBox} className="project-history" role="group" aria-label="History" tabIndex={-1}>
           <Box title="History">
-            {shown.deferred && <DataTable caption="Deferred" columns={columns.deferred} rows={shown.deferred} rowKey={(p) => p.id} loading={projects === null && !error} empty="No deferred projects." />}
-            {shown.closed && <DataTable caption="Closed" columns={columns.closed} rows={shown.closed} rowKey={(p) => p.id} loading={projects === null && !error} empty="No closed projects." />}
+            {/* An empty table is one line, not a header with nothing under it (U17). */}
+            {projects !== null && (shown.deferred?.length ?? 0) === 0 && (shown.closed?.length ?? 0) === 0 ? (
+              <Empty>No deferred or closed projects.</Empty>
+            ) : (
+              <>
+                {shown.deferred && (projects === null || shown.deferred.length > 0) && <DataTable caption="Deferred" columns={columns.deferred} rows={shown.deferred} rowKey={(p) => p.id} loading={projects === null && !error} empty="No deferred projects." />}
+                {shown.closed && (projects === null || shown.closed.length > 0) && <DataTable caption="Closed" columns={columns.closed} rows={shown.closed} rowKey={(p) => p.id} loading={projects === null && !error} empty="No closed projects." />}
+                {projects !== null && shown.deferred && shown.deferred.length === 0 && <p className="meta">No deferred projects.</p>}
+                {projects !== null && shown.closed && shown.closed.length === 0 && <p className="meta">No closed projects.</p>}
+              </>
+            )}
           </Box>
         </div>
       )}
@@ -359,14 +371,62 @@ const allColumns: Column<AdminProjectRow>[] = [
   { key: 'project', header: 'Project', sortValue: (p) => p.name.toLowerCase(), cell: (p) => <a href={`#/projects/${p.id}/people`}>{p.name}</a> },
   { key: 'state', header: 'State', sortValue: (p) => p.status, cell: (p) => <StatusLabel meaning={projectMeaning(p.status)} /> },
   { key: 'department', header: 'Department', sortValue: (p) => p.owningDepartment.toLowerCase(), cell: (p) => p.owningDepartment },
-  { key: 'holders', header: 'Role holders', cell: (p) => (p.roleHolders.length === 0 ? 'None yet' : p.roleHolders.map((h) => `${h.displayName} (${roleLabel(h.role)})`).join(', ')) },
+  {
+    key: 'holders',
+    header: 'Role holders',
+    wide: true,
+    sortValue: (p) => p.roleHolders.length,
+    // A count first (U17); the names are one step away, in the row.
+    cell: (p) =>
+      p.roleHolders.length === 0 ? (
+        'None yet'
+      ) : (
+        <details className="row-more">
+          <summary>
+            {roleSummary(p.roleHolders)}<span className="visually-hidden">: show who, in {p.name}</span>
+          </summary>
+          <ul className="plain">
+            {p.roleHolders.map((h, i) => (
+              <li key={i}>
+                <PersonName person={h} /> <span className="meta">({roleLabel(h.role)})</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ),
+  },
 ];
 
+/** Every project and its role holders, for the Administrator (U17): filtered by state, searched by name or department. */
 function AllProjects({ all }: { all: AdminProjectRow[] }) {
+  const [state, setState] = useState<ProjectStatus | ''>('');
+  const [search, setSearch] = useState('');
+  const rows = all.filter((p) => (state === '' || p.status === state) && matchesSearch(p, search));
   return (
     <Box title="All projects">
       <p className="meta">As an administrator you manage Owner, Sponsor and Project Manager appointments. You see a project&apos;s notes only if you hold a role in it.</p>
-      <DataTable caption="Every project and its role holders" columns={allColumns} rows={all} rowKey={(p) => p.id} empty="No projects yet. Add a department and an eligible email domain, then create the first project." />
+      <div className="table-filters" role="search" aria-label="Find a project">
+        <label>
+          Search
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Project or department" />
+        </label>
+        <label>
+          State
+          <select value={state} onChange={(e) => setState(e.target.value as ProjectStatus | '')}>
+            <option value="">Every state</option>
+            {(['draft', 'planned', 'active', 'deferred', 'closed'] as const).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+          </select>
+        </label>
+        <p className="meta" role="status">{rows.length === all.length ? `${all.length} projects` : `${rows.length} of ${all.length} projects`}</p>
+      </div>
+      <DataTable
+        caption="Every project and its role holders"
+        captionHidden
+        columns={allColumns}
+        rows={rows}
+        rowKey={(p) => p.id}
+        empty={all.length === 0 ? 'No projects yet. Add a department and an eligible email domain, then create the first project.' : 'No project matches this search.'}
+      />
     </Box>
   );
 }

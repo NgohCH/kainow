@@ -7,7 +7,8 @@ import { percent } from '../dashboards/measures';
 import type { ProjectStatus } from '../projects/matrix';
 import type { TaskStatus } from '../records/tasks';
 
-export type Tone = 'overdue' | 'dueSoon' | 'blocked' | 'done' | 'review' | 'none';
+/** `attention`: significant risks, which are not late (they were shown as Overdue, U02). */
+export type Tone = 'overdue' | 'dueSoon' | 'blocked' | 'done' | 'review' | 'attention' | 'none';
 export type TileValue = { kind: 'tile'; value: number; unit?: 'percent'; note: string; link: string; tone: Tone };
 export type ChartCell = { value: number | null; text?: string; link: string | null };
 export type ChartValue = {
@@ -25,8 +26,25 @@ export type ChartValue = {
  * Rows are `NeedsYouItem`, `MyTask` with its `TaskGroup` (`list.myTasks`) or `PersonalProject` (header only): the first 5.
  */
 /** `history`: on My projects, how many of the person's projects are Deferred or Closed (D138), when there are any. */
-export type ListValue = { kind: 'list'; total: number; rows: unknown[]; history?: number };
+export type ListValue = {
+  kind: 'list';
+  total: number;
+  rows: unknown[];
+  history?: number;
+  /**
+   * Needs you only (U18): the same list without the person's own overdue, blocked and due-soon tasks, which Home shows
+   * instead when My tasks is on the page too, so a task is not listed twice. Additive.
+   */
+  besidesTasks?: { total: number; rows: unknown[] };
+};
 /** Which of the personal dashboard's My tasks lists a compact My tasks row came from, so it can say "Due soon" (D139). */
+/**
+ * Needs you kinds in the web's "review" group (web/src/ui/attention.ts KIND_GROUP): what the Reviews page lists and the
+ * side menu's Reviews badge counts, so the "Waiting for my review" tile gives the same number (U01). The same list is
+ * asserted in src/home/home-figures.test.ts (server) and web/src/ui/attention.test.ts (web), so the two cannot drift.
+ */
+export const REVIEW_KINDS: ReadonlySet<string> = new Set(['approval', 'minutes', 'question', 'deadline_review', 'proposal', 'role_request']);
+
 export type TaskGroup = 'overdue' | 'dueSoon' | 'later' | 'awaitingReview';
 export type HomeValue = TileValue | ChartValue | ListValue | { kind: 'unavailable'; reason: string };
 export type HomeReply = { computedAt: string; groups: HomeGroups; items: Partial<Record<HomeItemKey, HomeValue>> };
@@ -105,12 +123,12 @@ export function myDueSoonTile(dueSoon: { dueOn: string }[], today: string): Tile
 /** D88 summed over projects: done of the tasks due so far. */
 export function onTimeTile(done: number, due: number): TileValue {
   if (due === 0) return { kind: 'tile', value: 0, unit: 'percent', note: 'Nothing due yet', link: '#/projects?sort=onTime', tone: 'none' };
-  return { kind: 'tile', value: percent(done, due), unit: 'percent', note: `${done} of ${due} tasks due so far are done`, link: '#/projects?sort=onTime', tone: 'done' };
+  return { kind: 'tile', value: percent(done, due), unit: 'percent', note: `${done} of ${due} tasks due so far are done`, link: '#/projects?sort=onTime', tone: 'none' };
 }
 
 /** A management tile: counted over the projects the person leads, and saying so. */
 export function leadTile(which: 'risks' | 'questions', value: number, led: number): TileValue {
-  return countTile(value, `in the ${plural(led, 'project', 'projects')} you lead`, `#/projects?has=${which}`, which === 'risks' ? 'overdue' : 'review');
+  return countTile(value, `in the ${plural(led, 'project', 'projects')} you lead`, `#/projects?has=${which}`, which === 'risks' ? 'attention' : 'review');
 }
 
 /** Whole-project tiles over the projects with figures. */

@@ -135,3 +135,12 @@ describe('normalisePrefs', () => {
     assert.deepEqual(normalisePrefs(once), once);
   });
 });
+
+describe('navigation keys (D179)', () => {
+  test('on by default; a saved false is kept; anything else is the default', () => {
+    assert.equal(normalisePrefs({}).keys.navigation, true);
+    assert.equal(normalisePrefs({ keys: { navigation: false } }).keys.navigation, false);
+    assert.equal(normalisePrefs({ keys: { navigation: 'no' } }).keys.navigation, true);
+    assert.equal(normalisePrefs({ keys: 'off' }).keys.navigation, true);
+  });
+});

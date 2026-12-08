@@ -16,7 +16,7 @@ The **Projects** page lists every project you take part in, by state. It is wher
   - **State**, **Owning department**, **Stage**.
   - **Progress**, for example "62% (31 of 50 tasks)".
   - **Needs attention**: overdue and blocked counts, "Missing a required role", "Deadline review required", "A member is On Hold: investigation needed", or "Nothing".
-- **History**: two tables.
+- **History**: two tables, or the line "No deferred or closed projects." when there are none.
   - **Deferred**, with the day each project was deferred and the reason.
   - **Closed**, with the day each closed and its outcome (**Delivered**, **Partially Delivered** or **Abandoned**).
 - **Include archived (…)**, with a count, shown when you have archived projects. A Closed project is archived automatically after 12 months by default, and can be archived earlier by its Project Manager, Owner or a Sponsor. Tick it to see archived projects too.
@@ -25,7 +25,7 @@ When you come from a number on Home, the page shows one table of the projects be
 
 A parent project's row has **Show its sub-projects**, which opens the list of its sub-projects under it.
 
-Enterprise Administrators also see a **Project Manager** column and a box **All projects**, which lists every project with its role holders. An Administrator manages the Owner, Sponsor and Project Manager appointments from there, but sees a project's content only if they hold a role in it.
+Enterprise Administrators also see a **Project Manager** column and a box **All projects**, a table of every project with its state, department and role holders. **Search** finds a project by name or department, and **State** shows one state; the line beside them says how many are shown, such as "13 of 40 projects". Role holders are a count, such as "PM, Owner, Sponsor, 4 members": select it to see who. An Administrator manages the Owner, Sponsor and Project Manager appointments from there, but sees a project's content only if they hold a role in it.
 
 When you are in no project: "You are not in any project yet. Create one, or accept an invitation from its Project Manager, Owner or a Sponsor."
 

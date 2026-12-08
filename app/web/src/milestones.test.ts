@@ -60,3 +60,14 @@ test('the milestone tick box: the spec words, and why it cannot be ticked', () =
   assert.match(milestoneBoxBlocked({ depth: 0, hasOpenSubtasks: true }) ?? '', /subtasks/);
   assert.equal(milestoneBoxBlocked({ depth: 0, isMilestone: true, hasOpenSubtasks: true }), null, 'a milestone can always be unmarked');
 });
+
+test('Mine keeps the tasks assigned to me (U13)', () => {
+  const t = [
+    { id: 'a', status: 'in_progress', dueOn: '2026-12-01', assignee: { id: 'me' } },
+    { id: 'b', status: 'in_progress', dueOn: '2026-12-01', assignee: { id: 'other' } },
+    { id: 'c', status: 'in_progress', dueOn: '2026-12-01', assignee: { id: null } },
+  ];
+  assert.deepEqual(filterTasks(t, 'mine', '2026-11-09', 'me').map((x) => x.id), ['a']);
+  assert.deepEqual(filterTasks(t, 'mine', '2026-11-09'), []);
+  assert.equal(readTaskFilter('mine'), 'mine');
+});

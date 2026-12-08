@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { Button } from './Button.tsx';
 import type { NeedsYouItem } from '../dashboard.ts';
 import { groupAttention } from './attention.ts';
 import { AttentionBoxView } from './BoardBoxes.tsx';
@@ -52,19 +53,34 @@ export function AttentionQueue({ items, empty, inProject, view = 'board' }: { it
   }
   return (
     <div className="attention-queue">
-      {groupAttention(items).map((g) => (
-        <section key={g.group} className={`attention-group edge-left m-${meaningVar(g.meaning)}`}>
-          <h3 className="attention-heading">
-            <StatusLabel meaning={g.meaning} word={g.heading} />
-            <span className="attention-count">{g.items.length}</span>
-          </h3>
-          <ul>
-            {g.items.map((i, n) => (
-              <li key={`${i.kind}-${i.projectId}-${n}`}><What i={i} /></li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      {groupAttention(items).map((g) => <ProjectAttentionGroup key={g.group} group={g} />)}
     </div>
+  );
+}
+
+/** How many items of one urgency a project's Overview lists before "Show all" (U07: a Sponsor saw 40 proposals first). */
+export const PROJECT_GROUP_SHOWN = 5;
+
+function ProjectAttentionGroup({ group: g }: { group: ReturnType<typeof groupAttention>[number] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? g.items : g.items.slice(0, PROJECT_GROUP_SHOWN);
+  const more = g.items.length - shown.length;
+  return (
+    <section className={`attention-group edge-left m-${meaningVar(g.meaning)}`}>
+      <h3 className="attention-heading">
+        <StatusLabel meaning={g.meaning} word={g.heading} />
+        <span className="attention-count">{g.items.length}</span>
+      </h3>
+      <ul>
+        {shown.map((i, n) => (
+          <li key={`${i.kind}-${i.projectId}-${n}`}><What i={i} /></li>
+        ))}
+      </ul>
+      {more > 0 && (
+        <Button variant="link" onClick={() => setAll(true)}>
+          Show all {g.items.length}<span className="visually-hidden"> {g.heading}</span> ({more} more)
+        </Button>
+      )}
+    </section>
   );
 }

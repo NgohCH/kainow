@@ -1,22 +1,13 @@
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { formatWhen } from '../format.ts';
-import { dayLabel } from '../dashboard.ts';
-import {
-  EMAIL_CHOICES,
-  NO_ACCESS_TEXT,
-  type EmailChoice,
-  type EmailPreferences,
-  type NotificationItem,
-  type NotificationPage,
-} from '../notifications.ts';
+import { NO_ACCESS_TEXT, type NotificationItem, type NotificationPage } from '../notifications.ts';
+import { GROUP_SHOWN, type KindGroup, type ProjectGroup, groupNotifications, unreadIds } from '../notificationGroups.ts';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { notificationsPath, type NotificationFilter } from '../mentions.ts';
 import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
-import { Empty } from '../ui/Empty.tsx';
-import { DateField } from '../ui/DateField.tsx';
 
 const message = (e: unknown): string => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
@@ -65,7 +56,7 @@ function Entry({ n, onRead }: { n: NotificationItem; onRead: (id: string) => voi
       {(unread || failed) && (
         <div className="notif-actions">
           {unread && (
-            <Button type="button" onClick={markRead} aria-label={`Mark read: ${text}`}>
+            <Button type="button" variant="quiet" size="small" onClick={markRead} aria-label={`Mark read: ${text}`}>
               Mark read
             </Button>
           )}
@@ -76,133 +67,70 @@ function Entry({ n, onRead }: { n: NotificationItem; onRead: (id: string) => voi
   );
 }
 
-function EmailPreferencesSection() {
-  const [prefs, setPrefs] = useState<EmailPreferences | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<Record<string, string>>({});
-  const [start, setStart] = useState('');
-  const [end, setEnd] = useState('');
-  const [note, setNote] = useState('');
-  const [awayError, setAwayError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [awayNote, setAwayNote] = useState('');
-  const awayHeading = useRef<HTMLHeadingElement>(null);
-
-  const load = useCallback(() => {
-    setError(null);
-    api.get<EmailPreferences>('/email-preferences').then(setPrefs, (e: unknown) => setError(message(e)));
-  }, []);
-  useEffect(load, [load]);
-
-  async function choose(projectId: string, choice: EmailChoice) {
-    if (!prefs) return;
-    const before = prefs.projects.find((p) => p.projectId === projectId)?.choice;
-    setPrefs({ ...prefs, projects: prefs.projects.map((p) => (p.projectId === projectId ? { ...p, choice } : p)) });
-    setStatus((s) => ({ ...s, [projectId]: 'Saving' }));
-    try {
-      await api.put(`/email-preferences/${projectId}`, { choice });
-      setStatus((s) => ({ ...s, [projectId]: 'Saved' }));
-    } catch (e) {
-      setPrefs((cur) => (cur && before ? { ...cur, projects: cur.projects.map((p) => (p.projectId === projectId ? { ...p, choice: before } : p)) } : cur));
-      setStatus((s) => ({ ...s, [projectId]: `Not saved. ${message(e)}` }));
-    }
-  }
-
-  async function addAway(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setAwayError(null);
-    setAwayNote('');
-    try {
-      await api.post('/away-periods', { startsOn: start, endsOn: end, ...(note.trim() ? { note: note.trim() } : {}) });
-      setStart('');
-      setEnd('');
-      setNote('');
-      setAwayNote('Away dates added.');
-      load();
-    } catch (err) {
-      setAwayError(message(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function removeAway(id: string) {
-    setAwayError(null);
-    setAwayNote('');
-    try {
-      await api.delete(`/away-periods/${id}`);
-      setAwayNote('Away dates removed.');
-      // The Remove button goes with its row, so focus moves to the heading above the list.
-      awayHeading.current?.focus();
-      load();
-    } catch (err) {
-      setAwayError(message(err));
-    }
-  }
-
+/** One kind of notice in a project: the first five, then "Show all". */
+function KindList({ k, onRead }: { k: KindGroup; onRead: (id: string) => void }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? k.items : k.items.slice(0, GROUP_SHOWN);
+  const more = k.items.length - GROUP_SHOWN;
   return (
-    <>
-    <Box labelledBy="email-prefs-heading" className="email-prefs">
-      <h2 id="email-prefs-heading" className="box-title">Email preferences</h2>
-      <p className="meta">Urgent notices are escalations, alerts about unavailable assignees and due dates set in the past.</p>
-      {error && (
-        <Notice tone="error">
-          {error} <Button type="button" onClick={load}>Retry</Button>
-        </Notice>
+    <section className="notif-kind">
+      <h3>
+        {k.label} <span className="meta">({k.items.length}{k.unread > 0 ? `, ${k.unread} unread` : ''})</span>
+      </h3>
+      <ul className="notif-list">
+        {shown.map((n) => (
+          <Entry key={n.id} n={n} onRead={onRead} />
+        ))}
+      </ul>
+      {!all && more > 0 && (
+        <Button type="button" variant="link" onClick={() => setAll(true)}>
+          Show all {k.items.length}<span className="visually-hidden"> {k.label}</span> ({more} more)
+        </Button>
       )}
-      {!prefs && !error && <p className="loading" role="status">Loading</p>}
-      {prefs && (
-        <>
-          {prefs.projects.length === 0 && <p className="meta">You do not hold a role in any project, so there is nothing to set.</p>}
-          {prefs.projects.map((p) => (
-            <fieldset key={p.projectId} className="pref-project">
-              <legend>{p.name}</legend>
-              {EMAIL_CHOICES.map((c) => (
-                <label key={c.value}>
-                  <input type="radio" name={`pref-${p.projectId}`} value={c.value} checked={p.choice === c.value} onChange={() => void choose(p.projectId, c.value)} />
-                  {c.label}
-                </label>
-              ))}
-              <p className="pref-status meta" role="status" aria-live="polite">{status[p.projectId] ?? ''}</p>
-            </fieldset>
-          ))}
-        </>
-      )}
+    </section>
+  );
+}
+
+/** How many reads run at once when a whole group is marked read (the server marks one notice per request). */
+const AT_ONCE = 6;
+
+/** One project's notices (U12), by kind, with "Mark this group read". */
+function ProjectNotices({ g, onRead, onReadMany }: { g: ProjectGroup; onRead: (id: string) => void; onReadMany: (ids: string[]) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const id = `notif-group-${g.key}`;
+  async function markGroup() {
+    const ids = unreadIds(g);
+    setBusy(true);
+    setFailed(false);
+    const done: string[] = [];
+    for (let i = 0; i < ids.length; i += AT_ONCE) {
+      const batch = ids.slice(i, i + AT_ONCE);
+      const results = await Promise.allSettled(batch.map((x) => api.post(`/notifications/${x}/read`)));
+      results.forEach((r, j) => (r.status === 'fulfilled' ? done.push(batch[j]) : setFailed(true)));
+    }
+    onReadMany(done);
+    setBusy(false);
+  }
+  return (
+    <Box labelledBy={id} className="notif-group">
+      <div className="box-head">
+        <h2 id={id} className="box-title">{g.name}</h2>
+        {g.unread > 0 && (
+          <Button type="button" size="small" disabled={busy} onClick={() => void markGroup()}>
+            Mark this group read<span className="visually-hidden">: {g.name}</span>
+          </Button>
+        )}
+      </div>
+      <p className="meta">
+        {g.total} {g.total === 1 ? 'notice' : 'notices'}
+        {g.unread > 0 ? `, ${g.unread} unread` : ''}
+      </p>
+      {failed && <p role="alert" className="field-error">Some notices could not be marked read. Try again.</p>}
+      {g.kinds.map((k) => (
+        <KindList key={k.kind} k={k} onRead={onRead} />
+      ))}
     </Box>
-    {prefs && (
-      <Box labelledBy="away-heading">
-          <h2 id="away-heading" className="box-title" ref={awayHeading} tabIndex={-1}>Away dates</h2>
-          <p className="meta" role="status" aria-live="polite">{awayNote}</p>
-          <p className="meta">No notice emails or digests are sent to you on these dates (UTC+8, both days included). They are sent after you return.</p>
-          {prefs.away.length === 0 ? (
-            <Empty>No away dates set.</Empty>
-          ) : (
-            <ul className="plain">
-              {prefs.away.map((a) => (
-                <li key={a.id}>
-                  {dayLabel(a.startsOn)} to {dayLabel(a.endsOn)}
-                  {a.note ? `: ${a.note}` : ''}{' '}
-                  <Button type="button" variant="danger" size="small" onClick={() => void removeAway(a.id)} aria-label={`Remove away dates ${dayLabel(a.startsOn)} to ${dayLabel(a.endsOn)}`}>
-                    Remove
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <form onSubmit={addAway} className="stack away-form" aria-label="Add away dates">
-            <DateField label="Start date" required value={start} onChange={(e) => setStart(e.target.value)} />
-            <DateField label="End date" required value={end} onChange={(e) => setEnd(e.target.value)} aria-describedby={awayError ? 'away-error' : undefined} />
-            <label>
-              Note (optional)
-              <input type="text" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
-            </label>
-            {awayError && <p id="away-error" role="alert" className="field-error">{awayError}</p>}
-            <Button type="submit" variant="main" disabled={busy}>Add away dates</Button>
-          </form>
-      </Box>
-    )}
-    </>
   );
 }
 
@@ -275,10 +203,14 @@ export function Notifications() {
   }
 
   const changed = () => window.dispatchEvent(new Event('notifications-changed'));
-  const markOne = (id: string) => {
+  const markMany = (ids: string[]) => {
+    if (ids.length === 0) return;
     changed();
-    setItems((cur) => cur && cur.map((n) => (n.id === id && !n.readAt ? { ...n, readAt: new Date().toISOString() } : n)));
+    const read = new Set(ids);
+    const now = new Date().toISOString();
+    setItems((cur) => cur && cur.map((n) => (read.has(n.id) && !n.readAt ? { ...n, readAt: now } : n)));
   };
+  const markOne = (id: string) => markMany([id]);
   const anyUnread = unreadCount > 0 || (!!items && items.some((n) => n.readAt === null));
 
   return (
@@ -287,7 +219,10 @@ export function Notifications() {
         <div className="page-header-row">
           <div>
             <h1 ref={heading} tabIndex={-1}>Notifications</h1>
-            <p className="page-intro">{unreadCount > 0 ? `${unreadCount} unread. ` : ''}Newest first. Your email choices and away dates are below the list.</p>
+            <p className="page-intro">
+              {unreadCount > 0 ? `${unreadCount} unread. ` : ''}By project, newest first. Your email choices and away dates are on{' '}
+              <a href="#/me?section=notifications">My profile › Notifications</a>.
+            </p>
           </div>
           <div className="page-action notif-toolbar">
             <Button type="button" onClick={() => void markAll()} disabled={marking || !anyUnread}>Mark all read</Button>
@@ -307,11 +242,11 @@ export function Notifications() {
       {!items && !error && <p className="loading" role="status">Loading</p>}
       {items && items.length === 0 && <p className="meta">{filter === 'mentions' ? 'No mentions yet.' : 'No notifications yet.'}</p>}
       {items && items.length > 0 && (
-        <ul className="notif-list" aria-label={filter === 'mentions' ? 'Mentions, newest first' : 'Notifications, newest first'}>
-          {items.map((n) => (
-            <Entry key={n.id} n={n} onRead={markOne} />
+        <div className="notif-groups">
+          {groupNotifications(items).map((g) => (
+            <ProjectNotices key={g.key} g={g} onRead={markOne} onReadMany={markMany} />
           ))}
-        </ul>
+        </div>
       )}
       {moreError && (
         <Notice tone="error">
@@ -319,7 +254,6 @@ export function Notifications() {
         </Notice>
       )}
       {next && <Button type="button" disabled={loadingMore} onClick={() => void showMore()}>Show more</Button>}
-      <EmailPreferencesSection />
     </main>
   );
 }

@@ -10,6 +10,7 @@ import { PageHeader } from '../ui/PageHeader.tsx';
 import { SettingsPage } from '../ui/SettingsPage.tsx';
 import { AppearanceChoice, useSaveStatus } from './Customise.tsx';
 import { DepartmentForm } from './DepartmentForm.tsx';
+import { EmailPreferencesSection } from './EmailAndAway.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 
@@ -33,6 +34,13 @@ export function MyProfile({ prefs, ready, failed, onPrefs, orgColour, outside = 
   const [error, setError] = useState<string | null>(null);
   const { save, status, error: saveFailed } = useSaveStatus(onPrefs);
 
+  // The Notifications page links to `#/me?section=notifications`: open the page at that section.
+  useEffect(() => {
+    if (!window.location.hash.includes('section=notifications')) return;
+    const h = document.getElementById('my-notifications');
+    h?.scrollIntoView();
+    h?.focus({ preventScroll: true });
+  }, []);
   useEffect(() => {
     api.get<Profile>('/me/profile').then(setProfile, (e) => setError(e instanceof ApiError ? e.message : 'Could not load your profile.'));
   }, []);
@@ -53,7 +61,7 @@ export function MyProfile({ prefs, ready, failed, onPrefs, orgColour, outside = 
 
   return (
     <main className="page my-profile">
-      <PageHeader title="My profile" intro="Who you are in Kainow, the projects you take part in, and how Kainow looks for you." />
+      <PageHeader title="My profile" intro="Who you are in Kainow, the projects you take part in, your email choices and away dates, and how Kainow looks for you." />
       {error && <Notice tone="error">{error}</Notice>}
       {!profile && !error && <p role="status" className="loading">Loading…</p>}
       {profile && (
@@ -91,6 +99,11 @@ export function MyProfile({ prefs, ready, failed, onPrefs, orgColour, outside = 
           ]}
         />
       )}
+      {/* Email choices and away dates (U12): moved here from the Notifications page, which links to this section. */}
+      <section aria-labelledby="my-notifications" className="settings-area" id="notifications">
+        <h2 id="my-notifications" tabIndex={-1}>Notifications</h2>
+        <EmailPreferencesSection />
+      </section>
       <section aria-labelledby="my-appearance" className="settings-area">
         <h2 id="my-appearance">Appearance</h2>
         <Box>
@@ -99,6 +112,11 @@ export function MyProfile({ prefs, ready, failed, onPrefs, orgColour, outside = 
           <fieldset className="plain-fieldset" disabled={!ready}>
             <div className="stack">
               <AppearanceChoice prefs={prefs} orgColour={orgColour} save={save} name="my-profile" />
+              {/* D179: on by default. The keys only move between pages; none acts on a record. */}
+              <label className="check">
+                <input type="checkbox" checked={prefs.keys?.navigation !== false} onChange={(e) => save({ ...prefs, keys: { navigation: e.target.checked } })} />
+                Keyboard keys for moving between pages: G then H for Home, Ctrl+K or / to go to a page, project or task, ? to list them all
+              </label>
               <div className="actions">
                 {/* Puts back the Home page's starting arrangement too (11a.5 spec section 8). */}
                 <Button type="button" onClick={() => save(resetPrefs(prefs, ['appearance', 'home']))}>{resetLabel(['appearance', 'home'])}</Button>

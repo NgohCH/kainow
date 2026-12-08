@@ -7,7 +7,7 @@ import { mayDeleteRecord } from '../history.ts';
 import type { ProjectRole, ProjectStatus } from '../projects.ts';
 import { TASK_STATUS_LABEL, TASK_STATUS_MEANING, historyLine } from '../records.ts';
 import { type TaskFactsExtra, taskFacts } from '../taskFacts.ts';
-import { NO_DESCRIPTION, blockedLine, historyChanges, mayChangeEvidence, taskHref } from '../taskPage.ts';
+import { NO_DESCRIPTION, blockedLine, emptySectionsLine, historyChanges, mayChangeEvidence, taskHref } from '../taskPage.ts';
 import { startLinkWords } from '../ui/startsAfterPicker.ts';
 import { Box } from '../ui/Box.tsx';
 import { Empty } from '../ui/Empty.tsx';
@@ -69,6 +69,8 @@ export function TaskMain({
   const waiting = requests.filter((r) => r.target.kind === 'task' && r.target.id === t.id).sort((a, b) => rank(a) - rank(b));
   const names = Object.fromEntries([...people.map((p) => [p.userId, p.displayName]), ...(t.assignee.id ? [[t.assignee.id, t.assignee.displayName]] : [])]);
   const H = `h${level}` as 'h2';
+  const empty = { description: !t.description, source: !t.source && !reply.proposal, subtasks: reply.subtasks.length === 0 };
+  const emptyLine = emptySectionsLine(empty);
   return (
     <>
       {waiting.length > 0 && (
@@ -77,20 +79,24 @@ export function TaskMain({
           {waiting.map((r) => <ChangeRequestPanel key={`${r.id}:${r.version}`} request={r} work={work} onChanged={changed} projectId={projectId} level={level === 4 ? 5 : 3} />)}
         </Notice>
       )}
-      <Box title="Description" headingLevel={level}>
-        {t.description ? <p className="task-description">{t.description}</p> : <Empty>{NO_DESCRIPTION}</Empty>}
-      </Box>
-      <Box title="Source" headingLevel={level}>
-        {t.source ? <Evidence source={t.source} projectId={projectId} /> : <Empty>No quote from a note or discussion.</Empty>}
-        <ProposalLink proposal={reply.proposal} projectId={projectId} title={t.title} />
-      </Box>
+      {/* Empty sections fold into one line, so the task's content and actions come first (U14). */}
+      {emptyLine && <Empty>{emptyLine}</Empty>}
+      {!empty.description && (
+        <Box title="Description" headingLevel={level}>
+          <p className="task-description">{t.description}</p>
+        </Box>
+      )}
+      {!empty.source && (
+        <Box title="Source" headingLevel={level}>
+          {t.source ? <Evidence source={t.source} projectId={projectId} /> : <Empty>No quote from a note or discussion.</Empty>}
+          <ProposalLink proposal={reply.proposal} projectId={projectId} title={t.title} />
+        </Box>
+      )}
       <Box title="Evidence" headingLevel={level}>
         <TaskEvidence projectId={projectId} taskId={t.id} lines={reply.evidence ?? []} mayAdd={mayChangeEvidence(roles, status, meId, t)} onChanged={changed} />
       </Box>
-      <Box title="Subtasks" headingLevel={level}>
-        {reply.subtasks.length === 0 ? (
-          <Empty>No subtasks.</Empty>
-        ) : (
+      {!empty.subtasks && (
+        <Box title="Subtasks" headingLevel={level}>
           <ul className="plain task-subtasks">
             {reply.subtasks.map((s) => (
               <li key={s.id}>
@@ -99,8 +105,8 @@ export function TaskMain({
               </li>
             ))}
           </ul>
-        )}
-      </Box>
+        </Box>
+      )}
       {onFormSlot && <div className="task-form-slot" ref={onFormSlot} />}
       <details className="task-history-fold">
         <summary>History</summary>
@@ -138,11 +144,13 @@ export function TaskMain({
  * `formTarget` is the element an opened form is drawn in (the main column's slot); without one the form opens under the buttons.
  */
 export function TaskFacts({
-  detail, projectId, people, canClear, roles, status, delegated, meId, act, propose, changed, actionsHeading, actionsHeadingId, formTarget = null, level = 2,
+  detail, projectId, people, canClear, roles, status, delegated, meId, act, propose, changed, actionsHeading, actionsHeadingId, formTarget = null, level = 2, actionsFirst = false,
 }: Shared & {
   act: Act; propose: Propose; changed: (message: string) => void;
   actionsHeading: RefObject<HTMLHeadingElement | null>; actionsHeadingId: string;
   formTarget?: HTMLElement | null; level?: 2 | 4;
+  /** On a phone's task page the actions come before the facts, so the main action is on the first screen (5.1, U09). */
+  actionsFirst?: boolean;
 }) {
   const { reply, records, schedule } = detail;
   const t = reply.task;
@@ -204,8 +212,8 @@ export function TaskFacts({
   ];
   const H = `h${level}` as 'h2';
 
-  return (
-    <FactsPanel facts={[...facts, ...after]}>
+  const actions = (
+    <>
       {reply.blocked && <p>{blockedLine(reply.blocked)}</p>}
       <section className="facts-panel-part" aria-labelledby={actionsHeadingId}>
         <H id={actionsHeadingId} className="box-title" tabIndex={-1} ref={actionsHeading}>Actions</H>
@@ -225,6 +233,9 @@ export function TaskFacts({
           panel={{ formTarget }}
         />
       </section>
-    </FactsPanel>
+    </>
   );
+  return actionsFirst
+    ? <FactsPanel facts={[...facts, ...after]} lead={actions} />
+    : <FactsPanel facts={[...facts, ...after]}>{actions}</FactsPanel>;
 }

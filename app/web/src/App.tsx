@@ -687,7 +687,7 @@ export function App() {
   else if (securityPage) page = <SecurityReviewPage />;
   else if (hash === '#/notifications') page = <Notifications />;
   else if (hash === '#/my-ai-usage' && user.outside !== true) page = <MyAiUsage />;
-  else if (hash === PROFILE_HREF) page = <MyProfile prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} orgColour={branding?.colour ?? null} outside={user.outside === true} />;
+  else if (hash === PROFILE_HREF || hash.startsWith(`${PROFILE_HREF}?`)) page = <MyProfile prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} orgColour={branding?.colour ?? null} outside={user.outside === true} />;
   else if (hash === TEST_RELEASE_HREF) page = <TestRelease />;
   else if (searching) page = <Search hash={hash} />;
   else if (summary) page = <SummaryPage key={summary[1]} summaryId={summary[1]} />;
@@ -730,6 +730,7 @@ export function App() {
       access={{ isAdmin, setupGuide: goLiveOpen, hasGrant, hasContracts: contractsMe?.show === true, maintainer, reviewer, outside: user.outside === true }}
       onSignOut={signOut}
       onSignOutEverywhere={signOutEverywhere}
+      navKeys={prefs.keys?.navigation !== false}
     >
       {secondCheck && <SecondCheckNotice onDismiss={dismissNotice} />}
       {isAdmin && showBackLink(hash) && (

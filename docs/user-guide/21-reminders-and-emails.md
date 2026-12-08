@@ -10,11 +10,14 @@ Kainow tells people what needs them: reminders before a task is due, escalations
 
 The **bell** in the top bar shows how many notices you have not read. Choose it to open **Notifications**:
 
-- Newest first. Each notice shows its project, time and text, and links to what it is about. Opening the link marks it read.
-- **Mark read** marks one notice read; **Mark all read** marks them all.
+- **By project**: one box per project, the project with the newest notice first, then **Other notices** for anything not about a project you can open. Inside each box the notices are grouped by kind, such as **Overdue tasks**, **Due dates set in the past** or **Reminders**, newest first. Each kind shows 5 notices, then **Show all**.
+- Each notice shows its time and text, and links to what it is about. Opening the link marks it read.
+- **Mark read** marks one notice read; **Mark this group read** marks every unread notice in that project's box; **Mark all read** marks them all.
 - Notices marked **Urgent** are escalations, unavailable assignees, and due dates set in the past.
 - A notice about a project you can no longer open reads "You no longer have access to this project".
 - **Mentions** shows only the notices that someone mentioned you in a discussion or meeting message; **All** shows everything again.
+
+Your **email preferences** and **away dates** are on **My profile**, under **Notifications**. The Notifications page links there.
 
 **Email preferences**: for each project where you hold a role, choose one of:
 

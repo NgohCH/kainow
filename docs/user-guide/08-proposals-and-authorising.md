@@ -84,11 +84,32 @@ Once a proposal is authorised, it can no longer be corrected here. The record is
 
 Anyone with a role in the project can propose something while the project is Draft, Planned or Active.
 
+### Propose a task
+
+The quickest way to suggest new work. **Propose a task** is on:
+
+- the **Work** tab, beside the **Tasks** heading;
+- **My tasks**, at the top (choose the **Project** first);
+- a task's page, as **Propose a follow-up task** (its description starts "Follow-up to …"; not on a cancelled task, which has its own follow-up proposal).
+
+A panel opens on the right, with the page still visible beside it:
+
+1. Write the **Task**.
+2. Optionally choose **Who** from the project's people (or leave **Not decided yet**) and **By when** in the date box.
+3. **More details** holds the description, **This is a milestone**, **Planned start**, **Starts after** and **Estimate**. To propose a repeating task, use **Propose something** on the Proposals tab.
+4. Choose **Send proposal**. "Proposed. The Owner or a Sponsor reviews it."
+
+What you type is kept as a draft on this device, one per project. **Keep as draft**, the ✕ button or Esc closes the panel without losing it; it is back the next time you open the panel ("Your unsent draft is back."). **Discard draft** throws it away.
+
+When the Owner or a Sponsor authorises it, the person and date you chose are already filled in. They can change them. Nothing becomes a task until they authorise it.
+
+### Propose something
+
 1. On the **Proposals** tab, choose **Propose something**.
-2. Choose the **Kind**: **Action**, **Decision**, **Question** or **Risk**.
-3. Write **What you propose**. For an action you can add:
+2. Choose the **Kind**: **Task**, **Decision**, **Question** or **Risk**.
+3. Write **What you propose**. For a task you can add:
    - a **Description**;
-   - **Who (optional)** and **By when (optional)**, as free text;
+   - **Who (optional)**, chosen from the project's people, and **By when (optional)**, in the date box;
    - **This is a milestone** ("A milestone marks a point in the project, such as a hand-over or a go-live. It has a date and no length."). A milestone has no planned start, so the planned start is not offered while the box is ticked, and it cannot repeat;
    - a **Planned start**;
    - the tasks it **Starts after**;
@@ -102,7 +123,7 @@ It is labelled "Human proposal — no discussion source" with your name. It beco
 
 ## Authorising
 
-Only the **Owner** or a **Sponsor** can authorise, and only while the project is **Planned** or **Active**. Choose **Authorise** on a proposal, or press **a** on the review screen.
+Only the **Owner** or a **Sponsor** can authorise, and only while the project is **Planned** or **Active**. Choose **Authorise** on a proposal, or press **a** on the review screen. On the **Proposals** tab, **Authorise** and **Reject** open in a panel on the right, so the row you chose stays in view; ✕ or Esc closes it and puts you back on that row's button.
 
 ![The Authorise form open under a task proposal](images/authorise-form.png)
 

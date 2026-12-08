@@ -188,7 +188,7 @@ export function Home({ hash, userName, prefs, ready, failed, onChange, refused =
       return v ? <HomeChart itemKey={key} value={v} /> : null;
     }
     const v = bands.lists.find(([k]) => k === key)?.[1];
-    return v ? <HomeList itemKey={key} value={v} /> : null;
+    return v ? <HomeList itemKey={key} value={v} tasksOnPage={bands.lists.some(([x]) => x === 'list.myTasks')} /> : null;
   };
 
   return (
@@ -232,7 +232,7 @@ export function Home({ hash, userName, prefs, ready, failed, onChange, refused =
             {bands?.charts.map(([k, v]) => <HomeChart key={k} itemKey={k} value={v} />)}
           </Band>
           <Band id="home-lists" heading="Lists" className="home-lists" loading={loading} count={bands?.lists.length ?? 0}>
-            {bands?.lists.map(([k, v]) => <HomeList key={k} itemKey={k} value={v} />)}
+            {bands?.lists.map(([k, v]) => <HomeList key={k} itemKey={k} value={v} tasksOnPage={bands.lists.some(([x]) => x === 'list.myTasks')} />)}
           </Band>
         </>
       )}

@@ -40,6 +40,22 @@ export const RISK_STATUS_MEANING: Record<RiskStatus, Meaning> = { open: 'attenti
 export const decisionMeaning = (status: string): Meaning => (status === 'active' ? 'active' : 'off');
 
 export const TASK_ACTION_LABEL: Record<TaskAction, string> = { start: 'Start', block: 'Block', unblock: 'Unblock', complete: 'Complete', reopen: 'Reopen' };
+
+/**
+ * The task page's main button (U14): the next step for the task's state, when the server offers it. Not started →
+ * Start, In progress → Complete, Blocked → Unblock. Otherwise none is the main one.
+ */
+export function mainTaskAction(status: string, offered: readonly TaskAction[]): TaskAction | null {
+  const next: Partial<Record<string, TaskAction>> = { not_started: 'start', in_progress: 'complete', blocked: 'unblock' };
+  const a = next[status];
+  return a && offered.includes(a) ? a : null;
+}
+
+/** The offered actions with the main one first, so it leads the row of buttons. */
+export function actionsMainFirst(status: string, offered: readonly TaskAction[]): TaskAction[] {
+  const main = mainTaskAction(status, offered);
+  return main ? [main, ...offered.filter((a) => a !== main)] : [...offered];
+}
 /** What each task change asks for (start asks for nothing). */
 export const TASK_ACTION_PROMPT: Record<TaskAction, string | null> = {
   start: null,
@@ -62,12 +78,16 @@ function cleanName(name: string): string {
 }
 
 /**
- * The one project person a written name most likely means: someone whose display name or email contains the
- * name's first word. Null when nobody or more than one person matches, so the reviewer chooses.
+ * The one project person a written name most likely means: the person with exactly that display name, else someone
+ * whose display name or email contains the name's first word. Null when nobody or more than one person matches, so the reviewer chooses.
  */
 export function likelyAssignee(name: string | null, people: Array<{ userId: string; displayName: string; email: string }>): string | null {
   if (!name) return null;
-  const first = cleanName(name).split(' ')[0];
+  // A proposal made with the people picker carries the person's exact name ("Propose a task", U05): that wins.
+  const whole = cleanName(name);
+  const exact = people.filter((p) => cleanName(p.displayName) === whole);
+  if (exact.length === 1) return exact[0].userId;
+  const first = whole.split(' ')[0];
   if (!first) return null;
   const matches = people.filter((p) => p.displayName.toLowerCase().split(/\s+/).includes(first) || p.email.toLowerCase().split('@')[0].includes(first));
   const unique = [...new Set(matches.map((p) => p.userId))];

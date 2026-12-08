@@ -27,6 +27,8 @@ import {
   SEVERITY_LABEL,
   type Severity,
   TASK_ACTION_LABEL,
+  actionsMainFirst,
+  mainTaskAction,
   TASK_ACTION_PROMPT,
   TASK_STATUS_LABEL,
   type TaskAction,
@@ -46,6 +48,8 @@ import { Button } from '../ui/Button.tsx';
 import { Assignee, type Person, who } from './AuthoriseForm.tsx';
 import { ModeLabel } from './ProjectCalendar.tsx';
 import { type RequestView } from '../changes.ts';
+import { ProposeTaskButton } from './ProposeTask.tsx';
+import { mayProposeTask } from '../proposeTask.ts';
 import { ChangeRequestPanel, useRequests } from './ChangeRequest.tsx';
 import { ChangeSelected } from './ChangeSelected.tsx';
 import { LIMIT_TEXT, MAX_BULK, SELECT_ALL_LABEL, type BatchResult, approveSummary, changeSelectedLabel, groupWaiting, isOpenTask, selectAllOpen, stillPicked, toggle } from '../bulkChange.ts';
@@ -244,7 +248,7 @@ export function Work({
   }, []);
   const [leftAddress, setLeftAddress] = useState<string | undefined>(undefined);
   const today = todayUtc8();
-  const tasks = records ? filterTasks(withProject(records.tasks, projectId, projectName), taskFilter, today) : [];
+  const tasks = records ? filterTasks(withProject(records.tasks, projectId, projectName), taskFilter, today, meId) : [];
   const split = boardTasks(tasks, today);
   const columns = views.workBy === 'assignee' ? byAssignee(tasks, today) : byStatus(split.boxes);
   const drawn = columns.flatMap((c) => c.boxes);
@@ -466,7 +470,7 @@ export function Work({
     { key: 'status', header: 'Status', sortValue: (r) => RISK_STATUS_LABEL[r.status], cell: (r) => <StatusLabel meaning={RISK_STATUS_MEANING[r.status]} word={RISK_STATUS_LABEL[r.status]} /> },
     { key: 'severity', header: 'Severity', sortValue: (r) => SEVERITY_ORDER.indexOf(r.severity), cell: (r) => SEVERITY_LABEL[r.severity] },
     { key: 'responsible', header: 'Responsible', sortValue: (r) => r.responsible?.displayName.toLowerCase() ?? '', cell: (r) => (r.responsible ? <PersonName person={r.responsible} /> : 'No responsible person yet') },
-    { key: 'review', header: 'Review on', sortValue: (r) => r.reviewOn ?? '', cell: (r) => r.reviewOn ?? 'Not set' },
+    { key: 'review', header: 'Review on', sortValue: (r) => r.reviewOn ?? '', cell: (r) => (r.reviewOn ? dayLabel(r.reviewOn) : 'Not set') },
     {
       key: 'details',
       header: 'Details and actions',
@@ -512,7 +516,10 @@ export function Work({
         )}
       </Box>
       <Box labelledBy="tasks-heading">
-        <h2 id="tasks-heading" className="box-title" tabIndex={-1}>Tasks</h2>
+        <div className="box-head">
+          <h2 id="tasks-heading" className="box-title" tabIndex={-1}>Tasks</h2>
+          {mayProposeTask(roles, status) && <ProposeTaskButton projectId={projectId} people={people} onSent={setNotice} />}
+        </div>
         <ImportEntry projectId={projectId} roles={roles} />
         <ExportControls projectId={projectId} kind="tasks" policy={policy} onSaved={exported} />
         {records.tasks.length > 0 && (
@@ -613,14 +620,14 @@ export function Work({
           </div>
         )}
       </Box>
-      <RepeatingTasks projectId={projectId} people={people} hoursPerDay={records.hoursPerDay} focusId={focusId} />
+      <RepeatingTasks projectId={projectId} people={people} hoursPerDay={records.hoursPerDay} focusId={focusId} requests={requests} reloadRequests={reloadRequests} />
       <Box labelledBy="questions-heading">
         <h2 id="questions-heading" className="box-title">Questions</h2>
         <ExportControls projectId={projectId} kind="questions" policy={policy} onSaved={exported} />
         {records.questions.length === 0 ? (
           <Empty>No questions yet.</Empty>
         ) : (
-          <DataTable caption="Questions" columns={questionColumns} rows={records.questions} rowKey={(q) => q.id} rowId={itemId} empty="No questions yet." />
+          <DataTable caption="Questions" captionHidden columns={questionColumns} rows={records.questions} rowKey={(q) => q.id} rowId={itemId} empty="No questions yet." />
         )}
       </Box>
       <Box labelledBy="decisions-heading">
@@ -629,7 +636,7 @@ export function Work({
         {records.decisions.length === 0 ? (
           <Empty>No decisions yet.</Empty>
         ) : (
-          <DataTable caption="Decisions" columns={decisionColumns} rows={records.decisions} rowKey={(d) => d.id} rowId={itemId} empty="No decisions yet." />
+          <DataTable caption="Decisions" captionHidden columns={decisionColumns} rows={records.decisions} rowKey={(d) => d.id} rowId={itemId} empty="No decisions yet." />
         )}
       </Box>
       <Box labelledBy="risks-heading">
@@ -638,7 +645,7 @@ export function Work({
         {records.risks.length === 0 ? (
           <Empty>No risks yet.</Empty>
         ) : (
-          <DataTable caption="Risks" columns={riskColumns} rows={records.risks} rowKey={(r) => r.id} rowId={itemId} empty="No risks yet." />
+          <DataTable caption="Risks" captionHidden columns={riskColumns} rows={records.risks} rowKey={(r) => r.id} rowId={itemId} empty="No risks yet." />
         )}
       </Box>
     </>
@@ -880,15 +887,16 @@ export function TaskActions({
         <Flags flags={t.reviewFlags} canClear={canClear} />
         {open === null && (
           <div className="task-actions">
-            {t.mayAct.map((a) => (
-              <Button key={a} data-opener={opener(a)} onClick={() => void run(a)}>{TASK_ACTION_LABEL[a]}</Button>
+            {/* The next step for the task's state is the main button, first (U14). */}
+            {actionsMainFirst(t.status, t.mayAct).map((a) => (
+              <Button key={a} variant={a === mainTaskAction(t.status, t.mayAct) && !mayAssign ? 'main' : 'plain'} data-opener={opener(a)} onClick={() => void run(a)}>{TASK_ACTION_LABEL[a]}</Button>
             ))}
             {mayAssign && <Button variant="main" data-opener={opener('assign')} onClick={() => setOpen('assign')}>Assign</Button>}
             {mayProposeChange && <Button data-opener={opener('amend')} onClick={() => setOpen('amend')}>Propose a change</Button>}
             {mayOwnDates && <Button data-opener={opener('own-dates')} onClick={() => setOpen('own-dates')}>Propose its own due date</Button>}
             {mayAddSubtask && <Button data-opener={opener('subtask')} onClick={() => setOpen('subtask')}>Add subtask</Button>}
-            {mayProposeChange && <Button data-opener={opener('cancel')} onClick={() => setOpen('cancel')}>Propose cancellation</Button>}
             {mayFollowUp && <Button data-opener={opener('followup')} onClick={() => setOpen('followup')}>Propose follow-up task</Button>}
+            {mayProposeChange && <Button variant="danger" data-opener={opener('cancel')} onClick={() => setOpen('cancel')}>Propose cancellation</Button>}
             {mayDelete && <DeleteAction danger kind="task" id={t.id} label={`task “${t.title}”`} onDone={onChanged} />}
           </div>
         )}

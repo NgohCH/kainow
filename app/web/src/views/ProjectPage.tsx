@@ -1,4 +1,4 @@
-import { Fragment, type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, type FormEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ApiError, api, type ChildMemberParent, type InvitationRow, type Membership, type Project, isChildMemberView } from '../api.ts';
 import { plural } from '../format.ts';
 import {
@@ -26,6 +26,7 @@ import { TASK_STATUS_LABEL, TASK_STATUS_MEANING, type TaskStatus } from '../reco
 import { addDays, copiedDraftWait, dueWithin, projectAttention, taskStatusParts } from '../overview.ts';
 import { stageFlowFrom, stageTiming } from '../ui/stages.ts';
 import { AttentionQueue } from '../ui/AttentionQueue.tsx';
+import { OVERVIEW_LABELS, waitingCount } from '../ui/overviewCounts.ts';
 import { BinderTabs } from '../ui/BinderTabs.tsx';
 import { projectsChanged } from '../ui/menu.ts';
 import { Box } from '../ui/Box.tsx';
@@ -46,6 +47,7 @@ import { Drafts } from './Drafts.tsx';
 import { Discussion, Notes } from './Discussion.tsx';
 import { TaskPage } from './TaskPage.tsx';
 import { ProjectHeader } from './ProjectHeader.tsx';
+import { PHONE_MEDIA, useMedia } from '../ui/useMedia.ts';
 import { Work } from './Work.tsx';
 import { ProjectOutputs } from './ProjectOutputs.tsx';
 import { CopiedFromLabel } from './CopiedFromLabel.tsx';
@@ -75,6 +77,7 @@ import { type Act, ArchiveNote, GrantsSection, HandoverForm, HoldActions } from 
 import { Announcements } from './Announcements.tsx';
 import { ParentGrid } from './ParentGrid.tsx';
 import { ParentOverview } from './ParentOverview.tsx';
+import { AttentionLine } from '../ui/AttentionLine.tsx';
 import { SharedItems, SharedItemsCommon } from './SharedItems.tsx';
 import { SubProjects } from './SubProjects.tsx';
 import { type MilestoneSummary, overviewMilestoneLines } from '../milestones.ts';
@@ -102,6 +105,11 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const askButton = useRef<HTMLButtonElement>(null);
+  // On a phone's task page the header is one line, and the tabs and the project's buttons open from "Tabs" (5.1, U09).
+  const phone = useMedia(PHONE_MEDIA);
+  const [tabsOpen, setTabsOpen] = useState(false);
+  const tabsId = useId();
+  useEffect(() => setTabsOpen(false), [tab, itemId]);
   // Focus goes back to the Ask button only after the panel has unmounted (the page behind it is inert until then).
   const wasAsking = useRef(false);
   useEffect(() => {
@@ -240,6 +248,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
   const base = `#/projects/${project.id}`;
   const { main, more } = splitTabs(tabs, isParent);
   const tabLink = (t: (typeof tabs)[number]) => ({ ...t, href: t.key === 'overview' ? base : `${base}/${t.key}` });
+  const compact = phone && view === 'task';
   const copiedWait = copiedDraftWait(project, roles.length, counts.waiting);
   // Notes are imported straight away by the managing roles; a Member submits them for one of those to publish.
   const canAddNotes = roles.some((r) => r !== 'member') && open && !isParent;
@@ -254,6 +263,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
         titleRef={titleHeading}
         showFacts={view !== 'overview'}
         titleIsHeading={view !== 'task'}
+        compact={compact ? { open: tabsOpen, controls: tabsId, onToggle: () => setTabsOpen((v) => !v) } : undefined}
         workHref={view === 'task' && itemId ? `${base}/work/${itemId}` : undefined}
         contentAllowed={contentAllowed}
         isParent={isParent}
@@ -267,12 +277,14 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           if (view !== 'notes') go(`${base}/notes`);
         }}
       />
-      <BinderTabs
-        label="Project"
-        current={current}
-        tabs={main.map(tabLink)}
-        more={more.map(tabLink)}
-      />
+      <div id={tabsId} hidden={compact && !tabsOpen}>
+        <BinderTabs
+          label="Project"
+          current={current}
+          tabs={main.map(tabLink)}
+          more={more.map(tabLink)}
+        />
+      </div>
       {asking && contentAllowed && (
         <AskPanel
           projectId={project.id}
@@ -736,10 +748,10 @@ function Overview({ project, act, contentAllowed, leadsFromParent, loadFailures,
     <>
       {showsSetupBox(project) && <SetupBox project={project} act={act} />}
       {opened && formOffered && <ManageForm key={opened} formKey={opened} actions={actions} project={project} closure={closure} act={act} run={run} onDone={close} />}
-      {isParent && contentAllowed && <ParentOverview projectId={project.id} subProjects={project.subProjectCount ?? 0} waiting={dashboard.d ? (dashboard.d.proposals?.waiting ?? 0) : null} />}
-      {!isParent && contentAllowed && <OverviewTiles base={base} reads={reads} dashboard={dashboard} today={today} />}
+      {isParent && contentAllowed && <ParentOverview projectId={project.id} subProjects={project.subProjectCount ?? 0} waiting={dashboard.d ? (dashboard.d.proposals?.waiting ?? 0) : null} canAuthorise={isOS} />}
+      {!isParent && contentAllowed && <OverviewTiles base={base} reads={reads} dashboard={dashboard} today={today} canAuthorise={isOS} />}
       {(!isParent || extras) && (
-        <Box title="Needs attention in this project">
+        <Box title={OVERVIEW_LABELS.needsYou}>
           {reads.attentionError ? (
             <Notice tone="error">{reads.attentionError}</Notice>
           ) : reads.attention === null ? (
@@ -774,7 +786,7 @@ function Overview({ project, act, contentAllowed, leadsFromParent, loadFailures,
  * each linked to the list it counts; then the notes the Tasks box had (cancelled tasks, milestones, estimated effort).
  * Overdue and Waiting for review come from the project's figures and are left out when those cannot be read.
  */
-function OverviewTiles({ base, reads, dashboard, today }: { base: string; reads: OverviewReads; dashboard: DashboardState; today: string }) {
+function OverviewTiles({ base, reads, dashboard, today, canAuthorise }: { base: string; reads: OverviewReads; dashboard: DashboardState; today: string; canAuthorise: boolean }) {
   const { tasks, tasksError, milestones } = reads;
   if (tasksError) return <Notice tone="error">{tasksError}</Notice>;
   if (tasks === null) return <p className="loading">Loading</p>;
@@ -788,13 +800,28 @@ function OverviewTiles({ base, reads, dashboard, today }: { base: string; reads:
   const lines = milestones ? overviewMilestoneLines(milestones) : null;
   return (
     <>
+      {d && (
+        <AttentionLine
+          className="overview-attention"
+          facts={{
+            overdue: d.measures.overdue,
+            blocked: d.measures.blocked,
+            missedMilestones: milestones ? milestones.milestones.missed : undefined,
+            significantRisks: d.measures.risks.significant,
+            missingRole: d.measures.flags.missingRole,
+            noIndependentEscalation: d.measures.flags.noIndependentEscalation,
+            deadlineReview: d.measures.flags.deadlineReview,
+          }}
+          links={{ overdue: `${base}/work`, blocked: `${base}/work`, missedMilestones: `${base}/work?filter=missed-milestones`, missingRole: `${base}/people`, deadlineReview: `${base}/deadline-review` }}
+        />
+      )}
       <TileRow>
         <StatTile label="Tasks done" value={`${done} of ${counted}`} href={`${base}/work`}>
           <StackedBar parts={taskStatusParts(tasks)} />
         </StatTile>
-        {d && <StatTile label="Overdue" value={String(overdue)} meaning={overdue > 0 ? 'overdue' : undefined} word={overdue > 0 ? 'Overdue' : undefined} href={`${base}/work`} />}
-        {d && <StatTile label="Waiting for review" value={String(waiting)} meaning={waiting > 0 ? 'review' : undefined} word={waiting > 0 ? 'Needs review' : undefined} href={`${base}/proposals`} />}
-        <StatTile label="Due in 14 days" value={String(due)} meaning={due > 0 ? 'dueSoon' : undefined} word={due > 0 ? 'Due soon' : undefined} href={`${base}/work`} />
+        {d && <StatTile label={OVERVIEW_LABELS.overdue} value={String(overdue)} meaning={overdue > 0 ? 'overdue' : undefined} word={overdue > 0 ? 'Overdue' : undefined} href={`${base}/work`} />}
+        {d && <StatTile {...waitingCount(waiting, canAuthorise)} value={String(waiting)} href={`${base}/proposals`} />}
+        <StatTile label={OVERVIEW_LABELS.dueTiles} value={String(due)} meaning={due > 0 ? 'dueSoon' : undefined} word={due > 0 ? 'Due soon' : undefined} href={`${base}/work`} />
       </TileRow>
       {cancelled > 0 && <p className="meta">{cancelled} cancelled, not counted.</p>}
       {lines && (lines.next || lines.missed) && (

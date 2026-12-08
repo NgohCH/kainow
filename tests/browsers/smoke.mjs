@@ -206,7 +206,8 @@ const STEPS = [
     await link.click();
     // The task's title is the page's heading; its facts panel says what its status means (spec 7.3).
     await page.getByRole('heading', { name: title, level: 1, exact: true }).waitFor();
-    await page.getByRole('heading', { name: 'Description', level: 2 }).waitFor();
+    // Its Description: a heading, or, when there is none (U14), one line that folds the empty parts together.
+    await page.getByRole('heading', { name: 'Description', level: 2 }).or(page.getByText(/^No description(, source)?( or (source|subtasks))? yet\./)).first().waitFor();
     await page.getByRole('complementary', { name: 'Task details' }).getByText(/^(Not started: nobody|In progress: the work|Blocked: the work|Completed: the work|Cancelled: the work)/).waitFor();
     // One breadcrumb: Projects › the project › Work.
     await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Work', exact: true }).click();

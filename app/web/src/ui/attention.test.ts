@@ -23,3 +23,11 @@ test('empty groups are dropped', () => {
   assert.deepEqual(groupAttention([]), []);
   assert.deepEqual(groupAttention([item('blocked')]).map((x) => x.group), ['blocked']);
 });
+
+/** The same list is asserted in src/home/home-figures.test.ts (server REVIEW_KINDS), so Home's review tile and the menu's Reviews badge count the same things (U01). */
+const REVIEW_KINDS = ['approval', 'deadline_review', 'minutes', 'proposal', 'question', 'role_request'];
+
+test('the Review and decisions kinds are the ones Home counts as waiting for review', () => {
+  const kinds = (Object.keys(KIND_GROUP) as NeedsYouItem['kind'][]).filter((k) => KIND_GROUP[k] === 'review').sort();
+  assert.deepEqual(kinds, REVIEW_KINDS);
+});

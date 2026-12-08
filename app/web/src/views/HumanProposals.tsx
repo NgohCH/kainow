@@ -1,5 +1,6 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Box } from '../ui/Box.tsx';
+import { SidePanel } from '../ui/SidePanel.tsx';
 import { type FocusBack, type RowForm, type RowFormKind, closeRowForm, openRowForm } from '../ui/rowForm.ts';
 import { Button } from '../ui/Button.tsx';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
@@ -28,6 +29,9 @@ import { RepeatsFields } from './RepeatingTasks.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatusRegion } from '../ui/StatusRegion.tsx';
 import { Empty } from '../ui/Empty.tsx';
+import { DateField } from '../ui/DateField.tsx';
+import { personLabel } from '../person.ts';
+import { dueWords } from '../proposeTask.ts';
 
 type Kind = 'action' | 'decision' | 'question' | 'risk';
 interface Proposal {
@@ -64,7 +68,8 @@ interface Proposal {
   recurrence?: Recurrence | null;
 }
 
-const KIND_LABEL: Record<Kind, string> = { action: 'Action', decision: 'Decision', question: 'Question', risk: 'Risk' };
+// The stored kind `action` is a task everywhere else in the interface, so it is worded "Task" here too (U05).
+const KIND_LABEL: Record<Kind, string> = { action: 'Task', decision: 'Decision', question: 'Question', risk: 'Risk' };
 
 /** People's own proposals, without a discussion source: propose, and (Owner or Sponsor) authorise or reject. */
 export function HumanProposals({
@@ -261,7 +266,9 @@ export function HumanProposals({
     const repeating = action && repeats ? readRecurrenceForm(recurrence) : null;
     if (repeating?.error) return setError(repeating.error);
     const body = {
-      kind: form.kind, text: form.text, owner: form.owner, due: form.due,
+      // Who and by when come from the people list and the date box: the exact name and the date in words, so
+      // Authorise starts with them filled in (U05).
+      kind: form.kind, text: form.text, owner: action ? (people.find((x) => x.userId === form.owner)?.displayName ?? '') : form.owner, due: action ? dueWords(form.due) : form.due,
       description: action ? form.description : undefined,
       ...(action && !repeating && !milestone && form.plannedStart ? { plannedStart: form.plannedStart } : {}),
       ...(action && !repeating && milestone ? { isMilestone: true } : {}),
@@ -326,12 +333,12 @@ export function HumanProposals({
             <div className="grid-2">
               <label>
                 Who (optional)
-                <input maxLength={200} value={form.owner} onChange={(e) => setForm({ ...form, owner: e.target.value })} />
+                <select value={form.owner} onChange={(e) => setForm({ ...form, owner: e.target.value })}>
+                  <option value="">Not decided yet</option>
+                  {[...people].sort((a, b) => a.displayName.localeCompare(b.displayName)).map((x) => <option key={x.userId} value={x.userId}>{personLabel(x)}</option>)}
+                </select>
               </label>
-              <label>
-                By when (optional)
-                <input maxLength={200} value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} />
-              </label>
+              <DateField label="By when (optional)" value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} />
             </div>
           )}
           {form.kind === 'action' && (
@@ -387,9 +394,9 @@ export function HumanProposals({
                       />
                     </Box>
                   )}
+                  {/* Authorise opens beside the table, so the row pressed stays in view (U06). */}
                   {authorising === p.id && !waiting && (
-                    <div id={`row-form-${p.id}`} tabIndex={-1} className="row-form-box">
-                      <Box title={`Authorise: ${p.text}`} headingLevel={3}>
+                    <SidePanel title={`Authorise: ${p.text}`} onClose={() => closeForm('authorise', p.id, 'cancel')}>
                         <AuthoriseForm
                           kind={p.kind}
                           text={p.text}
@@ -418,12 +425,10 @@ export function HumanProposals({
                           }}
                           onCancel={() => closeForm('authorise', p.id, 'cancel')}
                         />
-                      </Box>
-                    </div>
+                    </SidePanel>
                   )}
                   {rejecting === p.id && (
-                    <div id={`row-form-${p.id}`} tabIndex={-1} className="row-form-box">
-                      <Box title={`Reject: ${p.text}`} headingLevel={3}>
+                    <SidePanel title={`Reject: ${p.text}`} onClose={() => closeForm('reject', p.id, 'cancel')}>
                         <form
                           className="inline-form"
                           onSubmit={async (e) => {
@@ -444,8 +449,7 @@ export function HumanProposals({
                             Cancel
                           </Button>
                         </form>
-                      </Box>
-                    </div>
+                    </SidePanel>
                   )}
                   {/* Held here, not in the ⋯ list, so the form and its confirmation outlast the list closing. */}
                   <div className="report-host">

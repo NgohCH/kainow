@@ -2,6 +2,7 @@
    schemes (red, the default, is also in :root). The values must agree with THEME_TOKENS and ACCENTS in prefs.ts (prefs.test.ts checks it, and checks the contrast). */
 :root {
   --paper: #ffffff;
+  --panel-width: 30rem;
   --well: #f3f5f5;
   --surface: #ffffff;
   --ink: #13262b;
@@ -336,7 +337,8 @@ p { margin: 0 0 var(--space-3); }
 .menu-toggle, .search-toggle { display: none; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); border-color: var(--control-border); color: var(--ink); }
 .spend { color: var(--muted); font-size: var(--text-small); line-height: var(--leading-section); }
 .topbar-spend { flex: 0 1 auto; max-width: 15rem; }
-a.spend { color: var(--accent-deep); text-decoration: underline; }
+/* Muted like the rest of the meter, not the accent: in the default red scheme a red money figure read as a warning (U23). The underline keeps it a link. */
+a.spend { color: var(--muted); text-decoration: underline; }
 .spend-warn { color: var(--rust); }
 .person-spend { display: none; padding: 0 0 var(--space-2); margin-bottom: var(--space-2); border-bottom: 1px solid var(--rule); }
 
@@ -691,6 +693,12 @@ mark { background: var(--marker-wash); color: inherit; font-weight: var(--weight
 .ask-panel { position: fixed; inset: 0 0 0 auto; width: min(28rem, 100%); z-index: 20; overflow-y: auto; padding: var(--space-4); background: var(--paper); border-left: var(--edge-thin) solid var(--ink); box-shadow: -4px 0 12px var(--shadow); }
 @media (max-width: 719px) { .ask-panel { inset: 0; width: 100%; border-left: 0; box-shadow: none; } }
 .ask-panel h2:focus { outline: none; }
+/* SidePanel (UI/UX review 04 §4.2): a modal <dialog> on the right; the page stays visible behind a light veil. */
+.side-panel { position: fixed; inset: 0 0 0 auto; margin: 0; max-height: none; height: 100%; width: min(var(--panel-width), 100%); max-width: 100%; overflow-y: auto; padding: var(--space-4); color: var(--ink); background: var(--paper); border: 0; border-left: var(--edge-thin) solid var(--ink); box-shadow: -4px 0 12px var(--shadow); }
+.side-panel::backdrop { background: var(--shadow); }
+.side-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }
+.side-panel-head .box-title { margin: 0; }
+@media (max-width: 767px) { .side-panel { width: 100%; border-left: 0; box-shadow: none; } }
 .ask-list { list-style: none; margin: var(--space-2) 0; padding: 0; display: grid; gap: var(--space-3); }
 .ask-card { padding: var(--space-2) var(--space-3); background: var(--surface); overflow-wrap: anywhere; }
 .ask-card .meta .ai-label, .ai-answer .ai-label { margin-right: var(--space-2); }
@@ -944,6 +952,9 @@ details > summary { cursor: pointer; font-weight: var(--weight-strong); }
 .facts-panel .stage-flow { margin: 0 0 var(--space-3); }
 .facts-panel-part { border-top: var(--border) solid var(--muted-wash); margin: var(--space-3) 0 0; padding-top: var(--space-3); overflow-wrap: anywhere; }
 .facts-panel-part > :last-child { margin-bottom: 0; }
+.facts-panel > .facts-panel-part:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+/* Actions first (a phone's task page, 5.1): the rule then sits between the actions and the facts. */
+.facts-panel-part + .facts { border-top: var(--border) solid var(--muted-wash); padding-top: var(--space-3); }
 .manage-actions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .manage-actions .btn { width: 100%; }
 .overview-extra { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
@@ -1048,6 +1059,8 @@ a.stat-tile.linked:hover { border-color: var(--accent); }
 .group-date { width: 11.5rem; font-variant-numeric: tabular-nums; }
 .group-table td.group-status, .group-table td.group-date { color: var(--muted); }
 .project-group .btn-quiet { margin: calc(var(--space-1) / 2) 0 var(--space-1) var(--space-2); }
+.project-group-foot { padding: 0 var(--space-4); }
+.project-group-foot > :last-child { margin-bottom: var(--space-2); }
 @media (max-width: 700px) {
   .project-group-counts { flex-basis: 100%; padding-left: var(--space-7); }
   .group-table, .group-table tbody { display: block; }
@@ -1112,6 +1125,7 @@ a.tab:focus-visible { z-index: 2; }
 .project-header .page-header-row > div:first-child { min-width: 0; }
 .project-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
 .project-title h1 { overflow-wrap: anywhere; }
+.project-title .tabs-toggle { margin-inline-start: auto; }
 .project-header .page-action { margin: 0; }
 .project-facts { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-6); margin: var(--space-2) 0 0; font-size: var(--text-small); }
 .project-facts div { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); min-width: 0; }
@@ -1230,6 +1244,10 @@ button.stat-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow:
 .task-history-fold { margin: var(--space-3) 0 0; }
 .task-history-fold > summary { cursor: pointer; font: var(--weight-strong) var(--text-sub)/var(--leading-box) var(--sans); padding: var(--space-1) 0; }
 .task-history-fold[open] > summary { margin-bottom: var(--space-2); }
+/* Leadership's filters folded into one line (U04): the summary says what is chosen; opening it shows the controls. */
+.filters-fold { background: var(--surface); border: var(--border) solid var(--muted-wash); border-radius: var(--radius-box); padding: var(--space-2) var(--space-4); margin: 0 0 var(--space-3); }
+.filters-fold > summary { font-weight: var(--weight-regular); }
+.filters-fold[open] > summary { margin-bottom: var(--space-2); }
 .task-panel-facts { margin: var(--space-3) 0; }
 .task-page .notice, .task-panel .notice { margin: 0 0 var(--space-3); }
 .task-description { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -1499,6 +1517,33 @@ button.chart-toggle[aria-pressed="true"] { font-weight: var(--weight-strong); }
 .home-list-rows li:first-child { border-top: 0; padding-top: 0; }
 .home-list-head { font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 .home-list-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+/* The project attention statement (D177): one sentence, status label first, the parts as plain words or links. */
+.attention-line { margin: 0; overflow-wrap: anywhere; }
+.attention-line .status-label { margin-right: 0; }
+/* A table's row-naming button (Leadership): reads as the project's name, left-aligned, wrapping like text. */
+.table-open { text-align: left; white-space: normal; padding: 0; min-height: 0; }
+@media (min-width: 768px) { .leadership-page .data-table th[scope="row"] { min-width: 10rem; } .leadership-page .data-table td[data-label="Attention"] { min-width: 14rem; } }
+.overview-attention { margin-bottom: var(--space-3); }
+.home-list-attention { font-size: var(--text-small); }
+/* A project read through an Audit or Oversight grant alone: what access it is, and its records one step away (D178). */
+.home-list-audit { display: flex; flex-direction: column; gap: calc(var(--space-1) / 2); }
+.link-row { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+/* A record row's less-used actions (U13), such as Report a suspected secret, folded under "More". */
+.row-more > summary { font-weight: var(--weight-regular); color: var(--accent-deep); width: max-content; }
+.row-more[open] > summary { margin-bottom: var(--space-1); }
+/* The Go to box and the key list (D179): a dialog near the top of the screen, full width on a phone. */
+.goto-box { width: min(36rem, calc(100vw - 2 * var(--space-3))); margin: var(--space-8) auto auto; padding: var(--space-4); border: var(--border) solid var(--muted-wash); border-radius: var(--radius-box); background: var(--surface); color: var(--ink); }
+.goto-box::backdrop { background: var(--shadow); }
+.goto-label { display: block; font-weight: var(--weight-strong); margin-bottom: var(--space-1); }
+.goto-box input[role="combobox"] { width: 100%; }
+.goto-status { margin: var(--space-1) 0; }
+.goto-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.goto-option { display: block; padding: var(--space-2); border-radius: var(--radius-box); cursor: pointer; overflow-wrap: anywhere; }
+.goto-option.active { background: var(--accent-wash); outline: var(--edge-mid) solid var(--accent); outline-offset: -2px; }
+.goto-kind { display: inline-block; min-width: 4.5rem; font-size: var(--text-small); color: var(--muted); }
+.goto-foot { margin: var(--space-2) 0 0; }
+.key-help-row { display: contents; }
+kbd { font: var(--weight-strong) var(--text-small)/var(--leading-small) var(--sans); padding: 0 var(--space-1); border: var(--border) solid var(--muted-wash); border-bottom-width: var(--edge-mid); border-radius: var(--radius-control); background: var(--surface); }
 .home-list-needs .attention-group { padding: var(--space-2) var(--space-3); }
 .home-list-needs .attention-what { overflow-wrap: anywhere; }
 .home-list-all { margin: var(--space-2) 0 0; text-align: right; font-weight: var(--weight-strong); }
@@ -1511,6 +1556,11 @@ button.chart-toggle[aria-pressed="true"] { font-weight: var(--weight-strong); }
 .home-band.box-grid { margin: 0; }
 .home-tiles, .home-charts { align-items: stretch; }
 @media (min-width: 700px) { .home-band { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* On a phone the tiles are a compact two-column grid (U18): a full-width tile was about 165 px tall. */
+@media (max-width: 699px) {
+  .home-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .home-tiles .stat-tile { padding: var(--space-2) var(--space-3); }
+}
 @media (min-width: 1200px) {
   .home-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .home-charts, .home-lists { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -1637,3 +1687,11 @@ button.chart-toggle[aria-pressed="true"] { font-weight: var(--weight-strong); }
 .case-details { margin-top: var(--space-1); }
 .case-details > summary { cursor: pointer; color: var(--accent-deep); }
 .case-details > .stack { margin-top: var(--space-2); }
+/* Leadership on a phone (U04): each project's card is a compact grid, its figures two or three to a line, so 40 projects are not 18,000 px. */
+@media (max-width: 700px) {
+  .leadership-page .data-table tbody tr:not(.group-row) { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: var(--space-1) var(--space-2); padding: var(--space-2) var(--space-3); }
+  .leadership-page .data-table tbody th, .leadership-page .data-table tbody td { display: block; padding: 0; }
+  .leadership-page .data-table tbody th::before, .leadership-page .data-table tbody td::before { display: block; font-size: var(--text-tiny); line-height: var(--leading-small); }
+  .leadership-page .data-table tbody th, .leadership-page .data-table tbody td[data-label="Attention"] { grid-column: 1 / -1; }
+  .leadership-page .data-table tbody th::before, .leadership-page .data-table tbody td[data-label="Attention"]::before { content: none; }
+}

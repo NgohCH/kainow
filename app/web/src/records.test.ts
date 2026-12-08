@@ -17,6 +17,8 @@ test('a written name suggests one person, or nobody when unsure', () => {
   ];
   assert.equal(likelyAssignee('Ms Su Ling', people), 'a');
   assert.equal(likelyAssignee('Mr Daniel', people), null, 'two people called Daniel');
+  assert.equal(likelyAssignee('Daniel Lee', people), 'c', 'the exact name the people picker sends');
+  assert.equal(likelyAssignee('Load Person 002', [{ userId: 'x', displayName: 'Load Person 002', email: 'load-002@example.org' }, { userId: 'y', displayName: 'Load Person 003', email: 'load-003@example.org' }]), 'x');
   assert.equal(likelyAssignee('Puan Nora', people), null);
   assert.equal(likelyAssignee(null, people), null);
 });
@@ -51,4 +53,14 @@ test('a task history line says what happened, who did it and why', () => {
   );
   assert.equal(historyLine({ kind: 'amended', from: 'in_progress', to: 'in_progress', note: 'Clearer', overrideReason: null, actor: 'PM', at }), 'Changed by PM, 9 Nov 2026: Clearer');
   assert.equal(historyLine({ kind: 'deadline_reviewed', from: 'blocked', to: 'blocked', note: null, overrideReason: null, actor: 'PM', at }), 'Deadline reviewed by PM, 9 Nov 2026');
+});
+
+test('the task page leads with the next step for the task, when offered (U14)', async () => {
+  const { actionsMainFirst, mainTaskAction } = await import('./records.ts');
+  assert.equal(mainTaskAction('not_started', ['start', 'block']), 'start');
+  assert.equal(mainTaskAction('in_progress', ['block', 'complete']), 'complete');
+  assert.equal(mainTaskAction('blocked', ['unblock']), 'unblock');
+  assert.equal(mainTaskAction('in_progress', ['block']), null, 'not offered, so not the main one');
+  assert.equal(mainTaskAction('completed', ['reopen']), null);
+  assert.deepEqual(actionsMainFirst('in_progress', ['block', 'complete']), ['complete', 'block']);
 });

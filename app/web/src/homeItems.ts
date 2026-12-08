@@ -12,7 +12,7 @@ type Def = { key: string; kind: HomeItemKind; group: HomeGroup; management?: tru
 const items = [
   { key: 'my.overdue', kind: 'tile', group: 'my', label: 'My overdue tasks', description: 'Tasks assigned to you that are past their due date.' },
   { key: 'my.dueSoon', kind: 'tile', group: 'my', label: 'Due soon', description: 'Your tasks due in the next 7 working days.' },
-  { key: 'my.reviews', kind: 'tile', group: 'my', label: 'Waiting for my review', description: 'Approvals, minutes, questions and deadline reviews waiting for you.' },
+  { key: 'my.reviews', kind: 'tile', group: 'my', label: 'Waiting for my review or decision', description: 'Proposals, approvals, minutes, questions and deadline reviews waiting for you.' },
   { key: 'my.questions', kind: 'tile', group: 'my', label: 'Questions for me', description: 'Questions you asked that now have an answer for you to confirm.' },
   { key: 'my.riskReviews', kind: 'tile', group: 'my', label: 'Risk reviews due', description: 'Risk reviews that are due from you.' },
   { key: 'my.blocked', kind: 'tile', group: 'my', label: 'My blocked tasks', description: 'Tasks assigned to you that are blocked.' },
@@ -52,8 +52,13 @@ export const HOME_LIMITS = { tiles: 12, charts: 6, lists: 3 } as const;
 
 export const GROUP_LABELS: Record<HomeGroup, string> = { my: 'My work', projects: 'My projects', org: 'Organisation' };
 
-/** What a person qualifies for: projects (any current project), lead (PM, Deputy, Owner or Sponsor), and the organisation source. */
-export type HomeGroups = { my: true; projects: boolean; lead: boolean; org: 'leadership' | 'admin' | null };
+/**
+ * What a person qualifies for: projects (any current project), lead (PM, Deputy, Owner or Sponsor), decides (Owner or
+ * Sponsor), audits (reads a project through an Audit or Oversight grant alone), and the organisation source. `decides`
+ * and `audits` only choose the starting page (D178); they never widen what a person may have.
+ * A server older than D178 does not send them, which reads as false.
+ */
+export type HomeGroups = { my: true; projects: boolean; lead: boolean; decides?: boolean; audits?: boolean; org: 'leadership' | 'admin' | null };
 
 export type HomeLayout = { tiles: HomeItemKey[]; charts: HomeItemKey[]; lists: HomeItemKey[] };
 
@@ -68,10 +73,15 @@ export function available(groups: HomeGroups): HomeItemKey[] {
   }).map((i) => i.key);
 }
 
-/** The starting page for a person's roles (spec section 6), with the lists they had hidden left out. */
+/**
+ * The starting page for a person's roles (spec section 6, D178), with the lists they had hidden left out. The person's
+ * highest-responsibility role decides which: organisation, then Owner or Sponsor, then Project Manager (any lead role),
+ * then Audit or Oversight, then Member. Only the starting page changes: a saved layout is never replaced by it.
+ */
 export function defaultLayout(groups: HomeGroups, hiddenLists: readonly HomeItemKey[] = []): HomeLayout {
   let tiles: HomeItemKey[];
   let charts: HomeItemKey[];
+  let lists: HomeItemKey[] = ['list.needsYou', 'list.myTasks', 'list.myProjects'];
   if (groups.org) {
     tiles = ['org.active', 'org.overdue', 'org.blocked', 'org.risks', 'my.overdue', 'my.dueSoon', 'my.reviews'];
     charts = ['org.byState', 'org.byDept', groups.org === 'admin' ? 'org.trend' : 'org.onTimeByDept'];
@@ -79,13 +89,24 @@ export function defaultLayout(groups: HomeGroups, hiddenLists: readonly HomeItem
       tiles.push('proj.count');
       charts.push('proj.progress');
     }
+  } else if (groups.decides && groups.projects) {
+    // Owners and Sponsors decide: what waits for them first, then the state of their projects.
+    tiles = ['my.reviews', 'my.questions', 'proj.risks', 'proj.overdue', 'proj.blocked', 'proj.onTime', 'proj.count'];
+    charts = ['proj.onTimeChart', 'proj.progress'];
+    lists = ['list.needsYou', 'list.myProjects'];
   } else if (groups.lead && groups.projects) {
-    tiles = ['my.overdue', 'my.dueSoon', 'my.reviews', 'proj.blocked', 'proj.count', 'proj.onTime', 'proj.risks', 'proj.questions'];
+    // Overdue in my projects first among the project figures (journey 10); at most 8 tiles to start (D146).
+    tiles = ['my.overdue', 'my.dueSoon', 'my.reviews', 'proj.overdue', 'proj.blocked', 'proj.onTime', 'proj.risks', 'proj.questions'];
     charts = ['proj.progress', 'proj.dueWeeks', 'proj.byState'];
+  } else if (groups.audits && groups.projects) {
+    // Audit and Oversight examine and do not act: the projects they may examine, nothing about tasks of their own.
+    tiles = ['proj.count', 'proj.overdue', 'proj.blocked', 'proj.onTime'];
+    charts = ['proj.progress', 'proj.byState'];
+    lists = ['list.needsYou', 'list.myProjects'];
   } else {
     tiles = ['my.overdue', 'my.dueSoon', 'my.blocked', 'my.done30', 'my.reviews'];
     charts = ['my.byState', 'my.dueWeeks'];
   }
-  const lists = (['list.needsYou', 'list.myTasks', 'list.myProjects'] as HomeItemKey[]).filter((k) => k === 'list.needsYou' || !hiddenLists.includes(k));
+  lists = lists.filter((k) => k === 'list.needsYou' || !hiddenLists.includes(k));
   return { tiles, charts, lists };
 }

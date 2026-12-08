@@ -223,9 +223,13 @@ export function QuarantineBar({
   return (
     <>
       {quarantineLabel && <Notice tone="warning" live={false}>{quarantineLabel}</Notice>}
-      <div className="decision">
-        <ReportSecret projectId={projectId} kind={kind} id={id} label={label} onReported={onReported} />
-      </div>
+      {/* Under the row's "More" (U13): twenty rows had twenty visible "Report a suspected secret" links. */}
+      <details className="row-more">
+        <summary>More<span className="visually-hidden"> for the {label}</span></summary>
+        <div className="decision">
+          <ReportSecret projectId={projectId} kind={kind} id={id} label={label} onReported={onReported} />
+        </div>
+      </details>
     </>
   );
 }

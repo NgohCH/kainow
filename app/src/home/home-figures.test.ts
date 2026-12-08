@@ -8,6 +8,7 @@ import {
   onTimeTile,
   progressChart,
   projCountTile,
+  REVIEW_KINDS,
   stateCounts,
   stateChart,
   weekBuckets,
@@ -53,7 +54,7 @@ describe('home figures', () => {
   });
 
   test('on-time tile: done of due so far, or nothing due yet', () => {
-    assert.deepEqual(onTimeTile(97, 115), { kind: 'tile', value: 84, unit: 'percent', note: '97 of 115 tasks due so far are done', link: '#/projects?sort=onTime', tone: 'done' });
+    assert.deepEqual(onTimeTile(97, 115), { kind: 'tile', value: 84, unit: 'percent', note: '97 of 115 tasks due so far are done', link: '#/projects?sort=onTime', tone: 'none' });
     assert.deepEqual(onTimeTile(0, 0), { kind: 'tile', value: 0, unit: 'percent', note: 'Nothing due yet', link: '#/projects?sort=onTime', tone: 'none' });
   });
 
@@ -105,4 +106,15 @@ describe('home figures', () => {
     assert.deepEqual(c.rows[1].cells[0], { value: 50, link: '#/projects/p5' });
     assert.equal(progressChart([]).empty, 'No project figures to show yet.');
   });
+});
+
+/** The same list is asserted in web/src/ui/attention.test.ts (the web's Review and decisions group), so the two cannot drift (U01). */
+test('Home counts as waiting for review exactly the kinds the Reviews page and menu badge list', () => {
+  assert.deepEqual([...REVIEW_KINDS].sort(), ['approval', 'deadline_review', 'minutes', 'proposal', 'question', 'role_request']);
+});
+
+test('significant risks show as needing attention, not as overdue; on time shows no tone (U02)', () => {
+  assert.equal(leadTile('risks', 3, 1).tone, 'attention');
+  assert.equal(onTimeTile(4, 10).tone, 'none');
+  assert.equal(onTimeTile(0, 0).tone, 'none');
 });

@@ -146,3 +146,11 @@ test('task proposal and evidence buttons follow the server rules (D166 item 13)'
   for (const s of ['deferred', 'closed'] as const) assert.equal(mayProposeFollowUp(['pm'], s), false, s);
   assert.equal(mayProposeFollowUp([], 'active'), false);
 });
+
+test('empty task sections fold into one line (U14)', async () => {
+  const { emptySectionsLine } = await import('./taskPage.ts');
+  assert.equal(emptySectionsLine({ description: true, source: true, subtasks: true }), 'No description, source or subtasks yet.');
+  assert.equal(emptySectionsLine({ description: true, source: false, subtasks: true }), 'No description or subtasks yet.');
+  assert.equal(emptySectionsLine({ description: false, source: true, subtasks: false }), 'No source yet.');
+  assert.equal(emptySectionsLine({ description: false, source: false, subtasks: false }), null);
+});

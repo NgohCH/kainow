@@ -20,23 +20,18 @@ Two kinds of access let someone see project information without taking part in t
 
 If you hold leadership access, **Leadership** appears in the side menu under **Organisation**.
 
-![The Leadership page: one card per project with summary fields and attention flags](images/leadership.png)
+![The Leadership page: one sortable table of projects, with an attention sentence on each row](images/leadership.png)
 
 "A leadership grant shows these summary fields only. It does not give access to a project's content."
 
 - **Tiles**: **Projects shown**, **Missing roles, escalations or deadline reviews** (how many projects carry one of those flags; overdue and blocked tasks are counted in their own tiles), **Overdue tasks**, **Blocked tasks**.
-- **Filters**:
+- **Filters**, folded into one line that says what is chosen, such as "Filters: all departments · Planned, Active, Deferred". Open it to change:
   - **Status** (default Planned, Active and Deferred);
   - **Department** (within your scope);
   - **Include archived**.
-- **One card per project**, with its name, status and flags, such as "Missing a required role", "No independent escalation recipient" or "Deadline review required". The fields can include:
-  - the owning and contributing departments, the Project Manager, the status and stage;
-  - **Task completion** and **On-time completion**, the planned end;
-  - overdue and blocked tasks, significant risks;
-  - resources, budget and next dates;
-  - when the figures were last refreshed.
+- **One table, one row per project**, most overdue first. Every column sorts: select its heading. The columns are the project, then **Attention**, then the fields you show (owning department, Project Manager, stage, **Done**, **On time**, overdue, blocked, significant risks). **Attention** is one sentence such as "! Needs attention: 24 overdue tasks, 1 missed milestone, no independent escalation route." or "Nothing needs attention." If you hide a field, the sentence says "Nothing needs attention in the figures shown." rather than claim more than it knows. On a phone each project becomes a compact card: its name and attention sentence, then its figures two or three to a line.
+- **Select a project's name** to open its full card in a panel on the right: the flags ("Missing a required role", "No independent escalation recipient", "Deadline review required"), status, contributing departments, planned end, the significant risks themselves, resources, budget, next dates and when the figures were last refreshed. **Esc** or **✕** closes it and puts you back on the name.
 - **Choose fields** shows, hides and orders the fields. Project name, Attention flags and Last refreshed always stay.
-- **Expand all** and **Collapse all** open or close the cards.
 
 A card links to the project only if you can already open that project in your own right. Leadership access gives no project access, no notes, discussion or quotes, and no management actions.
 

@@ -1,3 +1,5 @@
+import { SECOND_KEY_MS, isTypingTarget, pageOptions, readKey } from '../goTo.ts';
+import { GoToBox, KeyHelp } from './GoToBox.tsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, type ProjectSummary } from '../api.ts';
 import { ABOUT_HREF } from '../about.ts';
@@ -15,15 +17,15 @@ import { SpendMeter, TopBar, useSpend } from './TopBar.tsx';
 
 const MENU_ID = 'side-menu';
 
-type MenuData = { reviewCount: number; projects: { items: MenuItem[]; more: boolean } };
+type MenuData = { reviewCount: number; needsYouCount: number; projects: { items: MenuItem[]; more: boolean } };
 
 /**
- * Reviews' badge and the menu's projects, from one read of the personal dashboard: on load, again on each arrival at Home
+ * The Reviews and Needs you badges and the menu's projects, from one read of the personal dashboard: on load, again on each arrival at Home
  * or Reviews (where the person acts on review items), and when a project is created, duplicated or changes
  * (PROJECTS_CHANGED). A failed read leaves the menu as it was.
  */
 function useMenuData(hash: string): MenuData {
-  const [data, setData] = useState<MenuData>({ reviewCount: 0, projects: { items: [], more: false } });
+  const [data, setData] = useState<MenuData>({ reviewCount: 0, needsYouCount: 0, projects: { items: [], more: false } });
   const [changes, setChanges] = useState(0);
   const readFor = useRef(-1);
   const latest = useRef(0);
@@ -33,7 +35,7 @@ function useMenuData(hash: string): MenuData {
     return () => window.removeEventListener(PROJECTS_CHANGED, bump);
   }, []);
   useEffect(() => {
-    if (readFor.current === changes && hash !== '#/' && hash !== '#/reviews') return;
+    if (readFor.current === changes && hash !== '#/' && hash !== '#/reviews' && !hash.startsWith('#/needs-you')) return;
     readFor.current = changes;
     // Only the latest read is shown. A read is not dropped when the page changes meanwhile (a new project opens at once).
     const mine = ++latest.current;
@@ -43,11 +45,40 @@ function useMenuData(hash: string): MenuData {
       (): ProjectFamily => new Map(),
     );
     Promise.all([api.get<PersonalDashboard>(`/dashboard/me?${homeQuery(DEFAULT_PREFS.home, false)}`), family]).then(
-      ([d, f]) => mine === latest.current && setData({ reviewCount: reviewItems(d.needsYou).length, projects: menuProjects(d.projects, f) }),
+      ([d, f]) => mine === latest.current && setData({ reviewCount: reviewItems(d.needsYou).length, needsYouCount: d.needsYou.length, projects: menuProjects(d.projects, f) }),
       () => undefined,
     );
   }, [hash, changes]);
   return data;
+}
+
+/**
+ * The navigation keys (D179): `G` then H, T, N or R goes to that page; `/` or Ctrl+K opens the Go to box; `?` lists the
+ * keys. Off while typing in a box, and while `enabled` is false (turned off, or a box of these is already open).
+ */
+function useNavKeys(enabled: boolean, open: (layer: 'goto' | 'help') => void) {
+  useEffect(() => {
+    if (!enabled) return;
+    let waitingUntil = 0;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat) return;
+      // A modal dialog of the page (a side panel, say) keeps its keys to itself.
+      if (document.querySelector('dialog[open]')) return;
+      const step = readKey({ key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, typing: isTypingTarget(e.target as HTMLElement | null) }, Date.now() < waitingUntil);
+      waitingUntil = 0;
+      if (step.do === 'nothing') return;
+      if (step.do === 'wait') {
+        waitingUntil = Date.now() + SECOND_KEY_MS;
+        return;
+      }
+      e.preventDefault();
+      if (step.do === 'go') window.location.hash = step.href.slice(1);
+      else if (step.do === 'palette') open('goto');
+      else open('help');
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [enabled, open]);
 }
 
 /** Whether the window is below 900 px (where the open person menu is a sheet), kept in step as it is resized. */
@@ -75,6 +106,7 @@ export function AppShell({
   access,
   onSignOut,
   onSignOutEverywhere,
+  navKeys = true,
   children,
 }: {
   hash: string;
@@ -83,6 +115,8 @@ export function AppShell({
   access: Omit<MenuContext, 'reviewCount'>;
   onSignOut: () => void;
   onSignOutEverywhere: () => void;
+  /** The navigation keys and the Go to box (D179): on unless turned off on My profile. */
+  navKeys?: boolean;
   children: ReactNode;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -91,6 +125,10 @@ export function AppShell({
   const spend = useSpend(hash, access.isAdmin);
   const [personOpen, setPersonOpen] = useState(false);
   const behind = pageInert(personOpen, useNarrow());
+
+  const groups = sideMenuGroups({ ...access, reviewCount: menu.reviewCount, needsYouCount: menu.needsYouCount, projects: menu.projects });
+  const [layer, setLayer] = useState<null | 'goto' | 'help'>(null);
+  useNavKeys(navKeys && layer === null, setLayer);
 
   useEffect(() => setMenuOpen(false), [hash]);
   useEffect(() => {
@@ -138,7 +176,7 @@ export function AppShell({
       />
       <SideMenu
         id={MENU_ID}
-        groups={sideMenuGroups({ ...access, reviewCount: menu.reviewCount, projects: menu.projects })}
+        groups={groups}
         current={currentMenuHref(hash, projectHrefs)}
         open={menuOpen}
         inert={behind}
@@ -146,6 +184,8 @@ export function AppShell({
       <div className="shell-body" inert={behind}>
         <OpsBanner hash={hash} isAdmin={access.isAdmin} />
         <div id="main" tabIndex={-1}>{children}</div>
+        {layer === 'goto' && <GoToBox pages={pageOptions(groups)} onClose={() => setLayer(null)} />}
+        {layer === 'help' && <KeyHelp onClose={() => setLayer(null)} />}
         <footer className="foot">
           <span>Times are shown in UTC+8.</span> <a href={ABOUT_HREF}>About Kainow, its licence and source code</a> <a href={TEST_RELEASE_HREF}>About this test release</a>
         </footer>

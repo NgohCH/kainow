@@ -65,7 +65,7 @@ You cannot simply edit an authorised task's wording, assignee or due date. On th
 
 ## 5. Propose something new
 
-Spotted work nobody has noted? On the project's **Proposals** tab, choose **Propose something**, fill in what it is and choose **Propose**. It is labelled as a person's proposal with your name, and becomes a record only when the Owner or a Sponsor authorises it.
+Spotted work nobody has noted? Choose **Propose a task** on the project's **Work** tab or on **My tasks**, write the task, optionally pick who and by when, and choose **Send proposal**. (For a decision, question or risk, use **Propose something** on the **Proposals** tab.) It is labelled as a person's proposal with your name, and becomes a record only when the Owner or a Sponsor authorises it.
 
 ## 6. Share notes and take part in discussion
 
@@ -81,7 +81,7 @@ Anything that looks like a password or a key is refused when you post it:
 
 ## 7. Choose how Kainow reaches you
 
-Open the **notifications bell**. At the bottom of that page:
+Open **My profile** from the menu under your name, and go to **Notifications** (the Notifications page links there too):
 
 - **Email preferences**, for each project: **Daily, urgent immediately** (the default), **Every notice immediately**, **Daily only** or **Off**.
 - **Away dates**: no notice emails or digests are sent on these days; they wait until you are back.
