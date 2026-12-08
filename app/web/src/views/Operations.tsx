@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { ApiError, api, isProtectiveRefusal } from '../api.ts';
+import { ApiError, api, isProtectiveRefusal, serverNow } from '../api.ts';
 import { formatWhen, plural } from '../format.ts';
 import { reasonProblem } from '../leadership.ts';
 import {
@@ -378,14 +378,15 @@ function WindowForm({ label, submitLabel, initial, onSubmit, onClose }: {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState(false);
-  const problem = approvalFormProblem({ startsAt, expectedMinutes: minutes, reason }, new Date());
+  // Times are judged by the server's clock (as far as its latest answer says), as the server judges them, not this browser's.
+  const problem = approvalFormProblem({ startsAt, expectedMinutes: minutes, reason }, new Date(serverNow()));
   const id = label.toLowerCase().replace(/[^a-z]+/g, '-');
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setTouched(true);
     setError(null);
-    const p = approvalFormProblem({ startsAt, expectedMinutes: minutes, reason }, new Date());
+    const p = approvalFormProblem({ startsAt, expectedMinutes: minutes, reason }, new Date(serverNow()));
     if (p) return setError(p);
     setBusy(true);
     try {
@@ -404,7 +405,7 @@ function WindowForm({ label, submitLabel, initial, onSubmit, onClose }: {
         <label htmlFor={`${id}-start`}>Start (UTC+8)</label>
         <div className="inline-form">
           <input id={`${id}-start`} type="datetime-local" required value={startsAt} aria-describedby={`${id}-start-hint`} onChange={(e) => setStartsAt(e.target.value)} />
-          <Button type="button" onClick={() => setStartsAt(soonestStartValue(new Date()))}>As soon as possible</Button>
+          <Button type="button" onClick={() => setStartsAt(soonestStartValue(new Date(serverNow())))}>As soon as possible</Button>
         </div>
         <p id={`${id}-start-hint`} className="hint">At least 15 minutes from now and no more than 30 days ahead.</p>
       </div>

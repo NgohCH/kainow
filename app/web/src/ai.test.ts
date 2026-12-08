@@ -20,8 +20,10 @@ import {
   modelDraft,
   modelRows,
   moveId,
+  monthState,
   nearLimitState,
   nearestLimit,
+  noAllowance,
   orgBody,
   orgDraft,
   projectIdFromHash,
@@ -240,14 +242,24 @@ test('models in use list approved models, the projects whose connections used th
   assert.equal(modelRows([], null).length, 0);
 });
 
-test('projects nearest their limit come first; a project with no limit saved comes last', () => {
+test('a project with no allowance (blank or zero limit) comes first, then nearest its limit; a limit not read comes last', () => {
   const sorted = nearestLimit([
     { projectId: 'a', name: 'A', used: 5, limit: null },
     { projectId: 'b', name: 'B', used: 2, limit: 10 },
     { projectId: 'c', name: 'C', used: 9, limit: 10 },
     { projectId: 'd', name: 'D', used: 1, limit: 0 },
+    { projectId: 'e', name: 'E', used: 50, limit: null, unread: true },
   ]);
-  assert.deepEqual(sorted.map((r) => r.projectId), ['c', 'b', 'a', 'd']);
+  assert.deepEqual(sorted.map((r) => r.projectId), ['a', 'd', 'c', 'b', 'e']);
+});
+
+test('the monthly tile: a blank or zero organisation limit is "No allowance", failing, once limits are saved', () => {
+  assert.deepEqual(monthState(true, 0, 0), { meaning: 'failing', word: 'No allowance', pct: 0 });
+  assert.deepEqual(monthState(true, null, 0), { meaning: 'failing', word: 'No allowance', pct: 0 });
+  assert.equal(monthState(false, null, 0).meaning, undefined);
+  assert.deepEqual(monthState(true, 100, 50), { meaning: 'ok', word: 'Within the limit', pct: 50 });
+  assert.deepEqual(monthState(true, 100, 85), { meaning: 'attention', word: 'Near the limit', pct: 85 });
+  assert.deepEqual(monthState(true, 100, 100), { meaning: 'failing', word: 'Limit reached', pct: 100 });
 });
 
 test('connection states map to meanings: only Ready is calm', async () => {
@@ -259,11 +271,13 @@ test('connection states map to meanings: only Ready is calm', async () => {
   assert.equal(connectionMeaning('waiting_for_key'), 'failing');
 });
 
-test('a limit that could not be read is not shown as "No limit saved"', () => {
-  assert.equal(nearLimitState({ projectId: 'a', name: 'A', used: 5, limit: null }).word, 'No limit saved');
+test('a blank or zero project limit is "No allowance" (the server refuses every request); a limit not read is not', () => {
+  assert.deepEqual(nearLimitState({ projectId: 'a', name: 'A', used: 5, limit: null }), { meaning: 'failing', word: 'No allowance' });
+  assert.deepEqual(nearLimitState({ projectId: 'a', name: 'A', used: 1, limit: 0 }), { meaning: 'failing', word: 'No allowance' });
   assert.deepEqual(nearLimitState({ projectId: 'a', name: 'A', used: 5, limit: null, unread: true }), { meaning: 'attention', word: 'Limit not read' });
   assert.equal(nearLimitState({ projectId: 'a', name: 'A', used: 8, limit: 10 }).word, 'Near its limit');
-  assert.equal(nearLimitState({ projectId: 'a', name: 'A', used: 1, limit: 0 }).word, 'Limit reached');
+  assert.equal(nearLimitState({ projectId: 'a', name: 'A', used: 10, limit: 10 }).word, 'Limit reached');
+  assert.equal(noAllowance({ projectId: 'a', name: 'A', used: 0, limit: 5 }), false);
 });
 
 test('until the limits are saved, only the spending box can save them', () => {

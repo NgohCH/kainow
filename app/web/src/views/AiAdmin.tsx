@@ -23,6 +23,8 @@ import {
   nearestLimit,
   modelBody,
   modelDraft,
+  monthState,
+  noAllowance,
   orgBody,
   orgDraft,
   trimDecimal,
@@ -418,20 +420,25 @@ function Glance({ spend, models, usage, usageError, keyLoaded }: { spend: SpendV
   const rows = useMemo(() => (models ? modelRows(models, usage) : []), [models, usage]);
   const approved = models?.filter((m) => m.state === 'approved').length ?? 0;
   const failed = usage?.byConnection.reduce((n, c) => n + c.failures, 0) ?? 0;
-  const closeToLimit = near.rows.filter((r) => r.limit !== null && (r.limit <= 0 || r.used / r.limit >= 0.8)).length;
+  const blocked = near.rows.filter(noAllowance).length;
+  const closeToLimit = near.rows.filter((r) => !r.unread && !noAllowance(r) && r.used / (r.limit as number) >= 0.8).length;
+
+  const month = usage?.month;
+  const limit = month?.limitMyr ? num(month.limitMyr) : null;
+  const used = month ? num(month.usedMyr) : 0;
+  const orgMonth = monthState(!!usage?.configured, limit, used);
+  const pct = orgMonth.pct;
 
   const issues: string[] = [];
   if (!keyLoaded) issues.push('The protected key is not installed, so no project can save or use an AI key and every AI request ends blocked. See INSTALL.md.');
   if (spend && !spend.configured) issues.push('No limits are saved yet, so every AI request is refused. Save the spending limits below.');
   if (models && approved === 0) issues.push('No model is approved, so no project can use AI. Approve a model below.');
+  if (orgMonth.word === 'No allowance') issues.push("The organisation's monthly limit is blank or zero, so every AI request is refused. Set a monthly limit below.");
+  if (blocked > 0) issues.push(`${blocked === 1 ? '1 project has' : `${blocked} projects have`} no monthly allowance (the project's limit is blank or zero), so every AI request there is refused.`);
   if (closeToLimit > 0) issues.push(`${closeToLimit === 1 ? '1 project is' : `${closeToLimit} projects are`} at 80% or more of its monthly limit.`);
   if (failed > 0) issues.push(`${failed} AI ${failed === 1 ? 'attempt' : 'attempts'} failed this month.`);
 
   const ready = !!spend && spend.configured && approved > 0 && keyLoaded;
-  const month = usage?.month;
-  const limit = month?.limitMyr ? num(month.limitMyr) : null;
-  const used = month ? num(month.usedMyr) : 0;
-  const pct = limit && limit > 0 ? Math.round((used / limit) * 100) : 0;
 
   const modelColumns: Column<ModelRow>[] = [
     { key: 'model', header: 'Model', sortValue: (r) => r.name.toLowerCase(), cell: (r) => <><strong>{r.name}</strong><span className="row-note"> {r.modelId}</span></> },
@@ -462,10 +469,10 @@ function Glance({ spend, models, usage, usageError, keyLoaded }: { spend: SpendV
         <StatTile
           label="Spent this month"
           value={month ? formatMyr(month.usedMyr) : '—'}
-          meaning={month && limit !== null ? (pct >= 100 ? 'failing' : pct >= 80 ? 'attention' : 'ok') : undefined}
-          word={pct >= 100 ? 'Limit reached' : pct >= 80 ? 'Near the limit' : 'Within the limit'}
-          meter={month && limit !== null ? { value: used, max: limit, text: `${pct}% of the ${formatMyr(month.limitMyr as string)} monthly limit` } : undefined}
-          note={month && limit === null ? (usage?.configured ? 'No monthly allowance is set' : 'No limits saved yet') : undefined}
+          meaning={month ? orgMonth.meaning : undefined}
+          word={orgMonth.word}
+          meter={month && limit !== null && limit > 0 ? { value: used, max: limit, text: `${pct}% of the ${formatMyr(month.limitMyr as string)} monthly limit` } : undefined}
+          note={month && (limit === null || limit <= 0) ? (usage?.configured ? 'No monthly allowance: every AI request is refused' : 'No limits saved yet') : undefined}
         />
         <StatTile label="Requests today" value={usage ? String(usage.day.requests) : '—'} note={usage ? `${usage.day.attempts} ${usage.day.attempts === 1 ? 'attempt' : 'attempts'}, ${formatMyr(usage.day.usedMyr)} today` : undefined} />
         <StatTile label="Needs attention" value={String(issues.length)} meaning={spend && models ? (issues.length === 0 ? 'ok' : 'attention') : undefined} word={issues.length === 0 ? 'All clear' : 'Needs attention'} note={issues.length === 0 ? 'Nothing needs attention' : undefined} />

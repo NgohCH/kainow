@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
-import { failuresFirst, lastDay, moreLoaded, needsAction } from '../deliveries.ts';
+import { failuresFirst, lastDay, moreLoaded, needsAction, resentIds } from '../deliveries.ts';
 import { formatWhen } from '../format.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
@@ -25,6 +25,10 @@ export interface Delivery {
   attempts: number;
   lastReason: string | null;
   possibleDuplicate: boolean;
+  /** This row is a copy queued by Resend; the id of the email it copies. */
+  resendOf?: string | null;
+  /** A copy of this email was queued by Resend, so it must not be offered again. */
+  resent?: boolean;
 }
 interface Page { items: Delivery[]; more: boolean; next: string | null }
 
@@ -38,7 +42,7 @@ const kindText = (k: string) => k.replace(/_/g, ' ').replace(/^./, (c) => c.toUp
 
 /** Email deliveries, newest first, 50 at a time. With `onResend` (Administrator) failed and uncertain rows can be sent again, and failed ones are listed first. */
 export function DeliveryHistory({ path, onResend, reloadKey = 0, onLoaded, captionHidden }: {
-  path: string; onResend?: (id: string) => Promise<void>; reloadKey?: number; onLoaded?: (rows: Delivery[], more: boolean) => void;
+  path: string; onResend?: (id: string) => Promise<boolean>; reloadKey?: number; onLoaded?: (rows: Delivery[], more: boolean) => void;
   /** When a heading beside the list already says "Email delivery": the caption is kept for screen readers only. */
   captionHidden?: boolean;
 }) {
@@ -48,6 +52,7 @@ export function DeliveryHistory({ path, onResend, reloadKey = 0, onLoaded, capti
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
+  const [justResent, setJustResent] = useState<Set<string>>(new Set());
   const addedBox = useRef<HTMLDivElement>(null);
 
   const load = useCallback(
@@ -73,9 +78,10 @@ export function DeliveryHistory({ path, onResend, reloadKey = 0, onLoaded, capti
   }, [rows, next, loaded, onLoaded]);
 
   async function resend(id: string) {
+    if (busy !== null) return;
     setBusy(id);
     try {
-      await onResend?.(id);
+      if (await onResend?.(id)) setJustResent((s) => new Set(s).add(id));
       await load(null);
     } finally {
       setBusy(null);
@@ -83,6 +89,8 @@ export function DeliveryHistory({ path, onResend, reloadKey = 0, onLoaded, capti
   }
 
   const shown = useMemo(() => (onResend ? failuresFirst(rows) : rows), [rows, onResend]);
+  // Emails resent already (by the server's word, a loaded copy, or a Resend just now) are not offered again.
+  const resent = useMemo(() => new Set([...resentIds(rows), ...justResent]), [rows, justResent]);
   const columns: Column<Delivery>[] = [
     { key: 'recipient', header: 'Recipient', cell: (r) => <>{r.recipientName}<span className="meta"> {r.toAddress}</span></> },
     { key: 'kind', header: 'Kind', cell: (r) => kindText(r.kind) },
@@ -105,7 +113,9 @@ export function DeliveryHistory({ path, onResend, reloadKey = 0, onLoaded, capti
           key: 'action',
           header: 'Action',
           cell: (r: Delivery) =>
-            needsAction(r.status) ? (
+            needsAction(r.status) && resent.has(r.id) ? (
+              <StatusLabel meaning="off" word="Resent" />
+            ) : needsAction(r.status) ? (
               <Button type="button" disabled={busy !== null} onClick={() => void resend(r.id)}>
                 Resend<span className="visually-hidden">: {r.subject} to {r.recipientName}</span>
               </Button>
@@ -178,8 +188,10 @@ export function Deliveries() {
       await api.post(`/deliveries/${id}/resend`);
       say('Queued to send again.');
       loadStatus();
+      return true;
     } catch (e) {
       setError(errText(e));
+      return false;
     }
   }
 
