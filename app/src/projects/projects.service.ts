@@ -537,6 +537,7 @@ export class ProjectsService {
     const seesSecondCheck = ctx.isAdmin || ctx.roles.some((r) => SECOND_CHECK_ROLES.includes(r));
     const secondChecks = seesSecondCheck ? await secondChecksOf(this.pool, [...new Set(ctx.rows.map((m) => m.userId))]) : new Map<string, 'confirmed' | 'not_reported'>();
     const copiedFrom: CopiedFrom = (await copiedFromViews(this.pool, this.access, user, [copiedFromId]))(copiedFromId);
+    const settings = await loadAccessSettings(this.pool);
     return {
       ...p,
       copiedFrom,
@@ -571,7 +572,11 @@ export class ProjectsService {
       myRoles: ctx.roles,
       isAdmin: ctx.isAdmin,
       // Read-only for those who invite or hand over, so the confirmation can say when an invitation expires (D166 item 5).
-      ...(ctx.isAdmin || ctx.roles.some((r) => ['pm', 'deputy_pm', 'owner', 'sponsor'].includes(r)) ? { invitationValidDays: (await loadAccessSettings(this.pool)).invitationValidDays } : {}),
+      ...(ctx.isAdmin || ctx.roles.some((r) => ['pm', 'deputy_pm', 'owner', 'sponsor'].includes(r)) ? { invitationValidDays: settings.invitationValidDays } : {}),
+      // The Administrator's grant lengths, for those who record and extend Audit/Oversight access (the form's default end and limit).
+      ...(managesGrants(ctx) ? { grantDefaultDays: settings.grantDefaultDays, grantMaxDays: settings.grantMaxDays } : {}),
+      // The archive delay in force, so the archive wording names it (navigation only; not sensitive).
+      archiveAfterMonths: settings.archiveAfterMonths,
       openReviewFlags: Number((await this.pool.query(`SELECT count(*) AS n FROM review_flags f WHERE f.project_id = $1 AND f.cleared_at IS NULL AND ${liveRecordRefSql('f.record_kind', 'f.record_id')}`, [id])).rows[0].n),
       missingAccountability: ctx.missingAccountability,
       missingRoles: ctx.missingRoles,
@@ -663,8 +668,10 @@ export class ProjectsService {
         const state = grantState(ctx.grants.find((g) => g.id === r.id)!, ctx.today);
         // Only a manager who is neither the grantee nor the recorder decides a waiting request.
         const mayDecide = all && state === 'requested' && r.user.id !== viewer && requestedById !== viewer;
+        // Extending needs the same second person: neither the grantee nor the recorder; an ended grant is not extended.
+        const mayExtend = all && ['scheduled', 'active', 'suspended'].includes(state) && r.user.id !== viewer && requestedById !== viewer;
         // 'self': the viewer's own access, which they may not extend or restore.
-        return { ...r, state, mayDecide, self: r.user.id === viewer };
+        return { ...r, state, mayDecide, mayExtend, self: r.user.id === viewer };
       })
       .filter((r) => all || r.user.id === viewer);
   }

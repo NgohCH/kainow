@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, NotFoundException, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Req } from '@nestjs/common';
 import { AnySignedInUser } from '../auth/access';
 import type { HttpRequest } from '../auth/auth.guard';
 import type { AuthUser } from '../auth/tokens';
@@ -15,6 +15,13 @@ const who = (req: HttpRequest): AuthUser => {
 @Controller()
 export class GrantsController {
   constructor(private readonly grants: GrantsService) {}
+
+  /** Who an Audit/Oversight request may name: enabled organisation accounts, not external partners. Grant managers only. */
+  @Get('projects/:id/grant-candidates')
+  @AnySignedInUser()
+  candidates(@Param('id') id: string, @Req() req: HttpRequest) {
+    return this.grants.candidates(who(req), id);
+  }
 
   /** { userId, kind: 'audit' | 'oversight', purpose, scope, startsOn, expiresOn?, inspectDeleted? (default false; fixed once requested) } */
   @Post('projects/:id/grants')
