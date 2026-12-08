@@ -869,6 +869,9 @@ fieldset { min-width: 0; }
   .gantt-head path { fill: CanvasText; }
 }
 .about-figures { margin: var(--space-3) 0; }
+/* D184: "About these figures" sits on the right, in the body weight, so it is not read as one more section heading. */
+.about-figures > summary { width: max-content; max-width: 100%; margin-left: auto; font-weight: var(--weight-regular); color: var(--accent-deep); }
+.about-figures[open] > summary { margin-bottom: var(--space-2); }
 /* Analytics definitions */
 .definitions dt { font-weight: var(--weight-strong); margin-top: var(--space-3); }
 .definitions dd { margin: var(--space-1) 0 0; overflow-wrap: anywhere; }
