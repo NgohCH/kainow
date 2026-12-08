@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activeQuery, filterPeople, insertMention, MENTION_HINT, notificationsPath, pickerKey, splitMentions } from './mentions.ts';
+import { activeQuery, filterPeople, foldName, insertMention, MENTION_HINT, notificationsPath, pickerKey, sameNameDetails, splitMentions } from './mentions.ts';
 
 const ada = { id: 'u-ada', displayName: 'Ada Member' };
 const ben = { id: 'u-ben', displayName: 'Ben Member' };
@@ -61,4 +61,35 @@ test('the hint and the Notifications filter', () => {
   assert.equal(notificationsPath('mentions'), '/notifications?kind=mentioned');
   assert.equal(notificationsPath('mentions', '2026|x y'), '/notifications?kind=mentioned&before=2026%7Cx%20y');
   assert.equal(notificationsPath('all', 'c'), '/notifications?before=c');
+});
+
+test('the list ignores accents, apostrophes and hyphens', () => {
+  const jose = { id: 'u-jose', displayName: 'José Ramírez' };
+  const obrien = { id: 'u-ob', displayName: "Siobhan O'Brien" };
+  const curly = { id: 'u-oc', displayName: 'Liam O’Connor' };
+  const mj = { id: 'u-mj', displayName: 'Mary-Jane Smith' };
+  const all = [jose, obrien, curly, mj];
+  assert.equal(foldName("José O'Brien"), 'jose obrien');
+  assert.deepEqual(filterPeople(all, 'jose').map((p) => p.id), ['u-jose']);
+  assert.deepEqual(filterPeople(all, 'ramirez').map((p) => p.id), ['u-jose']);
+  assert.deepEqual(filterPeople(all, 'JOSÉ').map((p) => p.id), ['u-jose']);
+  assert.deepEqual(filterPeople(all, 'obrien').map((p) => p.id), ['u-ob']);
+  assert.deepEqual(filterPeople(all, "o'b").map((p) => p.id), ['u-ob']);
+  assert.deepEqual(filterPeople(all, 'oconnor').map((p) => p.id), ['u-oc']);
+  assert.deepEqual(filterPeople(all, 'jane').map((p) => p.id), ['u-mj']);
+  assert.deepEqual(filterPeople(all, 'maryjane').map((p) => p.id), ['u-mj']);
+  assert.deepEqual(filterPeople(all, 'zz'), []);
+});
+
+test('two people with the same name are told apart; others get nothing', () => {
+  const a1 = { id: 'u-1', displayName: 'Alex Lee' };
+  const a2 = { id: 'u-2', displayName: 'alex lee' };
+  const a3 = { id: 'u-3', displayName: 'Alex Lee', outside: true, outsideDomain: 'partnerco.example' };
+  const solo = { id: 'u-4', displayName: 'Sam Ng' };
+  const d = sameNameDetails([a1, a2, a3, solo], new Map([['u-1', 'alex.lee@example.org']]));
+  assert.equal(d.get('u-1'), 'alex.lee@example.org');
+  assert.equal(d.get('u-2'), 'another person with this name');
+  assert.equal(d.get('u-3'), 'another person with this name');
+  assert.equal(d.has('u-4'), false);
+  assert.equal(sameNameDetails([a1, solo], new Map()).size, 0);
 });

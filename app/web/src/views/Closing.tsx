@@ -66,6 +66,14 @@ export function Closing({ project, act }: { project: Project; act: (work: () => 
   // The Lessons learned step (D165): asked for, never required. Closing with none is recorded by the server.
   const [lessonCount, setLessonCount] = useState<number | null>(null);
   const [skipLessons, setSkipLessons] = useState(false);
+  // Lessons could not be loaded: closing must not be blocked by that, so Continue is offered as when there are none.
+  const [lessonsFailed, setLessonsFailed] = useState(false);
+  const lessonsLoaded = useCallback((n: number) => {
+    setLessonCount(n);
+    setLessonsFailed(false);
+  }, []);
+  const lessonsFailedToLoad = useCallback(() => setLessonsFailed(true), []);
+  const noLessonsKnown = lessonCount === 0 || (lessonCount === null && lessonsFailed);
   const base = `#/projects/${project.id}`;
 
   const load = useCallback(() => {
@@ -142,13 +150,16 @@ export function Closing({ project, act }: { project: Project; act: (work: () => 
 
           {project.status !== 'closed' && (
             <>
-              <LessonsSection project={project} headingLevel={3} intro={CLOSING_PROMPT} onCount={setLessonCount} />
-              {view.mayPrepare && (isOwnerOrSponsor || isPm) && lessonCount === 0 && !skipLessons && (
+              <LessonsSection project={project} headingLevel={3} intro={CLOSING_PROMPT} onCount={lessonsLoaded} onLoadFailed={lessonsFailedToLoad} />
+              {view.mayPrepare && (isOwnerOrSponsor || isPm) && noLessonsKnown && !skipLessons && (
                 <p>
                   <Button onClick={() => setSkipLessons(true)}>Continue without lessons</Button>
                 </p>
               )}
               {lessonCount === 0 && skipLessons && <p className="meta">The project's history will say it was closed without lessons.</p>}
+              {lessonCount === null && skipLessons && (
+                <p className="meta">The lessons could not be shown. Lessons already saved are kept; if there are none, the project's history will say it was closed without lessons.</p>
+              )}
             </>
           )}
 

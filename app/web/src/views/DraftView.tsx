@@ -210,6 +210,15 @@ export function DraftDetail({ projectId, draftId }: { projectId: string; draftId
     setComparing((v) => !v);
   }
 
+  /** After a suspected secret was reported: drop every copy of the text held on this page (versions read, an open edit, a comparison) and read the held draft again. */
+  function afterSecretReported() {
+    setTexts({});
+    setEditing(false);
+    setText('');
+    setComparing(false);
+    void load();
+  }
+
   const verText = (v: DraftVersion) => `Version ${v.no}: ${versionLabel(v)}`;
   const diff = compareA > 0 && compareB > 0 && texts[compareA] !== undefined && texts[compareB] !== undefined ? lineDiff(texts[compareA], texts[compareB]) : null;
 
@@ -227,7 +236,7 @@ export function DraftDetail({ projectId, draftId }: { projectId: string; draftId
         {draft.kindLabel} · requested by <PersonName person={draft.requestedBy} /> · {formatWhen(draft.createdAt)}
         {draft.period ? ` · period ${formatDay(draft.period.from)} to ${formatDay(draft.period.to)}` : ''}
       </p>
-      <p><ReportSecret projectId={projectId} kind="report_draft" id={draftId} label="this draft" onReported={() => setTick((n) => n + 1)} /></p>
+      <p><ReportSecret projectId={projectId} kind="report_draft" id={draftId} label="this draft" onReported={afterSecretReported} /></p>
       <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{info}</div>
       <StatusRegion>{active && <p><StatusLabel meaning={draft.status === 'queued' ? 'planned' : 'active'} word={draft.status === 'queued' ? 'Waiting to start' : 'Being drafted'} /></p>}</StatusRegion>
       <QuarantineNote text={draft.quarantineLabel} />
