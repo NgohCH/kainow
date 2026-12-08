@@ -108,6 +108,45 @@ describe('notifications, email preferences and away periods', { skip: SKIP_NO_DB
     assert.ok(list.body.items.every((i: any) => i.readAt !== null));
   });
 
+  test('group counts cover every notice, not the 30 loaded; marking a group read marks all of it and nothing else (audit M11)', async () => {
+    for (let i = 0; i < 33; i += 1) await notice(ids.ann, projectId, new Date(Date.UTC(2026, 10, 8, 0, i)).toISOString());
+    await notice(ids.ann, otherProjectId, '2026-11-09T01:00:00Z', 'Hidden task');
+    await notice(ids.ann, null, '2026-11-09T02:00:00Z', 'About no project');
+    const mention = uuidv7();
+    await t.pool.query(
+      `INSERT INTO notifications (id, user_id, project_id, kind, urgent, summary, link, created_at) VALUES ($1, $2, $3, 'mentioned', false, 'You were mentioned', '/x', '2026-11-09T03:00:00Z')`,
+      [mention, ids.ann, projectId],
+    );
+    await notice(ids.bob, projectId, '2026-11-08T03:00:00Z');
+    const counts = await ann.request('GET', '/notifications/counts');
+    assert.equal(counts.status, 200);
+    const group = (key: string) => counts.body.groups.find((g: any) => g.key === key);
+    assert.deepEqual(group(projectId).kinds.sort((a: any, b: any) => a.kind.localeCompare(b.kind)), [
+      { kind: 'due_soon', total: 33, unread: 33 },
+      { kind: 'mentioned', total: 1, unread: 1 },
+    ]);
+    // A project the person cannot read, and no project, are one group, with no project id said for the unreadable one.
+    assert.deepEqual(group('none').kinds, [{ kind: 'due_soon', total: 2, unread: 2 }]);
+    assert.equal(group(otherProjectId), undefined);
+    const mentions = await ann.request('GET', '/notifications/counts?kind=mentioned');
+    assert.deepEqual(mentions.body.groups, [{ key: projectId, kinds: [{ kind: 'mentioned', total: 1, unread: 1 }] }]);
+    assert.equal((await ann.request('GET', '/notifications/counts?kind=other')).status, 400);
+
+    // Under Mentions, the group marks only the mentions.
+    const m = await ann.request('POST', '/notifications/read-group', { group: projectId, kind: 'mentioned' });
+    assert.deepEqual([m.status, m.body.count], [200, 1]);
+    assert.equal((await ann.request('GET', '/notifications/unread-count')).body.count, 35);
+    const r = await ann.request('POST', '/notifications/read-group', { group: projectId });
+    assert.deepEqual([r.status, r.body.count], [200, 33]);
+    assert.equal((await ann.request('GET', '/notifications/unread-count')).body.count, 2);
+    assert.equal((await bob.request('GET', '/notifications/unread-count')).body.count, 1, 'only own notices');
+    const none = await ann.request('POST', '/notifications/read-group', { group: 'none' });
+    assert.deepEqual([none.status, none.body.count], [200, 2]);
+    assert.equal((await ann.request('GET', '/notifications/unread-count')).body.count, 0);
+    assert.equal((await ann.request('POST', '/notifications/read-group', { group: 'nonsense' })).status, 400);
+    assert.equal((await ann.request('POST', '/notifications/read-group', {})).status, 400);
+  });
+
   test('a notification for a project the person has left shows no access and hides its content', async () => {
     await notice(ids.ann, projectId, '2026-11-08T01:00:00Z', 'Visible task');
     await notice(ids.ann, otherProjectId, '2026-11-08T02:00:00Z', 'Hidden task');

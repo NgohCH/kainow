@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, api, onSessionEnded, serverNow, setCsrfToken, type User } from './api.ts';
 import { SESSION_ENDED, createActivitySender, nextIdleStep } from './idle.ts';
-import { IdleWarning } from './views/IdleWarning.tsx';
+import { IDLE_WARNING_ID, IdleWarning } from './views/IdleWarning.tsx';
 import { type Branding, memberOf } from './branding.ts';
 import { NOTICE_NOT_SAVED, NO_METHOD_MESSAGE, SECOND_CHECK_NOTICE, failureMessage, hashFailure, mustShowSecondCheckNotice, providerUrl, safeReturnTo, signInChoices, signedInTarget, type Provider, type SignInContext, type SignInOptions } from './signIn.ts';
 import { Invitation } from './views/Invitation.tsx';
@@ -558,8 +558,11 @@ export function App() {
   useEffect(() => {
     if (!user || !idleOn) return;
     const sender = createActivitySender(() => api.post<void>('/auth/activity'), Date.now);
-    const onInput = () => {
-      if (!warningOpen.current) sender.input();
+    // Input anywhere counts, inside side panels and other dialogs too (the listener is on the window, in the capture phase).
+    // Only input on the warning itself does not: that is answered by "Stay signed in".
+    const onInput = (e: Event) => {
+      if (warningOpen.current && e.target instanceof Node && document.getElementById(IDLE_WARNING_ID)?.contains(e.target)) return;
+      sender.input();
     };
     const events = ['keydown', 'pointerdown', 'wheel', 'touchstart'] as const;
     for (const ev of events) window.addEventListener(ev, onInput, { capture: true, passive: true });

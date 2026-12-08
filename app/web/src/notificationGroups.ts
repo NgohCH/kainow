@@ -33,6 +33,8 @@ export interface KindGroup {
   label: string;
   items: NotificationItem[];
   unread: number;
+  /** How many of this kind there are: the loaded ones, or all of them once the server has counted (withCounts). */
+  total: number;
 }
 
 export interface ProjectGroup {
@@ -60,10 +62,11 @@ export function groupNotifications(items: readonly NotificationItem[]): ProjectG
     }
     let k = g.kinds.find((x) => x.kind === n.kind);
     if (!k) {
-      k = { kind: n.kind, label: kindWords(n.kind), items: [], unread: 0 };
+      k = { kind: n.kind, label: kindWords(n.kind), items: [], unread: 0, total: 0 };
       g.kinds.push(k);
     }
     k.items.push(n);
+    k.total += 1;
     g.total += 1;
     if (n.readAt === null) {
       k.unread += 1;
@@ -75,3 +78,35 @@ export function groupNotifications(items: readonly NotificationItem[]): ProjectG
 
 /** The unread notices of a project group, for "Mark this group read". */
 export const unreadIds = (g: ProjectGroup): string[] => g.kinds.flatMap((k) => k.items.filter((n) => n.readAt === null).map((n) => n.id));
+
+/** `GET /notifications/counts`: every notice of each group and kind, not only those loaded (audit M11). */
+export interface GroupCounts {
+  key: string;
+  kinds: Array<{ kind: string; total: number; unread: number }>;
+}
+
+/**
+ * The groups with the server's counts in place of the loaded ones, so "33 notices, 33 unread" is said although only 30
+ * are loaded. Loaded notices count as the page holds them (one just marked read is read); a kind the server did not count
+ * keeps its loaded figures.
+ */
+export function withCounts(groups: ProjectGroup[], counts: readonly GroupCounts[] | null): ProjectGroup[] {
+  if (!counts) return groups;
+  const byKey = new Map(counts.map((c) => [c.key, new Map(c.kinds.map((k) => [k.kind, k]))]));
+  return groups.map((g) => {
+    const server = byKey.get(g.key);
+    if (!server) return g;
+    const kinds = g.kinds.map((k) => {
+      const s = server.get(k.kind);
+      if (!s) return k;
+      // The loaded ones as the page holds them, plus the server's unread among those not loaded (at most how many those are).
+      const notLoaded = Math.max(0, s.total - k.items.length);
+      return { ...k, total: k.items.length + notLoaded, unread: k.unread + Math.max(0, Math.min(s.unread - k.unread, notLoaded)) };
+    });
+    return { ...g, kinds, total: kinds.reduce((n, k) => n + k.total, 0), unread: kinds.reduce((n, k) => n + k.unread, 0) };
+  });
+}
+
+/** The counts once a whole group has been marked read on the server. */
+export const countsAfterGroupRead = (counts: readonly GroupCounts[] | null, key: string): GroupCounts[] | null =>
+  counts && counts.map((c) => (c.key === key ? { ...c, kinds: c.kinds.map((k) => ({ ...k, unread: 0 })) } : c));

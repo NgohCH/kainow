@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { todayUtc8 } from '../changes.ts';
 import { resetLabel, resetPrefs, type Prefs } from '../prefs.ts';
@@ -34,13 +34,17 @@ export function MyProfile({ prefs, ready, failed, onPrefs, orgColour, outside = 
   const [error, setError] = useState<string | null>(null);
   const { save, status, error: saveFailed } = useSaveStatus(onPrefs);
 
-  // The Notifications page links to `#/me?section=notifications`: open the page at that section.
+  // The Notifications page links to `#/me?section=notifications`: open the page at that section. Done once the profile
+  // has loaded (or failed), since the boxes drawn then above the section would otherwise push it away (audit L17).
+  const scrolled = useRef(false);
+  const settled = profile !== null || error !== null;
   useEffect(() => {
-    if (!window.location.hash.includes('section=notifications')) return;
+    if (!settled || scrolled.current || !window.location.hash.includes('section=notifications')) return;
+    scrolled.current = true;
     const h = document.getElementById('my-notifications');
     h?.scrollIntoView();
     h?.focus({ preventScroll: true });
-  }, []);
+  }, [settled]);
   useEffect(() => {
     api.get<Profile>('/me/profile').then(setProfile, (e) => setError(e instanceof ApiError ? e.message : 'Could not load your profile.'));
   }, []);

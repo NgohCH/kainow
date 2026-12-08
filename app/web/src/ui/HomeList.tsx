@@ -5,7 +5,7 @@ import type { ProjectStatus } from '../projects.ts';
 import { taskHref } from '../taskPage.ts';
 import { groupAttention } from './attention.ts';
 import { Box } from './Box.tsx';
-import { type ListValue, type TaskGroup, type Unavailable, taskUrgency } from './homeValues.ts';
+import { type ListValue, type TaskGroup, type Unavailable, onlyOwnTasksText, taskUrgency } from './homeValues.ts';
 import { projectMeaning } from './meanings.ts';
 import { ProgressBar } from './ProgressBar.tsx';
 import { AttentionLine } from './AttentionLine.tsx';
@@ -130,14 +130,14 @@ export function HomeList({ itemKey, value, today = todayUtc8(), tasksOnPage = fa
   const taskCount = besides ? value.total - besides.total : 0;
   const rows = besides ? besides.rows : value.rows;
   const body =
-    rows.length === 0 ? <p className="attention-empty">{besides && taskCount > 0 ? 'Nothing else needs you now.' : (all?.empty ?? 'Nothing to show.')}</p>
+    rows.length === 0 ? <p className="attention-empty">{besides && taskCount > 0 ? onlyOwnTasksText(taskCount) : (all?.empty ?? 'Nothing to show.')}</p>
     : itemKey === 'list.needsYou' ? <NeedsYouRows items={rows as NeedsYouItem[]} />
     : itemKey === 'list.myTasks' ? <TaskRows tasks={value.rows as (MyTask & { group?: TaskGroup })[]} today={today} />
     : <ProjectRows projects={value.rows as PersonalProject[]} />;
   return (
     <Box title={label} headingLevel={3}>
       {body}
-      {besides && taskCount > 0 && <p className="meta">Your overdue, blocked and due-soon tasks are in My tasks.</p>}
+      {besides && taskCount > 0 && rows.length > 0 && <p className="meta">Your overdue, blocked and due-soon tasks are in My tasks.</p>}
       {all && (
         <p className="home-list-all">
           {itemKey === 'list.myProjects' && value.history ? (

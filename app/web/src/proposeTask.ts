@@ -48,15 +48,29 @@ export function proposeTaskBody(form: ProposeTaskForm, people: Array<{ userId: s
   };
 }
 
-/** Whether anything has been typed or chosen, so there is a draft worth keeping. */
-export const hasDraft = (form: ProposeTaskForm): boolean => JSON.stringify(form) !== JSON.stringify(emptyProposeTask());
+/** Where the panel starts: empty, or for a follow-up with "Follow-up to “A”." already written. */
+export const startProposeTask = (followUpOf?: string): ProposeTaskForm =>
+  followUpOf ? { ...emptyProposeTask(), description: `Follow-up to “${followUpOf}”.` } : emptyProposeTask();
 
-/** Where a project's draft is kept on this device (one per project; never sent anywhere). */
-export const draftKey = (projectId: string): string => `kainow.proposeTask.${projectId}`;
+/**
+ * Whether anything has been typed or chosen, so there is a draft worth keeping: compared with the form the panel started
+ * with, so opening "Propose a follow-up task" and closing it keeps nothing (audit M4).
+ */
+export const hasDraft = (form: ProposeTaskForm, start: ProposeTaskForm = emptyProposeTask()): boolean => JSON.stringify(form) !== JSON.stringify(start);
 
-export function readDraft(store: Pick<Storage, 'getItem'>, projectId: string): ProposeTaskForm | null {
+/**
+ * Where a draft is kept on this device (never sent anywhere): one per project for "Propose a task", and one per task for
+ * "Propose a follow-up task", so a follow-up to one task never opens in another task's panel or in "Propose a task".
+ */
+export const draftKey = (projectId: string, followUpTo?: string): string =>
+  followUpTo ? `kainow.proposeTask.${projectId}.followUp.${followUpTo}` : `kainow.proposeTask.${projectId}`;
+
+/** Which draft: a project's own, or a follow-up's (`followUpTo`, the task's id), and the form its panel starts with. */
+export interface DraftPlace { followUpTo?: string; start?: ProposeTaskForm }
+
+export function readDraft(store: Pick<Storage, 'getItem'>, projectId: string, followUpTo?: string): ProposeTaskForm | null {
   try {
-    const raw = store.getItem(draftKey(projectId));
+    const raw = store.getItem(draftKey(projectId, followUpTo));
     if (!raw) return null;
     const v = JSON.parse(raw) as Partial<ProposeTaskForm>;
     return { ...emptyProposeTask(), ...v, startsAfter: Array.isArray(v.startsAfter) ? v.startsAfter.filter((s) => typeof s === 'string') : [] };
@@ -65,10 +79,11 @@ export function readDraft(store: Pick<Storage, 'getItem'>, projectId: string): P
   }
 }
 
-export function keepDraft(store: Pick<Storage, 'setItem' | 'removeItem'>, projectId: string, form: ProposeTaskForm): void {
+export function keepDraft(store: Pick<Storage, 'setItem' | 'removeItem'>, projectId: string, form: ProposeTaskForm, place: DraftPlace = {}): void {
+  const key = draftKey(projectId, place.followUpTo);
   try {
-    if (hasDraft(form)) store.setItem(draftKey(projectId), JSON.stringify(form));
-    else store.removeItem(draftKey(projectId));
+    if (hasDraft(form, place.start)) store.setItem(key, JSON.stringify(form));
+    else store.removeItem(key);
   } catch {
     // Storage may be full or turned off: the form still works, only the draft is not kept.
   }

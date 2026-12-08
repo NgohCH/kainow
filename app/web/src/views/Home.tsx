@@ -4,7 +4,7 @@ import { updatedLabel } from '../dashboard.ts';
 import { GROUP_LABELS, HOME_ITEMS, itemOf, type HomeGroup, type HomeItemKey, type HomeLayout } from '../homeItems.ts';
 import { addKey, moveShown, removeKey, shownLayout, trayItems } from '../homeLayout.ts';
 import type { Prefs } from '../prefs.ts';
-import { REFUSED_PAGE } from '../route.ts';
+import { refusedPageText } from '../route.ts';
 import { canArrange as prefsAllowArranging, shownIndexFor } from '../ui/arrange.ts';
 import { ArrangeBand, handleId, type ArrangeItem } from '../ui/Arrange.tsx';
 import { BoxGrid } from '../ui/BoxGrid.tsx';
@@ -194,7 +194,7 @@ export function Home({ hash, userName, prefs, ready, failed, onChange, refused =
   return (
     <main className="page home">
       <PageHeader title={greetingFor(userName, new Date())} intro={`${todayLabel(new Date())}${reply ? ` · ${updatedLabel(reply.computedAt)}` : ''}`} action={arrange} />
-      {refused && <Notice tone="error">{REFUSED_PAGE}</Notice>}
+      {refused && <Notice tone="error">{refusedPageText(hash)}</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
       {prefsFailed && (
         <p role="alert" id={PREFS_FAILED_ID} className="field-error">
