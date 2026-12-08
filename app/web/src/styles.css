@@ -1059,6 +1059,8 @@ a.stat-tile.linked:hover { border-color: var(--accent); }
 .group-date { width: 11.5rem; font-variant-numeric: tabular-nums; }
 .group-table td.group-status, .group-table td.group-date { color: var(--muted); }
 .project-group .btn-quiet { margin: calc(var(--space-1) / 2) 0 var(--space-1) var(--space-2); }
+.project-group-foot { padding: 0 var(--space-4); }
+.project-group-foot > :last-child { margin-bottom: var(--space-2); }
 @media (max-width: 700px) {
   .project-group-counts { flex-basis: 100%; padding-left: var(--space-7); }
   .group-table, .group-table tbody { display: block; }
@@ -1685,3 +1687,11 @@ kbd { font: var(--weight-strong) var(--text-small)/var(--leading-small) var(--sa
 .case-details { margin-top: var(--space-1); }
 .case-details > summary { cursor: pointer; color: var(--accent-deep); }
 .case-details > .stack { margin-top: var(--space-2); }
+/* Leadership on a phone (U04): each project's card is a compact grid, its figures two or three to a line, so 40 projects are not 18,000 px. */
+@media (max-width: 700px) {
+  .leadership-page .data-table tbody tr:not(.group-row) { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: var(--space-1) var(--space-2); padding: var(--space-2) var(--space-3); }
+  .leadership-page .data-table tbody th, .leadership-page .data-table tbody td { display: block; padding: 0; }
+  .leadership-page .data-table tbody th::before, .leadership-page .data-table tbody td::before { display: block; font-size: var(--text-tiny); line-height: var(--leading-small); }
+  .leadership-page .data-table tbody th, .leadership-page .data-table tbody td[data-label="Attention"] { grid-column: 1 / -1; }
+  .leadership-page .data-table tbody th::before, .leadership-page .data-table tbody td[data-label="Attention"]::before { content: none; }
+}

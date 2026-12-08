@@ -47,3 +47,12 @@ test('anyone with a role may propose a task while the project is Draft, Planned 
   assert.equal(mayProposeTask(['member'], 'deferred'), false);
   assert.equal(mayProposeTask(['owner'], 'closed'), false);
 });
+
+test('outside a project the first project is chosen until another is picked, even when the list arrives late', async () => {
+  const { chosenProject } = await import('./proposeTask.ts');
+  const list = [{ id: 'a' }, { id: 'b' }];
+  assert.equal(chosenProject(list, ''), 'a');
+  assert.equal(chosenProject(list, 'b'), 'b');
+  assert.equal(chosenProject(list, 'gone'), 'a');
+  assert.equal(chosenProject([], ''), '');
+});

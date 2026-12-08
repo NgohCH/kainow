@@ -1282,7 +1282,8 @@ export async function homeDashboardWalk({ base, db, api, must, check, wide, narr
   // --- Home for the team member and the lead, at both widths, Light and Dark -------------------------------------------------
   for (const [who, id, email, wants, never] of [
     ['team member', team, 'home.team.a11y@example.org', ['My overdue tasks', 'Due soon', 'My blocked tasks', 'Finished in 30 days'], ['Significant risks', 'Active projects']],
-    ['lead (Owner)', lead, 'home.lead.a11y@example.org', ['My overdue tasks', 'Due soon', 'Waiting for my review', 'Blocked in my projects', 'My current projects', 'Significant risks', 'Open questions'], ['Active projects']],
+    // An Owner or Sponsor starts on the page for deciding (D178): reviews and questions first, then the projects' figures.
+    ['lead (Owner)', lead, 'home.lead.a11y@example.org', ['Waiting for my review or decision', 'Questions for me', 'Significant risks', 'Overdue in my projects', 'Blocked in my projects', 'On time in my projects', 'My current projects'], ['Active projects', 'My overdue tasks']],
   ]) {
     const them = await signInAs(email);
     for (const theme of ['light', 'dark']) {

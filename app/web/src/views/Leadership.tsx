@@ -154,7 +154,7 @@ function CardDetail({ c, keys }: { c: LeadershipCard; keys: string[] }) {
 const pct = (x: { state: string; percent?: number } | undefined): number | null => (x && 'percent' in x && typeof x.percent === 'number' ? x.percent : null);
 
 /**
- * The table's columns (U04): the project, then each summary field the person shows, then the attention statement. A
+ * The table's columns (U04): the project, its attention statement, then each summary field the person shows. A
  * hidden field has no column. Status (already chosen in the filters), budget, resources, contributing departments and
  * dates stay in the card.
  */
@@ -173,6 +173,8 @@ function columnsFor(keys: string[], open: (c: LeadershipCard) => void): Column<L
       ),
     },
   ];
+  // The attention statement comes straight after the name, so it stays in view when the figures scroll sideways.
+  cols.push({ key: 'attention', header: 'Attention', wide: true, sortValue: (c) => attentionWeight(cardFacts(c)), cell: (c) => <AttentionLine as="span" facts={cardFacts(c)} /> });
   if (has('owningDepartment')) cols.push({ key: 'owningDepartment', header: 'Department', sortValue: (c) => c.owningDepartment ?? '', cell: (c) => c.owningDepartment ?? '' });
   if (has('projectManager')) cols.push({ key: 'projectManager', header: 'Project Manager', sortValue: (c) => (c.projectManager ?? '').toLowerCase(), cell: (c) => (c.projectManager ? <PersonName person={markOfField(c, 'projectManager')} /> : 'None') });
   if (has('stage')) cols.push({ key: 'stage', header: 'Stage', sortValue: (c) => (c.stage ? stageLabel(c.stage) : ''), cell: (c) => (c.stage === undefined ? '' : stageLabel(c.stage)) });
@@ -181,7 +183,6 @@ function columnsFor(keys: string[], open: (c: LeadershipCard) => void): Column<L
   if (has('overdue')) cols.push({ key: 'overdue', header: 'Overdue', sortValue: (c) => c.overdue ?? null, cell: (c) => c.overdue ?? '' });
   if (has('blocked')) cols.push({ key: 'blocked', header: 'Blocked', sortValue: (c) => c.blocked ?? null, cell: (c) => c.blocked ?? '' });
   if (has('significantRisks')) cols.push({ key: 'significantRisks', header: 'Significant risks', sortValue: (c) => c.significantRisks?.count ?? null, cell: (c) => c.significantRisks?.count ?? '' });
-  cols.push({ key: 'attention', header: 'Attention', wide: true, sortValue: (c) => attentionWeight(cardFacts(c)), cell: (c) => <AttentionLine as="span" facts={cardFacts(c)} /> });
   return cols;
 }
 

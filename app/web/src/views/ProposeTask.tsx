@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { api, type Project } from '../api.ts';
 import { readEstimateBox } from '../estimate.ts';
 import { personLabel } from '../person.ts';
-import { type ProposeTaskForm, currentPeople, emptyProposeTask, hasDraft, keepDraft, proposeTaskBody, readDraft } from '../proposeTask.ts';
+import { type ProposeTaskForm, chosenProject, currentPeople, emptyProposeTask, hasDraft, keepDraft, proposeTaskBody, readDraft } from '../proposeTask.ts';
 import { Button } from '../ui/Button.tsx';
 import { DateField } from '../ui/DateField.tsx';
 import { Notice } from '../ui/Notice.tsx';
@@ -123,8 +123,10 @@ export function ProposeTaskButton({ label = 'Propose a task', variant = 'plain',
  */
 export function ProposeTaskAnywhere({ projects, onSent }: { projects: Array<{ id: string; name: string }>; onSent: (message: string) => void }) {
   const [open, setOpen] = useState(false);
-  const [chosen, setChosen] = useState(projects[0]?.id ?? '');
+  const [picked, setChosen] = useState('');
   if (projects.length === 0) return null;
+  // The list often arrives after the first render, so an empty or stale choice falls back to the first project.
+  const chosen = chosenProject(projects, picked);
   const choice = (
     <label>
       Project

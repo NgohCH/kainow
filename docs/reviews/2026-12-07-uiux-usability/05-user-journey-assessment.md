@@ -1,6 +1,6 @@
 # 5. User journey assessment
 
-**Baseline:** 7 December 2026. The "after" columns are filled in when Phase D ends.
+**Baseline:** 7 December 2026. **After:** 8 December 2026, on the finished branch (below the baseline).
 
 ## How the journeys were counted
 
@@ -51,6 +51,27 @@ No timings with real people were taken, so "time to complete" stays **Not assess
 - **14:** 4.
 - **20:** 3, spread over several tabs.
 
-## After
+## After (8 December 2026)
 
-Filled in at the end of Phase D, with the same method, beside each baseline figure.
+Only the journeys this work changed are listed. The others (1–4, 6, 8, 9, 11, 15, 17–19) are as in the baseline. Their screens were not part of the brief's changes, or they are governance steps that stay.
+
+| # | Journey (who) | Interactions: baseline → after | Fields shown / required: after | What changed | Method |
+|---|---|---|---|---|---|
+| 5 | Create a task (proposer) | 5 → **3** (My tasks or the task page → **Propose a task** → fill in → **Propose**). From a project's Work tab: 4 | **3 / 1** (Task, Who, By when). The other 7 are under **More details** | **Who** is chosen from the project's people and **By when** from a date box, not typed. A side panel keeps the page in view. An unsent form is kept as a draft (U05) | Walked |
+| 5 | Create a task (approver) | 6 → **3–4** (Reviews or Proposals → **Authorise** beside the row → check → **Authorise**) | 3 / 3, **already filled in** from the proposal | The approver no longer retypes Who and By when. Authorisation by the Owner or a Sponsor stays, as governance requires | Walked |
+| 7 | Update a task's status (assignee) | 2 → 2 | 0 | **Start** (or Complete, or Unblock) is the one main button and comes first. On a phone it is on the first screen, 308 px down instead of 966 (U09, U14) | Walked |
+| 10 | Find delayed activities (PM) | 3 → **1–2** (Home's "My overdue tasks" or "Overdue in my projects" → the list) | – | A PM's starting page leads with their own and their projects' overdue, blocked and due-soon work (D178). The Overview's counts say their scope (U03, U08) | Walked |
+| 12 | Review and approve (Owner or Sponsor) | 4–5 → **3** (Reviews → the project's box → **Authorise** beside the row → **Authorise**) | 0–2 | **Authorise opens beside its row** (U06). Reviews is grouped by project (U21). Home's review tile gives the same number as the menu (U01) | Walked |
+| 13 | Review project progress (Sponsor) | 1 → 1 | – | The Overview starts with one **Needs attention** sentence (D177, U10). Needs you on the Overview shows 5 per kind, not 40 (U07) | Walked |
+| 14 | Manage risks and issues (PM) | 4 → 4 | Several | Review dates are in words. **Report a suspected secret** moved under **More**, so 20 tab stops are gone. **Mine** filters the tasks (U13). The Risks table is still below the board: **over target** | Walked |
+| 16 | Review notifications (anyone) | 2 → 2. Clearing: 133 buttons → **one per group** | – | Grouped by project and kind, 5 shown per group, **Mark this group read** (U12) | Walked |
+| 20 | Review governance records (Audit holder) | 3 → **2** (Home → **Proposals and decisions**, **Work** or **Change history** on the project's row) | – | An **audits** starting page (D178, U16). "Recent governance activity" was not built (it needs a new endpoint) | Walked |
+| new | Go to a page, project or task (anyone, keyboard) | – → **2** (**Ctrl + K** → type → **Enter**) | 1 | The **Go to** box. **G** then **H**, **T**, **R** or **N** go to Home, My tasks, Reviews or Needs you in 1 (D179, U19) | Walked |
+
+**Journeys still over the 3-interaction target** (leaving out governance steps):
+- **5 from a project's Work tab:** 4. From My tasks or the task page it is 3.
+- **14:** 4. The risk register keeps its place below the board, which the roadmap left alone.
+
+Journeys 3 and 4 (inviting a person in a role: 4 interactions) were outside this brief's changes and are unchanged. Journey 18 (closing a project) is a governance sequence that stays.
+
+**Time to complete is still Not assessed.** It needs sessions with real newcomers (acceptance §10).

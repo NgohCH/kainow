@@ -72,7 +72,7 @@ export function ProjectGroups<P extends ProjectBox, R>({ boxes, headingLevel, la
                     {isAll ? 'Show fewer' : `Show all ${list.length}`}<span className="visually-hidden"> in {names[index]}</span>
                   </Button>
                 )}
-                {footer?.(p)}
+                {footer && <div className="project-group-foot">{footer(p)}</div>}
               </div>
             )}
           </div>

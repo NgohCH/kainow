@@ -87,3 +87,11 @@ export function currentPeople<M extends { userId: string; displayName: string; e
 
 /** Who sees "Propose a task": anyone with a role in a project that is Draft, Planned or Active, as on the Proposals tab. */
 export const mayProposeTask = (roles: readonly string[], status: string): boolean => roles.length > 0 && ['draft', 'planned', 'active'].includes(status);
+
+/**
+ * The project "Propose a task" opens in, outside a project (My tasks): the one picked, while it is still in the list,
+ * otherwise the first. The list usually arrives after the button first renders, so an empty pick must not stick.
+ */
+export function chosenProject(projects: ReadonlyArray<{ id: string }>, picked: string): string {
+  return projects.some((p) => p.id === picked) ? picked : (projects[0]?.id ?? '');
+}

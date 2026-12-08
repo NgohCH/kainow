@@ -2,7 +2,7 @@
 
 **Target:** WCAG 2.2 Level AA (https://www.w3.org/TR/WCAG22/).
 
-**No claim of compliance is made here.** Automated rules find only part of the real problems. A conformance claim needs the manual audit that is planned for January (see `tests/a11y/README.md`), including screen readers.
+**No claim of compliance is made here.** The "after" evidence is in §8.5. Automated rules find only part of the real problems. A conformance claim needs the manual audit that is planned for January (see `tests/a11y/README.md`), including screen readers.
 
 ## 8.1 Baseline evidence (7 December 2026)
 
@@ -38,3 +38,29 @@ These pass automated rules but make the product harder to use with a keyboard or
 - Screen readers: NVDA with Chrome and VoiceOver with Safari, on the review screen, Reviews, Home and the task page.
 - 200 % and 400 % zoom, text spacing (WCAG 1.4.12) and 320 px reflow.
 - Target size (WCAG 2.5.8), checked by axe and by the access walk's own measure. Re-checked for new controls in Phase D.
+
+## 8.5 After (8 December 2026)
+
+Run on the finished branch, with `main` merged in.
+
+| Check | What it covered | Result |
+|---|---|---|
+| **Access walk** (`tests/a11y/audit.mjs`), on a fresh database | Every screen state of the walk (sub-projects, Gantt, Home, external partners, boards, the six colour schemes, Light and Dark) at 1200 and 375 px, with the keyboard checks on boards and Home | **0 violations, 0 browser faults, 708 screen states**, no sideways scroll. Every board edge is 3:1 or more |
+| **Measurement walk with axe** (`tests/uiux/measure.mjs`, `KAINOW_AXE=1`) | 7 roles × every main screen at laptop, desktop, tablet and phone, on the busy load-test data | **0 violations in 263 screen states**, no sideways scroll, no failed request |
+| **Reflow at 320 px** (WCAG 1.4.10) | 35 screens for a member, the Administrator and a leadership holder (Home, My tasks, Needs you, Reviews, Projects, Notifications, My profile, Overview, Work, Proposals, the task page, Analytics and Leadership), plus the Go to box | **No sideways scroll anywhere.** axe 0 on the Go to box at 320 px |
+| **Keyboard only**, on the new controls | The Tabs button on a phone's task page; Propose a task's side panel; the Go to box, G then T, and ? ; an Analytics panel heading | **All pass.** Enter opens and closes Tabs (`aria-expanded` follows, and focus stays on the button). The side panel takes focus, and Esc closes it and returns focus to its button. Go to moves with the arrow keys and Enter opens the page; G then T opens My tasks; ? opens the key list. Enter opens an Analytics panel, and the next Tab lands in it |
+
+**Fixed on the way:**
+- **Propose a task on My tasks did nothing.** Its project choice was set before the project list arrived. Now the first project is chosen until another is picked, and a test covers it.
+- **The access walk expected an Owner's Home to start with "My overdue tasks".** Under D178 an Owner starts on the page for deciding, so the walk now checks for that page's tiles.
+
+**The audit's accessibility-related usability findings (§8.3), after:**
+- **U01, U03:** one review count everywhere, and every count states its scope.
+- **U06:** Authorise opens in a side panel beside its row. Focus moves in, and returns to the row's button on close.
+- **U07:** 5 items per kind, then "Show all", instead of 40 links.
+- **U09, U18:** on a phone the task's title and main action are on the first screen, and Home no longer lists the same tasks twice.
+- **U12:** one "Mark this group read" per group instead of a button per notice.
+- **U13:** the 20 "Report a suspected secret" links are each folded under a row's **More**, so they are no longer tab stops until opened.
+- **New for keyboard users:** the Go to box and navigation keys (D179). They are ignored while typing and while any dialog is open, and can be turned off.
+
+**Still not claimed:** WCAG 2.2 AA conformance. The manual audit in §8.4 (screen readers, 200 % and 400 % zoom, text spacing) is still to be done, planned for January. The new keys are on its list.
