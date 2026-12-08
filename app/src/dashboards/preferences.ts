@@ -76,7 +76,7 @@ export const DEFAULT_PREFS: Prefs = {
   tabStyle: 'boxes',
   menu: 'light',
   density: 'comfortable',
-  views: { work: 'board', workBy: 'status', myTasks: 'board', needsYou: 'board', timeline: 'gantt', homeLists: 'rows', discussion: 'list', proposals: 'full' },
+  views: { work: 'board', workBy: 'status', myTasks: 'due', needsYou: 'table', timeline: 'gantt', homeLists: 'table', discussion: 'table', proposals: 'compact' },
   accentChosen: false,
   home: { layout: null, hiddenLists: [], showCompleted: false, includeArchived: false },
   leadership: { fields: { order: [...LEADERSHIP_FIELD_KEYS], hidden: [] } },

@@ -59,7 +59,7 @@ export type Views = {
   /** D181: people's proposals in full, or as a compact table of one line each. */
   proposals: 'full' | 'compact';
 };
-export const DEFAULT_VIEWS: Views = { work: 'board', workBy: 'status', myTasks: 'board', needsYou: 'board', timeline: 'gantt', homeLists: 'rows', discussion: 'list', proposals: 'full' };
+export const DEFAULT_VIEWS: Views = { work: 'board', workBy: 'status', myTasks: 'due', needsYou: 'table', timeline: 'gantt', homeLists: 'table', discussion: 'table', proposals: 'compact' };
 
 export type Prefs = {
   theme: Theme;
