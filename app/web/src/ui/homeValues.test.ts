@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { MyTask } from '../dashboard.ts';
-import { taskUrgency, tileShown, toneMeaning, toneWord } from './homeValues.ts';
+import { onlyOwnTasksText, taskUrgency, tileShown, toneMeaning, toneWord } from './homeValues.ts';
 
 test('toneMeaning maps each tone to the existing meanings, and none to nothing', () => {
   assert.equal(toneMeaning('overdue'), 'overdue');
@@ -50,7 +50,7 @@ const task = (over: Partial<MyTask>): MyTask => ({
 
 test('taskUrgency says overdue, deadline review, blocked or the due day, never guessing due soon', () => {
   const today = '2026-11-30';
-  assert.deepEqual(taskUrgency(task({ overdueDays: 4, dueOn: '2026-11-26' }), today), { meaning: 'overdue', word: 'Overdue 4 days' });
+  assert.deepEqual(taskUrgency(task({ overdueDays: 4, dueOn: '2026-11-26' }), today), { meaning: 'overdue', word: 'Overdue by 4 working days' });
   assert.deepEqual(taskUrgency(task({ dueOn: '2026-11-26' }), today), { meaning: 'review', word: 'Deadline review' });
   assert.deepEqual(taskUrgency(task({ status: 'blocked' }), today), { meaning: 'blocked', word: 'Blocked' });
   assert.deepEqual(taskUrgency(task({}), today), { text: 'Due 3 Dec 2026' });
@@ -58,8 +58,13 @@ test('taskUrgency says overdue, deadline review, blocked or the due day, never g
 
 test('taskUrgency words the list the server says a task is in, as My tasks does', () => {
   const today = '2026-11-30';
-  assert.deepEqual(taskUrgency({ ...task({ overdueDays: 2, dueOn: '2026-11-28' }), group: 'overdue' }, today), { meaning: 'overdue', word: 'Overdue 2 days' });
+  assert.deepEqual(taskUrgency({ ...task({ overdueDays: 2, dueOn: '2026-11-28' }), group: 'overdue' }, today), { meaning: 'overdue', word: 'Overdue by 2 working days' });
   assert.deepEqual(taskUrgency({ ...task({}), group: 'dueSoon' }, today), { meaning: 'dueSoon', word: 'Due soon' });
   assert.deepEqual(taskUrgency({ ...task({ status: 'blocked', dueOn: '2027-01-15' }), group: 'later' }, today), { text: 'Due 15 Jan 2027' });
   assert.deepEqual(taskUrgency({ ...task({ dueOn: '2026-11-26' }), group: 'awaitingReview' }, today), { meaning: 'review', word: 'Deadline review' });
+});
+
+test('Needs you beside My tasks says when only your own tasks need you, not "Nothing else" (audit L2)', () => {
+  assert.equal(onlyOwnTasksText(1), 'Only your own task needs you now: it is in My tasks.');
+  assert.equal(onlyOwnTasksText(2), 'Only your own 2 tasks need you now: they are in My tasks.');
 });

@@ -111,6 +111,87 @@ export class NotificationsController {
     return { items, more, next: more ? `${rows[PAGE - 1].cur}|${rows[PAGE - 1].id}` : null };
   }
 
+  /**
+   * The person's notices grouped as the Notifications page groups them (by project; those about no project, and those
+   * whose project the person can no longer read, under "none"), with each kind's total and unread count (audit M11: the
+   * page counted only the 30 it had loaded). Same filter and same rules as the list.
+   */
+  @Get('notifications/counts')
+  @AnySignedInUser()
+  async counts(@Query('kind') kind: string | undefined, @Req() req: HttpRequest) {
+    const user = who(req);
+    const filterKind = this.kindFilter(kind);
+    const { rows } = await this.pool.query(
+      `SELECT n.project_id AS "projectId", n.kind, COALESCE((tr.detail->>'minimal')::boolean, false) AS minimal,
+              count(*)::int AS total, count(*) FILTER (WHERE n.read_at IS NULL)::int AS unread
+         FROM notifications n LEFT JOIN notification_triggers tr ON tr.id = n.trigger_id
+        WHERE n.user_id = $1 AND ($2::text IS NULL OR n.kind = $2) AND ${notDeletedRecordRefSql('tr.record_kind', 'tr.record_id')}
+        GROUP BY 1, 2, 3`,
+      [user.id, filterKind],
+    );
+    const keyOf = await this.groupKeys(user, rows as Array<{ projectId: string | null; kind: string; minimal: boolean }>);
+    const groups = new Map<string, Map<string, { kind: string; total: number; unread: number }>>();
+    for (const r of rows as Array<{ projectId: string | null; kind: string; minimal: boolean; total: number; unread: number }>) {
+      const key = keyOf(r);
+      const kinds = groups.get(key) ?? new Map();
+      groups.set(key, kinds);
+      const k = kinds.get(r.kind) ?? { kind: r.kind, total: 0, unread: 0 };
+      kinds.set(r.kind, { kind: r.kind, total: k.total + r.total, unread: k.unread + r.unread });
+    }
+    return { groups: [...groups].map(([key, kinds]) => ({ key, kinds: [...kinds.values()] })) };
+  }
+
+  /**
+   * "Mark this group read" (audit M11): every unread notice of one group of the Notifications page, loaded or not.
+   * `{ group: <project id> | "none", kind?: "mentioned" }`; the group is worked out by the same rules as the list.
+   */
+  @Post('notifications/read-group')
+  @HttpCode(200)
+  @AnySignedInUser()
+  async readGroup(@Body() b: unknown, @Req() req: HttpRequest) {
+    const user = who(req);
+    const input = body(b);
+    const group = input.group;
+    if (typeof group !== 'string' || (group !== 'none' && !UUID.test(group))) throw new BadRequestException('Name the group: a project id, or "none".');
+    const filterKind = this.kindFilter(input.kind === undefined || input.kind === null ? undefined : String(input.kind));
+    const { rows } = await this.pool.query(
+      `SELECT n.id, n.project_id AS "projectId", n.kind, COALESCE((tr.detail->>'minimal')::boolean, false) AS minimal
+         FROM notifications n LEFT JOIN notification_triggers tr ON tr.id = n.trigger_id
+        WHERE n.user_id = $1 AND n.read_at IS NULL AND ($3::text IS NULL OR n.kind = $3) AND ${notDeletedRecordRefSql('tr.record_kind', 'tr.record_id')}
+          AND ($2::uuid IS NULL OR n.project_id = $2)`,
+      [user.id, group === 'none' ? null : group, filterKind],
+    );
+    const list = rows as Array<{ id: string; projectId: string | null; kind: string; minimal: boolean }>;
+    const keyOf = await this.groupKeys(user, list);
+    const ids = list.filter((r) => keyOf(r) === group).map((r) => r.id);
+    if (ids.length === 0) return { count: 0 };
+    const r = await this.pool.query(`UPDATE notifications SET read_at = COALESCE(read_at, $3) WHERE user_id = $1 AND id = ANY($2::uuid[])`, [user.id, ids, this.now()]);
+    return { count: r.rowCount ?? 0 };
+  }
+
+  /** The list's one filter (D164): mentions, or none. */
+  private kindFilter(kind: string | undefined): string | null {
+    if (kind !== undefined && kind !== 'mentioned') throw new BadRequestException('Filter by kind=mentioned, or leave the kind out.');
+    return kind ?? null;
+  }
+
+  /**
+   * The page's group of a notice, by the list's rules: its project when the person can read it (or it is the
+   * Administrator's own fallback), otherwise "none".
+   */
+  private async groupKeys(user: AuthUser, rows: ReadonlyArray<{ projectId: string | null; kind: string; minimal: boolean }>): Promise<(r: { projectId: string | null; kind: string; minimal: boolean }) => string> {
+    const readable = new Map<string, boolean>();
+    for (const r of rows) {
+      if (r.projectId && !readable.has(r.projectId)) readable.set(r.projectId, canRead(await this.access.load(r.projectId, user)));
+    }
+    const isAdmin = user.role === 'enterprise_administrator';
+    return (r) => {
+      if (r.projectId === null) return 'none';
+      const adminFallback = (r.minimal === true || r.kind === 'feedback_escalated') && isAdmin;
+      return adminFallback || readable.get(r.projectId) === true ? r.projectId : 'none';
+    };
+  }
+
   @Get('notifications/unread-count')
   @AnySignedInUser()
   async unread(@Req() req: HttpRequest) {

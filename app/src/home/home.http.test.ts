@@ -185,8 +185,8 @@ describe('home dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     await risk(harbour, 'low');
     const r = await home(people.lead);
     assert.deepEqual(r.groups, { my: true, projects: true, lead: true, decides: false, audits: false, org: null });
-    assert.deepEqual(tile(r, 'proj.risks'), { kind: 'tile', value: 1, note: 'in the 1 project you lead', link: '#/projects?has=risks', tone: 'attention' });
-    assert.deepEqual(tile(r, 'proj.questions'), { kind: 'tile', value: 1, note: 'in the 1 project you lead', link: '#/projects?has=questions', tone: 'review' });
+    assert.deepEqual(tile(r, 'proj.risks'), { kind: 'tile', value: 1, note: 'in the 1 project you manage, own or sponsor', link: '#/projects?has=risks', tone: 'attention' });
+    assert.deepEqual(tile(r, 'proj.questions'), { kind: 'tile', value: 1, note: 'in the 1 project you manage, own or sponsor', link: '#/projects?has=questions', tone: 'review' });
     const onTime = chart(r, 'proj.onTimeChart');
     assert.deepEqual(onTime.rows.map((x) => x.label), ['Harbour works']);
     assert.deepEqual(onTime.rows[0].cells[0], { value: 33, link: `#/projects/${harbour}` }, '1 of 3 due so far done');
@@ -218,7 +218,7 @@ describe('home dashboard endpoint', { skip: SKIP_NO_DB }, () => {
 
   test('proj.overdue sums both projects for mem', async () => {
     const r = await home(people.mem);
-    assert.deepEqual(tile(r, 'proj.overdue'), { kind: 'tile', value: 3, note: 'in your 2 projects', link: '#/projects?has=overdue', tone: 'overdue' });
+    assert.deepEqual(tile(r, 'proj.overdue'), { kind: 'tile', value: 3, note: 'across all 2 of your projects', link: '#/projects?has=overdue', tone: 'overdue' });
     assert.equal(tile(r, 'proj.blocked').value, 1);
     assert.equal(tile(r, 'proj.blocked').link, '#/projects?has=blocked');
     assert.deepEqual(tile(r, 'proj.onTime'), { kind: 'tile', value: 25, unit: 'percent', note: '1 of 4 tasks due so far are done', link: '#/projects?sort=onTime', tone: 'none' });

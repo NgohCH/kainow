@@ -54,8 +54,8 @@ test('updated label shows UTC+8', () => {
 });
 
 test('overdue days label', () => {
-  assert.equal(overdueDaysLabel(1), 'overdue 1 day');
-  assert.equal(overdueDaysLabel(5), 'overdue 5 days');
+  assert.equal(overdueDaysLabel(1), 'overdue by 1 working day');
+  assert.equal(overdueDaysLabel(5), 'overdue by 5 working days');
 });
 
 test('timeline: months are named, and a Today marker sits in order', () => {
