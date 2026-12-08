@@ -12,8 +12,12 @@ test('reviews are grouped by project, most waiting first, counting an AI run as 
   assert.deepEqual(reviewCounts(boxes[0]), [{ key: 'review', meaning: 'review', word: '5 waiting' }]);
 });
 
-test('Authorise several is offered only where a project has more than one proposal', () => {
-  const [a, c] = reviewBoxes([item('a', 'proposal'), item('a', 'proposal'), item('c', 'proposal'), item('c', 'question')]);
-  assert.equal(severalProposals(a), true);
-  assert.equal(severalProposals(c), false);
+test('Authorise several is offered only where a project has more than one person\'s action waiting', () => {
+  const action = (projectId: string): NeedsYouItem => ({ ...item(projectId, 'proposal'), proposalKind: 'action' });
+  const risk = (projectId: string): NeedsYouItem => ({ ...item(projectId, 'proposal'), proposalKind: 'risk' });
+  const boxes = reviewBoxes([action('a'), action('a'), action('c'), item('c', 'question'), risk('d'), action('d'), item('d', 'proposal')]);
+  const of = (id: string) => boxes.find((b) => b.projectId === id) as (typeof boxes)[number];
+  assert.equal(severalProposals(of('a')), true);
+  assert.equal(severalProposals(of('c')), false);
+  assert.equal(severalProposals(of('d')), false, 'a risk and an AI run are not taken by Authorise several');
 });

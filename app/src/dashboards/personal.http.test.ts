@@ -553,7 +553,7 @@ describe('personal dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     const proposedAt = (await t.pool.query(`SELECT proposed_at FROM human_proposals WHERE id = $1`, [proposalId])).rows[0].proposed_at as Date;
     const expected = {
       kind: 'proposal', projectId, projectName: 'Harbour works', label: 'Authorise a proposal: Hire a second crane',
-      since: proposedAt.toISOString(), link: `#/projects/${projectId}/notes/${proposalId}`,
+      since: proposedAt.toISOString(), link: `#/projects/${projectId}/notes/${proposalId}`, proposalKind: 'action',
     };
     assert.deepEqual(kinds(await me('owner'), 'proposal'), [expected]);
     assert.deepEqual(kinds(await me('sponsor'), 'proposal'), [expected]);
