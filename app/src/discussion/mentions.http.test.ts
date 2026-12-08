@@ -187,6 +187,25 @@ describe('@mentions (D164)', { skip: SKIP_NO_DB }, () => {
     assert.equal(await stillRelevant(t.pool, check, t.clock.now()), false, 'a hidden message sends nothing more');
   });
 
+  test('the mention notice goes once the message is hidden, or the person leaves the audience', async () => {
+    const listed = async (c: Client) => {
+      const list = await c.request('GET', '/notifications?kind=mentioned');
+      assert.equal(list.status, 200, JSON.stringify(list.body));
+      return { items: list.body.items.length, unread: (await c.request('GET', '/notifications/unread-count')).body.count as number };
+    };
+    const thread = await start(ada);
+    const m = (await post(ada, thread.id, `Hi ${tok('ben', ids.ben)}`)).body;
+    assert.deepEqual(await listed(ben), { items: 1, unread: 1 });
+    assert.equal((await pm.request('POST', `/messages/${m.id}/hide`, { reason: 'Off topic' })).status, 200);
+    assert.deepEqual(await listed(ben), { items: 0, unread: 0 }, 'a hidden message leaves no notice');
+
+    const meeting = await start(pm, { kind: 'meeting', title: 'Weekly', audience: { mode: 'restricted', namedUserIds: [ids.ada, ids.ben] } });
+    await post(ada, meeting.id, `Hi ${tok('ben', ids.ben)}`);
+    assert.deepEqual(await listed(ben), { items: 1, unread: 1 });
+    await t.pool.query(`DELETE FROM audience_members WHERE user_id = $1`, [ids.ben]);
+    assert.deepEqual(await listed(ben), { items: 0, unread: 0 }, "no notice of a thread they can't read any more");
+  });
+
   test('a queued email is not sent once the person can no longer read the thread', async () => {
     const meeting = await start(pm, { kind: 'meeting', title: 'Weekly', audience: { mode: 'restricted', namedUserIds: [ids.ada, ids.ben] } });
     const m = (await post(ada, meeting.id, `Hi ${tok('ben', ids.ben)}`)).body;

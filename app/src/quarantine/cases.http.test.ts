@@ -18,7 +18,7 @@ import { SKIP_NO_DB } from '../testing/db';
 import { type Client, type TestApp, startTestApp } from '../testing/http';
 import { seedProject, seedUser } from '../testing/projects';
 import { HELD } from '../history/deleted-sql';
-import { CANCELLED_REASON, MAX_PLACES, POSSIBLE_COPY_TEXT, TOO_COMMON, cleanWaitingCases } from './cases.service';
+import { CANCELLED_REASON, HOLDER_REFUSED, MAX_PLACES, POSSIBLE_COPY_TEXT, TOO_COMMON, cleanWaitingCases } from './cases.service';
 import { MARKER } from './clean-text';
 import { loadProtectedKey } from './protected-key';
 import { aiDeps, aiReady, byAttempt } from '../testing/ai-runners';
@@ -354,6 +354,21 @@ describe('reporting, holding and possible copies', { skip: SKIP_NO_DB }, () => {
     assert.ok(!(await leakScan()).includes(SECRET));
   });
 
+  test('the copies list names a place the PM cannot read, such as a private AI question, by its kind alone', async () => {
+    const id = await note('Plant room', PLANT);
+    const asked = await ben.request('POST', `/projects/${project}/questions`, { question: `Where is ${SECRET} used in the private plant room?` });
+    assert.equal(asked.status, 201, JSON.stringify(asked.body));
+    const thread = await startThread(pm, { kind: 'discussion', title: 'Plant' });
+    const msg = await post(ben, thread, `Use ${SECRET} for the vault.`);
+    const caseId = await reported(ada, 'source', id);
+    const list = await pm.request('GET', `/quarantine/cases/${caseId}/copies`);
+    assert.equal(list.status, 200, JSON.stringify(list.body));
+    const refs = Object.fromEntries(list.body.copies.map((c: { id: string; reference: string | null }) => [c.id, c.reference]));
+    assert.equal(refs[asked.body.id], 'An AI answer', "another person's private question is not shown");
+    assert.match(refs[msg], /^Message \d+ in Plant$/, 'a place the PM can read keeps its reference');
+    assert.ok(!JSON.stringify(list.body).includes('private plant room'));
+  });
+
   test('PM confirms one copy and dismisses another, whose original returns', async () => {
     const id = await note('Plant room', PLANT);
     const thread = await startThread(pm, { kind: 'discussion', title: 'Plant' });
@@ -455,8 +470,21 @@ describe('reporting, holding and possible copies', { skip: SKIP_NO_DB }, () => {
 
   test('Administrators, the author and the named holder get the urgent notice without the text', async () => {
     const id = await note('Plant room', PLANT, dep);
-    // The holder must be a person of the organisation.
-    assert.equal((await report(ada, { kind: 'source', id, marked: [SECRET], reason: 'Vault code', holderUserId: uuidv7() })).status, 400);
+    // The holder must be one of the project's current people, not an external partner: nobody else is told of the project.
+    const refusedHolder = async (holderUserId: string) => {
+      const r = await report(ada, { kind: 'source', id, marked: [SECRET], reason: 'Vault code', holderUserId });
+      assert.equal(r.status, 400, JSON.stringify(r.body));
+      assert.equal(r.body.message, HOLDER_REFUSED);
+    };
+    await refusedHolder(uuidv7());
+    await refusedHolder(ids.kim); // an organisation account outside the project
+    await refusedHolder(ids.auditor); // an Audit grant holder has no role in it
+    const kimMember = uuidv7();
+    await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'member', '2026-11-01')`, [kimMember, project, ids.kim]);
+    await t.pool.query(`UPDATE users SET outside = true WHERE id = $1`, [ids.kim]);
+    await refusedHolder(ids.kim); // an external partner Member
+    await t.pool.query(`UPDATE users SET outside = false WHERE id = $1`, [ids.kim]);
+    assert.equal(await count(`SELECT count(*) AS n FROM quarantine_cases`), 0);
     const caseId = await reported(ada, 'source', id, { holderUserId: ids.kim });
     assert.equal((await t.pool.query(`SELECT holder_user_id FROM quarantine_cases WHERE id = $1`, [caseId])).rows[0].holder_user_id, ids.kim);
     const notes = (await t.pool.query(`SELECT user_id, urgent, summary FROM notifications WHERE kind = 'credential_reported'`)).rows;
@@ -730,7 +758,7 @@ describe('reporting, holding and possible copies', { skip: SKIP_NO_DB }, () => {
     const m1 = await post(ben, thread, `Use ${SECRET} for the vault.`);
     await post(ada, thread, `And ${SECRET} again.`);
     await writeOutbox(t.pool, { toUserId: ids.ben, toAddress: 'ben@example.org', subject: 'Notice', body: `Code ${SECRET}`, kind: 'notice', projectId: project, initiatedBy: 'trigger', now: t.clock.now() });
-    const caseId = await reported(ada, 'source', id, { holderUserId: ids.kim });
+    const caseId = await reported(ada, 'source', id, { holderUserId: ids.ben });
     const r = await pm.request('POST', `/quarantine/cases/${caseId}/copies`, { decisions: [{ kind: 'message', id: m1, decision: 'dismissed' }] });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     const all = await leakScan();

@@ -126,6 +126,20 @@ describe('feedback on AI output', { skip: SKIP_NO_DB }, () => {
     assert.equal(await count(`SELECT count(*) AS n FROM ai_feedback`), 3);
   });
 
+  test('an Audit/Oversight holder reads but cannot flag (read-only)', async () => {
+    await t.pool.query(
+      `INSERT INTO access_grants (id, project_id, user_id, kind, purpose, scope, starts_on, expires_on, requested_by, requested_at, decision, decided_by, decided_at)
+       VALUES ($1, $2, $3, 'audit', 'Annual audit', 'Everything', '2026-11-01', '2026-11-30', $4, now(), 'approved', $5, now())`,
+      [uuidv7(), project, ids.outsider, ids.pm, ids.admin],
+    );
+    const auditor = await t.signIn('outsider@example.org');
+    assert.equal((await auditor.request('GET', `/projects/${project}`)).status, 200, 'the grant gives read access');
+    const r = await flag(auditor);
+    assert.equal(r.status, 403, JSON.stringify(r.body));
+    assert.equal(r.body.message, 'Audit and Oversight access is read-only.');
+    assert.equal(await count(`SELECT count(*) AS n FROM ai_feedback`), 0);
+  });
+
   test('cannot flag what they cannot read (404)', async () => {
     const closed = await seedMeeting(pm, { kind: 'meeting', title: 'Closed door', audience: { mode: 'restricted', namedUserIds: [ids.ada] } });
     const closedRun = await seedRun(closed);

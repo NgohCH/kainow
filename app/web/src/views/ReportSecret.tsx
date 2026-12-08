@@ -84,11 +84,12 @@ export function ReportSecret({
     // Picked up before focus moves: pressing a button does not change the page selection.
     setMarked(selectedPageText());
     setReported(false);
-    // The project's current people, for naming who holds the credential (optional).
+    // The project's current people, for naming who holds the credential (optional); the server accepts only an Active
+    // person of the project who is not an external partner.
     api.get<{ project: Project }>(`/projects/${projectId}`).then(
       (r) =>
         setPeople([
-          ...new Map(r.project.memberships.filter((m) => m.state === 'active' || m.state === 'scheduled').map((m) => [m.userId, { userId: m.userId, displayName: m.displayName, email: m.email }])).values(),
+          ...new Map(r.project.memberships.filter((m) => m.state === 'active' && m.outside !== true).map((m) => [m.userId, { userId: m.userId, displayName: m.displayName, email: m.email }])).values(),
         ]),
       () => setPeople([]),
     );
