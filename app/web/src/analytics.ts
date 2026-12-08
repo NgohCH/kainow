@@ -302,7 +302,11 @@ export function onTimeSeries(rows: readonly ProgressRow[]): ChartPoint[] {
 
 /** A trend measure: one point per week. */
 export function trendSeries(weeks: readonly string[], values: readonly number[]): ChartPoint[] {
-  return weeks.map((w, i) => ({ label: `Week of ${dayLabel(w)}`, value: values[i] ?? null, text: String(values[i] ?? '') }));
+  // D182: each week by the Monday it starts, short enough for a trend box a third of the page wide ("2 Nov"); the year
+  // is said only when the weeks run into another year.
+  const oneYear = new Set(weeks.map((w) => w.slice(0, 4))).size <= 1;
+  const label = (w: string) => (oneYear ? dayLabel(w).replace(/ \d{4}$/, '') : dayLabel(w));
+  return weeks.map((w, i) => ({ label: label(w), value: values[i] ?? null, text: String(values[i] ?? '') }));
 }
 
 /** The rows of the table behind a chart: every point, in order, with the same figure. */

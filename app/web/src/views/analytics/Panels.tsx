@@ -306,19 +306,18 @@ export function TrendsView({ data, modes, onMode, csv }: { data: TrendsPanel; mo
   return (
     <>
       <p className="meta">Weeks start Monday 00:00 UTC+8. The status and Include archived filters do not apply to trends.</p>
+      {/* D182: the eight trends side by side, three across on a wide screen, two on a tablet, one on a phone. */}
+      <div className="trend-grid">
       {TREND_KEYS.map((k) => {
         const key = `trends.${k}`;
         const mode = modes[key] ?? 'chart';
         return (
-          <section key={k} aria-labelledby={`trend-${k}`}>
-            <div className="row">
-              <h3 id={`trend-${k}`}>{TREND_LABELS[k]}</h3>
-              <ModeSwitch mode={mode} label={TREND_LABELS[k]} onMode={(m) => onMode(key, m)} />
-            </div>
-            <Chart series={trendSeries(data.weeks, data.series[k])} caption={`${TREND_LABELS[k]}, by week`} mode={mode} scale="count" />
-          </section>
+          <Box key={k} className="trend-box" title={TREND_LABELS[k]} headingLevel={3} action={<ModeSwitch mode={mode} label={TREND_LABELS[k]} onMode={(m) => onMode(key, m)} />}>
+            <Chart series={trendSeries(data.weeks, data.series[k])} caption={`${TREND_LABELS[k]}, by week starting Monday`} mode={mode} scale="count" />
+          </Box>
         );
       })}
+      </div>
       {csv}
       <About>
         <p>{data.note}</p>

@@ -967,6 +967,11 @@ details > summary { cursor: pointer; font-weight: var(--weight-strong); }
 @media (max-width: 479px) { .tile-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .box-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); align-items: stretch; gap: var(--space-4); margin: 0 0 var(--space-4); }
 .box-grid > .box { height: 100%; margin: 0; }
+/* D182: Analytics trends in a grid of boxes: one column on a phone, two from 700 px, three from 1200 px. */
+.trend-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); margin: 0 0 var(--space-4); }
+.trend-grid > .trend-box { min-width: 0; margin: 0; }
+@media (min-width: 700px) { .trend-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1200px) { .trend-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .stat-tile, .tile-row > *, .box-grid > .box { min-width: 0; overflow-wrap: anywhere; }
 
 .stat-tile { display: flex; flex-direction: column; gap: calc(var(--space-1) / 2); background: var(--surface); border: 1px solid var(--muted-wash); border-radius: var(--radius-box); padding: var(--space-3) var(--space-4); color: var(--ink); text-decoration: none; }
