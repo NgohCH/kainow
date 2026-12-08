@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { reasonProblem } from '../leadership.ts';
-import { type Provider, type SignInView, codesOffBlock, connectionState, startTestUrl, testReturn } from '../signInSettings.ts';
+import { type Provider, type SignInView, codesOffBlock, connectionState, startTestUrl, visibleTestResult } from '../signInSettings.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { SettingsPage } from '../ui/SettingsPage.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
@@ -14,19 +14,29 @@ import { StatusRegion } from '../ui/StatusRegion.tsx';
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 const STATE_MEANING: Record<string, Meaning> = { 'Set up': 'ok', 'Not set up': 'off', Failing: 'failing' };
 
-/** A form that asks for a reason, runs one change, and shows the server's plain refusal if there is one. */
-function Reasoned({ label, submit, done, children, danger }: { label: string; submit: (reason: string) => Promise<unknown>; done: () => void; children?: ReactNode; danger?: boolean }) {
+/**
+ * A form that asks for a reason, runs one change, and shows the server's plain refusal if there is one. With `stayOpen`
+ * it says "Saved." beside its own button and clears its reason, so the box stays open and what is typed in the other
+ * forms of the box is kept (audit L27).
+ */
+function Reasoned({ label, submit, done, children, danger, stayOpen }: { label: string; submit: (reason: string) => Promise<unknown>; done: () => void; children?: ReactNode; danger?: boolean; stayOpen?: boolean }) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [savedHere, setSavedHere] = useState(false);
   async function go(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    setSavedHere(false);
     const p = reasonProblem(reason);
     if (p) return setError(p);
     setBusy(true);
     try {
       await submit(reason.trim());
+      if (stayOpen) {
+        setReason('');
+        setSavedHere(true);
+      }
       done();
     } catch (err) {
       setError(errText(err));
@@ -43,6 +53,7 @@ function Reasoned({ label, submit, done, children, danger }: { label: string; su
       </label>
       {error && <Notice tone="error">{error}</Notice>}
       <Button type="submit" variant={danger ? 'danger' : 'main'} disabled={busy}>{label}</Button>
+      {stayOpen && <StatusRegion>{savedHere && <Notice tone="success" live={false}>Saved.</Notice>}</StatusRegion>}
     </form>
   );
 }
@@ -88,7 +99,8 @@ function TestButton({ provider }: { provider: Provider }) {
   );
 }
 
-function MicrosoftForms({ v, done }: { v: SignInView['microsoft']; done: () => void }) {
+/** `saved` keeps the box open (its other forms keep what is typed in them); `removed` closes it. */
+function MicrosoftForms({ v, saved, removed }: { v: SignInView['microsoft']; saved: () => void; removed: () => void }) {
   const [tenantId, setTenantId] = useState(v.tenantId ?? '');
   const [clientId, setClientId] = useState(v.clientId ?? '');
   const [other, setOther] = useState(v.acceptsOtherOrganisations);
@@ -98,7 +110,8 @@ function MicrosoftForms({ v, done }: { v: SignInView['microsoft']; done: () => v
     <div className="stack">
       <Reasoned
         label="Save Microsoft details"
-        done={done}
+        stayOpen
+        done={saved}
         submit={(reason) => api.put('/admin/sign-in/microsoft', { tenantId: tenantId.trim(), clientId: clientId.trim(), acceptsOtherOrganisations: other, reason })}
       >
         <label>Tenant ID<input value={tenantId} onChange={(e) => setTenantId(e.target.value)} required autoComplete="off" /></label>
@@ -113,7 +126,7 @@ function MicrosoftForms({ v, done }: { v: SignInView['microsoft']; done: () => v
           </p>
         </div>
       </Reasoned>
-      <Reasoned label="Replace Microsoft secret" done={done} submit={(reason) => api.put('/admin/sign-in/microsoft/secret', { clientSecret: secret, reason })}>
+      <Reasoned label="Replace Microsoft secret" stayOpen done={() => { setSecret(''); saved(); }} submit={(reason) => api.put('/admin/sign-in/microsoft/secret', { clientSecret: secret, reason })}>
         <label>
           Client secret
           <input type="password" autoComplete="new-password" required value={secret} onChange={(e) => setSecret(e.target.value)} aria-describedby={`${id}-secret`} />
@@ -121,21 +134,21 @@ function MicrosoftForms({ v, done }: { v: SignInView['microsoft']; done: () => v
         <p id={`${id}-secret`} className="hint">The secret is stored encrypted and is never shown again. {v.hasSecret ? 'Typing a new one replaces the saved one.' : 'No secret is saved yet.'}</p>
       </Reasoned>
       <Notice tone="warning" live={false}>Removing stops this sign-in method for everyone who uses it.</Notice>
-      <Reasoned label="Remove Microsoft sign-in" danger done={done} submit={(reason) => api.delete('/admin/sign-in/microsoft', { reason })} />
+      <Reasoned label="Remove Microsoft sign-in" danger done={removed} submit={(reason) => api.delete('/admin/sign-in/microsoft', { reason })} />
     </div>
   );
 }
 
-function GoogleForms({ v, done }: { v: SignInView['google']; done: () => void }) {
+function GoogleForms({ v, saved, removed }: { v: SignInView['google']; saved: () => void; removed: () => void }) {
   const [clientId, setClientId] = useState(v.clientId ?? '');
   const [secret, setSecret] = useState('');
   const id = useId();
   return (
     <div className="stack">
-      <Reasoned label="Save Google details" done={done} submit={(reason) => api.put('/admin/sign-in/google', { clientId: clientId.trim(), reason })}>
+      <Reasoned label="Save Google details" stayOpen done={saved} submit={(reason) => api.put('/admin/sign-in/google', { clientId: clientId.trim(), reason })}>
         <label>Client ID<input value={clientId} onChange={(e) => setClientId(e.target.value)} required autoComplete="off" /></label>
       </Reasoned>
-      <Reasoned label="Replace Google secret" done={done} submit={(reason) => api.put('/admin/sign-in/google/secret', { clientSecret: secret, reason })}>
+      <Reasoned label="Replace Google secret" stayOpen done={() => { setSecret(''); saved(); }} submit={(reason) => api.put('/admin/sign-in/google/secret', { clientSecret: secret, reason })}>
         <label>
           Client secret
           <input type="password" autoComplete="new-password" required value={secret} onChange={(e) => setSecret(e.target.value)} aria-describedby={`${id}-secret`} />
@@ -143,7 +156,7 @@ function GoogleForms({ v, done }: { v: SignInView['google']; done: () => void })
         <p id={`${id}-secret`} className="hint">The secret is stored encrypted and is never shown again. {v.hasSecret ? 'Typing a new one replaces the saved one.' : 'No secret is saved yet.'}</p>
       </Reasoned>
       <Notice tone="warning" live={false}>Removing stops this sign-in method for everyone who uses it.</Notice>
-      <Reasoned label="Remove Google sign-in" danger done={done} submit={(reason) => api.delete('/admin/sign-in/google', { reason })} />
+      <Reasoned label="Remove Google sign-in" danger done={removed} submit={(reason) => api.delete('/admin/sign-in/google', { reason })} />
     </div>
   );
 }
@@ -173,11 +186,14 @@ export function SignInSettings({ hash }: { hash: string }) {
   const [data, setData] = useState<SignInView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  // Set by a save; a new test result (a new address) shows again (audit L29).
+  const [savedSinceTest, setSavedSinceTest] = useState(false);
+  useEffect(() => setSavedSinceTest(false), [hash]);
   const load = useCallback(() => {
     api.get<SignInView>('/admin/sign-in').then(setData, (e) => setError(errText(e)));
   }, []);
   useEffect(load, [load]);
-  const result = testReturn(hash);
+  const result = visibleTestResult(hash, savedSinceTest);
 
   const header = {
     crumbs: [{ text: 'Settings', href: '#/settings' }],
@@ -197,6 +213,7 @@ export function SignInSettings({ hash }: { hash: string }) {
   const saved = () => {
     setNotice('Saved.');
     setError(null);
+    setSavedSinceTest(true);
     load();
   };
   const secretText = (has: boolean) => (has ? 'A secret is saved (never shown)' : 'No secret saved');
@@ -241,7 +258,7 @@ export function SignInSettings({ hash }: { hash: string }) {
                 <TestButton provider="microsoft" />
               </>
             ),
-            form: (close) => <MicrosoftForms v={data.microsoft} done={() => { saved(); close(); }} />,
+            form: (close) => <MicrosoftForms v={data.microsoft} saved={saved} removed={() => { saved(); close(); }} />,
           },
           {
             key: 'google',
@@ -257,7 +274,7 @@ export function SignInSettings({ hash }: { hash: string }) {
                 <TestButton provider="google" />
               </>
             ),
-            form: (close) => <GoogleForms v={data.google} done={() => { saved(); close(); }} />,
+            form: (close) => <GoogleForms v={data.google} saved={saved} removed={() => { saved(); close(); }} />,
           },
           {
             key: 'codes',

@@ -59,6 +59,14 @@ export function testReturn(hash: string): { ok: boolean; text: string } | null {
   return null;
 }
 
+/**
+ * The test result to show: the one in the address, until a change is saved on the page. After a save the old result may
+ * no longer be true, so it is not left beside "Saved." (audit L29); a new test gives a new one.
+ */
+export function visibleTestResult(hash: string, savedSinceTest: boolean): { ok: boolean; text: string } | null {
+  return savedSinceTest ? null : testReturn(hash);
+}
+
 /** Why the Off choice for everyday emailed codes is unavailable, or null. The server decides in the end and its refusal is shown. */
 export function codesOffBlock(s: { microsoftSetUp: boolean; everyday: boolean; sessionMethod: string }): string | null {
   return s.everyday && (!s.microsoftSetUp || s.sessionMethod !== 'microsoft') ? 'Sign in with Microsoft first, so we know it works for you.' : null;

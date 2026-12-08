@@ -1,5 +1,5 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
-import { ConflictException, Inject, Injectable } from '@nestjs/common';
+import { ConflictException, HttpException, HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import { writeAudit } from '../audit/audit';
 import { uuidv7 } from '../common/uuid7';
@@ -7,7 +7,7 @@ import { APP_CONFIG, type AppConfig } from '../config';
 import { PG_POOL } from '../db/database.module';
 import { RECOVERY_NO_LONGER_USABLE, acceptSetupOnSignIn, setupLapsed } from '../organisation/setup-accept';
 import { outsideForNewAccount } from '../people/outside';
-import { AuditSampler } from './request-limit';
+import { AuditSampler, TOO_MANY_REQUESTS } from './request-limit';
 import { startSession, tokenHash } from './session-start';
 import { CODE_SENDER, CLOCK, type AuthContext, type AuthUser, type Clock, type CodeSender } from './tokens';
 
@@ -50,6 +50,19 @@ function safeEqual(a: string, b: string): boolean {
 
 const addMinutes = (date: Date, minutes: number): Date => new Date(date.getTime() + minutes * 60_000);
 
+/**
+ * At most this many emailed codes for one account in any hour (pentest P3). With five tries a code, that bounds the
+ * guesses on one account to twenty an hour, without an account lock a stranger could set off. Beyond it, requests are
+ * ignored with the usual answer until the oldest of them is an hour old.
+ */
+export const EMAIL_CODES_PER_HOUR = 4;
+
+/**
+ * Says whether a request that costs something (a code to send, a guess on a real account) may still be served this
+ * minute; it counts the request against the overall limit when it may (pentest P5). Absent in direct calls and tests.
+ */
+export type OverallGate = () => boolean;
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -63,17 +76,13 @@ export class AuthService {
    * Starts a sign-in. The caller always gets the same answer, whether or not the address belongs
    * to an active account, so the endpoint cannot be used to discover who has an account.
    */
-  async requestCode(rawEmail: unknown): Promise<void> {
+  async requestCode(rawEmail: unknown, overall?: OverallGate): Promise<void> {
     const now = this.clock();
     const email = normaliseEmail(rawEmail);
     const user = email ? ((await this.findUser(this.pool, email)) ?? (await this.accountForInvitee(email, now))) : null;
     // An external partner never uses an emailed code (spec 6.4): to this endpoint such an account is unknown.
     if (!user || !SIGN_IN_STATUSES.includes(user.status) || user.outside) {
       await this.ignored(now, 'unknown_or_disabled');
-      return;
-    }
-    if (user.locked_until && user.locked_until > now) {
-      await this.ignored(now, 'locked', user.id);
       return;
     }
     if (await setupLapsed(this.pool, user.id, user.status, now)) {
@@ -94,6 +103,19 @@ export class AuthService {
       await this.ignored(now, 'too_soon', user.id);
       return;
     }
+    const issued = await this.pool.query<{ n: number }>('SELECT count(*)::int AS n FROM login_codes WHERE user_id = $1 AND created_at > $2', [
+      user.id,
+      new Date(now.getTime() - 3_600_000),
+    ]);
+    if (issued.rows[0].n >= EMAIL_CODES_PER_HOUR) {
+      await this.ignored(now, 'hourly_limit', user.id);
+      return;
+    }
+    // The overall limit counts only codes really sent, so requests for unknown addresses cannot use it up (pentest P5).
+    if (overall && !overall()) {
+      await this.ignored(now, 'busy', user.id);
+      return;
+    }
 
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const { codeTtlMinutes } = this.config.auth;
@@ -107,14 +129,26 @@ export class AuthService {
       await writeAudit(c, { at: now, action: 'auth.code_requested', actorUserId: user.id, subjectType: 'user', subjectId: user.id });
     });
 
+    // Not awaited (pentest P4): the answer goes back before the email is delivered, so its timing is the same for an
+    // address with an account as for one without. A failure is logged and recorded without the code.
+    this.lastDelivery = this.deliver(user.id, user.email, code, codeTtlMinutes, now);
+  }
+
+  /** The latest code delivery, for tests that need to wait for it. Never rejects. */
+  lastDelivery: Promise<void> = Promise.resolve();
+
+  private async deliver(userId: string, email: string, code: string, ttlMinutes: number, now: Date): Promise<void> {
     try {
-      await this.sender.send(user.email, code, codeTtlMinutes);
+      await this.sender.send(email, code, ttlMinutes);
     } catch {
-      // The response must stay the same, so the failure is recorded and logged without the code.
       console.error('A sign-in code could not be delivered');
-      await writeAudit(this.pool, { at: now, action: 'auth.code_send_failed', actorUserId: user.id, subjectType: 'user', subjectId: user.id });
+      await writeAudit(this.pool, { at: now, action: 'auth.code_send_failed', actorUserId: userId, subjectType: 'user', subjectId: userId }).catch((err: unknown) =>
+        this.log.error(`the failed delivery of a sign-in code could not be recorded (${(err as Error)?.name ?? typeof err})`),
+      );
     }
   }
+
+  private readonly log = new Logger('SignIn');
 
   private async everydayCodesOn(): Promise<boolean> {
     return (await this.pool.query(`SELECT email_codes_everyday FROM sign_in_settings`)).rows[0]?.email_codes_everyday !== false;
@@ -128,15 +162,20 @@ export class AuthService {
     return (rowCount ?? 0) > 0;
   }
 
-  /** Checks a code. Returns a session on success and null on any failure, for the same reason as above. */
-  async verifyCode(rawEmail: unknown, rawCode: unknown): Promise<SignInResult | null> {
+  /**
+   * Checks a code. Returns a session on success and null on any failure, for the same reason as above. Five wrong tries
+   * use up the code (pentest P3); there is no account lock, so a stranger's guesses never stop the person signing in
+   * with a new code, or with Microsoft or Google. `previousToken` is the session cookie this browser sent: that session
+   * ends when the new one starts, so a shared browser never keeps the earlier person's session alive (pentest S1).
+   */
+  async verifyCode(rawEmail: unknown, rawCode: unknown, opts: { overall?: OverallGate; previousToken?: string } = {}): Promise<SignInResult | null> {
     const now = this.clock();
     const email = normaliseEmail(rawEmail);
     const code = typeof rawCode === 'string' ? rawCode.trim() : '';
     if (!email || !/^\d{6}$/.test(code)) {
       return null;
     }
-    const { maxCodeAttempts, lockoutMinutes, sessionHours } = this.config.auth;
+    const { maxCodeAttempts, sessionHours } = this.config.auth;
     // Set when the code was right but the person's recovery link can no longer be used; said after the link is ended.
     let recoveryRefused = false;
 
@@ -144,20 +183,20 @@ export class AuthService {
       // Lock the account row so concurrent guesses are counted one at a time.
       const user = await this.findUser(c, email, true);
       if (!user || !SIGN_IN_STATUSES.includes(user.status)) {
-        await writeAudit(c, { at: now, action: 'auth.sign_in_failed', detail: { reason: 'unknown_or_disabled' } });
+        // Unknown addresses cost nothing and do not count towards the overall limit, so their rows are sampled (pentest P5).
+        this.unknownVerifySampler ??= new AuditSampler(this.config.signInLimits.ignoredAuditPerMinute, this.clock);
+        const next = this.unknownVerifySampler.next();
+        if (next) await writeAudit(c, { at: now, action: 'auth.sign_in_failed', detail: { reason: 'unknown_or_disabled', ...next } });
         return null;
       }
+      if (opts.overall && !opts.overall()) throw new HttpException(TOO_MANY_REQUESTS, HttpStatus.TOO_MANY_REQUESTS);
       // A setup invitation that expired or was replaced no longer lets its person in.
       if (await setupLapsed(c, user.id, user.status, now)) {
         await writeAudit(c, { at: now, action: 'auth.sign_in_failed', actorUserId: user.id, detail: { reason: 'setup_lapsed' } });
         return null;
       }
-      if (user.locked_until && user.locked_until > now) {
-        await writeAudit(c, { at: now, action: 'auth.sign_in_failed', actorUserId: user.id, detail: { reason: 'locked' } });
-        return null;
-      }
-      const open = await c.query<{ id: string; code_hash: string }>(
-        `SELECT id, code_hash FROM login_codes
+      const open = await c.query<{ id: string; code_hash: string; attempts: number }>(
+        `SELECT id, code_hash, attempts FROM login_codes
           WHERE user_id = $1 AND consumed_at IS NULL AND expires_at > $2
           ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
         [user.id, now],
@@ -169,20 +208,11 @@ export class AuthService {
       }
 
       if (!safeEqual(current.code_hash, this.hashCode(user.id, code))) {
-        await c.query('UPDATE login_codes SET attempts = attempts + 1 WHERE id = $1', [current.id]);
-        const failures = user.failed_code_attempts + 1;
-        if (failures >= maxCodeAttempts) {
-          await c.query('UPDATE users SET failed_code_attempts = 0, locked_until = $2, updated_at = $3 WHERE id = $1', [
-            user.id,
-            addMinutes(now, lockoutMinutes),
-            now,
-          ]);
-          await c.query('UPDATE login_codes SET consumed_at = $2 WHERE user_id = $1 AND consumed_at IS NULL', [user.id, now]);
-          await writeAudit(c, { at: now, action: 'auth.locked_out', actorUserId: user.id, subjectType: 'user', subjectId: user.id, detail: { lockoutMinutes } });
-        } else {
-          await c.query('UPDATE users SET failed_code_attempts = $2, updated_at = $3 WHERE id = $1', [user.id, failures, now]);
-          await writeAudit(c, { at: now, action: 'auth.sign_in_failed', actorUserId: user.id, detail: { reason: 'wrong_code' } });
-        }
+        // Counted on the code itself; the fifth wrong try uses it up.
+        const attempts = current.attempts + 1;
+        const usedUp = attempts >= maxCodeAttempts;
+        await c.query('UPDATE login_codes SET attempts = $2, consumed_at = $3 WHERE id = $1', [current.id, attempts, usedUp ? now : null]);
+        await writeAudit(c, { at: now, action: 'auth.sign_in_failed', actorUserId: user.id, detail: { reason: usedUp ? 'wrong_code_used_up' : 'wrong_code' } });
         return null;
       }
 
@@ -194,6 +224,9 @@ export class AuthService {
       }
       if (accepted === 'accepted') user.role = 'enterprise_administrator';
       await c.query('UPDATE login_codes SET consumed_at = $2 WHERE id = $1', [current.id, now]);
+      if (opts.previousToken) {
+        await c.query('UPDATE sessions SET revoked_at = $2 WHERE token_hash = $1 AND revoked_at IS NULL', [tokenHash(opts.previousToken), now]);
+      }
       const { token, expiresAt } = await startSession(c, user, 'email_code', null, now, sessionHours);
       return { token, expiresAt, user: toAuthUser(user) };
     });
@@ -286,6 +319,7 @@ export class AuthService {
   }
 
   private unknownSampler: AuditSampler | undefined;
+  private unknownVerifySampler: AuditSampler | undefined;
 
   private async tx<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();

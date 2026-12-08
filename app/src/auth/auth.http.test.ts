@@ -173,6 +173,23 @@ describe('sign-in over HTTP', { skip: SKIP_NO_DB }, () => {
     assert.equal(logout.status, 403, 'signing out is a change too');
   });
 
+  test("signing in by code in a browser that holds another person's session ends that session (pentest S1)", async () => {
+    await start();
+    const first = await signIn();
+    const pool = new Pool({ connectionString: testDatabaseUrl() });
+    try {
+      await new UsersService(pool, clock.now).create({ email: 'second@example.org', displayName: 'Second' });
+    } finally {
+      await pool.end();
+    }
+    await call('POST', '/auth/request-code', { email: 'second@example.org' });
+    const reply = await call('POST', '/auth/verify', { email: 'second@example.org', code: sender.lastCode('second@example.org') }, first);
+    assert.equal(reply.status, 200);
+    const second = reply.cookies[0].split(';')[0];
+    assert.equal((await call('GET', '/auth/me', undefined, first)).status, 401, 'the earlier session ended on the server');
+    assert.equal((await call('GET', '/auth/me', undefined, second)).body.user.email, 'second@example.org');
+  });
+
   test('the session cookie is marked Secure when configured', async () => {
     await start({ cookieSecure: true });
     await call('POST', '/auth/request-code', { email: EMAIL });
@@ -212,11 +229,31 @@ describe('sign-in over HTTP', { skip: SKIP_NO_DB }, () => {
       assert.equal((await call('POST', '/auth/request-code', { email: 'n9@example.org' }, undefined, from('203.0.113.1'))).status, 202);
     });
 
-    test('the overall limit holds across many addresses', async () => {
+    test('the overall limit counts only codes for real accounts, then holds for everyone (pentest P5)', async () => {
       await start({ signInLimits: limits, trustProxyHops: 1 });
+      const pool = new Pool({ connectionString: testDatabaseUrl() });
+      try {
+        const users = new UsersService(pool, clock.now);
+        for (let i = 0; i < 6; i++) await users.create({ email: `k${i}@example.org`, displayName: `K${i}` });
+      } finally {
+        await pool.end();
+      }
+      const unknown: number[] = [];
+      for (let i = 0; i < 12; i++) unknown.push((await call('POST', '/auth/request-code', { email: `n${i}@example.org` }, undefined, from(`198.51.100.${i}`))).status);
+      assert.deepEqual(unknown, Array(12).fill(202), 'unknown addresses do not use up the overall limit');
+      const known: number[] = [];
+      for (let i = 0; i < 6; i++) known.push((await call('POST', '/auth/request-code', { email: `k${i}@example.org` }, undefined, from(`203.0.113.${i}`))).status);
+      assert.deepEqual(known, [202, 202, 202, 202, 202, 429]);
+      assert.equal(sender.sent.length, 5);
+      assert.equal((await call('POST', '/auth/request-code', { email: 'n99@example.org' }, undefined, from('192.0.2.99'))).status, 429, 'once full, everyone gets the same answer');
+    });
+
+    test('IPv6 addresses in one /48 share a wider limit (pentest P5)', async () => {
+      await start({ signInLimits: { ...limits, requestCodeOverall: 100 }, trustProxyHops: 1 });
       const statuses: number[] = [];
-      for (let i = 0; i < 7; i++) statuses.push((await call('POST', '/auth/request-code', { email: `n${i}@example.org` }, undefined, from(`198.51.100.${i}`))).status);
-      assert.deepEqual(statuses, [202, 202, 202, 202, 202, 429, 429]);
+      for (let i = 0; i < 10; i++) statuses.push((await call('POST', '/auth/request-code', { email: `n${i}@example.org` }, undefined, from(`2001:db8:5:${i}::1`))).status);
+      assert.deepEqual(statuses, [...Array(9).fill(202), 429], 'three times the per-address limit across the /48');
+      assert.equal((await call('POST', '/auth/request-code', { email: 'n@example.org' }, undefined, from('2001:db8:6::1'))).status, 202, 'the next /48 is separate');
     });
 
     test('verify is limited too, so codes cannot be guessed across many accounts from one address', async () => {
