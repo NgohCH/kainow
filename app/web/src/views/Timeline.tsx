@@ -181,8 +181,18 @@ function Schedule({
     returnTo.current = null;
     document.querySelector<HTMLElement>(`[data-schedule-task="${CSS.escape(id)}"]`)?.focus();
   }, [selected]);
-  // Each change made in the panel reads the schedule again.
-  const changed = useCallback(() => load(), [load]);
+  // One reload for the whole screen (M8): a change in the panel reads the schedule and the Reschedule box's waiting
+  // changes again; a change in the Reschedule box reads the schedule and the open task again.
+  const [rescheduleKey, setRescheduleKey] = useState(0);
+  const [panelKey, setPanelKey] = useState(0);
+  const changed = useCallback(() => {
+    load();
+    setRescheduleKey((k) => k + 1);
+  }, [load]);
+  const rescheduled = useCallback(() => {
+    load();
+    setPanelKey((k) => k + 1);
+  }, [load]);
 
   if (error) return <Notice tone="error">{error}</Notice>;
   if (!reply) return <p className="loading">Loading the schedule</p>;
@@ -216,12 +226,13 @@ function Schedule({
           mayReschedule={reply.mayReschedule}
           count={reply.rescheduleCount}
           titles={new Map(reply.rows.map((r) => [r.id, r.title]))}
-          onChanged={changed}
+          onChanged={rescheduled}
+          reloadKey={rescheduleKey}
         />
         {view === 'gantt' ? <Gantt reply={reply} openId={selected} onOpen={open} hoursPerDay={hoursPerDay} /> : <ScheduleList reply={reply} openId={selected} onOpen={open} />}
       </div>
       {selected && panel && (
-        <TaskPanel key={selected} projectId={projectId} taskId={selected} {...panel} onClose={close} onChanged={changed} onTyped={setPanelTyped} />
+        <TaskPanel key={selected} projectId={projectId} taskId={selected} {...panel} onClose={close} onChanged={changed} onTyped={setPanelTyped} reloadKey={panelKey} />
       )}
     </div>
   );

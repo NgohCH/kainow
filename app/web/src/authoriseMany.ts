@@ -63,13 +63,26 @@ export function buildItems(items: Array<[string, ItemTerms]>) {
   return items.map(([proposalId, t]) => ({ proposalId, ...person(t), dueOn: t.dueOn, subtasks: t.subtasks.filter((s) => s.on).map(subtaskBody) }));
 }
 
+/** Who had authorised a proposal before this person did (the server's answer to a second authorisation). */
+export interface AlreadyAuthorised { by: { id: string; displayName: string }; at: string }
+
+/** What to say when the proposal had already been authorised: by whom, and that these choices were not applied. */
+export function alreadyAuthorisedLine(a: AlreadyAuthorised, meId: string): string {
+  return a.by.id === meId
+    ? 'You had already authorised this; the choices you made just now were not applied.'
+    : `Already authorised by ${a.by.displayName}; your choices were not applied.`;
+}
+
 export type ManyResult =
-  | { proposalId: string; ok: true; record: { kind: string; id: string } }
+  | { proposalId: string; ok: true; record: { kind: string; id: string }; alreadyAuthorised?: AlreadyAuthorised }
   | { proposalId: string; ok: true; waiting: true; request: { requiredApprovals: number; approvals: unknown[] } }
   | { proposalId: string; ok: false; error: string };
 
 /** How one of them ended: its state, and what there is to say about it. */
-export function resultLine(r: ManyResult): { word: string; detail: string } {
+export function resultLine(r: ManyResult, meId = ''): { word: string; detail: string } {
   if (!r.ok) return { word: 'Not authorised', detail: r.error };
-  return 'waiting' in r ? { word: waitingLine(r.request), detail: 'Another Owner or Sponsor can approve it below.' } : { word: 'Authorised', detail: 'It is now on the Work tab.' };
+  if ('waiting' in r) return { word: waitingLine(r.request), detail: 'Another Owner or Sponsor can approve it below.' };
+  return r.alreadyAuthorised
+    ? { word: 'Already authorised', detail: alreadyAuthorisedLine(r.alreadyAuthorised, meId) }
+    : { word: 'Authorised', detail: 'It is now on the Work tab.' };
 }

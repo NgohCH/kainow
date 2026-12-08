@@ -1,15 +1,17 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { AnySignedInUser } from '../auth/access';
-import { UUID } from '../common/uuid7';
 import type { HttpRequest } from '../auth/auth.guard';
 import type { AuthUser } from '../auth/tokens';
 import { BulkChangeService } from './bulk-change.service';
 import { ChangesService } from './changes.service';
-import { DeadlineService } from './deadline.service';
+import { DeadlineService, isBatchKind } from './deadline.service';
 import { FlagsService } from './flags.service';
 import type { TargetKind } from './handlers';
 import type { ChangeKind } from './rules';
 import { RESCHEDULE_FROM_SCHEDULE } from '../forecast/reschedule-handler';
+
+/** A change sent from a screen is always on its own; groups of changes are prepared by the server. */
+export const BATCH_FROM_SERVER_ONLY = 'Send this change on its own. Groups of changes are prepared by the screens that make them.';
 
 export const CLOSURE_BATCH_ONLY = 'A cancellation for closing is prepared on the Closing screen.';
 
@@ -30,19 +32,19 @@ export class ChangesController {
     private readonly bulk: BulkChangeService,
   ) {}
 
-  /** { kind, targetKind, targetId, terms, reason?, batchId?, approve? } — `approve: true` also approves it, for an Owner or Sponsor. */
+  /** { kind, targetKind, targetId, terms, reason?, approve? } — `approve: true` also approves it, for an Owner or Sponsor. */
   @Post('projects/:id/changes')
   @AnySignedInUser()
   @HttpCode(201)
   submit(@Param('id') id: string, @Body() b: unknown, @Req() req: HttpRequest) {
     const x = body(b);
-    // A batch is a uuid, compared in lower case. The closure batch (named by the project's own id) is set only by
-    // closing, never by a client.
-    let batchId: string | null = null;
+    // A group of changes (a batch) is made only by the server: deadline review, reschedule, bulk change, import and
+    // closing each create their own id. A client never names one, so nobody can slip a request into someone else's
+    // group and have it approved with that group's single "Approve all". The closure batch (named by the project's
+    // own id) keeps its own message.
     if (x.batchId !== undefined && x.batchId !== null) {
-      if (typeof x.batchId !== 'string' || !UUID.test(x.batchId)) throw new BadRequestException('Choose a valid batch.');
-      batchId = x.batchId.toLowerCase();
-      if (batchId === id.toLowerCase()) throw new BadRequestException(CLOSURE_BATCH_ONLY);
+      if (typeof x.batchId === 'string' && x.batchId.toLowerCase() === id.toLowerCase()) throw new BadRequestException(CLOSURE_BATCH_ONLY);
+      throw new BadRequestException(BATCH_FROM_SERVER_ONLY);
     }
     // Its dates and reason are worked out by the server from the forecast, never typed (11a.4, spec §7).
     if (x.kind === 'reschedule_task') throw new BadRequestException(RESCHEDULE_FROM_SCHEDULE);
@@ -58,7 +60,7 @@ export class ChangesController {
         targetKind: x.targetKind as TargetKind,
         targetId: typeof x.targetId === 'string' ? x.targetId : '',
         terms: (x.terms ?? {}) as Record<string, unknown>,
-        batchId,
+        batchId: null,
         reason: typeof x.reason === 'string' ? x.reason : null,
       },
       { approveNow: x.approve === true },
@@ -103,12 +105,17 @@ export class ChangesController {
     return this.deadline.submit(who(req), id, body(b));
   }
 
-  /** Approves every waiting request of the batch that the signed-in Owner or Sponsor may approve. */
+  /**
+   * { kind? } — 'deadline', 'reschedule' or 'bulk': the group the calling screen shows. Approves every waiting request
+   * of the batch that the signed-in Owner or Sponsor may approve and that belongs to the group; any other is refused.
+   */
   @Post('changes/batch/:batchId/approve')
   @AnySignedInUser()
   @HttpCode(200)
-  approveBatch(@Param('batchId') batchId: string, @Req() req: HttpRequest) {
-    return this.deadline.approveBatch(who(req), batchId);
+  approveBatch(@Param('batchId') batchId: string, @Body() b: unknown, @Req() req: HttpRequest) {
+    const expect = body(b).kind;
+    if (expect !== undefined && !isBatchKind(expect)) throw new BadRequestException('Choose which group of changes to approve.');
+    return this.deadline.approveBatch(who(req), batchId, expect);
   }
 
   /** { note } by the Project Manager or a Deputy. */

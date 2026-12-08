@@ -10,7 +10,7 @@ import { ApiError, api, type DueReading } from '../api.ts';
 import { formatWhen } from '../format.ts';
 import { recordHref } from '../proposalLinks.ts';
 import { AuthoriseForm, DescriptionField, type Person } from './AuthoriseForm.tsx';
-import { type ProposedSubtask, manyCandidates } from '../authoriseMany.ts';
+import { type AlreadyAuthorised, type ProposedSubtask, alreadyAuthorisedLine, manyCandidates } from '../authoriseMany.ts';
 import type { CopiedFrom } from '../duplicate.ts';
 import { AuthoriseSeveral } from './AuthoriseSeveral.tsx';
 import { CopiedFromLabel } from './CopiedFromLabel.tsx';
@@ -94,7 +94,11 @@ export function HumanProposals({
 }) {
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // A refusal of Authorise or Reject is shown inside the side panel: the page behind a modal panel is not seen (H2).
+  const [panelError, setPanelError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'success' | 'warning'; body: ReactNode } | null>(null);
+  // Proposals already authorised or rejected are folded below the ones waiting (M6); open when the address names one.
+  const [showDecided, setShowDecided] = useState(false);
   const [open, setOpen] = useState(false);
   const [several, setSeveral] = useState(false);
   const severalButton = useRef<HTMLButtonElement>(null);
@@ -124,7 +128,13 @@ export function HumanProposals({
     reloadRequests();
   }, [projectId, reloadRequests]);
   useEffect(load, [load]);
-  useFocusItem(focusId, proposals.length > 0);
+  const waitingRows = useMemo(() => proposals.filter((p) => p.reviewStatus === 'pending'), [proposals]);
+  const decidedRows = useMemo(() => proposals.filter((p) => p.reviewStatus !== 'pending'), [proposals]);
+  const focusDecided = !!focusId && decidedRows.some((p) => p.id === focusId);
+  useEffect(() => {
+    if (focusDecided) setShowDecided(true);
+  }, [focusDecided]);
+  useFocusItem(focusId, proposals.length > 0 && (!focusDecided || showDecided));
 
   const candidates = useMemo(() => manyCandidates(proposals, new Set(requests.filter((r) => r.kind === 'authorise_proposal' && r.status === 'pending').map((r) => r.target.id))), [proposals, requests]);
 
@@ -136,28 +146,49 @@ export function HumanProposals({
     severalButton.current?.focus();
   }
 
-  async function run(work: () => Promise<unknown>, done: string | ((result: unknown) => string)) {
+  /** `inPanel`: the work was started in a side panel, so a refusal is shown there, and the list is read again. */
+  async function run(work: () => Promise<unknown>, done: string | ((result: unknown) => NonNullable<typeof notice>), inPanel = false) {
     setError(null);
+    setPanelError(null);
     setNotice(null);
     try {
       const result = await work();
-      setNotice(typeof done === 'string' ? done : done(result));
+      setNotice(typeof done === 'string' ? { tone: 'success', body: done } : done(result));
       load();
       return true;
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'That did not work. Try again.');
+      const said = e instanceof ApiError ? e.message : 'That did not work. Try again.';
+      if (inPanel) {
+        setPanelError(said);
+        // Someone else may have authorised, rejected or withdrawn it meanwhile: the list shows where it now stands.
+        load();
+      } else setError(said);
       return false;
     }
   }
+
+  /** What authorising one proposal answered: made now, already made by someone (H1), or waiting for more approvers. */
+  const authorisedNotice = (r: { request?: RequestView; record?: { kind: string; id: string }; alreadyAuthorised?: AlreadyAuthorised }): NonNullable<typeof notice> => {
+    if (r.request) return { tone: 'success', body: `${waitingLine(r.request)}. Another Owner or Sponsor can approve it here.` };
+    if (r.alreadyAuthorised && r.record) {
+      return {
+        tone: 'warning',
+        body: <>{alreadyAuthorisedLine(r.alreadyAuthorised, meId)} <a href={recordHref(projectId, r.record)}>Open what was authorised</a></>,
+      };
+    }
+    return { tone: 'success', body: 'Authorised: it is now on the Work tab.' };
+  };
 
   // A form opens below the table, titled with its row: focus moves to it, and back to the row's button (or the row) after.
   // Only one form is open at a time (ui/rowForm.ts); opening another closes the first.
   const returnFocus = useRef<FocusBack>(null);
   const openForm = (kind: RowFormKind, id: string) => {
     setReason('');
+    setPanelError(null);
     setRowForm((f) => openRowForm(f, kind, id));
   };
   const closeForm = (kind: RowFormKind, id: string, outcome: 'cancel' | 'done') => {
+    setPanelError(null);
     const closed = closeRowForm(rowForm, { kind, id }, outcome);
     returnFocus.current = closed.focus;
     setRowForm(closed.form);
@@ -301,7 +332,7 @@ export function HumanProposals({
         )}
       </div>
       {error && <Notice tone="error">{error}</Notice>}
-      <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
+      <StatusRegion>{notice && <Notice tone={notice.tone} live={false}>{notice.body}</Notice>}</StatusRegion>
       {several && canReview && (
         <AuthoriseSeveral
           projectId={projectId}
@@ -370,15 +401,36 @@ export function HumanProposals({
         <Empty>None yet.</Empty>
       ) : (
         <div className="proposals-table">
-          <DataTable
-            caption="Proposals from people"
-            captionHidden
-            columns={columns}
-            rows={proposals}
-            rowKey={(p) => p.id}
-            rowId={(p) => `item-${p.id}`}
-            empty="None yet."
-          />
+          {/* Waiting first; those already authorised or rejected are folded below (M6). */}
+          {waitingRows.length === 0 ? (
+            <Empty>None waiting for review.</Empty>
+          ) : (
+            <DataTable
+              caption="Proposals from people waiting for review"
+              captionHidden
+              columns={columns}
+              rows={waitingRows}
+              rowKey={(p) => p.id}
+              rowId={(p) => `item-${p.id}`}
+              empty="None waiting for review."
+            />
+          )}
+          {decidedRows.length > 0 && (
+            <details className="decided-proposals" open={showDecided} onToggle={(e) => setShowDecided(e.currentTarget.open)}>
+              <summary>Already authorised or rejected ({decidedRows.length})</summary>
+              {showDecided && (
+                <DataTable
+                  caption="Proposals from people already authorised or rejected"
+                  captionHidden
+                  columns={columns}
+                  rows={decidedRows}
+                  rowKey={(p) => p.id}
+                  rowId={(p) => `item-${p.id}`}
+                  empty="None yet."
+                />
+              )}
+            </details>
+          )}
           <div className="row-forms">
             {proposals.map((p) => {
               const waiting = p.reviewStatus === 'pending' ? pendingAuthorisation(requests, p.id) : undefined;
@@ -397,6 +449,7 @@ export function HumanProposals({
                   {/* Authorise opens beside the table, so the row pressed stays in view (U06). */}
                   {authorising === p.id && !waiting && (
                     <SidePanel title={`Authorise: ${p.text}`} onClose={() => closeForm('authorise', p.id, 'cancel')}>
+                        {panelError && <Notice tone="error" role="alert">{panelError}</Notice>}
                         <AuthoriseForm
                           kind={p.kind}
                           text={p.text}
@@ -418,7 +471,8 @@ export function HumanProposals({
                           onSubmit={async (body) => {
                             const ok = await run(
                               () => api.post<{ request?: RequestView }>(`/proposals/${p.id}/authorise`, body),
-                              (r) => ((r as { request?: RequestView }).request ? `${waitingLine((r as { request: RequestView }).request)}. Another Owner or Sponsor can approve it here.` : 'Authorised: it is now on the Work tab.'),
+                              (r) => authorisedNotice(r as Parameters<typeof authorisedNotice>[0]),
+                              true,
                             );
                             if (ok) closeForm('authorise', p.id, 'done');
                             return ok;
@@ -429,11 +483,12 @@ export function HumanProposals({
                   )}
                   {rejecting === p.id && (
                     <SidePanel title={`Reject: ${p.text}`} onClose={() => closeForm('reject', p.id, 'cancel')}>
+                        {panelError && <Notice tone="error" role="alert">{panelError}</Notice>}
                         <form
                           className="inline-form"
                           onSubmit={async (e) => {
                             e.preventDefault();
-                            if (await run(() => api.post(`/proposals/${p.id}/reject`, { reason }), 'Rejected.')) {
+                            if (await run(() => api.post(`/proposals/${p.id}/reject`, { reason }), 'Rejected.', true)) {
                               closeForm('reject', p.id, 'done');
                               setReason('');
                             }

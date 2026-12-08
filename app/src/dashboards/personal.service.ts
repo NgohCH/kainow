@@ -63,6 +63,11 @@ export interface NeedsYouItem {
   /** Possible credential copies only: how many places await a decision. */
   count?: number;
   /**
+   * One person's own proposal: its kind ('action', 'decision', 'question' or 'risk'). Reviews offers "Authorise several"
+   * only where more than one action waits, as the Proposals tab does.
+   */
+  proposalKind?: string;
+  /**
    * A sub-project's item, for a viewer who reads its parent (the shared leadership, or a grant holder there): the parent,
    * so Reviews and Needs you group the items by sub-project under it (D144, spec §11). Absent otherwise.
    */
@@ -433,7 +438,7 @@ export class PersonalDashboardService {
     if (ids.length === 0) return [];
     const people = (
       await this.pool.query(
-        `SELECT h.id, h.project_id AS "projectId", h.proposed_at AS since,
+        `SELECT h.id, h.project_id AS "projectId", h.proposed_at AS since, h.kind,
                 CASE WHEN ${possibleCopySql('human_proposal', 'h.id')} THEN '${POSSIBLE_COPY_TEXT}' ELSE h.text END AS text
            FROM human_proposals h
           WHERE h.project_id = ANY($1::uuid[]) AND h.review_status = 'pending' AND ${notHeldSql('h')} AND h.import_batch_id IS NULL
@@ -441,7 +446,7 @@ export class PersonalDashboardService {
           ORDER BY h.proposed_at, h.id`,
         [ids],
       )
-    ).rows as Array<{ id: string; projectId: string; since: Date; text: string }>;
+    ).rows as Array<{ id: string; projectId: string; since: Date; text: string; kind: string }>;
     // An import (D161) waits as one batch: one row per import with pending rows, approved together on the Proposals tab.
     const imports = (
       await this.pool.query(
@@ -464,6 +469,7 @@ export class PersonalDashboardService {
         label: `Authorise a proposal: ${r.text}`,
         since: iso(r.since),
         link: `#/projects/${r.projectId}/notes/${r.id}`,
+        proposalKind: r.kind,
       })),
       ...imports.map((r) => ({
         kind: 'proposal' as const,
