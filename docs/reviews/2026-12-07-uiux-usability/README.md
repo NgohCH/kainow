@@ -1,6 +1,6 @@
 # UI/UX usability engineering, December 2026
 
-Branch `TheLord/uiux-usability-bc7d80`, built on the design-system branch `TheLord/ui-design-audit` (D174–D176, merged to `main` as #68), with `main` merged in on 8 December 2026. The brief came from the Product Owner on 7 December 2026.
+Branch `TheLord/uiux-usability-bc7d80`, built on the design-system branch `TheLord/ui-design-audit` (D174–D176, merged to `main` as #68), with `main` merged in on 8 December 2026. Merged into `main` on 8 December 2026 as #69 (merge commit f261391), with every CI check passing. The brief came from the Product Owner on 7 December 2026.
 
 ## Deliverables
 
