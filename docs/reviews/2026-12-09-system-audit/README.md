@@ -15,7 +15,7 @@ Nothing here changes the product. Each finding names the code, a way to see it h
 
 ## Results in brief
 
-- **The automated checks are clean on today's main.** Smoke 41/41 at three sizes; measurement walk 263 screen states with 0 axe violations, no sideways scroll, no failed request, none slower than 3 s; accessibility walk: see [01](01-findings.md) §1.
+- **The automated checks are clean on today's main.** Smoke 41/41 at three sizes; measurement walk 263 screen states with 0 axe violations, no sideways scroll, no failed request, none slower than 3 s; accessibility walk 708 screen states with 0 violations and 0 browser faults.
 - **63 findings from reading and walking**: 5 high, 23 medium, 35 low. None loses stored data or opens one project to another person; the high ones mislead someone about an approval, hide a refusal, send a request nobody pressed, or end a session without warning.
 - **What is sound** is listed per area in [01](01-findings.md) §5, so the coverage is visible.
 

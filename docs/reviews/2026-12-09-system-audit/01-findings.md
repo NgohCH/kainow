@@ -10,7 +10,7 @@ Severity: **high** = someone is misled about an approval, a refusal is hidden, a
 |---|---|
 | Browser smoke test (`tests/browsers/smoke.mjs`), Chrome, 41 steps | **41/41 at desktop 1280, phone 390 and tablet 820** |
 | Measurement walk with axe (`tests/uiux/measure.mjs`), 7 roles × main screens × 4 sizes | **263 states, 0 axe violations**, no sideways scroll, no failed request, none slower than 3 s, 4 repeated reads |
-| Accessibility walk (`tests/a11y/audit.mjs`), fresh database | _filled in below when the run ends_ |
+| Accessibility walk (`tests/a11y/audit.mjs`), fresh database, wide and narrow, light, dark and colour schemes | **708 states, 0 violations, 0 browser faults**; board edges at least 3.42:1 |
 
 Automated rules miss most of what follows: every high finding passes them.
 
