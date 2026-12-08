@@ -73,7 +73,9 @@ export function MinutesPanel({
   const [editText, setEditText] = useState('');
   const [editBase, setEditBase] = useState(0);
   const [compare, setCompare] = useState<{ a: number; b: number; aText: string; bText: string } | null>(null);
-  const [confirming, setConfirming] = useState<'publish' | 'submit' | null>(null);
+  // The version the person chose to publish or submit is kept here, so a newer AI draft arriving by polling
+  // does not silently change what the confirmation sends.
+  const [confirming, setConfirming] = useState<{ kind: 'publish' | 'submit'; versionNo: number } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [link, setLink] = useState<{ href: string; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -150,8 +152,8 @@ export function MinutesPanel({
 
   const publish = () =>
     run(async () => {
-      if (!shown) return;
-      const r = await publishDraft(threadId, shown.versionNo);
+      if (!confirming) return;
+      const r = await publishDraft(threadId, confirming.versionNo);
       setConfirming(null);
       setNotice(r.notice ?? 'Published.');
       setLink({ href: `#/notes/${r.sourceId}`, text: 'Open the published minutes' });
@@ -159,8 +161,8 @@ export function MinutesPanel({
 
   const submit = () =>
     run(async () => {
-      if (!shown) return;
-      const r = await submitDraft(threadId, shown.versionNo);
+      if (!confirming) return;
+      const r = await submitDraft(threadId, confirming.versionNo);
       setConfirming(null);
       setNotice('Submitted for publication. A reviewer will publish it or return it with a reason.');
       setLink({ href: `#/notes/${r.id}`, text: 'Open the submission' });
@@ -280,25 +282,31 @@ export function MinutesPanel({
         {minutes?.canEdit && mode !== 'edit' && !newest && (
           <Button type="button" disabled={busy} onClick={() => { setEditText(''); setEditBase(0); setMode('edit'); setError(null); }}>Write minutes</Button>
         )}
-        {minutes?.canPublish && shown && <Button type="button" variant="main" disabled={busy} onClick={() => setConfirming('publish')}>Publish</Button>}
-        {canSubmit && shown && <Button type="button" variant={minutes?.canPublish ? 'plain' : 'main'} disabled={busy} onClick={() => setConfirming('submit')}>Submit for publication</Button>}
+        {minutes?.canPublish && shown && <Button type="button" variant="main" disabled={busy} onClick={() => setConfirming({ kind: 'publish', versionNo: shown.versionNo })}>Publish</Button>}
+        {canSubmit && shown && <Button type="button" variant={minutes?.canPublish ? 'plain' : 'main'} disabled={busy} onClick={() => setConfirming({ kind: 'submit', versionNo: shown.versionNo })}>Submit for publication</Button>}
         {shown && mode === 'view' && shown.id && <ReportSecret projectId={projectId} kind="minutes_draft" id={shown.id} label={`version ${shown.versionNo} of the draft minutes`} />}
         {shown && mode === 'view' && canFlagDraft(shown) && shown.id && (
           <FeedbackButton projectId={projectId} targetKind="minutes_draft" targetId={shown.id} label={`Give feedback on version ${shown.versionNo}`} />
         )}
       </div>
       {warning && <Notice tone="warning" live={false}>{warning}</Notice>}
-      {confirming && shown && (
-        <Box as="div" className="confirm-panel" role="group" label={confirming === 'publish' ? 'Confirm publishing' : 'Confirm submitting'}>
+      {confirming && (
+        <Box as="div" className="confirm-panel" role="group" label={confirming.kind === 'publish' ? 'Confirm publishing' : 'Confirm submitting'}>
           <p>
-            {confirming === 'publish'
-              ? publishConfirmation(title, shown.versionNo, audience, memberships)
-              : `Submit version ${shown.versionNo} of ${title} for a reviewer to publish. Only you and the reviewers can see it until then.`}
+            {confirming.kind === 'publish'
+              ? publishConfirmation(title, confirming.versionNo, audience, memberships)
+              : `Submit version ${confirming.versionNo} of ${title} for a reviewer to publish. Only you and the reviewers can see it until then.`}
           </p>
-          {confirming === 'publish' && <SharingNotice projectId={projectId} />}
+          {newest && newest.versionNo !== confirming.versionNo && (
+            <Notice tone="warning">
+              A newer version (version {newest.versionNo}) arrived after you pressed {confirming.kind === 'publish' ? 'Publish' : 'Submit for publication'}. This
+              still {confirming.kind === 'publish' ? 'publishes' : 'submits'} version {confirming.versionNo}. To use the newer version, cancel and read it first.
+            </Notice>
+          )}
+          {confirming.kind === 'publish' && <SharingNotice projectId={projectId} />}
           <span className="actions">
-            <Button type="button" variant="main" disabled={busy} onClick={confirming === 'publish' ? publish : submit}>
-              {confirming === 'publish' ? 'Publish' : 'Submit'}
+            <Button type="button" variant="main" disabled={busy} onClick={confirming.kind === 'publish' ? publish : submit}>
+              {confirming.kind === 'publish' ? `Publish version ${confirming.versionNo}` : `Submit version ${confirming.versionNo}`}
             </Button>
             <Button type="button" onClick={() => setConfirming(null)}>Cancel</Button>
           </span>

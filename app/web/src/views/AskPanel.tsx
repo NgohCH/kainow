@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api.ts';
 import {
   ANSWER_LABEL,
@@ -31,11 +31,22 @@ import { Notice } from '../ui/Notice.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 
+/** A question typed and not yet sent, per project, kept while the panel is closed (in memory only, never stored). */
+const unsent = new Map<string, string>();
+
 /** The Ask panel: a side panel on wide screens and a full page on narrow ones (see .ask-panel in styles.css). */
 export function AskPanel({ projectId, onClose }: { projectId: string; onClose: () => void }) {
   const [items, setItems] = useState<AnswerView[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [text, setText] = useState('');
+  const [text, setTextState] = useState(() => unsent.get(projectId) ?? '');
+  const setText = useCallback(
+    (t: string) => {
+      setTextState(t);
+      if (t) unsent.set(projectId, t);
+      else unsent.delete(projectId);
+    },
+    [projectId],
+  );
   const [problem, setProblem] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,15 +103,12 @@ export function AskPanel({ projectId, onClose }: { projectId: string; onClose: (
     };
   }, [active, tick, load]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if ((e.target as Element | null)?.closest?.('dialog, [role="dialog"], select')) return;
-      onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  // Escape closes the panel only when pressed inside it (not elsewhere on the project page); an unsent question is kept.
+  const onPanelKey = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    if ((e.target as Element | null)?.closest?.('dialog, [role="dialog"], select')) return;
+    onClose();
+  };
 
   // On a narrow screen the panel is a full page: everything outside it (page, header, navigation, skip links) is inert
   // so Tab cannot reach it. Siblings are inerted at every level from the panel up to the body, including ones added later.
@@ -165,7 +173,7 @@ export function AskPanel({ projectId, onClose }: { projectId: string; onClose: (
   const replace = (a: AnswerView) => setItems((cur) => cur.map((x) => (x.id === a.id ? a : x)));
 
   return (
-    <aside ref={aside} className="ask-panel" aria-labelledby="ask-heading">
+    <aside ref={aside} className="ask-panel" aria-labelledby="ask-heading" onKeyDown={onPanelKey}>
       <div className="row">
         <h2 id="ask-heading" tabIndex={-1} ref={heading}>Ask about this project</h2>
         <Button type="button" onClick={onClose}>Close</Button>
@@ -187,15 +195,19 @@ export function AskPanel({ projectId, onClose }: { projectId: string; onClose: (
       {loaded && items.length === 0 && <Empty>You have not asked anything here yet.</Empty>}
       <ul className="ask-list">
         {items.map((a) => (
-          <AskCard key={a.id} a={a} projectId={projectId} threads={threads} onNew={add} onChanged={replace} />
+          <AskCard key={a.id} a={a} projectId={projectId} threads={threads} onNew={add} onChanged={replace} onReported={() => void load()} />
         ))}
       </ul>
     </aside>
   );
 }
 
-function AskCard({ a, projectId, threads, onNew, onChanged }: { a: AnswerView; projectId: string; threads: DiscussionItem[]; onNew: (a: AnswerView) => void; onChanged: (a: AnswerView) => void }) {
+function AskCard({ a, projectId, threads, onNew, onChanged, onReported }: {
+  a: AnswerView; projectId: string; threads: DiscussionItem[]; onNew: (a: AnswerView) => void; onChanged: (a: AnswerView) => void; onReported: () => void;
+}) {
   const [threadId, setThreadId] = useState('');
+  // Once a suspected secret in this answer was reported, its text is no longer shown here (the answer is held).
+  const [secretReported, setSecretReported] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<{ message: string; canReanswer: boolean } | null>(null);
   const done = a.status === 'answered';
@@ -247,10 +259,11 @@ function AskCard({ a, projectId, threads, onNew, onChanged }: { a: AnswerView; p
       {a.status === 'not_found' && a.searchedWords.length > 0 && <p className="meta">Searched for: {a.searchedWords.join(', ')}</p>}
       <QuarantineNote text={a.quarantineLabel} />
       {a.notice && done && <Notice tone="info" live={false}>{a.notice}</Notice>}
-      {a.answerMarkdown !== null && <AnswerBody id={a.id} scope="panel" markdown={a.answerMarkdown} sources={a.sources} droppedCount={a.droppedCount} />}
-      {a.answerMarkdown === null && (a.sources.length > 0 || a.droppedCount > 0) && <AnswerBody id={a.id} scope="panel" markdown={null} sources={a.sources} droppedCount={a.droppedCount} />}
+      {secretReported && <p className="meta">The answer is hidden while the reported text is removed.</p>}
+      {!secretReported && a.answerMarkdown !== null && <AnswerBody id={a.id} scope="panel" markdown={a.answerMarkdown} sources={a.sources} droppedCount={a.droppedCount} />}
+      {!secretReported && a.answerMarkdown === null && (a.sources.length > 0 || a.droppedCount > 0) && <AnswerBody id={a.id} scope="panel" markdown={null} sources={a.sources} droppedCount={a.droppedCount} />}
       {done && <FeedbackButton projectId={projectId} targetKind="answer" targetId={a.id} label="Give feedback on this AI answer" />}
-      {done && a.answerMarkdown !== null && <ReportSecret projectId={projectId} kind="answer" id={a.id} label="this AI answer" />}
+      {done && a.answerMarkdown !== null && <ReportSecret projectId={projectId} kind="answer" id={a.id} label="this AI answer" onReported={() => { setSecretReported(true); onReported(); }} />}
       {done && sharedTo && (
         <p className="meta">
           Shared in <a href={threadPath(projectId, sharedTo)}>{threads.find((t) => t.id === sharedTo)?.title ?? 'a thread'}</a>

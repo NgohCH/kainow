@@ -190,6 +190,8 @@ function ConnectionsSection({ projectId }: { projectId: string }) {
     try {
       const r = await work();
       setNotice(done(r));
+      // The reason belonged to this change: clear it so the next change does not record it again.
+      setReason('');
     } catch (e) {
       setError(errText(e));
     } finally {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ApiError, api, type Project } from '../api.ts';
 import { formatDay, formatWhen } from '../format.ts';
 import { historyLineTitle, listDeletions, type HistoryLine } from '../history.ts';
@@ -29,6 +29,12 @@ export function ProjectHistory({ project }: { project: Project }) {
   const [events, setEvents] = useState<ProjectEvent[]>([]);
   const [kind, setKind] = useState<HistoryKind | 'all'>('all');
   const filterId = useId();
+  // After a Restore its row loses the button: say what happened and put focus on the message, not on nothing.
+  const [restored, setRestored] = useState<{ text: string; n: number } | null>(null);
+  const restoredRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (restored) restoredRef.current?.focus();
+  }, [restored]);
   const loadDeletions = useCallback(() => {
     listDeletions(project.id).then(
       (l) => {
@@ -45,6 +51,13 @@ export function ProjectHistory({ project }: { project: Project }) {
     );
   }, [project.id]);
   useEffect(loadDeletions, [loadDeletions]);
+  const onRestored = useCallback(
+    (message: string) => {
+      setRestored((r) => ({ text: message, n: (r?.n ?? 0) + 1 }));
+      loadDeletions();
+    },
+    [loadDeletions],
+  );
   useEffect(() => {
     let stale = false;
     api.get<{ events: ProjectEvent[] }>(`/projects/${project.id}/history/events`).then((r) => !stale && setEvents(r.events), () => !stale && setEvents([]));
@@ -58,7 +71,7 @@ export function ProjectHistory({ project }: { project: Project }) {
   const columns: Column<HistoryRow>[] = [
     { key: 'when', header: 'When', sortValue: (r) => Date.parse(r.at), cell: (r) => formatWhen(r.at) },
     { key: 'kind', header: 'Kind', sortValue: (r) => r.kind, cell: (r) => r.kind },
-    { key: 'what', header: 'What', wide: true, cell: (r) => <HistoryWhat row={r} onRestored={loadDeletions} /> },
+    { key: 'what', header: 'What', wide: true, cell: (r) => <HistoryWhat row={r} onRestored={onRestored} /> },
     { key: 'who', header: 'Who', sortValue: (r) => r.who.toLowerCase() || null, cell: (r) => r.who },
     { key: 'details', header: 'Details', wide: true, cell: (r) => r.details },
   ];
@@ -77,6 +90,7 @@ export function ProjectHistory({ project }: { project: Project }) {
           </select>
         </label>
       </div>
+      {restored && <Notice tone="success" focusRef={restoredRef}>{restored.text}</Notice>}
       {deletionsError && <Notice tone="error">{deletionsError}</Notice>}
       <DataTable caption="History" captionHidden columns={columns} rows={shown} rowKey={(r) => r.key} loading={deletions === null} empty={EMPTY[kind]} />
     </section>
@@ -84,7 +98,7 @@ export function ProjectHistory({ project }: { project: Project }) {
 }
 
 /** A row's words; a deletion adds its title link and Restore when the server sends them. */
-function HistoryWhat({ row, onRestored }: { row: HistoryRow; onRestored: () => void }) {
+function HistoryWhat({ row, onRestored }: { row: HistoryRow; onRestored: (message: string) => void }) {
   const l = row.deletion;
   const t = l ? historyLineTitle(l) : null;
   return (
@@ -100,7 +114,7 @@ function HistoryWhat({ row, onRestored }: { row: HistoryRow; onRestored: () => v
         <>
           {' '}
           {/* A source goes to /sources/<id>/...; its kind here only picks the route and the wording. */}
-          <RestoreAction kind={l.restore.kind === 'source' ? (l.kind as 'note' | 'minutes' | 'summary') : l.restore.kind} id={l.restore.id} label={`the ${l.kind === 'minutes' ? 'minutes' : l.kind} deleted on ${formatDay(l.at)}`} onDone={() => onRestored()} />
+          <RestoreAction kind={l.restore.kind === 'source' ? (l.kind as 'note' | 'minutes' | 'summary') : l.restore.kind} id={l.restore.id} label={`the ${l.kind === 'minutes' ? 'minutes' : l.kind} deleted on ${formatDay(l.at)}`} onDone={onRestored} />
         </>
       )}
     </>

@@ -1,6 +1,6 @@
 import { type KeyboardEvent, type RefObject, type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
 import { api } from '../api.ts';
-import { activeQuery, filterPeople, insertMention, MENTION_HINT, type MentionPerson, type MessagePart, pickerKey, splitMentions } from '../mentions.ts';
+import { activeQuery, filterPeople, insertMention, MENTION_HINT, type MentionPerson, type MessagePart, pickerKey, sameNameDetails, splitMentions } from '../mentions.ts';
 import type { NamedPerson } from '../person.ts';
 import { PersonName } from '../ui/PersonName.tsx';
 
@@ -41,6 +41,7 @@ export function MentionBox({
   hint,
   rows = 4,
   autoFocus = false,
+  directory = [],
 }: {
   threadId: string;
   label: string;
@@ -52,8 +53,11 @@ export function MentionBox({
   hint?: string;
   rows?: number;
   autoFocus?: boolean;
+  /** The project's people with their email addresses: two people with the same name are told apart by them. */
+  directory?: ReadonlyArray<{ userId: string; email: string }>;
 }) {
   const people = useMentionable(threadId, replyToId, subProjectId);
+  const details = sameNameDetails(people, new Map(directory.map((d) => [d.userId, d.email])));
   const own = useRef<HTMLTextAreaElement>(null);
   const box = inputRef ?? own;
   const [caret, setCaret] = useState(0);
@@ -146,6 +150,7 @@ export function MentionBox({
               onClick={() => choose(p)}
             >
               <PersonName person={p} />
+              {details.has(p.id) && <span className="meta"> · {details.get(p.id)}</span>}
             </li>
           ))}
         </ul>
