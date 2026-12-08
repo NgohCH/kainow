@@ -9,7 +9,7 @@ import { projectMeaning } from '../ui/meanings.ts';
 import { projectsChanged } from '../ui/menu.ts';
 import {
   SORT_FIELDS, SORT_LABEL, type SortDir, type SortField, type SubProjectFigures, type ViewState,
-  gridAddress, leadText, parseGridQuery, progressShown, viewQuery,
+  gridAddress, leadText, standInText, parseGridQuery, progressShown, viewQuery,
 } from '../ui/parentGrid.ts';
 import { ContractStep, useContractStep } from './ContractStep.tsx';
 import { ExportControls } from './ProjectOutputs.tsx';
@@ -117,7 +117,12 @@ export function SubProjects({ project }: { project: Project }) {
       key: 'lead', header: 'Lead', wide: withLead,
       cell: (s) => (
         <div className="work-details">
-          {s.vacancy ? <StatusLabel meaning="attention" word={leadText(s)} /> : <span>{leadText(s)}</span>}
+          {s.vacancy ? (
+            <>
+              <StatusLabel meaning="attention" word="No lead" />
+              {standInText(s) && <span className="hint">{standInText(s)}</span>}
+            </>
+          ) : <span>{leadText(s)}</span>}
           {withLead && isPm && leading !== s.id && (
             <Button type="button" variant="quiet" size="small" onClick={() => setLeading(s.id)}>
               {s.vacancy ? 'Mark a lead' : 'Change lead'}<span className="visually-hidden"> of {s.name}</span>

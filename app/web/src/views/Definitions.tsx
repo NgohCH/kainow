@@ -67,7 +67,7 @@ export function Definitions() {
           <Box labelledBy="events-heading" className="definitions-events">
             <h2 id="events-heading" className="box-title">Event catalogue</h2>
             <p className="meta">Every action Kainow records, where it is recorded, and the measures read from it.</p>
-            <DataTable caption="Event catalogue" columns={EVENT_COLUMNS} rows={data.events} rowKey={(e) => `${e.table}:${e.name}`} empty="No events are catalogued." />
+            <DataTable caption="Event catalogue" captionHidden columns={EVENT_COLUMNS} rows={data.events} rowKey={(e) => `${e.table}:${e.name}`} empty="No events are catalogued." />
           </Box>
         </>
       )}

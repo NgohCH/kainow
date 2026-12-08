@@ -15,6 +15,12 @@ import { Notice } from '../ui/Notice.tsx';
 
 const STATUS_CHOICES: { value: string; text: string }[] = REPORT_STATUSES.map((s) => ({ value: s, text: s === 'open' ? 'Open' : s === 'all' ? 'Any status' : STATUS_LABEL[s] }));
 
+/** The end date and the notice deadline, each kept on one line: "1 Dec 26 / 30 Jan 27" breaks only between them. */
+function endsCell(r: ReportRow) {
+  if (!r.endOn) return endsText(r);
+  return r.noticeDeadline ? <><span className="nowrap">{shortDay(r.endOn)}</span> / <span className="nowrap">{shortDay(r.noticeDeadline)}</span></> : <span className="nowrap">{shortDay(r.endOn)}</span>;
+}
+
 /** `#/contracts`: the report. Its filters live in the address, so a link keeps them. */
 export function Contracts({ hash, me, meId = '', meName = '' }: { hash: string; me: ContractsMe; meId?: string; meName?: string }) {
   const filters = useMemo(() => filtersFromHash(hash), [hash]);
@@ -76,15 +82,15 @@ export function Contracts({ hash, me, meId = '', meName = '' }: { hash: string; 
   const rows = data?.rows ?? [];
   const showValue = hasValueColumn(rows);
   const columns: Column<ReportRow>[] = [
-    { key: 'no', header: 'No.', cell: (r) => r.number, sortValue: (r) => r.number },
+    { key: 'no', header: 'No.', nowrap: true, cell: (r) => r.number, sortValue: (r) => r.number },
     { key: 'title', header: 'Title', cell: (r) => <a href={`#/contracts/${r.id}`}>{r.title}<span className="visually-hidden"> ({r.number})</span></a>, sortValue: (r) => r.title.toLowerCase() },
     { key: 'category', header: 'Category', cell: (r) => r.category.name, sortValue: (r) => r.category.name.toLowerCase() },
     { key: 'counterparty', header: 'Counterparty', cell: (r) => r.counterparty, sortValue: (r) => r.counterparty.toLowerCase() },
     { key: 'owner', header: 'Owner', cell: (r) => r.owner.name },
     { key: 'pic', header: 'PIC', cell: (r) => r.pic.name },
     { key: 'next', header: 'Next action', cell: (r) => nextActionText(r) },
-    { key: 'due', header: 'Due', cell: (r) => (r.nextAction ? shortDay(r.nextAction.dueOn) : 'None'), sortValue: (r) => r.nextAction?.dueOn ?? '9999-12-31' },
-    { key: 'ends', header: 'Ends / notice', cell: (r) => endsText(r), sortValue: (r) => r.endOn ?? '9999-12-31' },
+    { key: 'due', header: 'Due', nowrap: true, cell: (r) => (r.nextAction ? shortDay(r.nextAction.dueOn) : 'None'), sortValue: (r) => r.nextAction?.dueOn ?? '9999-12-31' },
+    { key: 'ends', header: 'Ends / notice', cell: (r) => endsCell(r), sortValue: (r) => r.endOn ?? '9999-12-31' },
     { key: 'status', header: 'Status', cell: (r) => statusText(r), sortValue: (r) => statusText(r) },
     ...(showValue ? [{ key: 'value', header: 'Value', cell: (r: ReportRow) => (r.access === 'full' ? valueText(r.value) : 'Not shown') }] : []),
   ];

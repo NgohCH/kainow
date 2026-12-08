@@ -540,6 +540,8 @@ label.choice { display: flex; align-items: center; font-weight: var(--weight-reg
 .inline-form { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-3); }
 .plain { list-style: none; padding: 0; margin: var(--space-1) 0 var(--space-4); display: grid; gap: var(--space-1); }
+/* A short value (C-0001, a date) stays on one line rather than breaking in the middle. */
+.nowrap { white-space: nowrap; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Sub-project 1b: holds, findings, archived projects */
@@ -1566,6 +1568,8 @@ kbd { font: var(--weight-strong) var(--text-small)/var(--leading-small) var(--sa
   .home-charts, .home-lists { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 [data-density="compact"] .home-band { gap: var(--space-2); }
+/* D181: Home's lists as tables stand one under another, full width, so each table has room for its columns. */
+.home-band.home-lists-tables { grid-template-columns: minmax(0, 1fr); }
 /* Arranging Home (11a.5 spec section 8). Each item gets a bar with its handle and buttons above its (inert) content; a
    dashed placeholder shows where a dragged item will land. Buttons keep at least 24 px targets and wrap at 375 px. */
 .arrange-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-5); padding: var(--space-3) var(--space-4); background: var(--accent-wash); border: 1px solid var(--accent); border-radius: var(--radius-box); }
@@ -1674,6 +1678,8 @@ kbd { font: var(--weight-strong) var(--text-small)/var(--leading-small) var(--sa
 .proposals-table .kind { font-weight: var(--weight-strong); font-size: var(--text-small); }
 .proposals-table .task-description { margin: var(--space-1) 0 0; }
 .proposals-table .meta { display: block; overflow-wrap: anywhere; }
+/* D181: the compact table is one line a proposal, with the tighter rows of compact spacing. */
+.proposals-compact .data-table :is(th, td) { padding-top: var(--space-1); padding-bottom: var(--space-1); }
 .row-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-1); min-width: 0; }
 .row-more { display: contents; }
 .row-more-list { flex-basis: 100%; list-style: none; margin: var(--space-1) 0 0; padding: var(--space-2); display: grid; gap: var(--space-2); background: var(--well); border-radius: var(--radius-control); min-width: 0; overflow-wrap: anywhere; }

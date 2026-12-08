@@ -434,7 +434,7 @@ export function SecurityReviewPage() {
       {cases && (
         <section aria-labelledby="security-cases-heading" className="settings-area">
           <h2 id="security-cases-heading">Cases</h2>
-          <DataTable caption="Quarantine cases" columns={caseColumns} rows={cases} rowKey={(c) => c.caseId} empty="There are no quarantine cases." initialSort={{ key: 'reported', dir: 'desc' }} />
+          <DataTable caption="Quarantine cases" captionHidden columns={caseColumns} rows={cases} rowKey={(c) => c.caseId} empty="There are no quarantine cases." initialSort={{ key: 'reported', dir: 'desc' }} />
         </section>
       )}
       {cases && (
