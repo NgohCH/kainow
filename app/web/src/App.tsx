@@ -3,7 +3,7 @@ import { ApiError, api, onSessionEnded, serverNow, setCsrfToken, type User } fro
 import { SESSION_ENDED, createActivitySender, nextIdleStep } from './idle.ts';
 import { IDLE_WARNING_ID, IdleWarning } from './views/IdleWarning.tsx';
 import { type Branding, memberOf } from './branding.ts';
-import { NOTICE_NOT_SAVED, NO_METHOD_MESSAGE, SECOND_CHECK_NOTICE, failureMessage, hashFailure, mustShowSecondCheckNotice, providerUrl, safeReturnTo, signInChoices, signedInTarget, type Provider, type SignInContext, type SignInOptions } from './signIn.ts';
+import { NEW_CODE_SENT, NOTICE_NOT_SAVED, NO_METHOD_MESSAGE, resendHint, resendWaitSeconds, SECOND_CHECK_NOTICE, failureMessage, hashFailure, mustShowSecondCheckNotice, providerUrl, safeReturnTo, signInChoices, signedInTarget, type Provider, type SignInContext, type SignInOptions } from './signIn.ts';
 import { Invitation } from './views/Invitation.tsx';
 import { Letterhead, LogoImage } from './views/Letterhead.tsx';
 import { DeletedItemPage } from './views/DeletedItems.tsx';
@@ -172,13 +172,33 @@ export function SignIn({
     failed === 'link_code' ? 'link' : !optionsRead ? 'wait' : choices.length === 0 ? 'none' : step === 'choose' && providers.length === 0 ? 'email' : step;
   const refused = failed && failed !== 'link_code' ? failureMessage(failed) : null;
 
+  // "Send a new code" waits out the server's one-minute gap between codes; the hint beside it says how long is left.
+  const [sentAt, setSentAt] = useState<number | null>(null);
+  const [resent, setResent] = useState(false);
+  const [tick, setTick] = useState(() => Date.now());
+  const resendWait = sentAt === null ? 0 : resendWaitSeconds(sentAt, tick);
+  useEffect(() => {
+    if (current !== 'code' || resendWait <= 0) return;
+    const timer = setInterval(() => setTick(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [current, resendWait > 0]);
+
   async function requestCode(e: FormEvent) {
     e.preventDefault();
+    await sendCode(false);
+  }
+
+  async function sendCode(again: boolean) {
     setBusy(true);
     setError(null);
     setWrongCode(0);
     try {
       await api.post('/auth/request-code', { email });
+      const now = Date.now();
+      setSentAt(now);
+      setTick(now);
+      setResent(again);
+      if (again) setCode('');
       setStep('code');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.');
@@ -302,7 +322,18 @@ export function SignIn({
           {codeField}
           {error && <Notice tone="error" focusRef={errorRef}>{error}</Notice>}
           <Button type="submit" variant="main" disabled={busy}>Sign in</Button>
-          <Button variant="quiet" onClick={() => { setStep('email'); setCode(''); setError(null); }}>
+          <StatusRegion>{resent && <p>{NEW_CODE_SENT}</p>}</StatusRegion>
+          {/* Stays focusable while it waits, so the hint is read with it; a press before then does nothing. */}
+          <Button
+            variant="quiet"
+            aria-disabled={busy || resendWait > 0}
+            aria-describedby={resendWait > 0 ? 'resend-hint' : undefined}
+            onClick={() => { if (!busy && resendWait <= 0) void sendCode(true); }}
+          >
+            Send a new code
+          </Button>
+          {resendWait > 0 && <p id="resend-hint" className="hint">{resendHint(resendWait)}</p>}
+          <Button variant="quiet" onClick={() => { setStep('email'); setCode(''); setError(null); setResent(false); }}>
             Use a different email
           </Button>
         </form>

@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createApp } from './bootstrap';
+import { SECURITY_HEADERS, createApp } from './bootstrap';
 import { loadConfig } from './config';
 import { SKIP_NO_DB, testDatabaseUrl } from './testing/db';
 import { NO_FAN_OUT_NUDGE, testEnv } from './testing/fakes';
@@ -23,6 +23,12 @@ test('the web app is served without sign-in, with strict headers, and the API st
     assert.match(csp, /default-src 'self'/);
     assert.match(csp, /frame-ancestors 'none'/);
     assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(page.headers.get('permissions-policy') ?? '', /camera=\(\)/);
+    assert.equal(page.headers.get('cross-origin-opener-policy'), 'same-origin');
+    // A refusal by the body parser itself carries every header too (hardening).
+    const malformed = await fetch(`${base}/auth/request-code`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"email":' });
+    assert.equal(malformed.status, 400);
+    for (const [name, value] of SECURITY_HEADERS) assert.equal(malformed.headers.get(name), value, name);
     assert.equal((await fetch(`${base}/projects`)).status, 401);
     assert.equal((await fetch(`${base}/ai/spend`)).status, 401);
     // The sign-in buttons and the providers' redirect addresses use /api/auth/oidc: the same routes answer there.

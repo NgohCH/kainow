@@ -43,6 +43,14 @@ describe('passwordless sign-in', { skip: SKIP_NO_DB }, () => {
     (await pool.query('SELECT locked_until FROM users WHERE email = $1', [EMAIL])).rows[0].locked_until;
   const failedCount = async (): Promise<number> =>
     (await pool.query('SELECT failed_code_attempts AS n FROM users WHERE email = $1', [EMAIL])).rows[0].n;
+  /** The latest code of the Administrator: wrong tries counted on it, and whether it is used up. */
+  const codeRow = async (): Promise<{ attempts: number; used: boolean }> =>
+    (
+      await pool.query(
+        `SELECT c.attempts, c.consumed_at IS NOT NULL AS used FROM login_codes c JOIN users u ON u.id = c.user_id WHERE u.email = $1 ORDER BY c.created_at DESC LIMIT 1`,
+        [EMAIL],
+      )
+    ).rows[0];
 
   test('a correct code gives a session, and the code works only once', async () => {
     await service.requestCode(EMAIL);
@@ -103,38 +111,39 @@ describe('passwordless sign-in', { skip: SKIP_NO_DB }, () => {
     assert.equal(await service.verifyCode(EMAIL, code2), null, 'expired at exactly 10:00');
   });
 
-  test('five wrong codes lock the account for 30 minutes and the right code no longer works', async () => {
+  test('five wrong tries use up the code, without locking the account: a new code works at once (pentest P3)', async () => {
     await service.requestCode(EMAIL);
     const code = sender.lastCode(EMAIL);
     for (let i = 0; i < 5; i++) {
       assert.equal(await service.verifyCode(EMAIL, differentCode(code)), null);
     }
-    assert.equal((await lockedUntil())?.getTime(), clock.ms + 30 * 60_000);
-    assert.equal(await service.verifyCode(EMAIL, code), null, 'even the right code is refused');
+    assert.deepEqual(await codeRow(), { attempts: 5, used: true });
+    assert.equal(await service.verifyCode(EMAIL, code), null, 'the used-up code is refused even when right');
+    assert.equal(await lockedUntil(), null, 'no account lock');
+    assert.equal(await failedCount(), 0, 'nothing is counted on the account');
 
-    const before = sender.sent.length;
-    clock.advanceMinutes(2);
-    await service.requestCode(EMAIL);
-    assert.equal(sender.sent.length, before, 'no code is sent during the lockout');
-
-    clock.advanceMinutes(28);
-    clock.advanceSeconds(1);
-    await service.requestCode(EMAIL);
-    assert.equal(sender.sent.length, before + 1);
-    assert.ok(await service.verifyCode(EMAIL, sender.lastCode(EMAIL)), 'works after the lockout ends');
-  });
-
-  test('requesting new codes does not give extra guesses', async () => {
-    await service.requestCode(EMAIL);
-    for (let i = 0; i < 4; i++) {
-      await service.verifyCode(EMAIL, differentCode(sender.lastCode(EMAIL)));
-    }
     clock.advanceSeconds(61);
     await service.requestCode(EMAIL);
-    assert.equal(sender.sent.length, 2);
-    assert.equal(await lockedUntil(), null);
-    await service.verifyCode(EMAIL, differentCode(sender.lastCode(EMAIL)));
-    assert.notEqual(await lockedUntil(), null, 'the fifth wrong code in total locks the account');
+    assert.equal(sender.sent.length, 2, 'a new code is sent at once');
+    assert.ok(await service.verifyCode(EMAIL, sender.lastCode(EMAIL)));
+  });
+
+  test('each code gets five tries, and at most four codes are sent for one account in any hour', async () => {
+    for (let n = 0; n < 4; n++) {
+      await service.requestCode(EMAIL);
+      for (let i = 0; i < 5; i++) await service.verifyCode(EMAIL, differentCode(sender.lastCode(EMAIL)));
+      clock.advanceSeconds(61);
+    }
+    assert.equal(sender.sent.length, 4);
+    await service.requestCode(EMAIL);
+    assert.equal(sender.sent.length, 4, 'the fifth request within the hour is ignored');
+    const reasons = (await pool.query(`SELECT detail->>'reason' AS r FROM audit_events WHERE action = 'auth.code_request_ignored'`)).rows.map((r) => r.r);
+    assert.deepEqual(reasons, ['hourly_limit']);
+    // An hour after the first code, one more may be sent.
+    clock.advanceSeconds(3600 - 4 * 61 + 60);
+    await service.requestCode(EMAIL);
+    assert.equal(sender.sent.length, 5);
+    assert.ok(await service.verifyCode(EMAIL, sender.lastCode(EMAIL)));
   });
 
   test('guesses made at the same moment are still counted one by one', async () => {
@@ -142,18 +151,53 @@ describe('passwordless sign-in', { skip: SKIP_NO_DB }, () => {
     const wrong = differentCode(sender.lastCode(EMAIL));
     const results = await Promise.all(Array.from({ length: 8 }, () => service.verifyCode(EMAIL, wrong)));
     assert.ok(results.every((r) => r === null));
-    assert.notEqual(await lockedUntil(), null);
+    assert.deepEqual(await codeRow(), { attempts: 5, used: true }, 'the code dies at the fifth; later guesses find no code');
   });
 
-  test('a successful sign-in clears earlier wrong guesses', async () => {
+  test('a sign-in by code ends the session this browser held before, whoever it belonged to (pentest S1)', async () => {
+    await users.create({ email: 'second@example.org', displayName: 'Second' });
     await service.requestCode(EMAIL);
-    const code = sender.lastCode(EMAIL);
-    for (let i = 0; i < 4; i++) {
-      await service.verifyCode(EMAIL, differentCode(code));
-    }
-    assert.equal(await failedCount(), 4);
-    assert.ok(await service.verifyCode(EMAIL, code));
-    assert.equal(await failedCount(), 0);
+    const first = await service.verifyCode(EMAIL, sender.lastCode(EMAIL));
+    assert.ok(first);
+    await service.requestCode('second@example.org');
+    const second = await service.verifyCode('second@example.org', sender.lastCode('second@example.org'), { previousToken: first.token });
+    assert.ok(second);
+    assert.equal(await service.resolveSession(first.token), null, 'the earlier person is signed out');
+    assert.ok(await service.resolveSession(second.token));
+    // A wrong code leaves the earlier session alone.
+    clock.advanceSeconds(61);
+    await service.requestCode(EMAIL);
+    assert.equal(await service.verifyCode(EMAIL, differentCode(sender.lastCode(EMAIL)), { previousToken: second.token }), null);
+    assert.ok(await service.resolveSession(second.token));
+  });
+
+  test('the overall limit counts only requests for real accounts, and a full one sends no code (pentest P5)', async () => {
+    let asked = 0;
+    const full = () => {
+      asked += 1;
+      return false;
+    };
+    await service.requestCode('nobody@example.org', full);
+    assert.equal(await service.verifyCode('nobody@example.org', '123456', { overall: full }), null);
+    assert.equal(asked, 0, 'unknown addresses never count');
+    await service.requestCode(EMAIL, full);
+    assert.equal(asked, 1);
+    assert.equal(sender.sent.length, 0, 'no code while the limit is full');
+    await service.requestCode(EMAIL, () => true);
+    assert.equal(sender.sent.length, 1);
+    await assert.rejects(service.verifyCode(EMAIL, sender.lastCode(EMAIL), { overall: full }), (e: Error & { getStatus?: () => number }) => e.getStatus?.() === 429);
+    assert.deepEqual(await codeRow(), { attempts: 0, used: false }, 'a refused try is not counted on the code');
+  });
+
+  test('the answer to request-code does not wait for the email to be delivered (pentest P4)', async () => {
+    let release!: () => void;
+    const slow = { ...sender, send: () => new Promise<void>((r) => (release = r)) } as unknown as CaptureSender;
+    const svc = new AuthService(pool, config, slow, clock.now);
+    let answered = false;
+    await Promise.race([svc.requestCode(EMAIL).then(() => (answered = true)), new Promise((r) => setTimeout(r, 2000))]);
+    assert.equal(answered, true, 'answered while delivery is still pending');
+    release();
+    await svc.lastDelivery;
   });
 
   test('a wrong guess does not use up the code', async () => {
@@ -169,7 +213,7 @@ describe('passwordless sign-in', { skip: SKIP_NO_DB }, () => {
       assert.equal(await service.verifyCode(EMAIL, bad), null);
     }
     assert.equal(await service.verifyCode(EMAIL, undefined), null);
-    assert.equal(await failedCount(), 0);
+    assert.deepEqual(await codeRow(), { attempts: 0, used: false });
   });
 
   test('a second request within 60 seconds is ignored; a later one replaces the earlier code', async () => {
@@ -248,6 +292,7 @@ describe('passwordless sign-in', { skip: SKIP_NO_DB }, () => {
     mock.method(console, 'error', () => undefined);
     sender.failNext = true;
     await assert.doesNotReject(service.requestCode(EMAIL));
+    await service.lastDelivery;
     const { rows } = await pool.query(`SELECT 1 FROM audit_events WHERE action = 'auth.code_send_failed'`);
     assert.equal(rows.length, 1);
   });
