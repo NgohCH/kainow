@@ -105,9 +105,9 @@ test('inside a column, items stand under their project, most urgent project firs
   assert.deepEqual(groups.map((g) => [g.id, g.items.length]), [['y', 2], ['x', 1]]);
 });
 
-test('a board choice saved earlier opens that view; none saved opens the board', () => {
-  assert.equal(viewsOf({ views: { myTasks: 'due', needsYou: 'project' } }).myTasks, 'due');
-  assert.equal(viewsOf({ views: { myTasks: 'due', needsYou: 'project' } }).needsYou, 'project');
-  assert.equal(viewsOf({}).myTasks, 'board');
-  assert.equal(viewsOf({}).needsYou, 'board');
+test('a choice saved earlier opens that view; none saved opens the table (D181)', () => {
+  assert.equal(viewsOf({ views: { myTasks: 'board', needsYou: 'project' } }).myTasks, 'board');
+  assert.equal(viewsOf({ views: { myTasks: 'board', needsYou: 'project' } }).needsYou, 'project');
+  assert.equal(viewsOf({}).myTasks, 'due');
+  assert.equal(viewsOf({}).needsYou, 'table');
 });

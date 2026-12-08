@@ -56,9 +56,10 @@ export function NeedsYou({ hash, prefs, ready, failed, onPrefs }: { hash: string
         <div className="table-filters">
           <label>
             View
-            <select value={views.needsYou} disabled={!ready && !failed} onChange={(e) => choose(e.target.value === 'project' ? 'project' : 'board')}>
+            <select value={views.needsYou} disabled={!ready && !failed} onChange={(e) => choose(e.target.value === 'project' ? 'project' : e.target.value === 'table' ? 'table' : 'board')}>
               <option value="board">Board</option>
               <option value="project">By project</option>
+              <option value="table">Table</option>
             </select>
           </label>
         </div>

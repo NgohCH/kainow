@@ -115,12 +115,12 @@ describe('normalisePrefs', () => {
   });
 
   test('views: board, status, board, board by default; each known value kept, unknown ones dropped, missing keys filled', () => {
-    assert.deepEqual(normalisePrefs({}).views, { work: 'board', workBy: 'status', myTasks: 'board', needsYou: 'board', timeline: 'gantt' });
-    const all = normalisePrefs({ views: { work: 'list', workBy: 'assignee', myTasks: 'due', needsYou: 'project', timeline: 'list' } }).views;
-    assert.deepEqual(all, { work: 'list', workBy: 'assignee', myTasks: 'due', needsYou: 'project', timeline: 'list' });
-    assert.deepEqual(normalisePrefs({ views: { myTasks: 'project' } }).views, { work: 'board', workBy: 'status', myTasks: 'project', needsYou: 'board', timeline: 'gantt' }, 'missing keys filled');
+    assert.deepEqual(normalisePrefs({}).views, { work: 'board', workBy: 'status', myTasks: 'due', needsYou: 'table', timeline: 'gantt', homeLists: 'table', discussion: 'table', proposals: 'compact' }, 'tables by default (D181)');
+    const all = normalisePrefs({ views: { work: 'list', workBy: 'assignee', myTasks: 'board', needsYou: 'project', timeline: 'list', homeLists: 'rows', discussion: 'list', proposals: 'full' } }).views;
+    assert.deepEqual(all, { work: 'list', workBy: 'assignee', myTasks: 'board', needsYou: 'project', timeline: 'list', homeLists: 'rows', discussion: 'list', proposals: 'full' });
+    assert.deepEqual(normalisePrefs({ views: { myTasks: 'project' } }).views, { work: 'board', workBy: 'status', myTasks: 'project', needsYou: 'table', timeline: 'gantt', homeLists: 'table', discussion: 'table', proposals: 'compact' }, 'missing keys filled');
     // A value known to another list is not known to this one.
-    assert.deepEqual(normalisePrefs({ views: { work: 'due', workBy: 'list', myTasks: 'status', needsYou: 'due', extra: FREE } }).views, DEFAULT_PREFS.views);
+    assert.deepEqual(normalisePrefs({ views: { work: 'due', workBy: 'list', myTasks: 'status', needsYou: 'due', homeLists: 'grid', discussion: 'board', proposals: 'tiny', extra: FREE } }).views, DEFAULT_PREFS.views);
     for (const v of [FREE, 3, null, [], 'board']) assert.deepEqual(normalisePrefs({ views: v }).views, DEFAULT_PREFS.views);
   });
 

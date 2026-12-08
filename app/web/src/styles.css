@@ -540,6 +540,8 @@ label.choice { display: flex; align-items: center; font-weight: var(--weight-reg
 .inline-form { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-3); }
 .plain { list-style: none; padding: 0; margin: var(--space-1) 0 var(--space-4); display: grid; gap: var(--space-1); }
+/* A short value (C-0001, a date) stays on one line rather than breaking in the middle. */
+.nowrap { white-space: nowrap; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Sub-project 1b: holds, findings, archived projects */
@@ -867,6 +869,9 @@ fieldset { min-width: 0; }
   .gantt-head path { fill: CanvasText; }
 }
 .about-figures { margin: var(--space-3) 0; }
+/* D184: "About these figures" sits on the right, in the body weight, so it is not read as one more section heading. */
+.about-figures > summary { width: max-content; max-width: 100%; margin-left: auto; font-weight: var(--weight-regular); color: var(--accent-deep); }
+.about-figures[open] > summary { margin-bottom: var(--space-2); }
 /* Analytics definitions */
 .definitions dt { font-weight: var(--weight-strong); margin-top: var(--space-3); }
 .definitions dd { margin: var(--space-1) 0 0; overflow-wrap: anywhere; }
@@ -965,6 +970,25 @@ details > summary { cursor: pointer; font-weight: var(--weight-strong); }
 @media (max-width: 479px) { .tile-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .box-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); align-items: stretch; gap: var(--space-4); margin: 0 0 var(--space-4); }
 .box-grid > .box { height: 100%; margin: 0; }
+/* D182: Analytics trends in a grid of boxes: one column on a phone, two from 700 px, three from 1200 px. */
+.trend-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); margin: 0 0 var(--space-4); }
+.trend-grid > .trend-box { min-width: 0; margin: 0; }
+@media (min-width: 700px) { .trend-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1200px) { .trend-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* D183: each trend as a line over the weeks, its total above it and a quiet scale beside it. */
+.trend-summary { margin: 0 0 var(--space-2); min-height: var(--text-figure); display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
+.trend-total { font-size: var(--text-figure); line-height: var(--leading-figure); font-weight: var(--weight-strong); }
+.trend-sub { color: var(--muted); font-size: var(--text-small); }
+.trend-plot { position: relative; width: 100%; touch-action: pan-y; }
+.trend-svg { display: block; overflow: visible; }
+.trend-svg text { font-family: var(--sans); font-size: var(--text-tiny); fill: var(--muted); }
+.trend-grid-line { stroke: var(--rule); stroke-width: 1; stroke-dasharray: 2 3; }
+.trend-base { stroke: var(--control-border); stroke-width: 1; }
+.trend-area { fill: var(--m-planned-wash); }
+.trend-path { fill: none; stroke: var(--m-planned); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trend-dot { fill: var(--m-planned); stroke: var(--surface); stroke-width: 2; }
+.trend-cross { stroke: var(--muted); stroke-width: 1; }
+.trend-empty { color: var(--muted); }
 .stat-tile, .tile-row > *, .box-grid > .box { min-width: 0; overflow-wrap: anywhere; }
 
 .stat-tile { display: flex; flex-direction: column; gap: calc(var(--space-1) / 2); background: var(--surface); border: 1px solid var(--muted-wash); border-radius: var(--radius-box); padding: var(--space-3) var(--space-4); color: var(--ink); text-decoration: none; }
@@ -1566,6 +1590,8 @@ kbd { font: var(--weight-strong) var(--text-small)/var(--leading-small) var(--sa
   .home-charts, .home-lists { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 [data-density="compact"] .home-band { gap: var(--space-2); }
+/* D181: Home's lists as tables stand one under another, full width, so each table has room for its columns. */
+.home-band.home-lists-tables { grid-template-columns: minmax(0, 1fr); }
 /* Arranging Home (11a.5 spec section 8). Each item gets a bar with its handle and buttons above its (inert) content; a
    dashed placeholder shows where a dragged item will land. Buttons keep at least 24 px targets and wrap at 375 px. */
 .arrange-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-5); padding: var(--space-3) var(--space-4); background: var(--accent-wash); border: 1px solid var(--accent); border-radius: var(--radius-box); }
@@ -1674,6 +1700,8 @@ kbd { font: var(--weight-strong) var(--text-small)/var(--leading-small) var(--sa
 .proposals-table .kind { font-weight: var(--weight-strong); font-size: var(--text-small); }
 .proposals-table .task-description { margin: var(--space-1) 0 0; }
 .proposals-table .meta { display: block; overflow-wrap: anywhere; }
+/* D181: the compact table is one line a proposal, with the tighter rows of compact spacing. */
+.proposals-compact .data-table :is(th, td) { padding-top: var(--space-1); padding-bottom: var(--space-1); }
 .row-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-1); min-width: 0; }
 .row-more { display: contents; }
 .row-more-list { flex-basis: 100%; list-style: none; margin: var(--space-1) 0 0; padding: var(--space-2); display: grid; gap: var(--space-2); background: var(--well); border-radius: var(--radius-control); min-width: 0; overflow-wrap: anywhere; }

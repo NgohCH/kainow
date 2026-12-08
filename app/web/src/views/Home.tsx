@@ -3,7 +3,7 @@ import { api } from '../api.ts';
 import { updatedLabel } from '../dashboard.ts';
 import { GROUP_LABELS, HOME_ITEMS, itemOf, type HomeGroup, type HomeItemKey, type HomeLayout } from '../homeItems.ts';
 import { addKey, moveShown, removeKey, shownLayout, trayItems } from '../homeLayout.ts';
-import type { Prefs } from '../prefs.ts';
+import { type Prefs, viewsOf } from '../prefs.ts';
 import { REFUSED_PAGE } from '../route.ts';
 import { canArrange as prefsAllowArranging, shownIndexFor } from '../ui/arrange.ts';
 import { ArrangeBand, handleId, type ArrangeItem } from '../ui/Arrange.tsx';
@@ -170,6 +170,17 @@ export function Home({ hash, userName, prefs, ready, failed, onChange, refused =
     setSaid('The starting page for your roles is back.');
   }
 
+  // D181: Home's lists as short rows or as tables, saved per person (this visit only when preferences failed to load).
+  const [localLists, setLocalLists] = useState<'rows' | 'table' | null>(null);
+  const [listsError, setListsError] = useState<string | null>(null);
+  const listsView = ready ? viewsOf(prefs).homeLists : localLists ?? viewsOf(prefs).homeLists;
+  const asTables = listsView === 'table';
+  const chooseLists = (homeLists: 'rows' | 'table') => {
+    setListsError(null);
+    if (!ready) return setLocalLists(homeLists);
+    void onChange({ ...prefs, views: { ...viewsOf(prefs), homeLists } }).catch(() => setListsError('Your choice could not be saved. Try again.'));
+  };
+
   const arrange = (
     // A toggle with a fixed name (ruling R17): "Arrange my page, toggle button, pressed" while arranging.
     <Button type="button" id={ARRANGE_ID} disabled={!canArrange} aria-pressed={arranging && canArrange} aria-describedby={prefsFailed ? PREFS_FAILED_ID : undefined} onClick={() => setArranging((a) => !a)}>
@@ -188,7 +199,7 @@ export function Home({ hash, userName, prefs, ready, failed, onChange, refused =
       return v ? <HomeChart itemKey={key} value={v} /> : null;
     }
     const v = bands.lists.find(([k]) => k === key)?.[1];
-    return v ? <HomeList itemKey={key} value={v} tasksOnPage={bands.lists.some(([x]) => x === 'list.myTasks')} /> : null;
+    return v ? <HomeList itemKey={key} value={v} asTable={asTables} tasksOnPage={bands.lists.some(([x]) => x === 'list.myTasks')} /> : null;
   };
 
   return (
@@ -231,8 +242,20 @@ export function Home({ hash, userName, prefs, ready, failed, onChange, refused =
           <Band id="home-charts" heading="Charts" className="home-charts" loading={loading} count={bands?.charts.length ?? 0}>
             {bands?.charts.map(([k, v]) => <HomeChart key={k} itemKey={k} value={v} />)}
           </Band>
-          <Band id="home-lists" heading="Lists" className="home-lists" loading={loading} count={bands?.lists.length ?? 0}>
-            {bands?.lists.map(([k, v]) => <HomeList key={k} itemKey={k} value={v} tasksOnPage={bands.lists.some(([x]) => x === 'list.myTasks')} />)}
+          {!loading && (bands?.lists.length ?? 0) > 0 && (
+            <div className="table-filters home-lists-view">
+              <label>
+                Show lists as
+                <select value={listsView} disabled={!ready && !failed} onChange={(e) => chooseLists(e.target.value === 'table' ? 'table' : 'rows')}>
+                  <option value="rows">Short rows</option>
+                  <option value="table">Tables</option>
+                </select>
+              </label>
+              {listsError && <span className="field-error">{listsError}</span>}
+            </div>
+          )}
+          <Band id="home-lists" heading="Lists" className={asTables ? 'home-lists home-lists-tables' : 'home-lists'} loading={loading} count={bands?.lists.length ?? 0}>
+            {bands?.lists.map(([k, v]) => <HomeList key={k} itemKey={k} value={v} asTable={asTables} tasksOnPage={bands.lists.some(([x]) => x === 'list.myTasks')} />)}
           </Band>
         </>
       )}
