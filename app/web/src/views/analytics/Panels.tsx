@@ -41,6 +41,7 @@ import { Button } from '../../ui/Button.tsx';
 import { Empty } from '../../ui/Empty.tsx';
 import { Notice } from '../../ui/Notice.tsx';
 import { Box } from '../../ui/Box.tsx';
+import { TrendLine } from '../../ui/TrendLine.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -313,7 +314,12 @@ export function TrendsView({ data, modes, onMode, csv }: { data: TrendsPanel; mo
         const mode = modes[key] ?? 'chart';
         return (
           <Box key={k} className="trend-box" title={TREND_LABELS[k]} headingLevel={3} action={<ModeSwitch mode={mode} label={TREND_LABELS[k]} onMode={(m) => onMode(key, m)} />}>
-            <Chart series={trendSeries(data.weeks, data.series[k])} caption={`${TREND_LABELS[k]}, by week starting Monday`} mode={mode} scale="count" />
+            {/* D183: a trend is drawn as a line over the weeks, with its scale and total; the table keeps the same numbers. */}
+            {mode === 'chart' ? (
+              <TrendLine points={trendSeries(data.weeks, data.series[k])} caption={`${TREND_LABELS[k]}, by week starting Monday`} />
+            ) : (
+              <Chart series={trendSeries(data.weeks, data.series[k])} caption={`${TREND_LABELS[k]}, by week starting Monday`} mode={mode} scale="count" />
+            )}
           </Box>
         );
       })}
