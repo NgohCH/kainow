@@ -64,4 +64,5 @@ The brief asked for an audit of Kainow's interface against usability, role fit, 
 - **Audit's "Recent governance activity" list** (D178) needs a new endpoint.
 - **The PM starting page has 8 tiles**, not 9, because of D146's cap. "My current projects" can be added by hand.
 - **The Administrator's Projects page reads `/go-live/summary` twice.** This comes from the setup guide merged from `main` (#66), not from this branch.
+- **Five moderate `npm audit` findings** on `glob`, through `exceljs` (§10.5 of [10](10-regression-test-evidence.md)), are below CI's threshold. They clear when `exceljs` publishes a release with newer `archiver`.
 - **Not assessed:** time to complete with real people (acceptance §10), and the screen-reader and zoom audit planned for January ([08](08-accessibility-assessment.md) §8.4).

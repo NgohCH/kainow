@@ -25,6 +25,7 @@
 ## 11.2 Data, API and permissions
 
 - **No database migration.** The branch adds no migration. `main`'s 0063 and 0064 come from #66.
+- **One dependency pin:** `exceljs` now uses the patched `unzipper` 0.12.5, for a high-severity advisory (GHSA-2756-j7rr-9464). Excel imports behave as before; see [10](10-regression-test-evidence.md) §10.5.
 - **Stored preferences:** `keys.navigation` is added to the existing JSON preferences. Older stored preferences have no such key, so they read as `true` (on), as D179 decides. Nothing is rewritten.
 - **API changes are additive.** `GET /dashboard/home` gains:
   - `groups.decides` and `groups.audits`;
