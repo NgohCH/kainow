@@ -40,9 +40,8 @@ const PROJECT = 'Choose a project from the list.';
 const NOT_OPEN = 'This request is no longer open.';
 const CLOSED_CONTRACT = "A closed or withdrawn contract can't be changed.";
 const CLOSED_PROJECT = "A closed project's contract can't be changed.";
-const DRAFT_PROJECT = 'A Draft project cannot be linked to a contract yet; confirm the request once the project is Planned.';
-/** The projects a contract may be linked to: the handler's picker set (design §22.5). */
-const LINKABLE: readonly string[] = ['planned', 'active', 'deferred'];
+/** The projects a contract may be linked to: the handler's picker set, every project that is not Closed (design §22.5, D182). */
+const LINKABLE: readonly string[] = ['draft', 'planned', 'active', 'deferred'];
 const NO_LINK = 'This project has no linked contract.';
 const UNLINK_REFUSAL = "Only the Project Manager or a handler of the contract's category can unlink it.";
 const OTHER_LINKED = 'Another contract was linked to the project.';
@@ -175,7 +174,7 @@ export class ProjectContractService {
     const notClosed = ctx.project.status !== 'closed';
     const mayUnlink = !!own && notClosed && (ctx.roles.includes('pm') || handles(viewer, own.categoryId));
     const handled = this.handledIds(viewer);
-    // Linking reaches the picker's projects only (Planned, Active, Deferred), as the link route checks.
+    // Linking reaches the picker's projects only (Draft, Planned, Active, Deferred), as the link route checks.
     const mayLink =
       !own && LINKABLE.includes(ctx.project.status) && handled.length > 0 &&
       ((await this.pool.query(`SELECT 1 FROM contracts WHERE category_id = ANY($1::uuid[]) AND status NOT IN ('closed', 'withdrawn') LIMIT 1`, [handled])).rowCount ?? 0) > 0;
@@ -387,13 +386,11 @@ export class ProjectContractService {
    */
   private async linkProject(c: PoolClient, at: Date, actorId: string, k: LockedContract, projectId: string, relation: Relation, direct: boolean): Promise<string> {
     const p = (await c.query<{ status: string }>(`SELECT status FROM projects WHERE id = $1 FOR UPDATE`, [projectId])).rows[0];
-    // A direct link reaches only the picker's projects (Planned, Active, Deferred); any other id, missing or not, gets the
+    // A direct link reaches only the picker's projects (Draft, Planned, Active, Deferred); any other id, missing or not, gets the
     // same answer, so the handler learns nothing about projects outside the list.
     if (direct && (!p || !LINKABLE.includes(p.status))) throw new BadRequestException(PROJECT);
     if (!p) throw new BadRequestException(PROJECT);
-    if (p.status === 'closed') throw new ConflictException(CLOSED_PROJECT);
-    // A request made while the project was a Draft waits until it is Planned.
-    if (!LINKABLE.includes(p.status)) throw new ConflictException(DRAFT_PROJECT);
+    if (!LINKABLE.includes(p.status)) throw new ConflictException(CLOSED_PROJECT);
     if ((await c.query(`SELECT 1 FROM contract_project_links WHERE project_id = $1 AND unlinked_at IS NULL`, [projectId])).rowCount) {
       throw new ConflictException(ALREADY_LINKED);
     }
@@ -486,7 +483,7 @@ export class ProjectContractService {
     return [...viewer.levels].filter(([, level]) => level === 'handle').map(([id]) => id);
   }
 
-  /** The handler's project picker (design §22.5): Planned, Active and Deferred projects, by name only. */
+  /** The handler's project picker (design §22.5, D182): Draft, Planned, Active and Deferred projects, by name only. */
   async linkTargets(user: AuthUser): Promise<Named[]> {
     const viewer = await this.reader(user);
     if (this.handledIds(viewer).length === 0) throw new ForbiddenException(HANDLER_ONLY);

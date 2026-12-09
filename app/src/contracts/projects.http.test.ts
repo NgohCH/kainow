@@ -309,9 +309,8 @@ describe("a project's contract: setting, section, links and requests (D169)", { 
     assert.equal((await get('pm', plain.body.project.id)).required, false);
     assert.equal((await c.pm.request('POST', '/projects', { name: 'Bad', purpose: 'p', owningDepartmentId: ids.dept, contract: { required: 'yes' } })).status, 400);
 
-    assert.equal((await link('handler', 'M', parent)).status, 400, 'a Draft project is not in the picker');
+    assert.equal((await link('handler', 'M', parent)).status, 201, 'a Draft project is in the picker (D182)');
     await t.pool.query(`UPDATE projects SET status = 'active' WHERE id = $1`, [parent]);
-    assert.equal((await link('handler', 'M', parent)).status, 201);
     const sub = await c.pm.request('POST', `/projects/${parent}/sub-projects`, { name: 'Finance department' });
     assert.equal(sub.status, 201, JSON.stringify(sub.body));
     const seen = await get('pm', sub.body.id);
@@ -426,13 +425,10 @@ describe("a project's contract: setting, section, links and requests (D169)", { 
     assert.equal(direct.status, 400);
     assert.equal(direct.body.message, 'Choose a project from the list.');
     assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM contract_project_links`)).rows[0].n, 0);
-    // A Draft project is not in the picker either; its own request waits until it is Planned.
+    // A Draft project is in the picker (D182): it is offered and can be linked.
     await t.pool.query(`UPDATE projects SET status = 'draft', closure_outcome = NULL WHERE id = $1`, [ids.project]);
-    assert.equal((await link('handler', 'M')).status, 400);
-    const early = await c.handler.request('POST', `/contracts/link-requests/${rid}/confirm`, {});
-    assert.equal(early.status, 409, JSON.stringify(early.body));
-    assert.equal(early.body.message, 'A Draft project cannot be linked to a contract yet; confirm the request once the project is Planned.');
-    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM contract_project_links`)).rows[0].n, 0);
+    const targets = await c.handler.request('GET', '/contracts/link-targets');
+    assert.ok(Array.isArray(targets.body) && targets.body.some((p: { id: string }) => p.id === ids.project), JSON.stringify(targets.body));
     await t.pool.query(`UPDATE projects SET status = 'active', closure_outcome = NULL WHERE id = $1`, [ids.project]);
 
     // The open request names C-0001; the handler links C-0002 directly instead.
