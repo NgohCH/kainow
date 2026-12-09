@@ -1,8 +1,8 @@
 # Contract bulk upload: bring existing contracts and their obligations in from one Excel file
 
-**Date:** 10 December 2026 · **Status:** design, for Product Owner approval
+**Date:** 10 December 2026 · **Status:** approved by the Product Owner, 10 December 2026, with Review date reminders added (section 6.6)
 **Builds on:** D161 (importing tasks), D163 (repeat rules), D167 and D168 (the contract register and its access).
-**Numbers:** one new decision, one new configuration entry and one migration. Other open branches already use D180–D184 and migration 0065, so the plan takes the next free numbers when the build starts (expected D185, C139 and 0066).
+**Numbers:** two new decisions (the upload, and Review date reminders), one new configuration entry and one migration. Other open branches already use D180–D184 and migration 0065, so the plan takes the next free numbers when the build starts (expected D185, D186, C139 and 0066).
 
 ## 1. Why
 
@@ -12,8 +12,9 @@ Contracts can be added only one at a time, and so can their obligations. An orga
 1. The file holds **contracts and their obligations**.
 2. **Not all fields are mandatory.**
 3. The **signed date and the effective date may be different**.
+4. The contract's **Review date sends reminders**, for every contract, not only uploaded ones.
 
-Everything else here is proposed by the builder. Section 12 lists the calls to check.
+Everything else was proposed by the builder and approved with this design. Section 12 lists those calls.
 
 ## 2. Goals, non-goals, anti-goals
 
@@ -170,11 +171,22 @@ Each of these shows a warning in the preview. Obligations of an Expired contract
 
 ### 6.5 Signed contracts that would stay silent
 
-Today, reminders come only from a fixed period's dates and from open obligations. The register stores and shows a contract's Review date, but sends no reminder for it. So an open-ended or one-off contract with no obligations never reminds anyone, and a forgotten end date makes a contract open-ended.
+Reminders come from a fixed period's dates, a Review date (6.6) and open obligations. An open-ended contract with no Review date and no obligations, or a one-off contract with no obligations, never reminds anyone. A forgotten end date makes a contract open-ended.
 
-- The preview warns about each one: "No reminders will be sent: this contract has no end date and no obligations. Add an end date, or an obligation such as a Review."
-- When the row has a Review date, the warning says: "The Review date sends no reminder. Add a Review obligation due on that date."
-- Making the Review date itself send reminders would change every contract, not only uploaded ones, so it is outside this design (call 9).
+The preview warns about each one: "No reminders will be sent: this contract has no end date, no Review date and no obligations." For a one-off contract it says: "No reminders will be sent: this contract has no obligations."
+
+### 6.6 The Review date sends reminders
+
+Until now the register stored and showed an open-ended contract's Review date but sent nothing for it. Three ways were considered: separate review notices, a warning only, or an obligation made by Kainow. The obligation is used, because reminders, overdue follow-up, Next action and Mark done then work as they do for everything else.
+
+- **What Kainow makes:** a signed, open-ended contract with a Review date gets one open **Review** obligation, marked "made by Kainow", due on that date and given to the contract's PIC. A date already past is due today, like a Renewal decision.
+- **Who is reminded, and when:** as for any obligation. The PIC and owner 30, 7 and 1 days before (C134), then every 7 days while overdue; handlers too from the seventh day (C137).
+- **It follows the contract:** a new Review date moves it. Clearing the date, changing the term or terminating the contract cancels it.
+- **When the review is done or waived,** the form offers **Next review date** (optional, after today). With one, the next Review is made. Without one, the contract's Review date is cleared and the form says: "No further review will be reminded."
+- **Cancelling it** clears the Review date too, so the page never shows a date nobody will be reminded of.
+- **Its due date** is changed on the contract, not on the obligation, and it can't repeat: "Change the Review date on the contract instead."
+- **Contracts already in the register:** the next daily run makes the missing Review. If a person already added an open Review due on the same date, that one counts and no second one is made.
+- **In the upload,** an Obligations row of type Review on the contract's Review date needs fixing: "Kainow adds the Review itself. Remove this row."
 
 ## 7. The preview
 
@@ -249,6 +261,7 @@ The upload page lists the person's own uploads from the last 7 days: file name, 
 - **Access:** every role against every route; a row in a category the person doesn't handle; rights removed between preview and saving; the register Off.
 - **Optional fields:** a row with only the four needed fields and one date; each blank field's answer from 5.1 and 5.2.
 - **Dates:** effective before, on and after signing; signed with no date; text dates such as 03/04/2027 refused; the 2015 example in 6.3 renewing by one year; every row of the table in 6.4, followed by a daily run that sends only what is listed.
+- **Review date:** made at signing, at an edit and by the daily run; moved, cleared, done with and without a next date, waived and cancelled; no second one beside a person's own Review on that date; reminders on the same days as any obligation.
 - **Nothing silent:** every Draft, and every signed contract that would send no reminder, has its warning.
 - **Nothing dropped:** a contract with one faulty obligation isn't saved; an obligation with no contract blocks saving.
 - **Twice:** the same file uploaded again, and two uploads at once, add nothing.
@@ -258,7 +271,7 @@ The upload page lists the person's own uploads from the last 7 days: file name, 
 - **Speed:** 500 contracts with 2,000 obligations checked in under 5 seconds and saved in under 15.
 - **Accessibility:** no violations on the upload, preview and result pages, in Light and Dark, at 1200 and 375 px.
 
-## 12. Calls for the Product Owner to check
+## 12. The builder's calls
 
 1. **The needed fields:** Title, Category, Counterparty, Owner email, and either the effective or the signed date. A fixed period also needs its end date. For an obligation: its contract, type and due date.
 2. **Only one date given:** a blank effective date takes the signed date. A blank signed date is not filled in.
@@ -268,7 +281,7 @@ The upload page lists the person's own uploads from the last 7 days: file name, 
 6. **A contract with a faulty obligation waits** until that obligation is fixed.
 7. **Undo for 7 days,** by the uploader.
 8. **Excel only,** up to 500 contracts and 2,000 obligations a file. Larger registers are split into several files.
-9. **The Review date sends no reminder today.** The upload only warns about it. Making it send reminders is a separate change to the register.
+9. **Review date reminders** (asked for by the Product Owner) work through a Review obligation that Kainow makes. Whoever marks it done can set the next date.
 
 ## 13. Left to the builder
 
