@@ -10,8 +10,6 @@ import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
 import { readOptionalReason, readReason } from '../common/reason';
 import { uuidv7 } from '../common/uuid7';
 import { PG_POOL } from '../db/database.module';
-import { refuseSecrets } from '../discussion/messages';
-import { parseAmount, toDecimalString } from '../finance/money';
 import { todayUtc8 } from '../projects/membership';
 import { loadResourceSettings } from '../resources/settings.service';
 import { handles, loadViewer, type Viewer, visibilityFor, type Visibility } from './access';
@@ -19,66 +17,30 @@ import { isUuid } from './admin.service';
 import { type ContractEvent, followRenewalDecision, makeRenewalDecision, type RenewalDecisionSource, writeContractEvent } from './events';
 
 export { currentTermStart } from './events';
+import { amount, type ContractFields, type ObligationFields, OWNER, PIC, readContract, readObligation, text } from './fields';
 import { writeContractNotice } from './notices';
-import { addDays, contractNo, isDate, nextOccurrence, readRepeat, type Repeat } from './rules';
+import { addDays, contractNo, isDate, nextOccurrence, readRepeat } from './rules';
 import { requireRegisterOn } from './settings';
+import { contractWriteError, insertContract, insertObligation, signContract } from './steps';
 
 export const NOT_FOUND = 'Not found.';
 export const HANDLER_ONLY = 'Only a handler of this category can do this.';
 export const EDIT_REASON = 'Give a reason for the change (up to 1,000 characters).';
 const DONE_BY = "Only a handler, the contract's owner or the obligation's PIC can mark it done.";
-const REFERENCE_CLASH = 'Another contract already has this reference.';
-const OWNER = 'The owner must be an active user from the organisation.';
-const PIC = 'The PIC must be an active user from the organisation.';
 const CLOSED = "A closed or withdrawn contract can't be changed.";
 const NOT_OPEN = 'This obligation is no longer open.';
 const CURRENCY = 'Choose a currency that is turned on for the organisation.';
 
-const TERM_KINDS = ['fixed', 'open', 'one_off'] as const;
-const RENEWALS = ['none', 'auto', 'decision'] as const;
-const TYPES = ['payment', 'stamp_duty', 'deliverable', 'condition', 'review', 'renewal_decision', 'notice', 'other'] as const;
-const WITH_AMOUNT = new Set(['payment', 'stamp_duty']);
 /** Fields whose change after Draft needs a reason (design §8). */
 const NEEDS_REASON = new Set(['ownerId', 'picId', 'startOn', 'endOn', 'reviewOn', 'signedOn', 'valueAmount', 'valueCurrency']);
 /** Fields that decide the Kainow-made Renewal decision and its due date. */
 const RENEWAL_DECISION_FIELDS = new Set(['termKind', 'endOn', 'renewal', 'noticeDays']);
 
-/** The editable fields of a contract, as the API names them. */
-export interface ContractFields {
-  reference: string | null;
-  title: string;
-  categoryId: string;
-  counterparty: string;
-  departmentId: string | null;
-  ownerId: string;
-  picId: string;
-  termKind: (typeof TERM_KINDS)[number];
-  startOn: string;
-  endOn: string | null;
-  reviewOn: string | null;
-  signedOn: string | null;
-  renewal: (typeof RENEWALS)[number] | null;
-  noticeDays: number | null;
-  conditional: boolean;
-  valueAmount: string | null;
-  valueCurrency: string | null;
-  documentRef: string | null;
-  notes: string | null;
-}
 const FIELD_KEYS: Array<keyof ContractFields> = [
   'reference', 'title', 'categoryId', 'counterparty', 'departmentId', 'ownerId', 'picId', 'termKind', 'startOn', 'endOn', 'reviewOn',
   'signedOn', 'renewal', 'noticeDays', 'conditional', 'valueAmount', 'valueCurrency', 'documentRef', 'notes',
 ];
 
-interface ObligationFields {
-  type: (typeof TYPES)[number];
-  title: string;
-  dueOn: string;
-  picId: string;
-  amount: string | null;
-  currency: string | null;
-  repeat: Repeat | null;
-}
 const OBLIGATION_KEYS: Array<keyof ObligationFields> = ['type', 'title', 'dueOn', 'picId', 'amount', 'currency', 'repeat'];
 
 interface ContractRow extends ContractFields {
@@ -106,118 +68,6 @@ const OBLIGATION_COLUMNS = `id, type, title, due_on::text AS "dueOn", pic_id AS 
   series_id AS "seriesId", occurrence_no AS "occurrenceNo", auto, term_no AS "termNo"`;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-const isClash = (err: unknown) => (err as { code?: string }).code === '23505';
-
-/** Trimmed text of up to `max` characters; required unless `optional` (then empty is null). */
-function text(v: unknown, max: number, message: string, optional = false): string | null {
-  if (optional && (v === undefined || v === null || (typeof v === 'string' && v.trim() === ''))) return null;
-  const s = typeof v === 'string' ? v.trim() : '';
-  if (s === '' || s.length > max) throw new BadRequestException(message);
-  refuseSecrets(s);
-  return s;
-}
-
-function optionalDate(v: unknown, message: string): string | null {
-  if (v === undefined || v === null || v === '') return null;
-  if (!isDate(v)) throw new BadRequestException(message);
-  return v;
-}
-
-/** A money amount (0 or more, up to 2 decimals) as a decimal string, or null. */
-function amount(v: unknown): string | null {
-  if (v === undefined || v === null || v === '') return null;
-  return toDecimalString(parseAmount(typeof v === 'number' ? String(v) : v, { allowZero: true }));
-}
-
-/**
- * The contract's fields after applying `src` over `base`, checked and normalised (design §8). Fields that don't belong to
- * the term kind are cleared. Checks needing the database (people, category, department, currency) are the caller's.
- */
-function readContract(src: Record<string, unknown>, base: Partial<ContractFields>): ContractFields {
-  const pick = (k: keyof ContractFields) => (Object.prototype.hasOwnProperty.call(src, k) ? src[k] : base[k]);
-  const termKind = pick('termKind');
-  if (!TERM_KINDS.includes(termKind as never)) throw new BadRequestException('Choose the term: fixed period, open-ended or one-off.');
-  const kind = termKind as ContractFields['termKind'];
-  const categoryId = pick('categoryId');
-  if (!isUuid(categoryId)) throw new BadRequestException('Choose an active category.');
-  const departmentId = pick('departmentId');
-  if (departmentId !== undefined && departmentId !== null && departmentId !== '' && !isUuid(departmentId)) throw new BadRequestException('Choose a department from the list.');
-  const ownerId = pick('ownerId');
-  if (!isUuid(ownerId)) throw new BadRequestException(OWNER);
-  const picId = pick('picId');
-  if (!isUuid(picId)) throw new BadRequestException(PIC);
-  const startOn = pick('startOn');
-  if (!isDate(startOn)) throw new BadRequestException(kind === 'one_off' ? 'Give the date.' : 'Give the start date.');
-  let endOn: string | null = null;
-  let renewal: ContractFields['renewal'] = null;
-  let noticeDays: number | null = null;
-  if (kind === 'fixed') {
-    const e = pick('endOn');
-    if (!isDate(e) || e < startOn) throw new BadRequestException('Give an end date on or after the start date.');
-    endOn = e;
-    const r = pick('renewal');
-    if (!RENEWALS.includes(r as never)) throw new BadRequestException('Choose how it renews: not at all, automatically or by decision.');
-    renewal = r as ContractFields['renewal'];
-    const n = pick('noticeDays');
-    if (n !== undefined && n !== null && n !== '') {
-      if (!(typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 3650)) throw new BadRequestException('The notice period must be 1 to 3,650 days.');
-      noticeDays = n;
-    }
-  }
-  const reviewOn = kind === 'open' ? optionalDate(pick('reviewOn'), 'Give a valid review date.') : null;
-  const signedOn = optionalDate(pick('signedOn'), 'Give a valid signed date.');
-  const conditional = pick('conditional') ?? false;
-  if (typeof conditional !== 'boolean') throw new BadRequestException('Say whether the contract is conditional.');
-  const valueAmount = amount(pick('valueAmount'));
-  const cur = pick('valueCurrency');
-  const valueCurrency = cur === undefined || cur === null || cur === '' ? null : cur;
-  if ((valueAmount === null) !== (valueCurrency === null) || (valueCurrency !== null && typeof valueCurrency !== 'string')) {
-    throw new BadRequestException('Give both the value and its currency, or neither.');
-  }
-  return {
-    reference: text(pick('reference'), 100, 'The reference can be up to 100 characters.', true),
-    title: text(pick('title'), 200, 'Give a title (up to 200 characters).') as string,
-    categoryId,
-    counterparty: text(pick('counterparty'), 200, 'Give the counterparty (up to 200 characters).') as string,
-    departmentId: (departmentId || null) as string | null,
-    ownerId,
-    picId,
-    termKind: kind,
-    startOn,
-    endOn,
-    reviewOn,
-    signedOn,
-    renewal,
-    noticeDays,
-    conditional,
-    valueAmount,
-    valueCurrency: valueCurrency as string | null,
-    documentRef: text(pick('documentRef'), 300, 'The document reference can be up to 300 characters.', true),
-    notes: text(pick('notes'), 2000, 'Notes can be up to 2,000 characters.', true),
-  };
-}
-
-function readObligation(src: Record<string, unknown>, base: Partial<ObligationFields>): ObligationFields {
-  const pick = (k: keyof ObligationFields) => (Object.prototype.hasOwnProperty.call(src, k) ? src[k] : base[k]);
-  const type = pick('type');
-  if (!TYPES.includes(type as never)) throw new BadRequestException('Choose the obligation type.');
-  const title = text(pick('title'), 200, 'Give the obligation a title (up to 200 characters).') as string;
-  const dueOn = pick('dueOn');
-  if (!isDate(dueOn)) throw new BadRequestException('Give the due date.');
-  const picId = pick('picId');
-  if (!isUuid(picId)) throw new BadRequestException(PIC);
-  const amt = amount(pick('amount'));
-  const c = pick('currency');
-  const currency = c === undefined || c === null || c === '' ? null : c;
-  if ((amt === null) !== (currency === null) || (currency !== null && typeof currency !== 'string')) {
-    throw new BadRequestException('Give both the amount and its currency, or neither.');
-  }
-  if (amt !== null && !WITH_AMOUNT.has(type as string)) throw new BadRequestException('Only a payment or stamp duty has an amount.');
-  const repeat = readRepeat(pick('repeat'));
-  if (repeat && type === 'condition') throw new BadRequestException("A condition can't repeat.");
-  if (repeat?.end && 'until' in repeat.end && repeat.end.until < dueOn) throw new BadRequestException('Choose an end date on or after the due date.');
-  return { type: type as ObligationFields['type'], title, dueOn, picId, amount: amt, currency: currency as string | null, repeat };
-}
 
 @Injectable()
 export class ContractsService {
@@ -360,27 +210,7 @@ export class ContractsService {
       await this.activePerson(c, f.picId, PIC);
       await this.activeDepartment(c, f.departmentId);
       await this.enabledCurrency(c, f.valueCurrency);
-      const id = uuidv7(at.getTime());
-      let number: number;
-      try {
-        number = (
-          await c.query<{ number: number }>(
-            `INSERT INTO contracts (id, number, reference, title, category_id, counterparty, department_id, owner_id, pic_id, term_kind, start_on, end_on,
-                                    review_on, signed_on, renewal, notice_days, conditional, value_amount, value_currency, document_ref, notes,
-                                    status, term_no, created_by, created_at, updated_at)
-             VALUES ($1, nextval('contract_number_seq'), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
-                     'draft', 1, $21, $22, $22)
-             RETURNING number`,
-            [id, f.reference, f.title, f.categoryId, f.counterparty, f.departmentId, f.ownerId, f.picId, f.termKind, f.startOn, f.endOn, f.reviewOn,
-              f.signedOn, f.renewal, f.noticeDays, f.conditional, f.valueAmount, f.valueCurrency, f.documentRef, f.notes, user.id, at],
-          )
-        ).rows[0].number;
-      } catch (err) {
-        if (isClash(err)) throw new ConflictException(REFERENCE_CLASH);
-        throw err;
-      }
-      // A draft has no term rows: term 1 is written when it is marked signed.
-      await this.event(c, at, { contractId: id, kind: 'created', actorId: user.id, detail: { number: contractNo(number) } });
+      const { id, number } = await insertContract(c, at, user.id, f);
       return { id, number: contractNo(number) };
     });
   }
@@ -420,8 +250,7 @@ export class ContractsService {
             next.documentRef, next.notes, at],
         );
       } catch (err) {
-        if (isClash(err)) throw new ConflictException(REFERENCE_CLASH);
-        throw err;
+        throw contractWriteError(err);
       }
       // Draft edits are not history (design §8: "Edits after Draft are recorded").
       if (signed) {
@@ -446,16 +275,7 @@ export class ContractsService {
         const has = (await c.query(`SELECT 1 FROM contract_obligations WHERE contract_id = $1 AND type = 'condition' AND status <> 'cancelled' LIMIT 1`, [id])).rows.length;
         if (has === 0) throw new BadRequestException('Add the conditions before marking it signed.');
       }
-      const status = row.conditional ? 'pending_conditions' : 'active';
-      await c.query(`UPDATE contracts SET status = $2, signed_on = $3, updated_at = $4 WHERE id = $1`, [id, status, b.signedOn, at]);
-      // Term 1, from the values at signing.
-      await c.query(
-        `INSERT INTO contract_terms (id, contract_id, term_no, start_on, end_on, value_amount, value_currency, document_ref, kind, actor_id, at)
-         VALUES ($1, $2, 1, $3, $4, $5, $6, $7, 'initial', $8, $9)`,
-        [uuidv7(at.getTime()), id, row.startOn, row.endOn, row.valueAmount, row.valueCurrency, row.documentRef, user.id, at],
-      );
-      await this.event(c, at, { contractId: id, kind: 'signed', actorId: user.id, detail: { signedOn: b.signedOn, previous: 'draft', next: status } });
-      await this.makeRenewalDecision(c, at, row, row.termNo);
+      const status = await signContract(c, at, user.id, row, b.signedOn);
       // Conditions already all done or waived: Active at once.
       if (status === 'pending_conditions') await this.conditionsCheck(c, at, user, { ...row, status });
       const now = (await c.query<{ status: string }>(`SELECT status FROM contracts WHERE id = $1`, [id])).rows[0].status;
@@ -569,14 +389,7 @@ export class ContractsService {
       this.refuseClosed(row);
       const f = readObligation(b, { picId: row.picId });
       await this.checkObligation(c, row, f, null);
-      const oid = uuidv7(at.getTime());
-      await c.query(
-        `INSERT INTO contract_obligations (id, contract_id, type, title, due_on, pic_id, amount, currency, repeat, series_id, occurrence_no, auto, status, created_by, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $1, 1, false, 'open', $10, $11)`,
-        [oid, id, f.type, f.title, f.dueOn, f.picId, f.amount, f.currency, f.repeat === null ? null : JSON.stringify(f.repeat), user.id, at],
-      );
-      await this.event(c, at, { contractId: id, obligationId: oid, kind: 'obligation_added', actorId: user.id, detail: { type: f.type, title: f.title, dueOn: f.dueOn } });
-      return { id: oid };
+      return { id: await insertObligation(c, at, user.id, id, f) };
     });
   }
 

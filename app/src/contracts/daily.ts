@@ -22,10 +22,10 @@ import { notifyAdmins } from '../ops/notify';
 import { todayUtc8 } from '../projects/membership';
 import { dayWords } from '../series/rules';
 import { type Viewer, loadViewer, visibilityFor } from './access';
-import { currentTermStart, makeRenewalDecision, writeContractEvent } from './events';
 import { type ContractNotice, fireOnce, handleHolders, sendContractEmails, writeContractNotice } from './notices';
-import { OPEN_FOR_REMINDERS, addDays, contractNo, daysBetween, noticeDeadline, renewedEnd } from './rules';
+import { OPEN_FOR_REMINDERS, contractNo, daysBetween, noticeDeadline } from './rules';
 import { type ContractSettings, loadContractSettings } from './settings';
+import { expireContract, renewUpToToday } from './steps';
 
 export interface ContractsDailyDeps {
   pool: Pool;
@@ -37,8 +37,6 @@ export interface ContractsDailyDeps {
 const LATE_DAYS = 7;
 /** Overdue reminders repeat every this many days. */
 const OVERDUE_CYCLE = 7;
-/** Automatic renewals made in one run for one contract, at most (a register Off for years, or a very short term). */
-const MAX_RENEWALS = 1000;
 const LOCK = `SELECT pg_try_advisory_xact_lock(hashtext('kainow.contracts-daily')) AS ok`;
 export const HANDLER_GAP_LINK = '#/contract-admin';
 export const handlerGapText = (category: string) => `Contracts in ${category} have no active handler.`;
@@ -150,18 +148,6 @@ class Run {
   }
 }
 
-/** Cancels the contract's open Kainow-made Renewal decision, with a reason and no actor (the daily job). */
-async function cancelRenewalDecision(run: Run, k: ContractRow, reason: string): Promise<void> {
-  const cancelled = (
-    await run.c.query<{ id: string }>(
-      `UPDATE contract_obligations SET status = 'cancelled', reason = $2, closed_by = NULL, closed_at = $3
-        WHERE contract_id = $1 AND status = 'open' AND auto RETURNING id`,
-      [k.id, reason, run.now],
-    )
-  ).rows;
-  for (const o of cancelled) await writeContractEvent(run.c, run.now, { contractId: k.id, obligationId: o.id, kind: 'obligation_cancelled', actorId: null, reason });
-}
-
 /**
  * 1. A fixed-period contract past its end date: a new term when it renews automatically, otherwise Expired. Returns the
  * contract as it now stands.
@@ -170,38 +156,8 @@ async function statusChange(run: Run, k: ContractRow, pending: Pending): Promise
   const { c, now, today } = run;
   if (k.termKind !== 'fixed' || k.endOn === null || k.endOn >= today || (k.status !== 'active' && k.status !== 'pending_conditions')) return k;
   const endOn = k.endOn;
-  if (k.renewal === 'auto') {
-    // The open Kainow-made Renewal decision of the term that ended is replaced by the next term's.
-    await cancelRenewalDecision(run, k, 'Replaced by the automatic renewal');
-    let start = (await currentTermStart(c, k.id)) as string;
-    let end = endOn;
-    let termNo = k.termNo;
-    for (let i = 0; end < today && i < MAX_RENEWALS; i++) {
-      const nextStart = addDays(end, 1);
-      const nextEnd = renewedEnd(start, end);
-      termNo += 1;
-      await c.query(
-        `INSERT INTO contract_terms (id, contract_id, term_no, start_on, end_on, value_amount, value_currency, document_ref, kind, actor_id, at)
-         SELECT $1, id, $2, $3, $4, value_amount, value_currency, document_ref, 'automatic', NULL, $5 FROM contracts WHERE id = $6`,
-        [uuidv7(now.getTime()), termNo, nextStart, nextEnd, now, k.id],
-      );
-      await writeContractEvent(c, now, {
-        contractId: k.id,
-        kind: 'renewed_automatically',
-        actorId: null,
-        detail: { termNo, previous: { startOn: start, endOn: end }, next: { startOn: nextStart, endOn: nextEnd } },
-      });
-      start = nextStart;
-      end = nextEnd;
-    }
-    await c.query(`UPDATE contracts SET end_on = $2, term_no = $3, updated_at = $4 WHERE id = $1`, [k.id, end, termNo, now]);
-    await makeRenewalDecision(c, now, { ...k, endOn: end }, termNo);
-    return { ...k, endOn: end, termNo };
-  }
-  await c.query(`UPDATE contracts SET status = 'expired', updated_at = $2 WHERE id = $1`, [k.id, now]);
-  await writeContractEvent(c, now, { contractId: k.id, kind: 'expired', actorId: null, detail: { previous: k.status, next: 'expired', endOn } });
-  // As at termination: the Renewal decision goes; the other obligations stay owed.
-  await cancelRenewalDecision(run, k, 'The contract expired');
+  if (k.renewal === 'auto') return { ...k, ...(await renewUpToToday(c, now, today, k)) };
+  await expireContract(c, now, { id: k.id, status: k.status, endOn });
   await run.send(`c:${k.id}:expired:${k.termNo}:${endOn}`, [k.ownerId, k.picId, ...(await run.handlers(k.categoryId))], k, {
     kind: 'contract_reminder',
     urgent: false,
