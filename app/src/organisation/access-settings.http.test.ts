@@ -183,11 +183,12 @@ describe('access and records settings (D90)', { skip: SKIP_NO_DB }, () => {
     const kept = (await t.pool.query(`SELECT to_char(starts_on, 'YYYY-MM-DD') AS s, to_char(expires_on, 'YYYY-MM-DD') AS e FROM access_grants WHERE id = $1`, [gid])).rows[0];
     assert.deepEqual(kept, { s: '2026-11-09', e: '2027-02-07' }, 'the existing grant keeps its dates');
 
-    // Extension is measured against the new maximum: 2027-02-07 plus 45 days is 2027-03-24.
-    const over = await owner.request('POST', `/grants/${gid}/extend`, { expiresOn: '2027-03-25' });
+    // Extension is measured against the new maximum: 2027-02-07 plus 45 days is 2027-03-24. The Owner recorded the
+    // request, so the Administrator extends it (D182).
+    const over = await admin.request('POST', `/grants/${gid}/extend`, { expiresOn: '2027-03-25' });
     assert.equal(over.status, 400);
     assert.equal(over.body.message, 'Access can be granted for at most 45 days at a time.');
-    assert.equal((await owner.request('POST', `/grants/${gid}/extend`, { expiresOn: '2027-03-24' })).status, 200);
+    assert.equal((await admin.request('POST', `/grants/${gid}/extend`, { expiresOn: '2027-03-24' })).status, 200);
 
     // A new request is measured the same way, and without an end it takes the new default.
     assert.equal((await request({ startsOn: '2026-11-09', expiresOn: '2026-12-25' })).status, 400);
