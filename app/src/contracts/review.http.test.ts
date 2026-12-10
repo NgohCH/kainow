@@ -198,6 +198,35 @@ describe("the Review made by Kainow for an open-ended contract's Review date (D1
     assert.deepEqual(await edits(id), [{ previous: { reviewOn: '2027-04-01' }, next: { reviewOn: null } }]);
   });
 
+  test("cancelling a person's own review keeps the review date and its reminders", async () => {
+    const id = await signed();
+    const own = await add(id);
+    assert.deepEqual(await openBrief(id), [['Our own review', '2027-04-01', false]]);
+    await act(id, own, 'cancel');
+    assert.equal(await reviewOn(id), '2027-04-01');
+    assert.deepEqual(await openBrief(id), [['Review', '2027-04-01', true]], "Kainow's again");
+    assert.deepEqual(await edits(id), []);
+  });
+
+  test("cancelling one of a person's two reviews on that date leaves the other as the contract's", async () => {
+    const id = await signed();
+    const first = await add(id);
+    const second = await add(id, { title: 'Entered twice' });
+    await act(id, second, 'cancel');
+    assert.equal(await reviewOn(id), '2027-04-01');
+    assert.deepEqual((await open(id)).map((o) => [o.id, o.auto]), [[first, false]], "the other one, and none of Kainow's");
+    assert.deepEqual(await edits(id), []);
+  });
+
+  test("cancelling a person's own review on a date already past makes Kainow's due today", async () => {
+    const id = await create({ startOn: '2025-04-01', reviewOn: '2026-10-01' });
+    const own = await add(id, { dueOn: '2026-10-01' });
+    await sign(id);
+    await act(id, own, 'cancel');
+    assert.equal(await reviewOn(id), '2026-10-01');
+    assert.deepEqual(await openBrief(id), [['Review', '2026-11-09', true]]);
+  });
+
   test("its due date, repeat and type can't be edited; its PIC and title can", async () => {
     const id = await signed();
     const oid = (await open(id))[0].id;

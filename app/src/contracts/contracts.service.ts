@@ -443,7 +443,8 @@ export class ContractsService {
       await c.query(`UPDATE contract_obligations SET status = 'cancelled', reason = $2, closed_by = $3, closed_at = $4 WHERE id = $1`, [oid, reason, user.id, at]);
       await this.event(c, at, { contractId: id, obligationId: oid, kind: 'obligation_cancelled', actorId: user.id, reason });
       if (ob.type === 'condition') await this.conditionsCheck(c, at, user, row);
-      await this.afterReview(c, at, user, row, ob, null, reason);
+      // Cancelling Kainow's Review ends the reviews; cancelling a person's own keeps the Review date and its reminders.
+      await this.afterReview(c, at, user, row, ob, ob.auto ? null : row.reviewOn, reason);
       return { id: oid, status: 'cancelled' };
     });
   }

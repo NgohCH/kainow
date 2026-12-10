@@ -216,7 +216,7 @@ test('today is the UTC+8 day', () => {
   assert.equal(todayText(Date.parse('2026-12-06T15:59:00Z')), '2026-12-06');
 });
 
-import { hasContractDate, nextReviewBody, nextReviewHint } from './contracts.ts';
+import { cancelHint, hasContractDate, nextReviewBody, nextReviewHint } from './contracts.ts';
 
 test("the contract's review offers the next review date, and says what leaving it empty means", () => {
   const review = { contractReview: true, repeat: null };
@@ -225,6 +225,13 @@ test("the contract's review offers the next review date, and says what leaving i
   assert.deepEqual(nextReviewBody(review, '2028-04-01'), { nextReviewOn: '2028-04-01' });
   assert.deepEqual(nextReviewBody(review, ''), {});
   assert.deepEqual(nextReviewBody({ contractReview: false }, '2028-04-01'), {}, 'never sent for another obligation');
+});
+
+test('cancelling says it clears the Review date, only for the review made by Kainow', () => {
+  assert.equal(cancelHint({ type: 'review', auto: true }), "This also clears the contract's Review date. No further review will be reminded.");
+  assert.equal(cancelHint({ type: 'review', auto: false }), null);
+  assert.equal(cancelHint({ type: 'renewal_decision', auto: true }), null);
+  assert.equal(cancelHint({ type: 'payment', auto: false }), null);
 });
 
 test("only a review made by Kainow takes its due date from the contract", () => {

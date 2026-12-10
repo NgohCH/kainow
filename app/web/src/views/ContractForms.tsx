@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'rea
 import { ApiError, api } from '../api.ts';
 import {
   type ContractForm, type FullPage, type Named, type PageObligation, type RepeatForm, NO_REPEAT, OBLIGATION_TYPES, WITH_AMOUNT,
-  AMOUNT_BOTH, changedFields, contractBody, hasContractDate, isSigned, mergeNamed, nextReviewBody, nextReviewHint, noticeProblem, pairProblem, reasonNeeded, reasonProblem, repeatBody, repeatForm, startLabel, todayText,
+  AMOUNT_BOTH, cancelHint, changedFields, contractBody, hasContractDate, isSigned, mergeNamed, nextReviewBody, nextReviewHint, noticeProblem, pairProblem, reasonNeeded, reasonProblem, repeatBody, repeatForm, startLabel, todayText,
   longDay,
 } from '../contracts.ts';
 import { Button } from '../ui/Button.tsx';
@@ -543,7 +543,10 @@ export function DoneForm({ page, obligation, currencies, onDone, onCancel }: { p
   );
 }
 
-/** Waive or Cancel an obligation: a reason; waiving the contract's review also offers the next review date. */
+/**
+ * Waive or Cancel an obligation: a reason. Waiving the contract's review also offers the next review date; cancelling the
+ * one made by Kainow says that it clears the Review date.
+ */
 export function ObligationReasonForm({ page, obligation, kind, onDone, onCancel }: {
   page: { id: string };
   obligation: PageObligation;
@@ -553,6 +556,7 @@ export function ObligationReasonForm({ page, obligation, kind, onDone, onCancel 
 }) {
   const word = kind === 'waive' ? 'Waive' : 'Confirm cancel';
   const [nextReviewOn, setNextReviewOn] = useState('');
+  const hint = kind === 'cancel' ? cancelHint(obligation) : null;
   return (
     <InlineForm
       label={`${kind === 'waive' ? 'Waive' : 'Cancel'} ${obligation.title}`}
@@ -566,6 +570,7 @@ export function ObligationReasonForm({ page, obligation, kind, onDone, onCancel 
       onDone={onDone}
       onCancel={onCancel}
     >
+      {hint && <p className="hint">{hint}</p>}
       {kind === 'waive' && <NextReviewField obligation={obligation} value={nextReviewOn} onChange={setNextReviewOn} />}
     </InlineForm>
   );
