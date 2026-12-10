@@ -407,6 +407,8 @@ export class ContractReportService {
         counterparty: c.counterparty,
         status: c.status,
         startOn: c.startOn,
+        // Only what the date's label needs, not the term kind.
+        oneOff: c.termKind === 'one_off',
         endOn: c.endOn,
         owner: named(c.ownerId, c.ownerName),
         pic: named(c.picId, c.picName),

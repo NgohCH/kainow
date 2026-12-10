@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'rea
 import { ApiError, api } from '../api.ts';
 import {
   type ContractForm, type FullPage, type Named, type PageObligation, type RepeatForm, NO_REPEAT, OBLIGATION_TYPES, WITH_AMOUNT,
-  AMOUNT_BOTH, changedFields, contractBody, isSigned, mergeNamed, noticeProblem, pairProblem, reasonNeeded, reasonProblem, repeatBody, repeatForm, todayText,
+  AMOUNT_BOTH, changedFields, contractBody, isSigned, mergeNamed, noticeProblem, pairProblem, reasonNeeded, reasonProblem, repeatBody, repeatForm, startLabel, todayText,
   longDay,
 } from '../contracts.ts';
 import { Button } from '../ui/Button.tsx';
@@ -238,7 +238,7 @@ export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCan
           <option value="one_off">One-off</option>
         </select>
       </label>
-      <DateField label={f.termKind === 'one_off' ? 'Date' : 'Effective date'} required {...text('startOn')} />
+      <DateField label={startLabel(f.termKind === 'one_off')} required {...text('startOn')} />
       {fixed && (
         <>
           <DateField label="End date" required {...text('endOn')} />

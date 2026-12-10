@@ -163,7 +163,7 @@ test('a repeat in words', () => {
   assert.equal(repeatText({ rule: { every: 'week' } }), 'Every week');
 });
 
-import { AMOUNT_BOTH, NOTICE_PROBLEM, VALUE_BOTH, isSigned, mergeNamed, noticeProblem, pairProblem, signedText, termNoText, todayText } from './contracts.ts';
+import { AMOUNT_BOTH, NOTICE_PROBLEM, VALUE_BOTH, isSigned, mergeNamed, noticeProblem, pairProblem, signedText, startLabel, termNoText, todayText } from './contracts.ts';
 
 test('a half-filled value is refused in words', () => {
   assert.equal(pairProblem('100', ''), VALUE_BOTH);
@@ -194,6 +194,11 @@ test('signed in words: the date, signed without one, or not signed', () => {
   assert.equal(signedText({ signedOn: '2026-03-20', signed: true }), '20 Mar 2026');
   assert.equal(signedText({ signedOn: null, signed: true }), 'Signed, date not recorded');
   assert.equal(signedText({ signedOn: null, signed: false }), 'Not signed yet'); // a draft, also once withdrawn: it has no term
+});
+
+test('the start is the effective date, or just the date of a one-off', () => {
+  assert.equal(startLabel(false), 'Effective date');
+  assert.equal(startLabel(true), 'Date');
 });
 
 test('a contract is signed when it has at least one term', () => {

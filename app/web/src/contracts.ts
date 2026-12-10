@@ -243,6 +243,7 @@ export interface SummaryPage {
   counterparty: string;
   status: string;
   startOn: string;
+  oneOff: boolean;
   endOn: string | null;
   owner: Named;
   pic: Named;
@@ -398,6 +399,9 @@ export function termText(c: { termKind: string; startOn: string; endOn: string |
   if (c.termKind === 'open') return `Open-ended from ${longDay(c.startOn)}${c.reviewOn ? `, review on ${longDay(c.reviewOn)}` : ''}`;
   return `One-off on ${longDay(c.startOn)}`;
 }
+
+/** What the contract's start is called: a one-off has just a date. */
+export const startLabel = (oneOff: boolean): string => (oneOff ? 'Date' : 'Effective date');
 
 /** Signed: it has a term, recorded from signing onwards. The signing date itself may not be known. */
 export const isSigned = (c: { terms: readonly unknown[] }): boolean => c.terms.length > 0;
@@ -592,6 +596,7 @@ export interface ProjectContractSummary {
   relation: ProjectRelation;
   status: string;
   startOn: string;
+  oneOff: boolean;
   endOn: string | null;
   owner: Named;
   pic: Named;

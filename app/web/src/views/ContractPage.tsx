@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api } from '../api.ts';
 import {
   type ContractPageData, type ContractsMe, type FullPage, type PageObligation, OBLIGATION_STATUS_LABEL, RENEWAL_LABEL, STATUS_LABEL,
-  amountText, eventText, isSigned, longDay, repeatText, signedText, statusText, termNoText, termText, typeLabel, valueText,
+  amountText, eventText, isSigned, longDay, repeatText, signedText, startLabel, statusText, termNoText, termText, typeLabel, valueText,
 } from '../contracts.ts';
 import { formatWhen } from '../format.ts';
 import { type Column, DataTable } from '../ui/DataTable.tsx';
@@ -93,7 +93,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
           <dl className="facts">
             <Row label="Category">{data.category.name}</Row>
             <Row label="Counterparty">{data.counterparty}</Row>
-            <Row label="Effective date">{longDay(data.startOn)}</Row>
+            <Row label={startLabel(data.oneOff)}>{longDay(data.startOn)}</Row>
             <Row label="Ends">{data.endOn ? longDay(data.endOn) : 'No end date'}</Row>
             <Row label="Owner">{data.owner.name}</Row>
             <Row label="PIC">{data.pic.name}</Row>

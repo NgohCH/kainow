@@ -269,12 +269,15 @@ describe('contract visibility matrix: list, page and CSV (D167, D168)', { skip: 
     // The summary page: only the summary and the viewer's own obligations.
     const sp = await page('obpic', 'S');
     assertNoSecrets(sp.body, 'obligation PIC page');
-    assert.deepEqual(Object.keys(sp.body).sort(), ['access', 'category', 'counterparty', 'endOn', 'id', 'number', 'obligations', 'owner', 'pic', 'startOn', 'status', 'title']);
+    assert.deepEqual(Object.keys(sp.body).sort(), ['access', 'category', 'counterparty', 'endOn', 'id', 'number', 'obligations', 'oneOff', 'owner', 'pic', 'startOn', 'status', 'title']);
+    assert.equal(sp.body.oneOff, false);
     assert.deepEqual(sp.body.obligations.map((o: { id: string }) => o.id), [ids.sPayment]);
     assert.equal(sp.body.obligations[0].mayMarkDone, true);
     const kp = await page('cfo', 'K');
     assertNoSecrets(kp.body, 'cfo summary page');
     assert.deepEqual(kp.body.obligations.map((o: { id: string }) => o.id), [ids.kDuty]);
+    await t.pool.query(`UPDATE contracts SET term_kind = 'one_off', end_on = NULL, renewal = NULL, notice_days = NULL WHERE id = $1`, [contract.K]);
+    assert.equal((await page('cfo', 'K')).body.oneOff, true, 'a one-off says so, for the label of its date');
 
     // The full page: every field, terms, obligations (open first), linked projects, events with names.
     const fp = (await page('reader', 'S')).body;

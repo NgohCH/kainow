@@ -13,7 +13,7 @@ const ALREADY = 'This project already has a contract or a request.';
 const SETTINGS_REFUSAL = "Only the Project Manager or a Deputy can change the project's contract management, and not while the project is Deferred or Closed.";
 /** Keys that must never reach a project's Contract section, at any depth (design §2 anti-goal, §12, §22.1). */
 const SECRET_KEYS = ['value', 'valueAmount', 'valueCurrency', 'amount', 'currency', 'notes', 'documentRef', 'reference', 'terms', 'noticeDays'];
-const SUMMARY_KEYS = ['canOpen', 'category', 'counterparty', 'endOn', 'id', 'nextObligation', 'number', 'owner', 'pic', 'relation', 'startOn', 'status', 'title'];
+const SUMMARY_KEYS = ['canOpen', 'category', 'counterparty', 'endOn', 'id', 'nextObligation', 'number', 'oneOff', 'owner', 'pic', 'relation', 'startOn', 'status', 'title'];
 
 function keysOf(v: unknown, out = new Set<string>()): Set<string> {
   if (Array.isArray(v)) for (const x of v) keysOf(x, out);
@@ -157,7 +157,7 @@ describe("a project's contract: setting, section, links and requests (D169)", { 
     assert.equal(seen.section.inherited, false);
     assert.deepEqual(seen.section.contract, {
       id: contract.M, number: 'C-0001', title: 'MOU University X', category: { id: ids.moa, name: 'MOA & MOU' }, counterparty: 'University X',
-      relation: 'delivers', status: 'active', startOn: '2026-01-01', endOn: '2027-09-30', owner: { id: ids.owner, name: 'owner' }, pic: { id: ids.pic, name: 'pic' },
+      relation: 'delivers', status: 'active', startOn: '2026-01-01', oneOff: false, endOn: '2027-09-30', owner: { id: ids.owner, name: 'owner' }, pic: { id: ids.pic, name: 'pic' },
       nextObligation: { title: 'Annual fee', dueOn: '2026-12-15' }, canOpen: false,
     });
     assert.equal((await get('reader')).section.contract.canOpen, true, 'a Read holder on the project gets the link through');
@@ -186,6 +186,8 @@ describe("a project's contract: setting, section, links and requests (D169)", { 
       for (const secret of ['98765', '4321', 'Vault shelf', 'Secret side letter', 'MOU-2026-07', 'MYR']) assert.ok(!text.includes(secret), `${who}: shows "${secret}"`);
       assert.deepEqual(Object.keys(body.section.contract).sort(), SUMMARY_KEYS);
     }
+    await t.pool.query(`UPDATE contracts SET term_kind = 'one_off', end_on = NULL, renewal = NULL, notice_days = NULL WHERE id = $1`, [contract.M]);
+    assert.equal((await get('member')).section.contract.oneOff, true, 'a one-off says so, for the label of its date');
   });
 
   test('an external partner on the project gets 404 everywhere', async () => {

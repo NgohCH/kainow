@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import {
   type ProjectContractView, type ProjectRelation, type ProposalPrefill, RELATION_CHOICES, STATUS_LABEL, longDay, proposalPrefill, readSectionOpen,
-  referenceProblem, relationLabel, sectionControls, requestText, writeSectionOpen,
+  referenceProblem, relationLabel, sectionControls, requestText, startLabel, writeSectionOpen,
 } from '../contracts.ts';
 import { InlineForm, errText } from './ContractForms.tsx';
 import { Box } from '../ui/Box.tsx';
@@ -103,7 +103,7 @@ export function ProjectContract({ projectId, canPropose, onPropose }: {
               <div><dt>Category</dt><dd>{c.category.name}</dd></div>
               <div><dt>Counterparty</dt><dd>{c.counterparty}</dd></div>
               <div><dt>Status</dt><dd>{STATUS_LABEL[c.status] ?? c.status}</dd></div>
-              <div><dt>Starts</dt><dd>{longDay(c.startOn)}</dd></div>
+              <div><dt>{startLabel(c.oneOff)}</dt><dd>{longDay(c.startOn)}</dd></div>
               <div><dt>Ends</dt><dd>{c.endOn ? longDay(c.endOn) : 'No end date'}</dd></div>
               <div><dt>Owner</dt><dd>{c.owner.name}</dd></div>
               <div><dt>PIC</dt><dd>{c.pic.name}</dd></div>
