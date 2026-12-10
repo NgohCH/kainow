@@ -529,7 +529,7 @@ export const eventText = (kind: string, detail: Record<string, unknown> | null =
 /** How far a form got before Cancel: never sent, refused, or sent without an answer (it may have gone through). */
 export type Attempt = 'none' | 'refused' | 'lost';
 export const cancelledText = (attempt: Attempt): string =>
-  attempt === 'lost' ? 'Kainow did not answer, so the change may have been made. Check what this page shows before trying again.' : 'Nothing was changed.';
+  attempt === 'lost' ? 'Kainow did not answer, so the change may have been made. Reload this page to check before trying again.' : 'Nothing was changed.';
 
 /** What the repeat boxes hold as typed. */
 export interface RepeatForm {

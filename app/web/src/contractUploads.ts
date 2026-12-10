@@ -97,7 +97,7 @@ export function rowNotes(row: Pick<PreviewRow, 'filled' | 'obligations'>): strin
 
 /** What to say after a save that failed, and whether the preview no longer holds. `sent`: the save itself was sent, not only the rows to fix. */
 export function saveFailure(e: unknown, sent: boolean, words: string): { message: string; checkAgain: boolean } {
-  if (sent && replyLost(e)) return { message: 'The contracts may have been saved. Look under Your uploads before trying again.', checkAgain: true };
+  if (sent && replyLost(e)) return { message: 'The contracts may have been saved. Reload this page and look under Your uploads before trying again.', checkAgain: true };
   return { message: words, checkAgain: e instanceof ApiError && e.status === 409 };
 }
 

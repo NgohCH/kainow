@@ -64,7 +64,7 @@ test('what Kainow filled in is named as such; the next renewal and the obligatio
 });
 
 test('a save that failed: checked again when it may have been saved or the result changed, kept when nothing was sent or it was refused', () => {
-  const MAYBE = 'The contracts may have been saved. Look under Your uploads before trying again.';
+  const MAYBE = 'The contracts may have been saved. Reload this page and look under Your uploads before trying again.';
   const noReply = new ApiError('Cannot reach the Kainow server.', 0);
   assert.deepEqual(saveFailure(noReply, true, 'x'), { message: MAYBE, checkAgain: true });
   assert.deepEqual(saveFailure(new ApiError('The server answered 500.', 500), true, 'x'), { message: MAYBE, checkAgain: true });
@@ -76,7 +76,7 @@ test('a save that failed: checked again when it may have been saved or the resul
 test('closing a form never says that nothing changed after an attempt that may have gone through', () => {
   assert.equal(cancelledText('none'), 'Nothing was changed.');
   assert.equal(cancelledText('refused'), 'Nothing was changed.');
-  assert.equal(cancelledText('lost'), 'Kainow did not answer, so the change may have been made. Check what this page shows before trying again.');
+  assert.equal(cancelledText('lost'), 'Kainow did not answer, so the change may have been made. Reload this page to check before trying again.');
   assert.equal(undoCancelledText('none'), 'Nothing was changed.');
   assert.equal(undoCancelledText('refused'), 'The upload was not undone.');
   assert.equal(undoCancelledText('lost'), 'The upload may have been undone. Open this page again to see.');
