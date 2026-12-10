@@ -178,6 +178,26 @@ describe('contract rows: the term', () => {
     ]);
   });
 
+  test('Renewal None is accepted on any term, as it says what is already true', () => {
+    for (const cells of [ONE_OFF, { ...OPEN, Term: 'Open-ended' }, OPEN]) {
+      const c = check({ ...cells, Renewal: 'none' });
+      assert.deepEqual(c.reasons, []);
+      assert.equal(c.fields?.termKind, cells === ONE_OFF ? 'one_off' : 'open');
+      assert.equal(c.fields?.renewal, null);
+    }
+    for (const renewal of ['Renews automatically', 'By decision']) assert.deepEqual(reasons({ ...ONE_OFF, Renewal: renewal }), ['Renewal: only for a fixed period']);
+    assert.deepEqual(reasons({ ...OPEN, Renewal: 'None', 'Notice period (days)': '30' }), ['End date: needed with Notice period (days)']);
+  });
+
+  test("a character that can't be saved needs fixing, in a contract and in an obligation", () => {
+    const why = "holds a character that can't be saved. Type the text again";
+    for (const bad of ['a\u0000b', 'a\uD800b', 'a\uDC00']) {
+      for (const heading of ['Title', 'Counterparty', 'Reference', 'Document reference', 'Notes']) assert.deepEqual(reasons({ ...RUNNING, [heading]: bad }), [`${heading}: ${why}`]);
+      assert.deepEqual(reasons(RUNNING, [{ Title: bad }]), [`Obligations row 14: Title: ${why}`]);
+    }
+    assert.deepEqual(reasons({ ...RUNNING, Notes: 'Signed \u{1F4DD}' }), []);
+  });
+
   test('a word that is not one of the choices needs fixing', () => {
     assert.deepEqual(reasons({ ...RUNNING, Signed: 'Maybe', Term: 'constructor', Renewal: 'Sometimes', Conditional: 'x', Department: 'Nowhere' }), [
       'Signed: choose Yes or No',
@@ -219,6 +239,34 @@ describe('contract rows: contracts already renewed', () => {
 
   test('the current term is only for a signed contract', () => {
     assert.deepEqual(reasons({ ...FROM_2015, 'Signed date': '', 'Current term started': '2026-04-01' }), ['Current term started: only for a signed contract']);
+  });
+});
+
+describe('contract rows: a term too short to renew up to today', () => {
+  const why = 'the term is too short to renew up to today. Check this date and the end date';
+  const SHORT: Cells = { ...RUNNING, 'Effective date': '2015-01-01', 'Signed date': '2015-01-01', 'End date': '2022-12-31', 'Current term started': '2022-12-31', Renewal: 'Renews automatically' };
+
+  test('it needs fixing at the date that makes it short', () => {
+    assert.deepEqual(reasons(SHORT), [`Current term started: ${why}`]);
+    assert.deepEqual(reasons({ ...SHORT, 'Effective date': '2022-12-31', 'Current term started': '' }), [`Effective date: ${why}`]);
+    // Month by month since 1900: more than 1,000 terms as well.
+    assert.deepEqual(reasons({ ...SHORT, 'Effective date': '1900-01-01', 'End date': '1900-01-31', 'Current term started': '' }), [`Effective date: ${why}`]);
+  });
+
+  test('a short term that reaches today within 1,000 renewals is ready', () => {
+    // 1,000 days before today, then one day more.
+    const c = check({ ...SHORT, 'End date': '2024-03-15', 'Current term started': '2024-03-15' });
+    assert.deepEqual(c.reasons, []);
+    assert.equal(c.endOn, '2026-12-10');
+    assert.deepEqual(reasons({ ...SHORT, 'End date': '2024-03-14', 'Current term started': '2024-03-14' }), [`Current term started: ${why}`]);
+  });
+
+  test('500 such rows are refused without working through their terms', () => {
+    const rows = Array.from({ length: 500 }, (_, i) => contractRow({ ...SHORT, Title: `T${i}` }, i + 2));
+    const from = performance.now();
+    const r = checkUpload(rows, [], context());
+    assert.ok(performance.now() - from < 700);
+    assert.ok(r.contracts.every((c) => c.reasons.length === 1));
   });
 });
 
@@ -349,10 +397,10 @@ describe('contract rows: names, people and money', () => {
   });
 
   test("a value is rounded only to remove Excel's own noise, and may have thousands commas", () => {
-    for (const [cell, stored] of [['1234.5600000000002', '1234.56'], ['0.30000000000000004', '0.30'], ['1234.9999999999998', '1235.00'], ['1,200.50', '1200.50'], ['1,200,300', '1200300.00'], ['0', '0.00']]) {
+    for (const [cell, stored] of [['1234.5600000000002', '1234.56'], ['0.30000000000000004', '0.30'], ['1234.9999999999998', '1235.00'], ['1,200.50', '1200.50'], ['1,200,300', '1200300.00'], ['1234.560000', '1234.56'], ['0', '0.00']]) {
       assert.equal(check({ ...RUNNING, Value: cell }).fields?.valueAmount, stored, cell);
     }
-    for (const cell of ['10.005', '10.00001', '12,00.50', '1200,50', '-5', 'RM 500', '1e+21']) {
+    for (const cell of ['1.200', '12.000', '10.005', '10.00000', '10.00001', '10.005000', '12,00.50', '1200,50', '-5', 'RM 500', '1e+21']) {
       assert.deepEqual(reasons({ ...RUNNING, Value: cell }), ['Value: enter an amount with at most 2 decimal places'], cell);
     }
   });

@@ -138,6 +138,16 @@ describe('contracts, terms and obligations (D167)', { skip: SKIP_NO_DB }, () => 
     await bad({ categoryId: undefined }, 400, 'Choose an active category.');
   });
 
+  test("text with a character that can't be saved is refused, naming the field", async () => {
+    for (const bad of ['a\u0000b', 'a\uD800b']) {
+      for (const [field, name] of [['title', 'Title'], ['notes', 'Notes']]) {
+        const r = await handler.request('POST', '/contracts', draft({ [field]: bad }));
+        assert.equal(r.status, 400, JSON.stringify(r.body));
+        assert.equal(r.body.message, `${name} holds a character that can't be saved. Type the text again.`);
+      }
+    }
+  });
+
   test('a withdrawn draft no longer reserves its reference', async () => {
     const first = await create({ reference: 'LV-1' });
     assert.equal((await handler.request('POST', `/contracts/${first.id}/withdraw`, { reason: 'Entered twice' })).status, 200);

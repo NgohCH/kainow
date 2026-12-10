@@ -13,6 +13,8 @@ export const OWNER = 'The owner must be an active user from the organisation.';
 export const PIC = 'The PIC must be an active user from the organisation.';
 
 const SIGNED_FUTURE = "The signed date can't be in the future.";
+/** Follows the field's name. */
+export const CANT_BE_SAVED = "holds a character that can't be saved. Type the text again.";
 export const REPEAT_ENDS_EARLY = 'Choose an end date on or after the due date.';
 
 export const TERM_KINDS = ['fixed', 'open', 'one_off'] as const;
@@ -64,11 +66,15 @@ export function refuseFutureSigning(signedOn: string, today: string): void {
   if (signedInFuture(signedOn, today)) throw new BadRequestException(SIGNED_FUTURE);
 }
 
-/** Trimmed text of up to `max` characters; required unless `optional` (then empty is null). */
-export function text(v: unknown, max: number, message: string, optional = false): string | null {
+/** What the database refuses in text or in JSON: a NUL, and half of a character pair (with the `u` flag, whole pairs don't match). */
+const UNSAVEABLE = /[\u0000\uD800-\uDFFF]/u;
+
+/** Trimmed text of up to `max` characters; required unless `optional` (then empty is null). `name` is the field's, for a refusal. */
+export function text(v: unknown, name: string, max: number, message: string, optional = false): string | null {
   if (optional && (v === undefined || v === null || (typeof v === 'string' && v.trim() === ''))) return null;
   const s = typeof v === 'string' ? v.trim() : '';
   if (s === '' || s.length > max) throw new BadRequestException(message);
+  if (UNSAVEABLE.test(s)) throw new BadRequestException(`${name} ${CANT_BE_SAVED}`);
   refuseSecrets(s);
   return s;
 }
@@ -157,11 +163,11 @@ export function checkContractFields(src: Record<string, unknown>, base: Partial<
   const conditional = pick('conditional') ?? false;
   if (typeof conditional !== 'boolean') checks.refuse('conditional', 'Say whether the contract is conditional.');
   const value = checks.money('valueAmount', 'valueCurrency', pick('valueAmount'), pick('valueCurrency'), 'Give both the value and its currency, or neither.');
-  const reference = checks.read('reference', () => text(pick('reference'), 100, 'The reference can be up to 100 characters.', true));
-  const title = checks.read('title', () => text(pick('title'), 200, 'Give a title (up to 200 characters).'));
-  const counterparty = checks.read('counterparty', () => text(pick('counterparty'), 200, 'Give the counterparty (up to 200 characters).'));
-  const documentRef = checks.read('documentRef', () => text(pick('documentRef'), 300, 'The document reference can be up to 300 characters.', true));
-  const notes = checks.read('notes', () => text(pick('notes'), 2000, 'Notes can be up to 2,000 characters.', true));
+  const reference = checks.read('reference', () => text(pick('reference'), 'Reference', 100, 'The reference can be up to 100 characters.', true));
+  const title = checks.read('title', () => text(pick('title'), 'Title', 200, 'Give a title (up to 200 characters).'));
+  const counterparty = checks.read('counterparty', () => text(pick('counterparty'), 'Counterparty', 200, 'Give the counterparty (up to 200 characters).'));
+  const documentRef = checks.read('documentRef', () => text(pick('documentRef'), 'Document reference', 300, 'The document reference can be up to 300 characters.', true));
+  const notes = checks.read('notes', () => text(pick('notes'), 'Notes', 2000, 'Notes can be up to 2,000 characters.', true));
   if (checks.problems.length > 0) return { problems: checks.problems };
   // No problem was found, so every value below has been read.
   return {
@@ -196,7 +202,7 @@ export function checkObligationFields(src: Record<string, unknown>, base: Partia
   const type = pick('type') as ObligationFields['type'];
   const typeKnown = TYPES.includes(type);
   if (!typeKnown) checks.refuse('type', 'Choose the obligation type.');
-  const title = checks.read('title', () => text(pick('title'), 200, 'Give the obligation a title (up to 200 characters).'));
+  const title = checks.read('title', () => text(pick('title'), 'Title', 200, 'Give the obligation a title (up to 200 characters).'));
   const dueOn = pick('dueOn');
   if (!isDate(dueOn)) checks.refuse('dueOn', 'Give the due date.');
   const picId = pick('picId');

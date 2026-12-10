@@ -81,7 +81,7 @@ export const CONTRACT_COLUMNS: readonly UploadColumn[] = [
   {
     heading: 'Term',
     blank: 'Fixed period when there is an end date, otherwise Open-ended',
-    about: "Leave blank the columns that don't belong to the term. An end date on a one-off contract needs fixing, for example.",
+    about: "Leave blank the columns that don't belong to the term; Renewal can also say None. An end date on a one-off contract needs fixing, for example.",
     list: 'Term',
     examples: ['Fixed period', 'Open-ended', 'One-off'],
   },
@@ -100,7 +100,7 @@ export const CONTRACT_COLUMNS: readonly UploadColumn[] = [
     kind: 'date',
     examples: ['2026-04-01', '', ''],
   },
-  { heading: 'Renewal', blank: 'None, for a fixed period', about: 'For a fixed period only.', list: 'Renewal', examples: ['Renews automatically', '', ''] },
+  { heading: 'Renewal', blank: 'None, for a fixed period', about: 'For a fixed period. On any other contract, leave it blank or put None.', list: 'Renewal', examples: ['Renews automatically', '', ''] },
   { heading: 'Notice period (days)', blank: 'None', about: 'For a fixed period only. A whole number from 1 to 3,650.', kind: 'number', examples: ['60', '', ''] },
   {
     heading: 'Review date',

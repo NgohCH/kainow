@@ -122,6 +122,17 @@ export function renewalsUpTo(today: string, startOn: string, endOn: string): Arr
   return terms;
 }
 
+/**
+ * Whether the term is certainly too short for `renewalsUpTo` to reach today, from its length alone. It decides no dates:
+ * when false, the terms themselves say. A term of whole months can renew longer than it was, but not by more than from 28
+ * days to 31.
+ */
+export function tooShortToRenew(today: string, startOn: string, endOn: string): boolean {
+  const days = daysBetween(startOn, endOn) + 1;
+  const longest = days < 28 ? days : (days * 31) / 28;
+  return longest * MAX_RENEWALS < daysBetween(endOn, today);
+}
+
 /** An obligation's repeat as the person sent it, checked; null for none. Refuses with plain words (400). */
 export function readRepeat(v: unknown): Repeat | null {
   if (v === undefined || v === null) return null;

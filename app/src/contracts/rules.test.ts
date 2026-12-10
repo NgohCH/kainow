@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { contractNo, nextOccurrence, noticeDeadline, OPEN_FOR_REMINDERS, pastEnd, readRepeat, renewalDecisionDue, renewalsUpTo, renewedEnd, type Repeat } from './rules';
+import { contractNo, nextOccurrence, noticeDeadline, OPEN_FOR_REMINDERS, pastEnd, readRepeat, renewalDecisionDue, renewalsUpTo, renewedEnd, type Repeat, tooShortToRenew } from './rules';
 
 const status = (fn: () => unknown): number | undefined => {
   try {
@@ -47,6 +47,17 @@ describe('contract rules (D167)', () => {
     ]);
     assert.deepEqual(renewalsUpTo('2024-11-30', '2023-12-01', '2024-11-30'), []);
     assert.equal(renewalsUpTo('2026-12-10', '2015-01-01', '2015-01-01').length, 1000);
+  });
+
+  test('a term called too short never renews up to today', () => {
+    const today = '2026-12-10';
+    for (const [start, end] of [['2022-12-31', '2022-12-31'], ['1990-01-01', '1990-01-10'], ['1900-02-01', '1900-02-28'], ['1850-01-31', '1850-02-27'], ['1700-01-01', '1700-02-28']]) {
+      const short = tooShortToRenew(today, start, end);
+      const reached = (renewalsUpTo(today, start, end).at(-1)?.endOn ?? end) >= today;
+      assert.ok(!(short && reached), start);
+    }
+    assert.equal(tooShortToRenew(today, '2022-12-31', '2022-12-31'), true);
+    assert.equal(tooShortToRenew(today, '2024-03-15', '2024-03-15'), false);
   });
 
   test('renewal decision is due on the notice deadline, else 30 days before the end', () => {

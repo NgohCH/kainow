@@ -6,11 +6,11 @@
  */
 import type { RawRow } from '../../imports/parse';
 import {
-  checkContractFields, checkObligationFields, type ContractFields, type ObligationFields, type Problem, REPEAT_ENDS_EARLY, signedInFuture, WITH_AMOUNT,
+  CANT_BE_SAVED, checkContractFields, checkObligationFields, type ContractFields, type ObligationFields, type Problem, REPEAT_ENDS_EARLY, signedInFuture, WITH_AMOUNT,
 } from '../fields';
 import {
   addDays, isContractReview, isDate, needsRenewalDecision, needsReview, pastEnd, PICK_MONTH_DAY, renewalDecisionDue, renewalsUpTo, renewedEnd, type Repeat,
-  signedStatus,
+  signedStatus, tooShortToRenew,
 } from '../rules';
 import { CONTRACT_COLUMNS, OBLIGATION_COLUMNS, RENEWAL_WORDS, REPEAT_WORDS, TERM_WORDS, TYPE_WORDS, type UploadColumn } from './columns';
 
@@ -111,6 +111,7 @@ const OBLIGATION_HEADING: Record<keyof ObligationFields, string> = {
 /** The form's message, to follow a heading. */
 function afterHeading(message: string): string {
   if (message === PICK_MONTH_DAY) return 'the due date must be on day 1 to 28, or on the last day of its month';
+  if (message.endsWith(CANT_BE_SAVED)) return CANT_BE_SAVED.replace(/\.$/, '');
   const words = message.replace(/^Not posted: /, '').replace(/ and post again\.$/, ' and upload the file again.').replace(/\.$/, '');
   return words.charAt(0).toLowerCase() + words.slice(1);
 }
@@ -208,12 +209,13 @@ class Row {
 }
 
 /**
- * An amount as the form takes it. Commas between thousands are removed, and more than 2 decimals are rounded only when
- * that changes less than 0.000001: Excel stores 1234.56 as 1234.5600000000002. Anything else is left for the form to refuse.
+ * An amount as the form takes it. Commas between thousands are removed. Excel stores 1234.56 as 1234.5600000000002, so 6
+ * or more decimals are rounded when that changes no more than 0.000001. Anything else is left for the form to refuse:
+ * 1.200 may mean 1,200.
  */
 function plainAmount(cell: string): string {
   const text = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(cell) ? cell.replace(/,/g, '') : cell;
-  const m = /^(\d{1,12})\.(\d{3,20})$/.exec(text);
+  const m = /^(\d{1,12})\.(\d{6,20})$/.exec(text);
   if (!m) return text;
   // Whole numbers, so nothing is lost: 10^decimals stands for 1.
   const one = 10n ** BigInt(m[2].length);
@@ -239,17 +241,26 @@ function money(row: Row, heading: 'Value' | 'Amount', currencies: string[], fill
   return { amount, currency: currencies[0] };
 }
 
-/** What saving makes of a contract: its status, and the term it is then in. */
+interface Outcome {
+  comesInAs: NonNullable<CheckedContract['comesInAs']>;
+  startOn: string;
+  endOn: string | null;
+}
+
+/** What saving makes of a contract: its status, and the term it is then in. Null when its term is too short to renew up to today. */
 function outcome(
   k: { signed: boolean; conditional: boolean; termKind: ContractFields['termKind']; startOn: string; endOn: string | null; renewal: string | null; currentTermStart: string | null },
   today: string,
-): { comesInAs: NonNullable<CheckedContract['comesInAs']>; startOn: string; endOn: string | null } {
+): Outcome | null {
   const term = { startOn: k.currentTermStart ?? k.startOn, endOn: k.endOn };
   if (!k.signed) return { comesInAs: 'draft', ...term };
   const past = pastEnd(k, today);
   if (past === 'expires') return { comesInAs: 'expired', ...term };
-  const renewed = past === 'renews' ? renewalsUpTo(today, term.startOn, k.endOn as string).at(-1) : undefined;
-  return { comesInAs: signedStatus(k.conditional), ...(renewed ?? term) };
+  const comesInAs = signedStatus(k.conditional);
+  if (past === null) return { comesInAs, ...term };
+  const endOn = k.endOn as string;
+  const renewed = tooShortToRenew(today, term.startOn, endOn) ? undefined : renewalsUpTo(today, term.startOn, endOn).at(-1);
+  return renewed === undefined || renewed.endOn < today ? null : { comesInAs, ...renewed };
 }
 
 /** A contract's row on its own, before its obligations and the other rows are looked at. */
@@ -285,17 +296,19 @@ function readContractRow(raw: RawRow, ctx: CheckContext) {
     filled.push('PIC: the owner');
   }
 
+  // Renewal None is true of every contract that isn't a fixed period.
+  const fixedOnly = FIXED_ONLY.filter((h) => row.given(h) && !(h === 'Renewal' && RENEWAL.byWord.get(key(row.cell(h)))?.value === 'none'));
   let termKind = row.choose('Term', TERMS.byWord, TERMS.why)?.value ?? null;
   if (!row.given('Term')) {
     // With only the end date forgotten, one reason about it is clearer than one for each column that needs it.
-    const fixed = row.given('End date') || (!row.given('Review date') && FIXED_ONLY.some((h) => row.given(h)));
+    const fixed = row.given('End date') || (!row.given('Review date') && fixedOnly.length > 0);
     termKind = fixed ? 'fixed' : 'open';
     filled.push(`Term: ${fixed ? 'Fixed period' : 'Open-ended'}`);
   }
-  if (termKind === 'fixed' && !row.given('End date')) row.refuse('End date', row.given('Term') ? 'needed for a fixed period' : `needed with ${FIXED_ONLY.find((h) => row.given(h))}`);
+  if (termKind === 'fixed' && !row.given('End date')) row.refuse('End date', row.given('Term') ? 'needed for a fixed period' : `needed with ${fixedOnly[0]}`);
   if (termKind === 'open' || termKind === 'one_off') {
     row.refuseIfGiven('End date', `${termKind === 'open' ? 'an open-ended' : 'a one-off'} contract has none`);
-    for (const h of FIXED_ONLY) row.refuseIfGiven(h, 'only for a fixed period');
+    for (const h of fixedOnly) row.refuseIfGiven(h, 'only for a fixed period');
   }
   if (termKind === 'fixed' || termKind === 'one_off') row.refuseIfGiven('Review date', 'only for an open-ended contract');
 
@@ -330,10 +343,13 @@ function readContractRow(raw: RawRow, ctx: CheckContext) {
   row.addProblems(form, (p) => CONTRACT_HEADING[p.field as keyof ContractFields]);
 
   // Known only when every cell it depends on is.
-  const becomes =
-    termKind !== null && startOn !== null && row.ok('Signed', 'Effective date', 'End date', 'Current term started', 'Renewal')
-      ? outcome({ signed, conditional, termKind, startOn, endOn, renewal, currentTermStart }, ctx.today)
-      : null;
+  let becomes: Outcome | null = null;
+  if (termKind !== null && startOn !== null && row.ok('Signed', 'Effective date', 'End date', 'Current term started', 'Renewal')) {
+    becomes = outcome({ signed, conditional, termKind, startOn, endOn, renewal, currentTermStart }, ctx.today);
+    if (becomes === null) {
+      row.refuse(currentTermStart === null ? 'Effective date' : 'Current term started', 'the term is too short to renew up to today. Check this date and the end date');
+    }
+  }
   const running = becomes?.comesInAs === 'active' || becomes?.comesInAs === 'pending_conditions';
   return {
     row, filled, category, owner, pic, signed, signedOn, termKind, startOn, endOn, currentTermStart, renewal, noticeDays, reviewOn, conditional, becomes,
@@ -458,7 +474,7 @@ function compareRows(contracts: ReadContract[], ctx: CheckContext) {
 }
 
 /** What the person should know about a contract that is ready. */
-function warningsOf(k: ReadContract, fields: ContractFields, becomes: ReturnType<typeof outcome>, obligations: CheckedObligation[], today: string): string[] {
+function warningsOf(k: ReadContract, fields: ContractFields, becomes: Outcome, obligations: CheckedObligation[], today: string): string[] {
   if (becomes.comesInAs === 'draft') return ['Comes in as a Draft and sends no reminders. If it is signed, put Yes under Signed.'];
   const out: string[] = [];
   const { endOn } = becomes;

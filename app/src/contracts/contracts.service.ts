@@ -302,7 +302,7 @@ export class ContractsService {
         throw new BadRequestException('Give both the value and its currency, or neither.');
       }
       await this.enabledCurrency(c, givenCurrency as string | null);
-      const givenDoc = text(b.documentRef, 300, 'The document reference can be up to 300 characters.', true);
+      const givenDoc = text(b.documentRef, 'Document reference', 300, 'The document reference can be up to 300 characters.', true);
       const valueAmount = givenAmount ?? row.valueAmount;
       const valueCurrency = (givenCurrency as string | null) ?? row.valueCurrency;
       const documentRef = givenDoc ?? row.documentRef;
@@ -347,7 +347,7 @@ export class ContractsService {
       const { row } = await this.forHandler(c, user, id);
       if (!allowed(row, todayUtc8(at))) throw new ConflictException(refusal);
       const reason = readReason(b.reason, 'a reason');
-      const closingNote = kind === 'closed' ? text(b.closingNote, 2000, 'The closing note can be up to 2,000 characters.', true) : null;
+      const closingNote = kind === 'closed' ? text(b.closingNote, 'Closing note', 2000, 'The closing note can be up to 2,000 characters.', true) : null;
       await c.query(`UPDATE contracts SET status = $2, status_reason = $3, closing_note = coalesce($4, closing_note), updated_at = $5 WHERE id = $1`, [
         id, kind, reason, closingNote, at,
       ]);
@@ -501,8 +501,8 @@ export class ContractsService {
       this.refuseClosed(row);
       if (ob.status !== 'open') throw new ConflictException(NOT_OPEN);
       if (!isDate(b.doneOn) || b.doneOn > todayUtc8(at)) throw new BadRequestException("Give the date it was done (it can't be in the future).");
-      const note = text(b.note, 2000, 'The note can be up to 2,000 characters.', true);
-      const evidenceRef = text(b.evidenceRef, 300, 'The evidence reference can be up to 300 characters.', true);
+      const note = text(b.note, 'Note', 2000, 'The note can be up to 2,000 characters.', true);
+      const evidenceRef = text(b.evidenceRef, 'Evidence reference', 300, 'The evidence reference can be up to 300 characters.', true);
       const nextReviewOn = this.nextReviewDate(at, row, ob, b.nextReviewOn);
       await c.query(
         `UPDATE contract_obligations SET status = 'done', done_on = $2, note = $3, evidence_ref = $4, closed_by = $5, closed_at = $6 WHERE id = $1`,
