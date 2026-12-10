@@ -5,6 +5,7 @@ import { readSheets } from '../../imports/sheets';
 import { OperationsState } from '../../ops/state';
 import { SKIP_NO_DB } from '../../testing/db';
 import { type Client, type Reply, type TestApp, multipart, startTestApp, uploadFile } from '../../testing/http';
+import { captureLogs } from '../../testing/logs';
 import { seedDepartment, seedUser } from '../../testing/projects';
 import { runContractsDaily } from '../daily';
 import { CONTRACT_HEADINGS, CONTRACTS_SHEET, OBLIGATION_HEADINGS, OBLIGATIONS_SHEET, OTHER_SHEETS, TO_FIX } from './columns';
@@ -418,16 +419,22 @@ describe('uploading contracts (D185)', { skip: SKIP_NO_DB }, () => {
           }),
           fixed({ Title: 'Deadline past', 'End date': '2026-12-31', 'Notice period (days)': 90 }),
           row({ Title: 'Late payment', 'Row label': 'late' }),
+          row({ Title: 'Review past', 'Review date': '2026-10-01' }),
+          fixed({
+            Title: 'Renews, conditional', 'Signed date': '2024-10-01', 'Effective date': '2024-11-01', 'End date': '2025-10-31', Renewal: 'Renews automatically', Conditional: 'Yes',
+            'Row label': 'cond auto',
+          }),
           fixed({ Title: 'Old draft', 'Signed date': '', 'Effective date': '2020-01-01', 'End date': '2020-12-31', Renewal: 'Renews automatically', 'Row label': 'draft' }),
         ],
         [
           { Contract: 'cond', Type: 'Condition', 'Due date': '2027-06-01' },
+          { Contract: 'cond auto', Type: 'Condition', 'Due date': '2027-06-01' },
           { Contract: 'late', Type: 'Payment', 'Due date': '2026-11-01' },
           { Contract: 'draft', Type: 'Payment', 'Due date': '2020-02-01' },
         ],
       ),
     );
-    assert.equal(r.contracts, 8);
+    assert.equal(r.contracts, 10);
     const at = async (title: string) => stored((await idsOf(title))[0]);
     const expected: Record<string, { status: string; termNo: number; endOn: string | null; terms: string[]; obligations: string[] }> = {
       Ended: { status: 'expired', termNo: 1, endOn: '2026-10-31', terms: ['initial 2026-04-01 2026-10-31'], obligations: [] },
@@ -449,6 +456,14 @@ describe('uploading contracts (D185)', { skip: SKIP_NO_DB }, () => {
       },
       'Deadline past': { status: 'active', termNo: 1, endOn: '2026-12-31', terms: ['initial 2026-04-01 2026-12-31'], obligations: ['renewal_decision 2026-11-09 open'] },
       'Late payment': { status: 'active', termNo: 1, endOn: null, terms: ['initial 2026-03-12 null'], obligations: ['payment 2026-11-01 open', 'review 2027-06-01 open'] },
+      'Review past': { status: 'active', termNo: 1, endOn: null, terms: ['initial 2026-03-12 null'], obligations: ['review 2026-11-09 open'] },
+      'Renews, conditional': {
+        status: 'pending_conditions',
+        termNo: 3,
+        endOn: '2027-10-31',
+        terms: ['initial 2024-11-01 2025-10-31', 'automatic 2025-11-01 2026-10-31', 'automatic 2026-11-01 2027-10-31'],
+        obligations: ['condition 2027-06-01 open'],
+      },
       'Old draft': { status: 'draft', termNo: 1, endOn: '2020-12-31', terms: [], obligations: ['payment 2020-02-01 open'] },
     };
     const asExpected = async (when: string) => {
@@ -473,13 +488,18 @@ describe('uploading contracts (D185)', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual((await at('Renewed before')).terms.map((x) => [x.value, x.actor_id]), [[null, ids.handler], ['500.00', ids.handler], ['500.00', null]]);
     assert.deepEqual((await at('Ended')).events.map((e) => e.kind), ['created', 'signed', 'expired']);
 
+    const sent = async () => (await notices()).map((n) => `${n.who}: ${n.summary}`).sort();
+    const sameDay = ['handler: Late payment: Payment overdue by 8 days (due 1 Nov 2026)', 'owner: Late payment: Payment overdue by 8 days (due 1 Nov 2026)'];
+    await runDaily('2026-11-09');
+    await asExpected('after a daily run the same day');
+    assert.deepEqual(await sent(), sameDay, 'nothing yet about what is due today');
     await runDaily('2026-11-10');
-    await asExpected('after the daily run');
-    assert.deepEqual((await notices()).map((n) => `${n.who}: ${n.summary}`).sort(), [
-      'handler: Late payment: Payment overdue by 9 days (due 1 Nov 2026)',
+    await asExpected('after the next daily run');
+    assert.deepEqual(await sent(), [
+      ...sameDay,
       'owner: Deadline past: Renewal decision overdue by 1 day (due 9 Nov 2026)',
-      'owner: Late payment: Payment overdue by 9 days (due 1 Nov 2026)',
-    ]);
+      'owner: Review past: Review overdue by 1 day (due 9 Nov 2026)',
+    ].sort());
   });
 
   test('the 2015 example renews to 2028-03-31', async () => {
@@ -533,14 +553,34 @@ describe('uploading contracts (D185)', { skip: SKIP_NO_DB }, () => {
     assert.equal((await save(file, checkId)).status, 201, 'a new day alone changes nothing');
   });
 
+  /** The app's connections held up by a lock. */
+  const waiting = async (): Promise<number> =>
+    (await rows(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND usename = 'kainow_app' AND wait_event_type = 'Lock'`))[0].n;
+  const pause = () => new Promise((r) => setTimeout(r, 25));
   /** Waits until the app is held up by a lock. */
   const heldUp = async () => {
     for (let i = 0; i < 200; i += 1) {
-      const [{ n }] = await rows(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND usename = 'kainow_app' AND wait_event_type = 'Lock'`);
-      if (n > 0) return;
-      await new Promise((r) => setTimeout(r, 25));
+      if ((await waiting()) > 0) return;
+      await pause();
     }
     assert.fail('the save never waited');
+  };
+  /** Runs one change on its own, giving up after half a second behind a lock. Says whether it went through. */
+  const goesThrough = async (sql: string, values: unknown[]): Promise<boolean> => {
+    const c = await t.pool.connect();
+    try {
+      await c.query(`BEGIN`);
+      await c.query(`SET LOCAL lock_timeout = '500ms'`);
+      await c.query(sql, values);
+      await c.query('COMMIT');
+      return true;
+    } catch (err) {
+      await c.query('ROLLBACK');
+      assert.equal((err as { code?: string }).code, '55P03');
+      return false;
+    } finally {
+      c.release();
+    }
   };
 
   test('what decides is the check inside the saving transaction', async () => {
@@ -548,17 +588,71 @@ describe('uploading contracts (D185)', { skip: SKIP_NO_DB }, () => {
     const { checkId } = await preview(file);
     const c = await t.pool.connect();
     try {
-      await c.query('BEGIN');
-      await c.query(`SELECT pg_advisory_xact_lock(hashtext('kainow.contract-upload'))`);
-      const saving = save(file, checkId);
-      await heldUp();
-      await t.pool.query(`UPDATE users SET status = 'disabled' WHERE id = $1`, [ids.owner]);
-      await c.query('COMMIT');
-      refused(await saving, 409, CHANGED);
+      for (const [change, back, id] of [
+        [`UPDATE users SET status = 'disabled' WHERE id = $1`, `UPDATE users SET status = 'active' WHERE id = $1`, ids.owner],
+        [`UPDATE contract_categories SET status = 'retired' WHERE id = $1`, `UPDATE contract_categories SET status = 'active' WHERE id = $1`, ids.Software],
+      ]) {
+        await c.query('BEGIN');
+        await c.query(`SELECT pg_advisory_xact_lock(hashtext('kainow.contract-upload'))`);
+        const saving = save(file, checkId);
+        await heldUp();
+        await t.pool.query(change, [id]);
+        await c.query('COMMIT');
+        refused(await saving, 409, CHANGED, change);
+        await t.pool.query(back, [id]);
+      }
     } finally {
       c.release();
     }
     assert.equal((await written()).contracts, 0);
+  });
+
+  test('saves wait their turn without each holding a database connection', async () => {
+    const file = await workbook([row()]);
+    const { checkId } = await preview(file);
+    const c = await t.pool.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query(`SELECT pg_advisory_xact_lock(hashtext('kainow.contract-upload'))`);
+      const saving = [1, 2, 3, 4].map(() => save(file, checkId));
+      await heldUp();
+      for (let i = 0; i < 80; i += 1) {
+        assert.equal(await waiting(), 1);
+        await pause();
+      }
+      await c.query('COMMIT');
+      // The refused ones pass the turn on as well.
+      assert.deepEqual((await Promise.all(saving)).map((r) => r.status).sort(), [201, 409, 409, 409]);
+    } finally {
+      c.release();
+    }
+    assert.equal((await upload(await workbook([row({ Title: 'Later' })]))).contracts, 1);
+  });
+
+  test('an account disabled during an upload by an Administrator: one waits for the other, with no deadlock', async () => {
+    ids.admin2 = await seedUser(t.pool, 'admin2@example.org', 'enterprise_administrator'); // its id comes after the owner's
+    await t.pool.query(
+      `INSERT INTO contract_group_members (id, group_id, user_id, added_by, added_at) SELECT gen_random_uuid(), id, $1, $2, now() FROM contract_groups WHERE name = 'Software desk'`,
+      [ids.admin2, ids.admin],
+    );
+    handler = await t.signIn('admin2@example.org');
+    const file = await workbook([row()]);
+    const { checkId } = await preview(file);
+    const c = await t.pool.connect();
+    try {
+      // As UsersService.disable: every active Administrator first, then the person.
+      await c.query('BEGIN');
+      await c.query(`SET LOCAL lock_timeout = '3s'`);
+      await c.query(`SELECT id FROM users WHERE role = 'enterprise_administrator' AND status = 'active' ORDER BY id FOR UPDATE`);
+      const saving = save(file, checkId);
+      await heldUp();
+      await c.query(`UPDATE users SET status = 'disabled' WHERE id = $1`, [ids.owner]);
+      await c.query('COMMIT');
+      refused(await saving, 409, CHANGED);
+    } finally {
+      await c.query('ROLLBACK');
+      c.release();
+    }
   });
 
   test('a Reference taken by a form save in between is the same refusal', async () => {
@@ -574,6 +668,8 @@ describe('uploading contracts (D185)', { skip: SKIP_NO_DB }, () => {
       );
       const saving = save(file, checkId);
       await heldUp();
+      const edit = `UPDATE contract_categories SET description = 'New' WHERE id = $1`;
+      assert.deepEqual([await goesThrough(edit, [ids.Software]), await goesThrough(edit, [ids.Corporate])], [false, true], 'only the categories in the file are held');
       await c.query('COMMIT');
       refused(await saving, 409, CHANGED);
     } finally {
@@ -614,6 +710,31 @@ describe('uploading contracts (D185)', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(await written(), before);
     await t.pool.query(`DROP TRIGGER fail_last ON contracts`);
     assert.equal((await save(file, checkId)).status, 201);
+  });
+
+  test("a row the database refuses: nothing is saved, and none of its text is logged, by upload or by form", async () => {
+    await t.pool.query(`ALTER TABLE contracts ADD CONSTRAINT made_to_fail CHECK (title <> 'Secret title')`);
+    const file = await workbook([row({ Title: 'Fine' }), row({ Title: 'Secret title', Counterparty: 'Secret party', Value: 98765, Currency: 'MYR', Notes: 'Secret notes' })]);
+    const { checkId } = await preview(file);
+    const before = await written();
+    const form = {
+      title: 'Secret title', categoryId: ids.Software, counterparty: 'Secret party', ownerId: ids.owner, picId: ids.owner, termKind: 'open', startOn: '2026-01-01', notes: 'Secret notes',
+      valueAmount: '98765.00', valueCurrency: 'MYR',
+    };
+    for (const send of [() => save(file, checkId), () => handler.request('POST', '/contracts', form)]) {
+      const cap = captureLogs();
+      let r: Reply;
+      try {
+        r = await send();
+      } finally {
+        cap.stop();
+      }
+      assert.deepEqual([r.status, r.body], [500, { statusCode: 500, message: 'Internal server error' }]);
+      const log = cap.lines.join('\n');
+      assert.match(log, /23514.*made_to_fail/);
+      for (const text of ['Secret', '98765', 'Vendor A', 'contracts.xlsx']) assert.ok(!log.includes(text), `${text} in: ${log}`);
+      assert.deepEqual(await written(), before);
+    }
   });
 
   test('the rows to fix: only faulty contracts with all their obligations, and strays; corrected, they are ready', async () => {

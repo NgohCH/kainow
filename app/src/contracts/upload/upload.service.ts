@@ -19,7 +19,7 @@ import { HANDLER_ONLY, NOT_FOUND } from '../contracts.service';
 import type { ContractFields, ObligationFields } from '../fields';
 import { contractNo, pastEnd } from '../rules';
 import { requireRegisterOn } from '../settings';
-import { expireContract, insertContract, insertObligations, renewUpToToday, signContract } from '../steps';
+import { contractFailure, expireContract, insertContract, insertObligations, renewUpToToday, signContract } from '../steps';
 import { type CheckContext, type CheckedContract, type CheckResult, checkUpload, key, sameKey } from './check';
 import { CONTRACTS_SHEET, OBLIGATIONS_SHEET, OTHER_SHEETS } from './columns';
 import { buildFixFile, buildUploadTemplate, type FixRow, type UploadLists } from './workbook';
@@ -107,6 +107,16 @@ export class ContractUploadService {
     @Inject(CLOCK) private readonly now: Clock,
   ) {}
 
+  /** Settles when the last save in line has ended, well or not. */
+  private lastSave: Promise<unknown> = Promise.resolve();
+
+  /** Runs one save at a time in this process, first come first served, so those waiting hold no database connection. */
+  private inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const mine = this.lastSave.then(work);
+    this.lastSave = mine.catch(() => undefined);
+    return mine;
+  }
+
   /** The categories this person handles; 404 while the register is Off or for an external partner, 403 without any. */
   private async handled(db: Db, user: AuthUser): Promise<string[]> {
     await requireRegisterOn(db);
@@ -117,12 +127,16 @@ export class ContractUploadService {
     return ids;
   }
 
-  /** What a row can choose from. With `lock`, the categories can't be retired until the transaction ends, as on the form. */
-  private async choices(db: Db, handled: string[], lock = false) {
-    const categories = (await db.query<Named>(
+  private async activeCategories(db: Db, ids: string[], lock = false): Promise<Named[]> {
+    return (await db.query<Named>(
       `SELECT id, name FROM contract_categories WHERE id = ANY($1::uuid[]) AND status = 'active' ORDER BY lower(name), id${lock ? ' FOR SHARE' : ''}`,
-      [handled],
+      [ids],
     )).rows;
+  }
+
+  /** What a row can choose from. */
+  private async choices(db: Db, handled: string[]) {
+    const categories = await this.activeCategories(db, handled);
     const departments = (await db.query<Named>(`SELECT id, name FROM departments WHERE status = 'active' ORDER BY lower(name), id`)).rows;
     const { enabledCurrencies } = await loadResourceSettings(db);
     return { categories, departments, currencies: [...enabledCurrencies] as string[] };
@@ -148,23 +162,32 @@ export class ContractUploadService {
   }
 
   /**
-   * What the check knows of the register, in a fixed order, so the same data gives the same result. With `lock`, the
-   * people named can't be disabled or marked outside until the transaction ends, as on the form.
+   * What the check knows of the register, in a fixed order, so the same data gives the same result. With `lockFor` (the
+   * person saving), the categories and people in the file can't be retired, disabled or marked outside until the
+   * transaction ends, as on the form.
    */
-  private async context(db: Db, handled: string[], sheets: Sheets, today: string, lock = false): Promise<CheckContext> {
-    const { categories, departments, currencies } = await this.choices(db, handled, lock);
+  private async context(db: Db, handled: string[], sheets: Sheets, today: string, lockFor?: string): Promise<CheckContext> {
+    const lock = lockFor !== undefined;
+    const { categories: all, departments, currencies } = await this.choices(db, handled);
+    const named = new Set(sheets.contracts.map((r) => key(r.cells.Category ?? '')));
+    let categories = all.filter((c) => named.has(key(c.name)));
+    // Read again under the lock: one may have been retired or renamed just before.
+    if (lock) categories = await this.activeCategories(db, categories.map((c) => c.id), true);
     const byName = (list: Named[]) => new Map(list.map((x) => [key(x.name), x]));
 
     const cells = [...sheets.contracts.flatMap((r) => [r.cells['Owner email'], r.cells['PIC email']]), ...sheets.obligations.map((r) => r.cells['PIC email'])];
     // The database refuses a NUL even in a search, and no address has one.
     const emails = [...new Set(cells.map((e) => key(e ?? '')))].filter((e) => e !== '' && !e.includes('\u0000'));
+    // Locked in the order `UsersService.disable` locks them (Administrators by id, then the person), so the two can't
+    // deadlock. The person saving is among them, because the rows written refer to them.
     const people = (await db.query<Named & { email: string }>(
-      `SELECT id, email, display_name AS name FROM users WHERE email = ANY($1::text[]) AND status = 'active' AND NOT outside ORDER BY id${lock ? ' FOR SHARE' : ''}`,
-      [emails],
+      `SELECT id, email, display_name AS name FROM users WHERE (email = ANY($1::text[]) OR id = $2) AND status = 'active' AND NOT outside
+        ORDER BY role <> 'enterprise_administrator', id${lock ? ' FOR SHARE' : ''}`,
+      [emails, lockFor ?? null],
     )).rows;
 
     const references = (await db.query<{ reference: string }>(`SELECT reference FROM contracts WHERE reference IS NOT NULL AND status <> 'withdrawn'`)).rows;
-    // Only of categories the person handles, because they are shown the number.
+    // Only of categories in the file that the person handles, because they are shown the number.
     const contracts = (await db.query<{ number: number; categoryId: string; title: string; counterparty: string; startOn: string }>(
       `SELECT number, category_id AS "categoryId", title, counterparty, start_on::text AS "startOn" FROM contracts
         WHERE category_id = ANY($1::uuid[]) AND status <> 'withdrawn' ORDER BY number`,
@@ -254,20 +277,25 @@ export class ContractUploadService {
     const { sheets, result } = await this.check(user, file);
     readyToSave(result, check);
     const fileName = uploadFileName((file as UploadedWorkbook).originalname);
+    return this.inTurn(() => this.saveNow(user, sheets, fileName, check));
+  }
+
+  private async saveNow(user: AuthUser, sheets: Sheets, fileName: string, check: unknown): Promise<UploadSaved> {
     const c = await this.pool.connect();
     try {
       await c.query('BEGIN');
+      // For the saves of other processes.
       await c.query(`SELECT pg_advisory_xact_lock(hashtext('kainow.contract-upload'))`);
       // After any wait for the lock: dates are judged by the day the contracts are saved.
       const at = this.now();
-      const ctx = await this.context(c, await this.handled(c, user), sheets, todayUtc8(at), true);
+      const ctx = await this.context(c, await this.handled(c, user), sheets, todayUtc8(at), user.id);
       const ready = readyToSave(checkUpload(sheets.contracts, sheets.obligations, ctx), check);
       const saved = await this.write(c, at, user.id, fileName, ready);
       await c.query('COMMIT');
       return saved;
     } catch (err) {
       await c.query('ROLLBACK').catch(() => undefined);
-      throw err;
+      throw contractFailure(err);
     } finally {
       c.release();
     }

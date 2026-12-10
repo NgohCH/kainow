@@ -3,7 +3,7 @@
  * (D185) and the daily job call them. Plain functions inside the caller's transaction: the caller has checked the rights
  * and the fields, holds the lock on an existing contract, and sends any notice.
  */
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, HttpException, InternalServerErrorException, Logger } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { uuidv7 } from '../common/uuid7';
 import { todayUtc8 } from '../projects/membership';
@@ -15,6 +15,17 @@ const REFERENCE_CLASH = 'Another contract already has this reference.';
 
 /** The error to throw for a failed write of a contract: a reference already taken is a 409 in plain words. */
 export const contractWriteError = (err: unknown): unknown => ((err as { code?: string }).code === '23505' ? new ConflictException(REFERENCE_CLASH) : err);
+
+/**
+ * The error to throw from a failed transaction that writes contracts. A refusal stays as it is. Anything else becomes the
+ * usual 500 and is logged here by its code and constraint only: the database's own error quotes the whole row.
+ */
+export function contractFailure(err: unknown): HttpException {
+  if (err instanceof HttpException) return err;
+  const { code, constraint, name } = err as { code?: string; constraint?: string; name?: string };
+  new Logger('Contracts').error(`A contract change failed (${[code ?? name, constraint].filter(Boolean).join(', ')})`);
+  return new InternalServerErrorException({ statusCode: 500, message: 'Internal server error' });
+}
 
 /** A new Draft, with the upload it came in, and its `created` event. A draft has no term rows: they start when it is marked signed. */
 export async function insertContract(

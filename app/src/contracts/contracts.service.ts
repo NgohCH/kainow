@@ -21,7 +21,7 @@ import { amount, type ContractFields, type ObligationFields, OWNER, PIC, readCon
 import { writeContractNotice } from './notices';
 import { addDays, contractNo, isContractReview, isDate, nextOccurrence, readRepeat } from './rules';
 import { requireRegisterOn } from './settings';
-import { cancelRenewalDecision, contractWriteError, insertContract, insertObligations, signContract } from './steps';
+import { cancelRenewalDecision, contractFailure, contractWriteError, insertContract, insertObligations, signContract } from './steps';
 
 export const NOT_FOUND = 'Not found.';
 export const HANDLER_ONLY = 'Only a handler of this category can do this.';
@@ -90,7 +90,7 @@ export class ContractsService {
       return out;
     } catch (err) {
       await c.query('ROLLBACK').catch(() => undefined);
-      throw err;
+      throw contractFailure(err);
     } finally {
       c.release();
     }
