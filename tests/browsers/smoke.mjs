@@ -645,6 +645,34 @@ const STEPS = [
     await batch.getByRole('button', { name: 'Approve all' }).first().click();
     await page.getByRole('status').filter({ hasText: 'applied' }).waitFor();
   }],
+  // Uploading contracts (D185): the first journey turns the contract register On and lets the Administrator handle a category;
+  // each one fills in the template it downloads, saves it, looks at the upload's contracts and undoes it.
+  ['Upload contracts, then undo the upload', async (page, run) => {
+    await letHandleContracts(page);
+    await menuLink(page, 'Contracts');
+    await page.getByRole('heading', { name: 'Contracts', level: 1 }).waitFor();
+    await page.locator('main').getByRole('link', { name: 'Upload contracts', exact: true }).click();
+    await page.getByRole('heading', { name: 'Upload contracts', level: 1 }).waitFor();
+    const title = `Smoke licence ${run.browser} ${run.size} ${Date.now().toString(36)}`;
+    const name = `${title}.xlsx`;
+    await page.getByLabel('Contracts file').setInputFiles({ name, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: await contractsFile(page, title) });
+    await page.getByRole('button', { name: 'Check the file', exact: true }).click();
+    await page.getByRole('heading', { name, level: 2, exact: true }).waitFor();
+    await page.getByText('1 contract is ready with 1 obligation.').waitFor();
+    await notSideways(page);
+    await page.getByRole('button', { name: 'Save the 1 ready contract', exact: true }).click();
+    await page.getByText(/^1 contract saved, C-\d+\.$/).waitFor();
+    await page.getByRole('link', { name: 'Show these contracts', exact: true }).click();
+    await page.getByText('Showing one upload.').waitFor();
+    await page.locator('main table').getByRole('link', { name: new RegExp('^' + escape(title)) }).waitFor();
+    await notSideways(page);
+    await page.goto(`${base}/#/contracts/upload`);
+    await page.getByRole('button', { name: new RegExp('^Undo the upload of ' + escape(name)) }).click();
+    const form = page.getByRole('form', { name: `Undo the upload of ${name}` });
+    await form.getByLabel('Reason').fill('Browser smoke run');
+    await form.getByRole('button', { name: 'Undo this upload', exact: true }).click();
+    await page.getByText('Upload undone. 1 contract is now Withdrawn.').waitFor();
+  }],
   // External partners and sign-in with Microsoft or Google (D147 to D151), through the fake OpenID provider: the Administrator
   // signs in with Microsoft, invites an outside address (the form says it is outside and offers Member only), and the outside
   // member accepts through Google and sees their project and nothing else.
@@ -707,6 +735,53 @@ const STEPS = [
     await signOut(page);
   }],
 ];
+
+const CONTRACT_CATEGORY = 'Smoke contracts';
+/** The contract register On, and the signed-in Administrator a handler of one category; nothing when an earlier journey did it. */
+async function letHandleContracts(page) {
+  const changed = await page.evaluate(async (category) => {
+    const me = await (await fetch('/auth/me')).json();
+    const call = async (method, path, body) => {
+      const r = await fetch(`/admin/contracts${path}`, { method, headers: { 'content-type': 'application/json', 'x-csrf-token': me.csrfToken }, body: body && JSON.stringify({ ...body, reason: 'Browser smoke run' }) });
+      const answer = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(`${method} /admin/contracts${path} answered ${r.status} ${JSON.stringify(answer)}`);
+      return answer;
+    };
+    // Turning it On twice is refused, and so is reading the categories while it is Off.
+    if (!(await call('GET', '/settings')).settings.enabled) await call('PUT', '/settings', { settings: { enabled: true } });
+    if ((await call('GET', '')).categories.some((c) => c.name === category)) return false;
+    const categoryId = (await call('POST', '/categories', { name: category, financial: false })).id;
+    const group = (await call('POST', '/groups', { name: 'Smoke contracts desk' })).id;
+    await call('POST', `/groups/${group}/members`, { userId: me.user.id });
+    await call('POST', `/groups/${group}/rights`, { scope: 'category', categoryId, level: 'handle' });
+    return true;
+  }, CONTRACT_CATEGORY);
+  if (!changed) return;
+  // The side menu offers Contracts from the next load on. The page's own reads finish first (see "Create a parent project").
+  await page.waitForFunction(() => !document.querySelector('main .loading'));
+  await wait(1500);
+  await page.reload();
+}
+
+/** The upload template as Kainow gives it, with one contract and one obligation. */
+async function contractsFile(page, title) {
+  const ExcelJS = createRequire(join(here, '..', '..', 'app', 'package.json'))('exceljs');
+  const reply = await page.request.get(`${base}/contracts/uploads/template`);
+  if (!reply.ok()) throw new Error(`the upload template answered ${reply.status()}`);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await reply.body());
+  const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const fill = (sheet, cells) => {
+    const ws = wb.getWorksheet(sheet);
+    ws.getRow(1).eachCell((c, n) => {
+      const value = cells[String(c.value).replace(/\*$/, '').trim()];
+      if (value) ws.getRow(2).getCell(n).value = value;
+    });
+  };
+  fill('Contracts', { Title: title, Category: CONTRACT_CATEGORY, Counterparty: 'Vendor A', 'Owner email': EMAIL, 'Signed date': day(-30), 'End date': day(400), 'Row label': 'A' });
+  fill('Obligations', { Contract: 'A', Type: 'Payment', 'Due date': day(60) });
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
 
 /** Sign out in the person menu (the button with the person's name): the sign-in page again. */
 async function signOut(page) {

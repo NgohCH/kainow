@@ -7,6 +7,9 @@ import { BadRequestException } from '@nestjs/common';
 /** The contract statuses whose obligations and dates are still followed up (Call 6). */
 export const OPEN_FOR_REMINDERS = ['pending_conditions', 'active', 'expired', 'terminated'] as const;
 
+/** Automatic renewals made in one go for one contract, at most (a register Off for years, or a very short term). */
+const MAX_RENEWALS = 1000;
+
 /** The most occurrences one repeating obligation may have. */
 export const MAX_OCCURRENCES = 104;
 
@@ -67,6 +70,29 @@ export function renewalDecisionDue(endOn: string, noticeDays: number | null): st
   return noticeDeadline(endOn, noticeDays) ?? addDays(endOn, -30);
 }
 
+/** Whether a signed contract has a Renewal decision made by Kainow: a fixed period renewed by decision or with a notice period. */
+export const needsRenewalDecision = (k: { termKind: string; endOn: string | null; renewal: string | null; noticeDays: number | null }): boolean =>
+  k.termKind === 'fixed' && k.endOn !== null && (k.renewal === 'decision' || k.noticeDays !== null);
+
+/** The status of a contract when it is signed. */
+export const signedStatus = (conditional: boolean): 'active' | 'pending_conditions' => (conditional ? 'pending_conditions' : 'active');
+
+/** What becomes of a signed contract past its end date; null for one that isn't. */
+export const pastEnd = (k: { termKind: string; endOn: string | null; renewal: string | null }, today: string): 'renews' | 'expires' | null => {
+  if (k.termKind !== 'fixed' || k.endOn === null || k.endOn >= today) return null;
+  return k.renewal === 'auto' ? 'renews' : 'expires';
+};
+
+/** A contract that has a Review (D186): signed and not ended, open-ended, with a Review date. */
+export const needsReview = (k: { status: string; termKind: string; reviewOn: string | null }): boolean =>
+  (k.status === 'active' || k.status === 'pending_conditions') && k.termKind === 'open' && k.reviewOn !== null;
+
+/** Whether this open obligation is the contract's review: the one made by Kainow, or a person's own on the Review date. */
+export const isContractReview = (
+  k: { status: string; termKind: string; reviewOn: string | null },
+  ob: { type: string; auto: boolean; dueOn: string },
+): boolean => needsReview(k) && ob.type === 'review' && (ob.auto || ob.dueOn === k.reviewOn);
+
 /**
  * The end of the next term when a contract renews automatically (Call 4): when the day after the end falls on the same
  * day of the month as the start, the new term is the same number of whole months; otherwise the same number of days.
@@ -80,6 +106,31 @@ export function renewedEnd(startOn: string, endOn: string): string {
     return addDays(onDay(ny, nm + months, nd), -1);
   }
   return addDays(endOn, daysBetween(startOn, endOn) + 1);
+}
+
+/**
+ * The terms an automatic renewal adds after the one given, in order, until one ends today or later, or MAX_RENEWALS are
+ * made. None when that term hasn't ended.
+ */
+export function renewalsUpTo(today: string, startOn: string, endOn: string): Array<{ startOn: string; endOn: string }> {
+  const terms: Array<{ startOn: string; endOn: string }> = [];
+  let last = { startOn, endOn };
+  while (last.endOn < today && terms.length < MAX_RENEWALS) {
+    last = { startOn: addDays(last.endOn, 1), endOn: renewedEnd(last.startOn, last.endOn) };
+    terms.push(last);
+  }
+  return terms;
+}
+
+/**
+ * Whether the term is certainly too short for `renewalsUpTo` to reach today, from its length alone. It decides no dates:
+ * when false, the terms themselves say. A term of whole months can renew longer than it was, but not by more than from 28
+ * days to 31.
+ */
+export function tooShortToRenew(today: string, startOn: string, endOn: string): boolean {
+  const days = daysBetween(startOn, endOn) + 1;
+  const longest = days < 28 ? days : (days * 31) / 28;
+  return longest * MAX_RENEWALS < daysBetween(endOn, today);
 }
 
 /** An obligation's repeat as the person sent it, checked; null for none. Refuses with plain words (400). */

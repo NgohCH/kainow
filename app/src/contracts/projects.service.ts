@@ -63,6 +63,8 @@ export interface ProjectContractSummary {
   relation: Relation;
   status: string;
   startOn: string;
+  /** For the label of the date; the term kind itself is not part of the summary. */
+  oneOff: boolean;
   endOn: string | null;
   owner: Named;
   pic: Named;
@@ -205,7 +207,7 @@ export class ProjectContractService {
   private async summary(viewer: Viewer, contractId: string, relation: Relation): Promise<ProjectContractSummary> {
     const k = (await this.pool.query(
       `SELECT k.id, k.number, k.title, k.category_id AS "categoryId", cat.name AS "categoryName", k.counterparty, k.status,
-              k.start_on::text AS "startOn", k.end_on::text AS "endOn", k.owner_id AS "ownerId", ow.display_name AS "ownerName",
+              k.start_on::text AS "startOn", k.term_kind = 'one_off' AS "oneOff", k.end_on::text AS "endOn", k.owner_id AS "ownerId", ow.display_name AS "ownerName",
               k.pic_id AS "picId", pi.display_name AS "picName", nx.title AS "nextTitle", nx.due_on::text AS "nextDue"
          FROM contracts k
          JOIN contract_categories cat ON cat.id = k.category_id
@@ -227,6 +229,7 @@ export class ProjectContractService {
       relation,
       status: k.status,
       startOn: k.startOn,
+      oneOff: k.oneOff,
       endOn: k.endOn,
       owner: { id: k.ownerId, name: k.ownerName },
       pic: { id: k.picId, name: k.picName },

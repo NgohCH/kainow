@@ -55,9 +55,9 @@ import {
 } from './contracts.ts';
 
 test('filters live in the address and come back from it', () => {
-  assert.deepEqual(filtersFromHash('#/contracts'), { view: 'all', status: 'open', category: '', owner: '', pic: '', department: '', q: '' });
+  assert.deepEqual(filtersFromHash('#/contracts'), { view: 'all', status: 'open', category: '', owner: '', pic: '', department: '', upload: '', q: '' });
   const f = filtersFromHash('#/contracts?view=expiring&category=0190aaaa-0000-7000-8000-000000000001&q=cloud%20erp&status=all&bogus=1');
-  assert.deepEqual(f, { view: 'expiring', status: 'all', category: '0190aaaa-0000-7000-8000-000000000001', owner: '', pic: '', department: '', q: 'cloud erp' });
+  assert.deepEqual(f, { view: 'expiring', status: 'all', category: '0190aaaa-0000-7000-8000-000000000001', owner: '', pic: '', department: '', upload: '', q: 'cloud erp' });
   assert.equal(hashFromFilters(f), '#/contracts?view=expiring&status=all&category=0190aaaa-0000-7000-8000-000000000001&q=cloud+erp');
   assert.equal(hashFromFilters(filtersFromHash('#/contracts')), '#/contracts');
   assert.equal(filtersFromHash('#/contracts?view=nonsense&status=nonsense').view, 'all');
@@ -163,7 +163,7 @@ test('a repeat in words', () => {
   assert.equal(repeatText({ rule: { every: 'week' } }), 'Every week');
 });
 
-import { AMOUNT_BOTH, NOTICE_PROBLEM, VALUE_BOTH, mergeNamed, noticeProblem, pairProblem, todayText } from './contracts.ts';
+import { AMOUNT_BOTH, NOTICE_PROBLEM, VALUE_BOTH, isSigned, mergeNamed, noticeProblem, pairProblem, signedText, startLabel, termNoText, todayText } from './contracts.ts';
 
 test('a half-filled value is refused in words', () => {
   assert.equal(pairProblem('100', ''), VALUE_BOTH);
@@ -190,9 +190,55 @@ test('the status says the start date once, from the row when it has one', () => 
   assert.equal(statusText({ status: 'active', expiring: false, startsLater: false, startOn: '2027-03-01' }), 'Active');
 });
 
+test('signed in words: the date, signed without one, or not signed', () => {
+  assert.equal(signedText({ signedOn: '2026-03-20', signed: true }), '20 Mar 2026');
+  assert.equal(signedText({ signedOn: null, signed: true }), 'Signed, date not recorded');
+  assert.equal(signedText({ signedOn: null, signed: false }), 'Not signed yet'); // a draft, also once withdrawn: it has no term
+});
+
+test('the start is the effective date, or just the date of a one-off', () => {
+  assert.equal(startLabel(false), 'Effective date');
+  assert.equal(startLabel(true), 'Date');
+});
+
+test('a contract is signed when it has at least one term', () => {
+  assert.equal(isSigned({ terms: [] }), false);
+  assert.equal(isSigned({ terms: [{}] }), true);
+});
+
+test('a term from before the register says so', () => {
+  assert.equal(termNoText({ termNo: 1, kind: 'before' }), '1 (Before Kainow)');
+  for (const kind of ['initial', 'renewal', 'automatic']) assert.equal(termNoText({ termNo: 2, kind }), '2', kind);
+});
+
 test('today is the UTC+8 day', () => {
   assert.equal(todayText(Date.parse('2026-12-06T17:00:00Z')), '2026-12-07');
   assert.equal(todayText(Date.parse('2026-12-06T15:59:00Z')), '2026-12-06');
+});
+
+import { cancelHint, hasContractDate, nextReviewBody, nextReviewHint } from './contracts.ts';
+
+test("the contract's review offers the next review date, and says what leaving it empty means", () => {
+  const review = { contractReview: true, repeat: null };
+  assert.equal(nextReviewHint(review), 'Leave empty if no further review is needed. No further review will be reminded.');
+  assert.equal(nextReviewHint({ contractReview: true, repeat: { rule: { every: 'year' } } }), 'Leave empty to use the next repeat, if there is one.');
+  assert.deepEqual(nextReviewBody(review, '2028-04-01'), { nextReviewOn: '2028-04-01' });
+  assert.deepEqual(nextReviewBody(review, ''), {});
+  assert.deepEqual(nextReviewBody({ contractReview: false }, '2028-04-01'), {}, 'never sent for another obligation');
+});
+
+test('cancelling says it clears the Review date, only for the review made by Kainow', () => {
+  assert.equal(cancelHint({ type: 'review', auto: true }), "This also clears the contract's Review date. No further review will be reminded.");
+  assert.equal(cancelHint({ type: 'review', auto: false }), null);
+  assert.equal(cancelHint({ type: 'renewal_decision', auto: true }), null);
+  assert.equal(cancelHint({ type: 'payment', auto: false }), null);
+});
+
+test("only a review made by Kainow takes its due date from the contract", () => {
+  assert.equal(hasContractDate({ type: 'review', auto: true }), true);
+  assert.equal(hasContractDate({ type: 'review', auto: false }), false);
+  assert.equal(hasContractDate({ type: 'renewal_decision', auto: true }), false);
+  assert.equal(hasContractDate(undefined), false);
 });
 
 import { newLinkFor, newProjectContractBody, proposalPrefill, readSectionOpen, referenceProblem, relationLabel, requestText, sectionKey, sectionOpen, subProjectDefault, writeSectionOpen } from './contracts.ts';

@@ -10,10 +10,22 @@ import { type Column, DataTable } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { ContractEditor, errText, useLookups } from './ContractForms.tsx';
 import { Box } from '../ui/Box.tsx';
-import { Button } from '../ui/Button.tsx';
+import { Button, ButtonLink } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 
 const STATUS_CHOICES: { value: string; text: string }[] = REPORT_STATUSES.map((s) => ({ value: s, text: s === 'open' ? 'Open' : s === 'all' ? 'Any status' : STATUS_LABEL[s] }));
+
+/** Gives the person a file already fetched, as a download. */
+export function saveBlob(blob: Blob, name: string): void {
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 0);
+}
 
 /** `#/contracts`: the report. Its filters live in the address, so a link keeps them. */
 export function Contracts({ hash, me, meId = '', meName = '' }: { hash: string; me: ContractsMe; meId?: string; meName?: string }) {
@@ -57,15 +69,7 @@ export function Contracts({ hash, me, meId = '', meName = '' }: { hash: string; 
         setExportError((Array.isArray(m) ? m.join(' ') : m) || 'The export could not be made. Try again.');
         return;
       }
-      const blob = await res.blob();
-      const href = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = href;
-      a.download = filenameFromDisposition(res.headers.get('Content-Disposition'), 'kainow-contracts.csv');
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(href), 0);
+      saveBlob(await res.blob(), filenameFromDisposition(res.headers.get('Content-Disposition'), 'kainow-contracts.csv'));
     } catch {
       setExportError('Cannot reach the Kainow server. Check that it is running, then try again.');
     } finally {
@@ -108,6 +112,7 @@ export function Contracts({ hash, me, meId = '', meName = '' }: { hash: string; 
         action={
           <div className="inline-form">
             {mayAdd && <Button type="button" variant="main" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>Add contract</Button>}
+            {mayAdd && <ButtonLink href="#/contracts/upload">Upload contracts</ButtonLink>}
             {me.mayExport && <Button type="button" disabled={exporting} onClick={() => void download()}>Export CSV</Button>}
           </div>
         }
@@ -127,6 +132,7 @@ export function Contracts({ hash, me, meId = '', meName = '' }: { hash: string; 
           />
         </Box>
       )}
+      {filters.upload && <div className="upload-notice"><Notice tone="info">Showing one upload. <a href="#/contracts">Show all contracts</a></Notice></div>}
       <div className="inline-form" role="group" aria-label="View">
         {VIEW_BUTTONS(expiringDays).map((b) => (
           <Button key={b.view} aria-pressed={filters.view === b.view} variant={filters.view === b.view ? 'main' : 'plain'} onClick={() => go({ ...filters, view: b.view })}>

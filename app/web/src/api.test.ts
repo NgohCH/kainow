@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { ApiError, NOTICE_HEADER, RESTART_MESSAGE, RESTART_RETRY_MS, api, isRestarting, onRestarting, onSessionEnded, resetServerClockForTests, serverNow, resetRestartForTests, setCsrfToken, setRestartEnv } from './api.ts';
+import { ApiError, NOTICE_HEADER, RESTART_MESSAGE, RESTART_RETRY_MS, api, isRestarting, onRestarting, onSessionEnded, replyLost, resetServerClockForTests, serverNow, resetRestartForTests, setCsrfToken, setRestartEnv } from './api.ts';
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -227,6 +227,32 @@ test('a 401 from a page of the app tells the session-ended listeners; a 401 from
   off();
   await assert.rejects(api.get('/projects'));
   assert.equal(ended, 1);
+});
+
+test("a file asked for with a POST comes back as it is; a refusal is thrown in the server's words", async () => {
+  setCsrfToken('a-token');
+  let sent: RequestInit | undefined;
+  globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+    sent = init;
+    return new Response('{"not": "read"');
+  }) as typeof fetch;
+  const form = new FormData();
+  assert.equal(await (await api.postForFile('/contracts/uploads/fixes', form)).text(), '{"not": "read"');
+  assert.equal(sent?.method, 'POST');
+  assert.equal(sent?.body, form);
+  assert.equal((sent?.headers as Record<string, string>)['X-CSRF-Token'], 'a-token');
+  globalThis.fetch = (async () => json({ message: 'The file is larger than 2 MB.' }, 400)) as typeof fetch;
+  await assert.rejects(api.postForFile('/contracts/uploads/fixes', form), (e: unknown) => e instanceof ApiError && e.status === 400 && e.message === 'The file is larger than 2 MB.');
+  setCsrfToken(null);
+});
+
+test('a reply is lost when the server may have done the work all the same', () => {
+  assert.equal(replyLost(new ApiError('Cannot reach the Kainow server.', 0)), true);
+  assert.equal(replyLost(new TypeError('the body was cut off')), true);
+  assert.equal(replyLost(new ApiError('The server answered 500.', 500)), true);
+  assert.equal(replyLost(new ApiError('The server answered 502.', 502)), true);
+  assert.equal(replyLost(new ApiError('Kainow is read-only.', 503, { code: 'protective_read_only' })), false, 'refused before anything was done');
+  assert.equal(replyLost(new ApiError('Changed.', 409)), false);
 });
 
 test('the server clock is read from the Date header, so a wrong browser clock does not matter', async () => {

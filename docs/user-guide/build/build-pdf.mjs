@@ -40,6 +40,7 @@ export const PAGES = [
   '20-sub-projects.md',
   '21-reminders-and-emails.md',
   '22-held-and-deleted-items.md',
+  '26-contracts.md',
   '23-leadership-audit-oversight.md',
   '24-administrators.md',
   'rules-you-will-meet.md',

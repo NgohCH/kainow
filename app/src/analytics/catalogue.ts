@@ -323,6 +323,10 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
     ['storage.manifest_downloaded', 'An Enterprise Administrator downloaded the storage manifest (references only, never content).'],
   ]),
   ...audit('Contracts', PERSON, 'contract list', [['contracts.exported', 'The contract list the person may see was exported as a CSV file.']]),
+  ...audit('Contracts', PERSON, 'contract upload', [
+    ['contracts.uploaded', 'Contracts were added to the register from a spreadsheet; only the counts are kept.'],
+    ['contracts.upload_undone', 'An upload was undone and its contracts withdrawn; only the count is kept.'],
+  ]),
   ...audit('Contracts', ADMIN, 'contract register', [
     ['contract_settings.changed', 'The contract register was turned on or off, or its reminder settings changed.'],
     ['contract_category.created', 'A contract category was created.'],

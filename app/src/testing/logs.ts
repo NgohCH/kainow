@@ -1,10 +1,11 @@
+import { inspect } from 'node:util';
 import { Logger } from '@nestjs/common';
 
-/** Everything written through the Nest logger, console and the process streams while a test runs. */
+/** Everything written through the Nest logger, console and the process streams while a test runs. Errors with all their properties, as Nest prints them. */
 export function captureLogs() {
   const lines: string[] = [];
   const push = (...args: unknown[]) => {
-    lines.push(args.map((a) => (typeof a === 'string' ? a : a instanceof Error ? `${a.name}: ${a.message}\n${a.stack}` : JSON.stringify(a))).join(' '));
+    lines.push(args.map((a) => (typeof a === 'string' ? a : a instanceof Error ? inspect(a, { depth: 5 }) : JSON.stringify(a))).join(' '));
   };
   const sink = { log: push, error: push, warn: push, debug: push, verbose: push, fatal: push };
   Logger.overrideLogger(sink);

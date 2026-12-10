@@ -44,6 +44,7 @@ import { AccessSettings } from './views/AccessSettings.tsx';
 import { ContractAdmin } from './views/ContractAdmin.tsx';
 import { ContractPage } from './views/ContractPage.tsx';
 import { Contracts } from './views/Contracts.tsx';
+import { ContractUpload } from './views/ContractUpload.tsx';
 import type { ContractsMe } from './contracts.ts';
 import { TaskSettings } from './views/TaskSettings.tsx';
 import { SignInSettings } from './views/SignInSettings.tsx';
@@ -682,6 +683,7 @@ export function App() {
   else if (isAdmin && hash === '#/settings') page = <SettingsHub reviewer={reviewer} />;
   else if (path === '#/leadership' && hasGrant) page = <Leadership hash={hash} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onChange={savePrefs} />;
   else if (path === '#/contracts' && contractsMe?.show) page = <main className="page"><Contracts hash={hash} me={contractsMe} meId={user.id} meName={user.displayName} /></main>;
+  else if (path === '#/contracts/upload' && contractsMe && contractsMe.handles.length > 0) page = <main className="page"><ContractUpload /></main>;
   else if (contractContract && contractsMe?.enabled && user.outside !== true) page = <main className="page"><ContractPage key={contractContract[1]} contractId={contractContract[1]} meId={user.id} meName={user.displayName} me={contractsMe} /></main>;
   else if (quarantineCase) page = <CasePage key={quarantineCase[1]} caseId={quarantineCase[1]} />;
   else if (securityPage) page = <SecurityReviewPage />;

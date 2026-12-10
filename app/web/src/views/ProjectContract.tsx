@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, api } from '../api.ts';
+import { ApiError, api, replyLost } from '../api.ts';
 import {
-  type ProjectContractView, type ProjectRelation, type ProposalPrefill, RELATION_CHOICES, STATUS_LABEL, longDay, proposalPrefill, readSectionOpen,
-  referenceProblem, relationLabel, sectionControls, requestText, writeSectionOpen,
+  type Attempt, type ProjectContractView, type ProjectRelation, type ProposalPrefill, RELATION_CHOICES, STATUS_LABEL, cancelledText, longDay, proposalPrefill, readSectionOpen,
+  referenceProblem, relationLabel, sectionControls, requestText, startLabel, writeSectionOpen,
 } from '../contracts.ts';
 import { InlineForm, errText } from './ContractForms.tsx';
 import { Box } from '../ui/Box.tsx';
@@ -40,11 +40,14 @@ export function ProjectContract({ projectId, canPropose, onPropose }: {
   const [focusStatus, setFocusStatus] = useState(0);
   const status = useRef<HTMLParagraphElement>(null);
 
-  const load = useCallback(() => {
+  /** `afterLost`: read again after a change without an answer. If this gets none either, what is shown stays, with its warning. */
+  const load = useCallback((afterLost = false) => {
     // 404 (the register is Off, or an external partner) and any other refusal: nothing is shown.
-    loadProjectContract(projectId).then(setView, () => setView(null));
+    loadProjectContract(projectId).then(setView, (e) => {
+      if (!(afterLost && replyLost(e))) setView(null);
+    });
   }, [projectId]);
-  useEffect(load, [load]);
+  useEffect(() => load(), [load]);
   useEffect(() => {
     if (focusStatus > 0) status.current?.focus();
   }, [focusStatus]);
@@ -61,10 +64,11 @@ export function ProjectContract({ projectId, canPropose, onPropose }: {
     setFocusStatus((x) => x + 1);
     load();
   };
-  const cancelled = () => {
+  const cancelled = (attempt: Attempt) => {
     setForm(null);
-    setNotice('Nothing was changed.');
+    setNotice(cancelledText(attempt));
     setFocusStatus((x) => x + 1);
+    if (attempt === 'lost') load(true);
   };
   const { section, request } = view;
   const c = section?.contract;
@@ -103,13 +107,13 @@ export function ProjectContract({ projectId, canPropose, onPropose }: {
               <div><dt>Category</dt><dd>{c.category.name}</dd></div>
               <div><dt>Counterparty</dt><dd>{c.counterparty}</dd></div>
               <div><dt>Status</dt><dd>{STATUS_LABEL[c.status] ?? c.status}</dd></div>
-              <div><dt>Starts</dt><dd>{longDay(c.startOn)}</dd></div>
+              <div><dt>{startLabel(c.oneOff)}</dt><dd>{longDay(c.startOn)}</dd></div>
               <div><dt>Ends</dt><dd>{c.endOn ? longDay(c.endOn) : 'No end date'}</dd></div>
               <div><dt>Owner</dt><dd>{c.owner.name}</dd></div>
               <div><dt>PIC</dt><dd>{c.pic.name}</dd></div>
               <div><dt>Next obligation</dt><dd>{c.nextObligation ? `${c.nextObligation.title}, due ${longDay(c.nextObligation.dueOn)}` : 'None open'}</dd></div>
             </dl>
-            <div className="inline-form" role="group" aria-label="Contract actions">
+            <div className="inline-form contract-actions" role="group" aria-label="Contract actions">
               {next && canPropose && <Button type="button" onClick={() => onPropose(next)}>Propose as task</Button>}
               {ctl.unlink && (
                 <Button type="button" aria-expanded={form === 'unlink'} aria-controls="pc-form" onClick={() => { setNotice(''); setForm('unlink'); }}>Unlink</Button>
@@ -163,7 +167,7 @@ export function ProjectContract({ projectId, canPropose, onPropose }: {
 }
 
 /** A handler links one of the contracts they handle straight to this project. */
-function LinkContractForm({ projectId, onDone, onCancel }: { projectId: string; onDone: (n: string) => void; onCancel: () => void }) {
+function LinkContractForm({ projectId, onDone, onCancel }: { projectId: string; onDone: (n: string) => void; onCancel: (attempt: Attempt) => void }) {
   const [contracts, setContracts] = useState<Array<{ id: string; number: string; title: string }>>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [contractId, setContractId] = useState('');
@@ -204,7 +208,7 @@ function LinkContractForm({ projectId, onDone, onCancel }: { projectId: string; 
   );
 }
 
-function RequestForm({ projectId, onDone, onCancel }: { projectId: string; onDone: (n: string) => void; onCancel: () => void }) {
+function RequestForm({ projectId, onDone, onCancel }: { projectId: string; onDone: (n: string) => void; onCancel: (attempt: Attempt) => void }) {
   const [reference, setReference] = useState('');
   const [relation, setRelation] = useState<ProjectRelation>('delivers');
   return (

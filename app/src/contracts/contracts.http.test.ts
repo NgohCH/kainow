@@ -138,6 +138,67 @@ describe('contracts, terms and obligations (D167)', { skip: SKIP_NO_DB }, () => 
     await bad({ categoryId: undefined }, 400, 'Choose an active category.');
   });
 
+  test("text with a character that can't be saved is refused, naming the field", async () => {
+    for (const bad of ['a\u0000b', 'a\uD800b']) {
+      for (const [field, name] of [['title', 'Title'], ['notes', 'Notes']]) {
+        const r = await handler.request('POST', '/contracts', draft({ [field]: bad }));
+        assert.equal(r.status, 400, JSON.stringify(r.body));
+        assert.equal(r.body.message, `${name} holds a character that can't be saved. Type the text again.`);
+      }
+    }
+  });
+
+  test('a withdrawn draft no longer reserves its reference', async () => {
+    const first = await create({ reference: 'LV-1' });
+    assert.equal((await handler.request('POST', `/contracts/${first.id}/withdraw`, { reason: 'Entered twice' })).status, 200);
+    const second = await handler.request('POST', '/contracts', draft({ reference: 'lv-1' }));
+    assert.equal(second.status, 201, JSON.stringify(second.body));
+    assert.equal((await handler.request('GET', `/contracts/${first.id}`)).body.reference, 'LV-1', 'the withdrawn one still shows it');
+    const third = await handler.request('POST', '/contracts', draft({ reference: 'LV-1' }));
+    assert.deepEqual([third.status, third.body.message], [409, 'Another contract already has this reference.']);
+  });
+
+  test('mark signed with the date not known', async () => {
+    const c = await create();
+    const sign = (body: Record<string, unknown>) => handler.request('POST', `/contracts/${c.id}/sign`, body);
+    const neither = await sign({});
+    assert.deepEqual([neither.status, neither.body.message], [400, 'Give the date it was signed.']);
+    const both = await sign({ signedOn: '2026-11-01', dateNotKnown: true });
+    assert.deepEqual([both.status, both.body.message], [400, "Give the signing date, or say it isn't known, not both."]);
+    const r = await sign({ dateNotKnown: true });
+    assert.deepEqual([r.status, r.body.status], [200, 'active'], JSON.stringify(r.body));
+    const row = await contract(c.id);
+    assert.deepEqual([row.status, row.signed_on, row.term_no], ['active', null, 1]);
+    const page = (await handler.request('GET', `/contracts/${c.id}`)).body;
+    assert.equal(page.signedOn, null);
+    assert.deepEqual(page.terms.map((x: { termNo: number; kind: string }) => [x.termNo, x.kind]), [[1, 'initial']], 'its term says it is signed');
+    assert.deepEqual((await events(c.id)).find((e) => e.kind === 'signed')?.detail, { signedOn: null, previous: 'draft', next: 'active' });
+  });
+
+  test('a signing date not recorded can be added later, with a reason and never in the future', async () => {
+    const c = await create();
+    assert.equal((await handler.request('POST', `/contracts/${c.id}/sign`, { dateNotKnown: true })).status, 200);
+    const edit = (body: Record<string, unknown>) => handler.request('PATCH', `/contracts/${c.id}`, body);
+    const noReason = await edit({ signedOn: '2026-03-20' });
+    assert.deepEqual([noReason.status, noReason.body.message], [400, REASON]);
+    const future = await edit({ signedOn: '2026-11-10', reason: 'Found the signed copy' });
+    assert.deepEqual([future.status, future.body.message], [400, "The signed date can't be in the future."]);
+    assert.equal((await edit({ signedOn: '2026-03-20', reason: 'Found the signed copy' })).status, 200);
+    assert.equal((await contract(c.id)).signed_on, '2026-03-20');
+  });
+
+  test('an upload is undone with who, when and why together, or not at all', async () => {
+    const id = uuidv7();
+    await t.pool.query(
+      `INSERT INTO contract_uploads (id, file_name, contract_count, obligation_count, uploaded_by, uploaded_at) VALUES ($1, 'contracts.xlsx', 2, 3, $2, now())`,
+      [id, ids.handler],
+    );
+    const undo = (by: string | null, reason: string | null) => t.pool.query(`UPDATE contract_uploads SET undone_at = now(), undone_by = $2, undo_reason = $3 WHERE id = $1`, [id, by, reason]);
+    await assert.rejects(undo(ids.handler, null), /contract_uploads_undone_whole/);
+    await assert.rejects(undo(null, 'Wrong file'), /contract_uploads_undone_whole/);
+    assert.equal((await undo(ids.handler, 'Wrong file')).rowCount, 1);
+  });
+
   test('edit: a draft changes freely; after signing, owner, PIC, dates and value need a reason and are recorded', async () => {
     const c = await create();
     assert.equal((await handler.request('PATCH', `/contracts/${c.id}`, { ownerId: ids.handler })).status, 200);

@@ -131,6 +131,19 @@ function rebuild(names: Buffer[], contents: Buffer[]): Buffer {
   return Buffer.concat([...chunks, dir, end]);
 }
 
+/** The text of one part of a zip made by `verifiedXlsx`, or null when it has none by that name. */
+export function storedPart(verified: Buffer, name: string): string | null {
+  let pos = 0;
+  while (verified.readUInt32LE(pos) === LOCAL) {
+    const start = pos + 30 + verified.readUInt16LE(pos + 26);
+    const end = start + verified.readUInt32LE(pos + 22);
+    // The library takes a name with or without a leading slash.
+    if (verified.toString('utf8', pos + 30, start).replace(/^\//, '') === name) return verified.toString('utf8', start, end);
+    pos = end;
+  }
+  return null;
+}
+
 /** Compatibility for scripts: null when the file passes, otherwise the reason. */
 export function checkZipLimits(buf: Buffer): string | null {
   const r = verifiedXlsx(buf);

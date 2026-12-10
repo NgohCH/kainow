@@ -200,6 +200,8 @@ export interface PageObligation {
   evidenceRef: string | null;
   reason: string | null;
   mayMarkDone: boolean;
+  /** The contract's open review (D186): Mark done and Waive offer the next review date. */
+  contractReview: boolean;
 }
 export interface PageTerm {
   termNo: number;
@@ -243,6 +245,7 @@ export interface SummaryPage {
   counterparty: string;
   status: string;
   startOn: string;
+  oneOff: boolean;
   endOn: string | null;
   owner: Named;
   pic: Named;
@@ -297,10 +300,12 @@ export interface ContractFilters {
   owner: string;
   pic: string;
   department: string;
+  /** The contracts of one upload (D185). */
+  upload: string;
   q: string;
 }
-export const NO_FILTERS: ContractFilters = { view: 'all', status: 'open', category: '', owner: '', pic: '', department: '', q: '' };
-const FILTER_KEYS = ['view', 'status', 'category', 'owner', 'pic', 'department', 'q'] as const;
+export const NO_FILTERS: ContractFilters = { view: 'all', status: 'open', category: '', owner: '', pic: '', department: '', upload: '', q: '' };
+const FILTER_KEYS = ['view', 'status', 'category', 'owner', 'pic', 'department', 'upload', 'q'] as const;
 const ID_OK = /^[0-9a-f-]{36}$/i;
 
 /** The filters in an address (`#/contracts?view=expiring`); anything not understood is left out. */
@@ -317,6 +322,7 @@ export function filtersFromHash(hash: string): ContractFilters {
     owner: id('owner'),
     pic: id('pic'),
     department: id('department'),
+    upload: id('upload'),
     q: (q.get('q') ?? '').slice(0, 200),
   };
 }
@@ -399,6 +405,19 @@ export function termText(c: { termKind: string; startOn: string; endOn: string |
   return `One-off on ${longDay(c.startOn)}`;
 }
 
+/** What the contract's start is called: a one-off has just a date. */
+export const startLabel = (oneOff: boolean): string => (oneOff ? 'Date' : 'Effective date');
+
+/** Signed: it has a term, recorded from signing onwards. The signing date itself may not be known. */
+export const isSigned = (c: { terms: readonly unknown[] }): boolean => c.terms.length > 0;
+/** The signing date, or what is known without one. */
+export function signedText(c: { signedOn: string | null; signed: boolean }): string {
+  if (c.signedOn) return longDay(c.signedOn);
+  return c.signed ? 'Signed, date not recorded' : 'Not signed yet';
+}
+/** "2", or "1 (Before Kainow)" for the time before the term a contract was in when it came in. */
+export const termNoText = (t: { termNo: number; kind: string }): string => (t.kind === 'before' ? `${t.termNo} (Before Kainow)` : String(t.termNo));
+
 export const RENEWAL_LABEL: Record<string, string> = { none: 'Does not renew', auto: 'Renews automatically', decision: 'Renewal by decision' };
 
 export const OBLIGATION_TYPES: { value: string; text: string }[] = [
@@ -413,6 +432,17 @@ export const OBLIGATION_TYPES: { value: string; text: string }[] = [
 ];
 export const typeLabel = (t: string): string => OBLIGATION_TYPES.find((o) => o.value === t)?.text ?? t;
 export const WITH_AMOUNT = new Set(['payment', 'stamp_duty']);
+/** A review made by Kainow: its due date is the contract's Review date, changed on the contract, and it can't repeat. */
+export const hasContractDate = (o: { type: string; auto: boolean } | undefined): boolean => o !== undefined && o.auto && o.type === 'review';
+/** What cancelling the review made by Kainow also does; null for any other obligation. */
+export const cancelHint = (o: { type: string; auto: boolean }): string | null =>
+  hasContractDate(o) ? "This also clears the contract's Review date. No further review will be reminded." : null;
+/** What leaving the next review date empty means. A person's own review that repeats goes on to its next repeat. */
+export const nextReviewHint = (o: { repeat: unknown }): string =>
+  o.repeat ? 'Leave empty to use the next repeat, if there is one.' : 'Leave empty if no further review is needed. No further review will be reminded.';
+/** The next review date for the request body, only for the contract's review and only when given. */
+export const nextReviewBody = (o: { contractReview: boolean }, nextReviewOn: string): { nextReviewOn?: string } =>
+  o.contractReview && nextReviewOn ? { nextReviewOn } : {};
 export const OBLIGATION_STATUS_LABEL: Record<string, string> = { open: 'Open', done: 'Done', waived: 'Waived', cancelled: 'Cancelled' };
 
 /** What the contract form holds as typed. */
@@ -493,7 +523,13 @@ const EVENT_TEXT: Record<string, string> = {
   obligation_cancelled: 'Obligation cancelled',
   obligation_repeated: 'Next repeat created',
 };
-export const eventText = (kind: string): string => EVENT_TEXT[kind] ?? kind.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+export const eventText = (kind: string, detail: Record<string, unknown> | null = null): string =>
+  kind === 'created' && detail?.uploadId ? 'Created by upload' : EVENT_TEXT[kind] ?? kind.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
+/** How far a form got before Cancel: never sent, refused, or sent without an answer (it may have gone through). */
+export type Attempt = 'none' | 'refused' | 'lost';
+export const cancelledText = (attempt: Attempt): string =>
+  attempt === 'lost' ? 'Kainow did not answer, so the change may have been made. Reload this page to check before trying again.' : 'Nothing was changed.';
 
 /** What the repeat boxes hold as typed. */
 export interface RepeatForm {
@@ -582,6 +618,7 @@ export interface ProjectContractSummary {
   relation: ProjectRelation;
   status: string;
   startOn: string;
+  oneOff: boolean;
   endOn: string | null;
   owner: Named;
   pic: Named;

@@ -1,8 +1,8 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, api } from '../api.ts';
+import { ApiError, api, replyLost } from '../api.ts';
 import {
-  type ContractPageData, type ContractsMe, type FullPage, type PageObligation, OBLIGATION_STATUS_LABEL, RENEWAL_LABEL, STATUS_LABEL,
-  amountText, eventText, longDay, repeatText, statusText, termText, typeLabel, valueText,
+  type Attempt, type ContractPageData, type ContractsMe, type FullPage, type PageObligation, OBLIGATION_STATUS_LABEL, RENEWAL_LABEL, STATUS_LABEL,
+  amountText, cancelledText, eventText, isSigned, longDay, repeatText, signedText, startLabel, statusText, termNoText, termText, typeLabel, valueText,
 } from '../contracts.ts';
 import { formatWhen } from '../format.ts';
 import { type Column, DataTable } from '../ui/DataTable.tsx';
@@ -38,19 +38,21 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
   const status = useRef<HTMLParagraphElement>(null);
   const [focusStatus, setFocusStatus] = useState(0);
 
-  const load = useCallback(() => {
+  /** `afterLost`: read again after a change without an answer. If this gets none either, what is shown stays, with its warning. */
+  const load = useCallback((afterLost = false) => {
     api.get<ContractPageData>(`/contracts/${contractId}`).then(
       (r) => {
         setData(r);
         setError(null);
       },
       (e) => {
+        if (afterLost && replyLost(e)) return;
         if (e instanceof ApiError && e.status === 404) setGone(true);
         else setError(e instanceof ApiError ? e.message : 'The contract could not be read. Try again.');
       },
     );
   }, [contractId]);
-  useEffect(load, [load]);
+  useEffect(() => load(), [load]);
   // Focus moves to the status line when an inline form has closed.
   useEffect(() => {
     if (focusStatus > 0) status.current?.focus();
@@ -69,10 +71,11 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
     setFocusStatus((x) => x + 1);
     load();
   };
-  const cancelForm = () => {
+  const cancelForm = (attempt: Attempt) => {
     setOpen(null);
-    setNotice('Nothing was changed.');
+    setNotice(cancelledText(attempt));
     setFocusStatus((x) => x + 1);
+    if (attempt === 'lost') load(true);
   };
   const header = (action?: ReactNode) => (
     <PageHeader crumbs={[{ text: 'Contracts', href: '#/contracts' }]} title={`${data.number} ${data.title}`} action={action} />
@@ -93,7 +96,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
           <dl className="facts">
             <Row label="Category">{data.category.name}</Row>
             <Row label="Counterparty">{data.counterparty}</Row>
-            <Row label="Starts">{longDay(data.startOn)}</Row>
+            <Row label={startLabel(data.oneOff)}>{longDay(data.startOn)}</Row>
             <Row label="Ends">{data.endOn ? longDay(data.endOn) : 'No end date'}</Row>
             <Row label="Owner">{data.owner.name}</Row>
             <Row label="PIC">{data.pic.name}</Row>
@@ -138,7 +141,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
     <>
       {header()}
       {statusLine(statusWords)}
-      {actions.length > 0 && <div className="inline-form" role="group" aria-label="Contract actions">{actions}</div>}
+      {actions.length > 0 && <div className="inline-form contract-actions" role="group" aria-label="Contract actions">{actions}</div>}
       {open?.kind === 'edit' && <Box><ContractEditor page={c} categoryIds={me.handles} lookups={{ ...lookups, people }} meId={meId} onDone={(n) => closeForm(n)} onCancel={cancelForm} /></Box>}
       {open?.kind === 'sign' && <Box><SignForm page={c} onDone={closeForm} onCancel={cancelForm} /></Box>}
       {open?.kind === 'renew' && <Box><RenewForm page={c} currencies={lookups.currencies} onDone={closeForm} onCancel={cancelForm} /></Box>}
@@ -163,7 +166,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
           {c.termKind === 'fixed' && <Row label="Renewal">{c.renewal ? RENEWAL_LABEL[c.renewal] : 'None'}</Row>}
           {c.termKind === 'fixed' && <Row label="Notice period">{c.noticeDays === null ? 'None' : `${c.noticeDays} days`}</Row>}
           {c.noticeDeadline && <Row label="Notice deadline">{longDay(c.noticeDeadline)}</Row>}
-          <Row label="Signed on">{c.signedOn ? longDay(c.signedOn) : 'Not signed yet'}</Row>
+          <Row label="Signed on">{signedText({ signedOn: c.signedOn, signed: isSigned(c) })}</Row>
           <Row label="Conditional">{c.conditional ? 'Yes' : 'No'}</Row>
           <Row label="Value">{valueText(c.value)}</Row>
           <Row label="Document reference">{c.documentRef ?? 'None'}</Row>
@@ -192,12 +195,13 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
           <p className="meta">The first term is recorded when the contract is marked signed.</p>
         ) : (
           <DataTable
-            caption="Terms and renewals"
+            caption="List of terms"
+            captionHidden
             rows={c.terms}
             rowKey={(t) => String(t.termNo)}
             empty="No terms yet."
             columns={[
-              { key: 'no', header: 'Term', cell: (t) => t.termNo },
+              { key: 'no', header: 'Term', cell: termNoText },
               { key: 'start', header: 'Starts', cell: (t) => longDay(t.startOn) },
               { key: 'end', header: 'Ends', cell: (t) => (t.endOn ? longDay(t.endOn) : 'No end date') },
               { key: 'value', header: 'Value', cell: (t) => valueText(t.value) },
@@ -218,7 +222,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
           <ol className="plain">
             {[...c.events].reverse().map((e) => (
               <li key={e.id}>
-                <strong>{eventText(e.kind)}</strong>
+                <strong>{eventText(e.kind, e.detail)}</strong>
                 <span className="meta"> · {when(e.at)} · {e.actor ?? 'Kainow'}</span>
                 {e.reason && <span> · {e.reason}</span>}
               </li>
@@ -239,7 +243,7 @@ function Obligations({ page, contractId, obligations, open, setOpen, people, cur
   people: { id: string; name: string }[];
   currencies: string[];
   onDone: (n: string) => void;
-  onCancel: () => void;
+  onCancel: (attempt: Attempt) => void;
   heading: string;
 }) {
   const mayHandle = page?.mayHandle === true && page.status !== 'closed' && page.status !== 'withdrawn';
@@ -251,7 +255,7 @@ function Obligations({ page, contractId, obligations, open, setOpen, people, cur
   );
   const columns: Column<PageObligation>[] = [
     { key: 'type', header: 'Type', cell: (o) => typeLabel(o.type) },
-    { key: 'title', header: 'Obligation', cell: (o) => <>{o.title}{o.auto && <span className="meta"> (made by Kainow)</span>}</> },
+    { key: 'title', header: 'Obligation', cell: (o) => <span>{o.title}{o.auto && <span className="meta"> (made by Kainow)</span>}</span> },
     { key: 'due', header: 'Due', cell: (o) => longDay(o.dueOn), sortValue: (o) => o.dueOn },
     { key: 'pic', header: 'PIC', cell: (o) => o.pic.name },
     ...(full ? [{ key: 'amount', header: 'Amount', cell: (o: PageObligation) => amountText(o.amount, o.currency) }] : []),
@@ -260,15 +264,14 @@ function Obligations({ page, contractId, obligations, open, setOpen, people, cur
       key: 'status',
       header: 'Status',
       cell: (o) => (
-        <>
+        <span>
           {OBLIGATION_STATUS_LABEL[o.status] ?? o.status}
           {o.status === 'done' && o.doneOn ? ` on ${longDay(o.doneOn)}` : ''}
           {o.reason ? <span className="meta"> · {o.reason}</span> : null}
           {o.note ? <span className="meta"> · {o.note}</span> : null}
           {o.evidenceRef ? <span className="meta"> · Evidence: {o.evidenceRef}</span> : null}
-        </>
+        </span>
       ),
-      wide: true,
     },
     {
       key: 'actions',
@@ -298,9 +301,9 @@ function Obligations({ page, contractId, obligations, open, setOpen, people, cur
       {obligations.length === 0 ? (
         <Empty>No obligations yet.</Empty>
       ) : (
-        <DataTable caption={heading} rows={obligations} rowKey={(o) => o.id} empty="No obligations yet." columns={columns} />
+        <DataTable caption="List of obligations" captionHidden rows={obligations} rowKey={(o) => o.id} empty="No obligations yet." columns={columns} />
       )}
-      {form && <Box>{form}</Box>}
+      {form && <Box className="contract-form">{form}</Box>}
     </Box>
   );
 }

@@ -1,6 +1,10 @@
 // The 11a.1 walk (D133 to D141) of audit.mjs: it does on real projects what a person would do, on screen and with real
 // replies, checks what the screens then say, and audits each state at both widths. See README.md.
 import { randomUUID } from 'node:crypto';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const addDays = (n) => new Date(Date.now() + 8 * 3600e3 + n * 86400e3).toISOString().slice(0, 10);
@@ -1395,4 +1399,398 @@ export async function homeDashboardWalk({ base, db, api, must, check, wide, narr
   say(rows === Number(overdue.value), `"My overdue tasks" says ${overdue.value}, and its list has ${rows} rows`);
   await check('wide: My tasks opened from the "My overdue tasks" tile', wide);
   must('reset preferences', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false }));
+}
+
+/**
+ * Uploading contracts and the Review date (D185, D186), as a handler with their own sign-in. The whole walk runs once in
+ * Light and once in Dark, each state at both widths; then the upload once more at each width by keyboard only. The files
+ * are made from the template the page gives.
+ */
+export async function contractUploadWalk({ base, db, api, must, check, wide, narrow, signInAs, expectRefusal }) {
+  const { say, open, settle, text, hashOf, sees, press, fill } = helpers({ base, db, check, wide, narrow });
+  const ExcelJS = createRequire(new URL('../../app/package.json', import.meta.url))('exceljs');
+  const folder = mkdtempSync(join(tmpdir(), 'kainow-contracts-'));
+
+  // --- The register, its categories and the people ---------------------------------------------------------------------------
+  const people = {};
+  for (const [key, name] of [['handler', 'Hana Handler'], ['ada', 'Ada Owner']]) {
+    people[key] = randomUUID();
+    await db.query("insert into users (id, email, display_name, role) values ($1, $2, $3, 'member')", [people[key], `contracts.${key}.a11y@example.org`, name]);
+  }
+  must('register on', await api('PUT', '/admin/contracts/settings', { settings: { enabled: true }, reason: 'Access check' }));
+  const group = must('group', await api('POST', '/admin/contracts/groups', { name: 'Contracts desk', reason: 'Access check' })).id;
+  must('member', await api('POST', `/admin/contracts/groups/${group}/members`, { userId: people.handler, reason: 'Access check' }));
+  for (const name of ['Walk software', 'Walk services']) {
+    const categoryId = must('category', await api('POST', '/admin/contracts/categories', { name, financial: false, reason: 'Access check' })).id;
+    must('right', await api('POST', `/admin/contracts/groups/${group}/rights`, { scope: 'category', categoryId, level: 'handle', reason: 'Access check' }));
+  }
+  const { page, close } = await signInAs('contracts.handler.a11y@example.org');
+  const cdp = await page.createCDPSession();
+  await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: folder, browserContextId: page.browserContext().id });
+
+  // --- What the walk does again and again ------------------------------------------------------------------------------------
+  let scheme = 'Light';
+  /** Audits the state the page is in at both widths, without opening it again. */
+  const audit = async (label) => {
+    for (const [name, width] of [['narrow', 375], ['wide', 1200]]) {
+      await page.setViewport({ width, height: 800 });
+      await wait(250);
+      await check(`${name}: ${scheme}, ${label}`, page);
+    }
+  };
+  /** A workbook the page gave, taken out of the folder so that the next one can have its name. */
+  const downloaded = async (name) => {
+    const path = join(folder, name);
+    for (let i = 0; i < 60 && !existsSync(path); i += 1) await wait(200);
+    say(existsSync(path), `${name} was not downloaded`);
+    await wait(300);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.readFile(path);
+    rmSync(path);
+    return wb;
+  };
+  let template = null;
+  const day = (n) => new Date(`${addDays(n)}T00:00:00Z`);
+  /** The template with these rows, saved under `name` (again, when it exists). */
+  const makeFile = async (name, contracts, obligations = [], change = () => {}) => {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(template);
+    for (const [sheet, rows] of [['Contracts', contracts], ['Obligations', obligations]]) {
+      const ws = wb.getWorksheet(sheet);
+      const at = {};
+      ws.getRow(1).eachCell((c, n) => (at[String(c.value).replace(/\*$/, '').trim()] = n));
+      rows.forEach((r, i) => {
+        for (const [heading, value] of Object.entries(r)) {
+          say(at[heading], `the template has no ${heading} column on ${sheet}`);
+          ws.getRow(i + 2).getCell(at[heading]).value = value;
+        }
+      });
+    }
+    change(wb);
+    await wb.xlsx.writeFile(join(folder, name));
+    return join(folder, name);
+  };
+  const contract = (Title, more) => ({ Title, Category: 'Walk software', Counterparty: 'Vendor A', 'Owner email': 'contracts.ada.a11y@example.org', ...more });
+  const running = { 'Signed date': day(-40), 'End date': day(500) };
+  /** Chooses a file as a person does: the box is pressed, and the browser's own window gives the file. */
+  const choose = async (path) => {
+    const [chooser] = await Promise.all([page.waitForFileChooser({ timeout: 8000 }), page.click('main input[type=file]')]);
+    await chooser.accept([path]);
+    await wait(200);
+  };
+  const checkFile = async () => {
+    await press(page, 'Check the file');
+    await page.waitForSelector('#upload-preview', { timeout: 30_000 });
+    await wait(300);
+  };
+  const focusedWords = () => page.evaluate(() => (document.activeElement?.innerText ?? '').replace(/\s+/g, ' ').trim());
+  /** The next reply to a POST on `path`: 'lost' never reaches the page (the server has done the work), 'held' waits for `releaseReply`. */
+  const onReply = (path, what) =>
+    page.evaluate(
+      (p, w) => {
+        const real = window.fetch;
+        window.fetch = async (url, init) => {
+          const reply = await real(url, init);
+          if (init?.method !== 'POST' || !String(url).includes(p)) return reply;
+          window.fetch = real;
+          if (w === 'lost') throw new TypeError('Failed to fetch');
+          await new Promise((go) => (window.releaseReply = go));
+          return reply;
+        };
+      },
+      path,
+      what,
+    );
+  const addressOf = async (title) => {
+    const { rows } = await db.query('select id from contracts where title = $1', [title]);
+    say(rows.length === 1, `${rows.length} contracts called "${title}" in the register, not 1`);
+    return `#/contracts/${rows[0].id}`;
+  };
+  /** Presses an action of the open Review made by Kainow. */
+  const onReview = async (label) => {
+    await page.evaluate(() => {
+      for (const r of document.querySelectorAll('main tr')) r.toggleAttribute('data-walk-review', r.textContent.includes('(made by Kainow)') && r.textContent.includes('Mark done'));
+    });
+    say((await page.$$('main tr[data-walk-review]')).length === 1, `not one open Review made by Kainow on ${await hashOf(page)}`);
+    await press(page, label, 'main tr[data-walk-review]');
+  };
+  /** The Review date, and the due dates of the open Reviews, as stored. */
+  const reviews = async (title) => {
+    const k = (await db.query('select id, review_on::text as on from contracts where title = $1', [title])).rows[0];
+    const due = (await db.query("select due_on::text as d from contract_obligations where contract_id = $1 and type = 'review' and status = 'open'", [k.id])).rows.map((r) => r.d);
+    return `${k.on}: ${due.join()}`;
+  };
+
+  for (const theme of ['light', 'dark']) {
+    scheme = theme === 'dark' ? 'Dark' : 'Light';
+    const name = (words) => `${words} (${scheme})`;
+    const ref = (words) => `${words}-${scheme}`;
+    await db.query(
+      'insert into user_preferences (user_id, prefs, updated_at) values ($1, $2, now()) on conflict (user_id) do update set prefs = excluded.prefs, updated_at = excluded.updated_at',
+      [people.handler, JSON.stringify({ theme })],
+    );
+
+    // --- The Contracts page, the empty upload page and the template ----------------------------------------------------------
+    await open(page, '#/contracts');
+    say((await page.$eval('html', (e) => e.getAttribute('data-theme'))) === theme, `the handler's pages are not in ${theme}`);
+    await sees(page, 'Upload contracts');
+    await audit('Contracts, for a handler');
+    await press(page, 'Upload contracts');
+    await sees(page, 'Your uploads in the last 7 days');
+    await settle(page);
+    await audit('Upload contracts, no file chosen');
+    await press(page, 'Download the template');
+    const given = await downloaded('contracts-template.xlsx');
+    const sheets = given.worksheets.map((s) => s.name).join(', ');
+    say(sheets === 'Contracts, Obligations, Lists, How to fill it in', `the template's sheets are ${sheets}`);
+    template = await given.xlsx.writeBuffer();
+
+    // --- A preview with ready, warning, faulty and stray rows ----------------------------------------------------------------
+    const good = [
+      contract(name('Accounting licence'), { 'Effective date': day(-3900), 'Signed date': day(-3920), 'Current term started': day(-100), 'End date': day(264), Renewal: 'Renews automatically', 'Notice period (days)': 60, Reference: ref('LIC') }),
+      contract(name('Office cleaning'), { Category: 'Walk services', Counterparty: 'Partner B', 'Effective date': day(-700), Signed: 'Yes', 'Review date': day(60), 'Row label': ref('Cleaning') }),
+      contract(name('Training days'), { 'Effective date': day(30) }),
+      contract(name('Old lease'), { 'Effective date': day(-800), Signed: 'Yes', 'End date': day(-30) }),
+      contract(name('Security patrols'), { 'Signed date': day(-300) }),
+    ];
+    const bad = [
+      contract(name('Agreement with Partner B'), { Counterparty: 'Partner B', 'Owner email': 'nobody@example.org', 'Effective date': day(10), Signed: 'Maybe', Reference: ref('MOU') }),
+      contract(name('Network support'), { 'Effective date': '03/04/2027', Category: 'No such category' }),
+    ];
+    const obligations = [
+      { Contract: ref('LIC'), Type: 'Payment', 'Due date': day(40), Repeats: 'Every week' },
+      { Contract: ref('LIC'), Type: 'Stamp duty', 'Due date': day(-5) },
+      { Contract: ref('Cleaning'), Type: 'Deliverable', Title: 'Quarterly report', 'Due date': day(45) },
+      { Contract: ref('MOU'), Type: 'Payment' },
+    ];
+    const strays = [{ Contract: 'LIC-9999', Type: 'Payment', 'Due date': day(50) }, { Type: 'Notice', 'Due date': day(50) }];
+    await choose(
+      await makeFile('mixed.xlsx', [...good, ...bad], [...obligations, ...strays], (wb) => {
+        const ws = wb.getWorksheet('Contracts');
+        ws.getCell(1, ws.actualColumnCount + 1).value = 'Colour';
+      }),
+    );
+    await checkFile();
+    say((await focusedWords()) === 'mixed.xlsx', `after the check focus is on "${await focusedWords()}"`);
+    for (const words of [
+      '5 contracts ready with 3 obligations. 2 contracts need fixing. 2 obligations name no contract in the file.',
+      '1 obligation is already overdue',
+      'Not used, column: "Colour".',
+      'Nothing can be saved until every obligation names a contract in the file.',
+      'Ready, with a warning',
+      'Comes in as a Draft and sends no reminders. If it is signed, put Yes under Signed.',
+      'Past its end date: comes in as Expired.',
+      'No reminders will be sent: this contract has no end date, no Review date and no obligations.',
+      'Owner email: not an active user from the organisation',
+      'Effective date: write it as 2027-03-31, or use an Excel date',
+      'Obligations row 5: Due date missing',
+      'Filled in by Kainow: PIC: the owner',
+      'Next renewal runs to',
+    ]) await sees(page, words);
+    say(await page.$$eval('main button', (xs) => xs.find((b) => b.textContent.startsWith('Save the'))?.disabled), 'Save is not disabled while obligations name no contract');
+    await audit('Upload contracts, a preview with ready, warning, faulty and stray rows');
+
+    // A misspelt Obligations sheet: none is read, and the page says so.
+    await choose(await makeFile('misspelt.xlsx', good.slice(0, 2), obligations.slice(0, 3), (wb) => (wb.getWorksheet('Obligations').name = 'Obligation')));
+    await checkFile();
+    await sees(page, 'No obligations were read from this file. Kainow reads them only from a sheet named "Obligations". Not used, sheet: "Obligation".');
+    await audit('Upload contracts, a misspelt Obligations sheet');
+
+    // --- Checked, changed on the disk and chosen again at the same path: the new content shows and is saved ------------------
+    await choose(await makeFile('contracts.xlsx', [contract(name('Before the correction'), running)]));
+    await checkFile();
+    await sees(page, name('Before the correction'));
+    await choose(await makeFile('contracts.xlsx', [...good, ...bad], obligations));
+    say((await page.$('#upload-preview')) === null, 'the old preview stays after the file was chosen again');
+    await checkFile();
+    await sees(page, '5 contracts ready with 3 obligations. 2 contracts need fixing.');
+    say(!(await text(page)).includes(name('Before the correction')), 'the preview still shows the file as it was');
+    await press(page, 'Save the 5 ready contracts');
+    await sees(page, '5 contracts saved, C-');
+    await settle(page);
+    say((await focusedWords()).includes('5 contracts saved, C-'), `after saving focus is on "${await focusedWords()}"`);
+    await sees(page, '2 contracts were not saved. Download the rows to fix before you leave this page or choose another file.');
+    await audit('Upload contracts, saved with rows to fix');
+    await press(page, 'Download the rows to fix');
+    const toFix = (await downloaded('contracts-to-fix.xlsx')).getWorksheet('Contracts');
+    const titles = [2, 3, 4].map((n) => toFix.getCell(n, 1).value);
+    say(titles[0] === bad[0].Title && titles[1] === bad[1].Title && !titles[2], `the rows to fix are ${JSON.stringify(titles)}`);
+    say(String(toFix.getCell(2, toFix.actualColumnCount).value).includes('Owner email: not an active user'), 'the rows to fix do not say what to fix');
+    await press(page, 'Show these contracts');
+    await sees(page, 'Showing one upload.');
+    await sees(page, name('Training days'));
+    await settle(page);
+    const saved = (await db.query('select count(*)::int as n from contracts where title = $1', [name('Before the correction')])).rows[0].n;
+    say(saved === 0, 'the file as it was before the correction was saved');
+    await audit("Contracts, one upload's");
+
+    // --- A contract already renewed; one signed without a date, then edited ----------------------------------------------------
+    await open(page, await addressOf(name('Accounting licence')));
+    await sees(page, '1 (Before Kainow)');
+    await sees(page, 'Created by upload');
+    await audit('a contract with a "Before Kainow" term');
+
+    const cleaning = name('Office cleaning');
+    await open(page, await addressOf(cleaning));
+    await sees(page, 'Signed, date not recorded');
+    await sees(page, 'Review (made by Kainow)');
+    await audit('a contract signed without a date, with a Review made by Kainow');
+    await press(page, 'Edit', '.contract-actions');
+    await fill(page, 'Signed on (optional, not recorded yet)', addDays(-690));
+    await fill(page, 'Reason for the change', 'Found in the file');
+    await audit('Edit on a contract signed without a date');
+    await press(page, 'Save changes', 'main form');
+    await sees(page, 'Changes saved.');
+    await settle(page);
+    say(!(await text(page)).includes('Signed, date not recorded'), 'the signing date added with Edit does not show');
+
+    // --- The Review made by Kainow: done and waived with a next date, then cancelled -------------------------------------------
+    say((await reviews(cleaning)) === `${addDays(60)}: ${addDays(60)}`, `the Review made at the upload: ${await reviews(cleaning)}`);
+    await onReview('Mark done');
+    await sees(page, 'Leave empty if no further review is needed. No further review will be reminded.');
+    await fill(page, 'Done on', addDays(0));
+    await fill(page, 'Next review date (optional)', addDays(120));
+    await audit('Mark done on a Review, with a next review date');
+    await press(page, 'Mark done', '.contract-form form');
+    await sees(page, 'Review marked done.');
+    await settle(page);
+    say((await reviews(cleaning)) === `${addDays(120)}: ${addDays(120)}`, `after Mark done with a next date: ${await reviews(cleaning)}`);
+    await audit('a Review done, and the next one made');
+
+    await onReview('Waive');
+    await fill(page, 'Next review date (optional)', addDays(150));
+    await fill(page, 'Reason for waiving it', 'Nothing to review yet');
+    await audit('Waive on a Review, with a next review date');
+    await press(page, 'Waive', '.contract-form form');
+    await sees(page, 'Review waived.');
+    await settle(page);
+    say((await reviews(cleaning)) === `${addDays(150)}: ${addDays(150)}`, `after Waive with a next date: ${await reviews(cleaning)}`);
+
+    await onReview('Cancel obligation');
+    await sees(page, "This also clears the contract's Review date. No further review will be reminded.");
+    await fill(page, 'Reason for cancelling it', 'No longer reviewed');
+    await audit('Cancel on a Review made by Kainow');
+    await press(page, 'Confirm cancel', '.contract-form form');
+    await sees(page, 'Review cancelled.');
+    await settle(page);
+    say((await reviews(cleaning)) === 'null: ', `after the Review was cancelled: ${await reviews(cleaning)}`);
+
+    // --- A Draft marked signed, the date not known -----------------------------------------------------------------------------
+    await open(page, await addressOf(name('Training days')));
+    await press(page, 'Mark signed', '.contract-actions');
+    await fill(page, 'Signing date not known', true);
+    await audit('Mark signed, the signing date not known');
+    await press(page, 'Mark signed', 'main form');
+    await sees(page, 'Marked signed. It is now active.');
+    await sees(page, 'Signed, date not recorded');
+    await settle(page);
+    await audit('a Draft marked signed without a date');
+
+    // --- An undo refused, because a person has changed contracts since ---------------------------------------------------------
+    await open(page, '#/contracts/upload');
+    await press(page, 'Undo');
+    await fill(page, 'Reason', 'The wrong file');
+    expectRefusal(page, 409, /^\/contracts\/uploads\/[0-9a-f-]+\/undo$/);
+    await press(page, 'Undo this upload');
+    await sees(page, 'These contracts have changed since the upload:');
+    await audit('Upload contracts, an undo refused');
+    await press(page, 'Cancel', 'main form');
+    await sees(page, 'The upload was not undone.');
+
+    // --- A save whose answer is lost -------------------------------------------------------------------------------------------
+    await choose(await makeFile(`lost-${scheme}.xlsx`, [contract(name('Printer lease'), running), contract(name('Lift service'), running)]));
+    await checkFile();
+    await onReply('/contracts/uploads?check=', 'lost');
+    await press(page, 'Save the 2 ready contracts');
+    await sees(page, 'The contracts may have been saved. Reload this page and look under Your uploads before trying again.');
+    await settle(page);
+    say((await focusedWords()) === 'Check the file again', `after a lost answer focus is on "${await focusedWords()}"`);
+    await audit('Upload contracts, the answer to a save lost');
+    await open(page, '#/contracts/upload');
+    await sees(page, `lost-${scheme}.xlsx`);
+
+    // --- Undoing it, with the answer delayed: Cancel is disabled meanwhile -----------------------------------------------------
+    await press(page, 'Undo');
+    await sees(page, 'Every contract in this upload will be withdrawn.');
+    await audit('Upload contracts, the undo form');
+    await fill(page, 'Reason', 'The wrong file');
+    await onReply('/undo', 'held');
+    await press(page, 'Undo this upload');
+    await page.waitForFunction(() => typeof window.releaseReply === 'function', { timeout: 8000 });
+    const buttons = await page.$$eval('main form .inline-form button', (xs) => xs.map((b) => `${b.textContent.trim()}${b.disabled ? ' (off)' : ''}`).join(', '));
+    say(buttons === 'Undo this upload (off), Cancel (off)', `while the undo runs the form offers ${buttons}`);
+    await audit('Upload contracts, an undo being sent');
+    await page.evaluate(() => window.releaseReply());
+    await sees(page, 'Upload undone. 2 contracts are now Withdrawn.');
+    await settle(page);
+    const undoneRow = await page.$$eval('main tbody tr', (rows, file) => rows.find((r) => r.textContent.includes(file))?.textContent ?? '', `lost-${scheme}.xlsx`);
+    say(undoneRow.includes('Undone on'), `after its undo the row of lost-${scheme}.xlsx says "${undoneRow}"`);
+    await audit('Upload contracts, after an undo');
+    const undone = (await db.query('select id from contract_uploads where file_name = $1', [`lost-${scheme}.xlsx`])).rows[0].id;
+    await page.click(`main a[href*="${undone}"]`);
+    await sees(page, 'Showing one upload.');
+    await sees(page, name('Lift service'));
+    await sees(page, 'Withdrawn', 'main table');
+    await settle(page);
+    await audit("Contracts, one upload's after its undo");
+
+    // --- The most a file can hold ----------------------------------------------------------------------------------------------
+    await open(page, '#/contracts/upload');
+    await choose(
+      await makeFile(
+        'full.xlsx',
+        Array.from({ length: 500 }, (_, i) => contract(name(`Full file ${i + 1}`), { ...running, Reference: ref(`F${i + 1}`), ...(i % 50 === 0 ? { 'Owner email': 'nobody@example.org' } : {}) })),
+        Array.from({ length: 2000 }, (_, i) => ({ Contract: ref(`F${(i % 500) + 1}`), Type: 'Payment', 'Due date': day(60) })),
+      ),
+    );
+    await checkFile();
+    await sees(page, '490 contracts ready with 1960 obligations. 10 contracts need fixing.');
+    const shown = await page.$$eval('main .upload-rows tbody tr', (xs) => xs.length);
+    say(shown === 500, `the preview of 500 contracts shows ${shown} rows`);
+    await audit('Upload contracts, a preview of 500 contracts');
+  }
+
+  // --- Keyboard only, from choosing the file to saving ---------------------------------------------------------------------------
+  await db.query('update user_preferences set prefs = $2 where user_id = $1', [people.handler, JSON.stringify({ theme: 'light' })]);
+  /** Tabs on until focus is on the control with these words, which must show it. */
+  const tabTo = async (wanted) => {
+    for (let i = 0; i < 80; i += 1) {
+      await page.keyboard.press('Tab');
+      const at = await page.evaluate(() => {
+        const e = document.activeElement;
+        return { words: e.matches('input[type=file]') ? 'Contracts file' : e.innerText.replace(/\s+/g, ' ').trim(), outline: getComputedStyle(e).outlineStyle };
+      });
+      if (at.words !== wanted) continue;
+      say(at.outline !== 'none', `focus on "${wanted}" does not show`);
+      return;
+    }
+    throw new Error(`walkthrough: Tab does not reach "${wanted}" on ${await hashOf(page)}`);
+  };
+  for (const [label, width] of [['narrow', 375], ['wide', 1200]]) {
+    const file = `keyboard-${label}.xlsx`;
+    const path = await makeFile(file, [contract(`Keyboard only (${label})`, running)]);
+    await page.setViewport({ width, height: 800 });
+    await open(page, '#/contracts/upload');
+    await tabTo('Contracts file');
+    const [chooser] = await Promise.all([page.waitForFileChooser({ timeout: 8000 }), page.keyboard.press('Enter')]);
+    await chooser.accept([path]);
+    await wait(200);
+    await tabTo('Check the file');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#upload-preview', { timeout: 30_000 });
+    await wait(300);
+    say((await focusedWords()) === file, `after the check by keyboard focus is on "${await focusedWords()}"`);
+    await check(`${label}: Upload contracts by keyboard, checked`, page);
+    await tabTo('Save the 1 ready contract');
+    await page.keyboard.press('Enter');
+    await sees(page, '1 contract saved, C-');
+    await settle(page);
+    say((await focusedWords()).includes('1 contract saved, C-'), `after saving by keyboard focus is on "${await focusedWords()}"`);
+    await check(`${label}: Upload contracts by keyboard, saved`, page);
+    await tabTo('Show these contracts');
+    await page.keyboard.press('Enter');
+    await sees(page, `Keyboard only (${label})`);
+  }
+  rmSync(folder, { recursive: true, force: true });
+  await close();
 }
