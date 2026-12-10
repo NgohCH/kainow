@@ -100,14 +100,29 @@ function readSheet(sheet: ExcelJS.Worksheet, spec: SheetSpec, read: (v: ExcelJS.
   return { rows, notUsed: [...notUsed] };
 }
 
+/** Whether any cell of the sheet shows something. */
+function hasContent(sheet: ExcelJS.Worksheet, read: (v: ExcelJS.CellValue) => string): boolean {
+  // Only the rows in the file: counting up to the last one would be slow for many sheets with one far-off row each.
+  const { _rows } = sheet as unknown as { _rows: ExcelJS.Row[] };
+  return Object.values(_rows).some((row) => {
+    let found = false;
+    row.eachCell((cell) => {
+      found ||= read(cell.value) !== '';
+    });
+    return found;
+  });
+}
+
 /**
  * The rows of each sheet in `specs`, under its name there. Hidden sheets and rows are read like any other, and a merged
  * cell's value belongs to its first cell. `line` is the spreadsheet row number; blank rows are skipped and not counted.
+ * `notUsedSheets` names the other sheets that hold anything, in the file's order, except those in `ignoredSheets`.
  */
 export async function readSheets(
   file: { originalname: string; buffer: Buffer },
   specs: readonly SheetSpec[],
-): Promise<{ sheets: Record<string, SheetRows> } | { error: string }> {
+  ignoredSheets: readonly string[] = [],
+): Promise<{ sheets: Record<string, SheetRows>; notUsedSheets: string[] } | { error: string }> {
   if (!file.originalname.toLowerCase().endsWith('.xlsx')) return { error: 'Choose an .xlsx file made from the template.' };
   if (file.buffer.length > MAX_IMPORT_BYTES) return { error: 'The file is larger than 2 MB.' };
   const wb = cellsOnlyWorkbook();
@@ -128,5 +143,7 @@ export async function readSheets(
     if ('error' in r) return r;
     sheets[spec.name] = r;
   }
-  return { sheets };
+  const expected = new Set([...specs.map((s) => s.name), ...ignoredSheets].map(key));
+  const notUsedSheets = wb.worksheets.filter((w) => !expected.has(key(w.name)) && hasContent(w, read)).map((w) => w.name);
+  return { sheets, notUsedSheets };
 }

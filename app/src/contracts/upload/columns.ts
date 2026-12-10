@@ -156,6 +156,11 @@ export const OBLIGATION_HEADINGS: readonly string[] = OBLIGATION_COLUMNS.map((c)
 /** The extra column of the "rows to fix" file, passed over when that file is uploaded. */
 export const TO_FIX = 'To fix';
 
+export const LISTS_SHEET = 'Lists';
+export const GUIDE_SHEET = 'How to fill it in';
+/** The template's sheets that hold no rows, so they are not reported as not used. */
+export const OTHER_SHEETS: readonly string[] = [LISTS_SHEET, GUIDE_SHEET];
+
 const required = (columns: readonly UploadColumn[]): string[] => columns.filter((c) => c.required).map((c) => c.heading);
 
 export const CONTRACTS_SHEET: SheetSpec = {

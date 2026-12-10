@@ -65,7 +65,24 @@ test('sheets and headings are found in any order and case, with or without "*"',
   });
 });
 
-test('a missing optional sheet has no rows', async () => {
+test('sheets with content that no spec names are listed in order, except the ignored ones and empty ones', async () => {
+  const file = await xlsx((wb) => {
+    wb.addWorksheet('Old list').getCell('D9').value = 'x';
+    wb.addWorksheet('contracts').addRow(['Title', 'Counterparty']);
+    wb.addWorksheet('Obligation').addRow(['A1']);
+    wb.addWorksheet('Sheet1');
+    wb.addWorksheet('Sheet2').getCell('A1').value = ' ';
+    wb.addWorksheet('LISTS').addRow(['Category']);
+    const hidden = wb.addWorksheet('Hidden');
+    hidden.state = 'hidden';
+    hidden.addRow([0]);
+  });
+  const r = await readSheets(file, SPECS, ['Lists']);
+  assert.ok(!('error' in r));
+  assert.deepEqual(r.notUsedSheets, ['Old list', 'Obligation', 'Hidden']);
+});
+
+test('a missing optional sheet has no rows',async () => {
   const sheets = await read(await contracts([['Title', 'Counterparty']]));
   assert.deepEqual(sheets, { Contracts: { rows: [], notUsed: [] }, Obligations: { rows: [], notUsed: [] } });
 });

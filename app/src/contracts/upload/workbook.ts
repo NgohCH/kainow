@@ -6,7 +6,7 @@ import ExcelJS from 'exceljs';
 import { MAX_CELL_TEXT, type SheetSpec } from '../../imports/sheets';
 import { isDate } from '../rules';
 import {
-  CONTRACT_COLUMNS, CONTRACTS_SHEET, FIXED_LISTS, MAX_CONTRACTS, MAX_OBLIGATIONS, OBLIGATION_COLUMNS, OBLIGATIONS_SHEET, TO_FIX,
+  CONTRACT_COLUMNS, CONTRACTS_SHEET, FIXED_LISTS, GUIDE_SHEET, LISTS_SHEET, MAX_CONTRACTS, MAX_OBLIGATIONS, OBLIGATION_COLUMNS, OBLIGATIONS_SHEET, TO_FIX,
   type ListName, type UploadColumn,
 } from './columns';
 
@@ -22,8 +22,6 @@ export interface FixRow {
   toFix: string;
 }
 
-const LISTS_SHEET = 'Lists';
-const GUIDE_SHEET = 'How to fill it in';
 const DATE_FORMAT = 'yyyy-mm-dd';
 const TEXT_FORMAT = '@';
 /** Excel counts days from 1900 and has a 29 February in that year, so earlier dates are left as text. */

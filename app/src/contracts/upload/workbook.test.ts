@@ -6,7 +6,7 @@ import { RENEWALS, TERM_KINDS, TYPES } from '../fields';
 import { isDate } from '../rules';
 import {
   CONTRACT_COLUMNS, CONTRACT_HEADINGS, CONTRACTS_SHEET, MAX_CONTRACTS, MAX_OBLIGATIONS, OBLIGATION_COLUMNS, OBLIGATION_HEADINGS, OBLIGATIONS_SHEET,
-  RENEWAL_WORDS, REPEAT_WORDS, TERM_WORDS, TYPE_WORDS,
+  OTHER_SHEETS, RENEWAL_WORDS, REPEAT_WORDS, TERM_WORDS, TYPE_WORDS,
 } from './columns';
 import { buildFixFile, buildUploadTemplate, type FixRow } from './workbook';
 
@@ -82,7 +82,23 @@ test('the untouched template reads as 0 contracts and 0 obligations, and is smal
   assert.ok(buffer.length < 50 * 1024, String(buffer.length));
 });
 
-test('drop-downs offer exactly the lists, down to the last row the limits allow', async () => {
+test('a misspelt Obligations sheet is reported as not used; an empty sheet and the template\'s own are not', async () => {
+  const notUsedSheets = async (buffer: Buffer) => {
+    const r = await readSheets({ originalname: 'contracts.xlsx', buffer }, [CONTRACTS_SHEET, OBLIGATIONS_SHEET], OTHER_SHEETS);
+    assert.ok(!('error' in r), 'error' in r ? r.error : '');
+    return r.notUsedSheets;
+  };
+  const template = await buildUploadTemplate(LISTS);
+  assert.deepEqual(await notUsedSheets(template), []);
+  const wb = await open(template);
+  const misspelt = wb.getWorksheet('Obligations')!;
+  misspelt.name = 'Obligation';
+  misspelt.getCell('A2').value = 'A1';
+  wb.addWorksheet('Sheet1');
+  assert.deepEqual(await notUsedSheets(Buffer.from(await wb.xlsx.writeBuffer())), ['Obligation']);
+});
+
+test('drop-downs offer exactly the lists,down to the last row the limits allow', async () => {
   const wb = await open(await buildUploadTemplate(LISTS));
   const [contracts, obligations] = wb.worksheets;
   for (const row of [2, MAX_CONTRACTS + 1]) {
