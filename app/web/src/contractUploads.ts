@@ -1,6 +1,7 @@
 /** Uploading contracts from a spreadsheet (D185): the types the server sends and the words the page prints. Pure. */
-import { NO_FILTERS, STATUS_LABEL, hashFromFilters, shortDay } from './contracts.ts';
-import { plural } from './format.ts';
+import { ApiError, replyLost } from './api.ts';
+import { type Attempt, NO_FILTERS, STATUS_LABEL, cancelledText, hashFromFilters, longDay } from './contracts.ts';
+import { formatDay, plural } from './format.ts';
 
 export type RowResult = 'ready' | 'warning' | 'needs_fixing';
 export interface PreviewRow {
@@ -81,10 +82,34 @@ export const resultText = (row: Pick<PreviewRow, 'result'>): string => RESULT_TE
 export const NOTHING = '—';
 /** The signing date, or what is known without one. A row that needs fixing may hold a date that can't be read. */
 export function signedCell(row: Pick<PreviewRow, 'signed' | 'signedOn' | 'result'>): string {
-  if (row.signedOn) return shortDay(row.signedOn);
+  if (row.signedOn) return longDay(row.signedOn);
   if (row.result === 'needs_fixing') return NOTHING;
   return row.signed ? 'Yes, no date' : 'No';
 }
+
+/** The lines under a title: what Kainow filled in, then the obligations and the next renewal, which the server sends in the same list. */
+export function rowNotes(row: Pick<PreviewRow, 'filled' | 'obligations'>): string[] {
+  const isRenewal = (f: string) => f.startsWith('Next renewal ');
+  const filled = row.filled.filter((f) => !isRenewal(f));
+  const facts = [...(row.obligations > 0 ? [plural(row.obligations, 'obligation')] : []), ...row.filled.filter(isRenewal)];
+  return [...(filled.length > 0 ? [`Filled in by Kainow: ${filled.join(' · ')}`] : []), ...(facts.length > 0 ? [facts.join(' · ')] : [])];
+}
+
+/** What to say after a save that failed, and whether the preview no longer holds. `sent`: the save itself was sent, not only the rows to fix. */
+export function saveFailure(e: unknown, sent: boolean, words: string): { message: string; checkAgain: boolean } {
+  if (sent && replyLost(e)) return { message: 'The contracts may have been saved. Look under Your uploads before trying again.', checkAgain: true };
+  return { message: words, checkAgain: e instanceof ApiError && e.status === 409 };
+}
+
+export const undoneText = (undoneAt: string): string => `This upload was undone on ${formatDay(undoneAt)}.`;
+/** Trying again is safe: an upload is undone once. */
+export const UNDO_LOST = 'Kainow did not answer, so the upload may have been undone. Press Undo this upload again to find out.';
+const UNDO_CANCELLED: Record<Attempt, string> = {
+  none: cancelledText('none'),
+  refused: 'The upload was not undone.',
+  lost: 'The upload may have been undone. Open this page again to see.',
+};
+export const undoCancelledText = (attempt: Attempt): string => UNDO_CANCELLED[attempt];
 
 /** "46 contracts saved, C-0151 to C-0196." */
 export const savedText = (r: Pick<UploadSaved, 'contracts' | 'first' | 'last'>): string =>

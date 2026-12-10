@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
-import { ApiError, api } from '../api.ts';
+import { ApiError, api, replyLost } from '../api.ts';
 import {
-  type ContractForm, type FullPage, type Named, type PageObligation, type RepeatForm, NO_REPEAT, OBLIGATION_TYPES, WITH_AMOUNT,
+  type Attempt, type ContractForm, type FullPage, type Named, type PageObligation, type RepeatForm, NO_REPEAT, OBLIGATION_TYPES, WITH_AMOUNT,
   AMOUNT_BOTH, cancelHint, changedFields, contractBody, hasContractDate, isSigned, mergeNamed, nextReviewBody, nextReviewHint, noticeProblem, pairProblem, reasonNeeded, reasonProblem, repeatBody, repeatForm, startLabel, todayText,
   longDay,
 } from '../contracts.ts';
@@ -48,7 +48,7 @@ export function useLookups(seen: { categories: Named[]; people: Named[] }, me: {
 
 /**
  * An inline form: its fields, an optional reason, a submit button and Cancel. Errors stay inside it in words. When it
- * closes, the page moves focus to its status line (`onDone` and `onCancel`).
+ * closes, the page moves focus to its status line (`onDone` and `onCancel`). Cancel waits while the change is being sent.
  */
 export function InlineForm({ label, submitText, reasonLabel, reasonRequired = true, danger = false, run, onDone, onCancel, children }: {
   label: string;
@@ -61,16 +61,22 @@ export function InlineForm({ label, submitText, reasonLabel, reasonRequired = tr
   /** Sends the change; returns the words for the status line. */
   run: (reason: string) => Promise<string>;
   onDone: (notice: string) => void;
-  onCancel: () => void;
+  onCancel: (attempt: Attempt) => void;
   children?: ReactNode;
 }) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const attempt = useRef<Attempt>('none');
   const first = useRef<HTMLFormElement>(null);
+  const send = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     first.current?.querySelector<HTMLElement>('input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea')?.focus();
   }, []);
+  // The button loses focus while it is disabled.
+  useEffect(() => {
+    if (error && !busy && document.activeElement === document.body) send.current?.focus();
+  }, [error, busy]);
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
@@ -82,6 +88,8 @@ export function InlineForm({ label, submitText, reasonLabel, reasonRequired = tr
     try {
       onDone(await run(reason.trim()));
     } catch (err) {
+      // Once an answer was lost, a later refusal does not tell what the first attempt did.
+      if (attempt.current !== 'lost') attempt.current = replyLost(err) ? 'lost' : 'refused';
       setError(errText(err));
       setBusy(false);
     }
@@ -97,8 +105,8 @@ export function InlineForm({ label, submitText, reasonLabel, reasonRequired = tr
       )}
       {error && <Notice tone="error">{error}</Notice>}
       <div className="inline-form">
-        <Button type="submit" variant={danger ? 'danger' : 'main'} disabled={busy}>{submitText}</Button>
-        <Button type="button" onClick={onCancel}>Cancel</Button>
+        <Button ref={send} type="submit" variant={danger ? 'danger' : 'main'} disabled={busy}>{submitText}</Button>
+        <Button type="button" disabled={busy} onClick={() => onCancel(attempt.current)}>Cancel</Button>
       </div>
     </form>
   );
@@ -165,7 +173,7 @@ export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCan
   lookups: Lookups;
   meId: string;
   onDone: (notice: string, id: string) => void;
-  onCancel: () => void;
+  onCancel: (attempt: Attempt) => void;
 }) {
   const [f, setF] = useState<ContractForm>(page ? formFromPage(page) : EMPTY_FORM(meId));
   const set = <K extends keyof ContractForm>(k: K, v: ContractForm[K]) => setF((x) => ({ ...x, [k]: v }));
@@ -282,7 +290,7 @@ export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCan
 }
 
 /** Mark signed: needs the signing date, or that it isn't known. */
-export function SignForm({ page, onDone, onCancel }: { page: FullPage; onDone: (n: string) => void; onCancel: () => void }) {
+export function SignForm({ page, onDone, onCancel }: { page: FullPage; onDone: (n: string) => void; onCancel: (attempt: Attempt) => void }) {
   const [signedOn, setSignedOn] = useState('');
   const [notKnown, setNotKnown] = useState(false);
   return (
@@ -313,7 +321,7 @@ export function SignForm({ page, onDone, onCancel }: { page: FullPage; onDone: (
   );
 }
 
-export function RenewForm({ page, currencies, onDone, onCancel }: { page: FullPage; currencies: string[]; onDone: (n: string) => void; onCancel: () => void }) {
+export function RenewForm({ page, currencies, onDone, onCancel }: { page: FullPage; currencies: string[]; onDone: (n: string) => void; onCancel: (attempt: Attempt) => void }) {
   const [endOn, setEndOn] = useState('');
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState('');
@@ -355,7 +363,7 @@ const END_WORDS = {
 } as const;
 
 /** Terminate, Close or Withdraw: a reason, and for Close an optional closing note. */
-export function EndForm({ page, kind, onDone, onCancel }: { page: FullPage; kind: keyof typeof END_WORDS; onDone: (n: string) => void; onCancel: () => void }) {
+export function EndForm({ page, kind, onDone, onCancel }: { page: FullPage; kind: keyof typeof END_WORDS; onDone: (n: string) => void; onCancel: (attempt: Attempt) => void }) {
   const w = END_WORDS[kind];
   const [note, setNote] = useState('');
   return (
@@ -391,7 +399,7 @@ export function ObligationEditor({ page, obligation, people, currencies, onDone,
   obligation?: PageObligation;
   people: Named[];
   onDone: (n: string) => void;
-  onCancel: () => void;
+  onCancel: (attempt: Attempt) => void;
 }) {
   const [type, setType] = useState(obligation?.type ?? 'payment');
   const [title, setTitle] = useState(obligation?.title ?? '');
@@ -508,7 +516,7 @@ function NextReviewField({ obligation, value, onChange }: { obligation: PageObli
 }
 
 /** Mark done: the date it was done, and optionally a note and where the evidence is kept. */
-export function DoneForm({ page, obligation, currencies, onDone, onCancel }: { page: { id: string }; currencies: string[]; obligation: PageObligation; onDone: (n: string) => void; onCancel: () => void }) {
+export function DoneForm({ page, obligation, currencies, onDone, onCancel }: { page: { id: string }; currencies: string[]; obligation: PageObligation; onDone: (n: string) => void; onCancel: (attempt: Attempt) => void }) {
   const [doneOn, setDoneOn] = useState('');
   const [note, setNote] = useState('');
   const [evidence, setEvidence] = useState('');
@@ -552,7 +560,7 @@ export function ObligationReasonForm({ page, obligation, kind, onDone, onCancel 
   obligation: PageObligation;
   kind: 'waive' | 'cancel';
   onDone: (n: string) => void;
-  onCancel: () => void;
+  onCancel: (attempt: Attempt) => void;
 }) {
   const word = kind === 'waive' ? 'Waive' : 'Confirm cancel';
   const [nextReviewOn, setNextReviewOn] = useState('');

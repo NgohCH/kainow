@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.ts';
-import { type Named, type PageLinkRequest, type PageLinkedProject, type ProjectRelation, RELATION_CHOICES, longDay, relationLabel } from '../contracts.ts';
+import { type Attempt, type Named, type PageLinkRequest, type PageLinkedProject, type ProjectRelation, RELATION_CHOICES, longDay, relationLabel } from '../contracts.ts';
 import { InlineForm, errText } from './ContractForms.tsx';
 import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
@@ -10,7 +10,7 @@ import { Empty } from '../ui/Empty.tsx';
 type Form = { kind: 'link' } | { kind: 'unlink'; projectId: string } | { kind: 'confirm' | 'decline'; id: string } | null;
 
 /** A handler's choice of project and relationship: "Link a project". */
-function LinkForm({ contractId, linked, onDone, onCancel }: { contractId: string; linked: PageLinkedProject[]; onDone: (n: string) => void; onCancel: () => void }) {
+function LinkForm({ contractId, linked, onDone, onCancel }: { contractId: string; linked: PageLinkedProject[]; onDone: (n: string) => void; onCancel: (attempt: Attempt) => void }) {
   const [targets, setTargets] = useState<Named[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [projectId, setProjectId] = useState('');
@@ -67,16 +67,16 @@ export function ContractLinks({ contractId, projects, requests, canHandle, onDon
   /** A handler of this contract's category, on a contract that is not closed or withdrawn. */
   canHandle: boolean;
   onDone: (notice: string) => void;
-  onCancel: () => void;
+  onCancel: (attempt: Attempt) => void;
 }) {
   const [form, setForm] = useState<Form>(null);
   const done = (n: string) => {
     setForm(null);
     onDone(n);
   };
-  const cancel = () => {
+  const cancel = (attempt: Attempt) => {
     setForm(null);
-    onCancel();
+    onCancel(attempt);
   };
   const toggle = (f: Form) => setForm(JSON.stringify(f) === JSON.stringify(form) ? null : f);
   const isOpen = (f: Form) => JSON.stringify(f) === JSON.stringify(form);

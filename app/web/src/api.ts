@@ -109,6 +109,12 @@ export function onSessionEnded(cb: () => void): () => void {
   };
 }
 
+/**
+ * Whether the server may have done what was asked although no usable answer came: no connection, an answer cut off, or a 5xx.
+ * A 5xx with a code (read-only, an update) is Kainow's own refusal, made before anything was done.
+ */
+export const replyLost = (e: unknown): boolean => !(e instanceof ApiError) || e.status === 0 || (e.status >= 500 && e.code === null);
+
 const isJson = (res: Response): boolean => (res.headers.get('Content-Type') ?? '').includes('application/json');
 
 function startRestartWatch(): void {

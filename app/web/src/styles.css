@@ -1698,6 +1698,7 @@ kbd { font: var(--weight-strong) var(--text-small)/var(--leading-small) var(--sa
 
 .date-field input:disabled { opacity: 0.55; cursor: not-allowed; }
 .contract-actions { margin: var(--space-3) 0 var(--space-4); }
+.box.contract-form { margin-top: var(--space-4); }
 
 /* Uploading contracts (D185): a row's reasons, warnings and what was filled in stand under its title. */
 .upload-title { display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
@@ -1707,6 +1708,7 @@ kbd { font: var(--weight-strong) var(--text-small)/var(--leading-small) var(--sa
 .upload-lines p { margin: 0; }
 .upload-undo { margin-top: var(--space-4); }
 .upload-notice { margin: 0 0 var(--space-4); }
+.upload-summary { margin-bottom: var(--space-4); }
 .upload-rows { margin-top: var(--space-4); }
 .upload-rows .upload-day { white-space: nowrap; }
 .upload-rows .status-label { white-space: normal; justify-self: start; align-items: flex-start; }

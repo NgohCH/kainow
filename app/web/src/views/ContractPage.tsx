@@ -1,8 +1,8 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import {
-  type ContractPageData, type ContractsMe, type FullPage, type PageObligation, OBLIGATION_STATUS_LABEL, RENEWAL_LABEL, STATUS_LABEL,
-  amountText, eventText, isSigned, longDay, repeatText, signedText, startLabel, statusText, termNoText, termText, typeLabel, valueText,
+  type Attempt, type ContractPageData, type ContractsMe, type FullPage, type PageObligation, OBLIGATION_STATUS_LABEL, RENEWAL_LABEL, STATUS_LABEL,
+  amountText, cancelledText, eventText, isSigned, longDay, repeatText, signedText, startLabel, statusText, termNoText, termText, typeLabel, valueText,
 } from '../contracts.ts';
 import { formatWhen } from '../format.ts';
 import { type Column, DataTable } from '../ui/DataTable.tsx';
@@ -69,10 +69,11 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
     setFocusStatus((x) => x + 1);
     load();
   };
-  const cancelForm = () => {
+  const cancelForm = (attempt: Attempt) => {
     setOpen(null);
-    setNotice('Nothing was changed.');
+    setNotice(cancelledText(attempt));
     setFocusStatus((x) => x + 1);
+    if (attempt === 'lost') load();
   };
   const header = (action?: ReactNode) => (
     <PageHeader crumbs={[{ text: 'Contracts', href: '#/contracts' }]} title={`${data.number} ${data.title}`} action={action} />
@@ -240,7 +241,7 @@ function Obligations({ page, contractId, obligations, open, setOpen, people, cur
   people: { id: string; name: string }[];
   currencies: string[];
   onDone: (n: string) => void;
-  onCancel: () => void;
+  onCancel: (attempt: Attempt) => void;
   heading: string;
 }) {
   const mayHandle = page?.mayHandle === true && page.status !== 'closed' && page.status !== 'withdrawn';
@@ -300,7 +301,7 @@ function Obligations({ page, contractId, obligations, open, setOpen, people, cur
       ) : (
         <DataTable caption="List of obligations" captionHidden rows={obligations} rowKey={(o) => o.id} empty="No obligations yet." columns={columns} />
       )}
-      {form && <Box>{form}</Box>}
+      {form && <Box className="contract-form">{form}</Box>}
     </Box>
   );
 }

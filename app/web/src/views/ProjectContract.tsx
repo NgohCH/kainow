@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import {
-  type ProjectContractView, type ProjectRelation, type ProposalPrefill, RELATION_CHOICES, STATUS_LABEL, longDay, proposalPrefill, readSectionOpen,
+  type Attempt, type ProjectContractView, type ProjectRelation, type ProposalPrefill, RELATION_CHOICES, STATUS_LABEL, cancelledText, longDay, proposalPrefill, readSectionOpen,
   referenceProblem, relationLabel, sectionControls, requestText, startLabel, writeSectionOpen,
 } from '../contracts.ts';
 import { InlineForm, errText } from './ContractForms.tsx';
@@ -61,10 +61,11 @@ export function ProjectContract({ projectId, canPropose, onPropose }: {
     setFocusStatus((x) => x + 1);
     load();
   };
-  const cancelled = () => {
+  const cancelled = (attempt: Attempt) => {
     setForm(null);
-    setNotice('Nothing was changed.');
+    setNotice(cancelledText(attempt));
     setFocusStatus((x) => x + 1);
+    if (attempt === 'lost') load();
   };
   const { section, request } = view;
   const c = section?.contract;
@@ -163,7 +164,7 @@ export function ProjectContract({ projectId, canPropose, onPropose }: {
 }
 
 /** A handler links one of the contracts they handle straight to this project. */
-function LinkContractForm({ projectId, onDone, onCancel }: { projectId: string; onDone: (n: string) => void; onCancel: () => void }) {
+function LinkContractForm({ projectId, onDone, onCancel }: { projectId: string; onDone: (n: string) => void; onCancel: (attempt: Attempt) => void }) {
   const [contracts, setContracts] = useState<Array<{ id: string; number: string; title: string }>>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [contractId, setContractId] = useState('');
@@ -204,7 +205,7 @@ function LinkContractForm({ projectId, onDone, onCancel }: { projectId: string; 
   );
 }
 
-function RequestForm({ projectId, onDone, onCancel }: { projectId: string; onDone: (n: string) => void; onCancel: () => void }) {
+function RequestForm({ projectId, onDone, onCancel }: { projectId: string; onDone: (n: string) => void; onCancel: (attempt: Attempt) => void }) {
   const [reference, setReference] = useState('');
   const [relation, setRelation] = useState<ProjectRelation>('delivers');
   return (

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { eventText, filtersFromHash, hashFromFilters } from './contracts.ts';
+import { ApiError } from './api.ts';
+import { cancelledText, eventText, filtersFromHash, hashFromFilters } from './contracts.ts';
 import {
-  type PreviewRow, type UploadPreview, canSave, hasRowsToFix, notUsedNotice, overdueLine, previewSummary, resultText, savedText, shownRows, signedCell, statusLine, uploadHref,
+  type PreviewRow, type UploadPreview, canSave, hasRowsToFix, notUsedNotice, overdueLine, previewSummary, resultText, rowNotes, saveFailure, savedText, shownRows, signedCell, statusLine,
+  undoCancelledText, undoneText, uploadHref,
 } from './contractUploads.ts';
 
 const preview = (counts: Partial<UploadPreview['counts']>, more: Partial<UploadPreview> = {}): UploadPreview => ({
@@ -44,12 +46,41 @@ test('the result and the signing date are said in words', () => {
   assert.equal(resultText(row({ result: 'ready' })), 'Ready');
   assert.equal(resultText(row({ result: 'warning' })), 'Ready, with a warning');
   assert.equal(resultText(row({ result: 'needs_fixing' })), 'Needs fixing');
-  assert.equal(signedCell(row({ signedOn: '2026-03-12' })), '12 Mar 26');
+  assert.equal(signedCell(row({ signedOn: '2015-03-02' })), '2 Mar 2015');
   assert.equal(signedCell(row({ signedOn: null })), 'Yes, no date');
   assert.equal(signedCell(row({ signed: false, signedOn: null })), 'No');
   // The file may hold a date that can't be read, or a Signed that says neither Yes nor No.
   assert.equal(signedCell(row({ signedOn: null, result: 'needs_fixing' })), '—');
   assert.equal(signedCell(row({ signed: false, signedOn: null, result: 'needs_fixing' })), '—');
+});
+
+test('what Kainow filled in is named as such; the next renewal and the obligations stand apart', () => {
+  assert.deepEqual(rowNotes(row({})), []);
+  assert.deepEqual(rowNotes(row({ obligations: 1 })), ['1 obligation']);
+  assert.deepEqual(rowNotes(row({ filled: ['PIC: the owner', 'Next renewal runs to 31 March 2028', 'Obligations row 2: Title: Payment'], obligations: 2 })), [
+    'Filled in by Kainow: PIC: the owner · Obligations row 2: Title: Payment',
+    '2 obligations · Next renewal runs to 31 March 2028',
+  ]);
+});
+
+test('a save that failed: checked again when it may have been saved or the result changed, kept when nothing was sent or it was refused', () => {
+  const MAYBE = 'The contracts may have been saved. Look under Your uploads before trying again.';
+  const noReply = new ApiError('Cannot reach the Kainow server.', 0);
+  assert.deepEqual(saveFailure(noReply, true, 'x'), { message: MAYBE, checkAgain: true });
+  assert.deepEqual(saveFailure(new ApiError('The server answered 500.', 500), true, 'x'), { message: MAYBE, checkAgain: true });
+  assert.deepEqual(saveFailure(noReply, false, 'Cannot reach the Kainow server.'), { message: 'Cannot reach the Kainow server.', checkAgain: false });
+  assert.deepEqual(saveFailure(new ApiError('Check it again.', 409), true, 'Check it again.'), { message: 'Check it again.', checkAgain: true });
+  assert.deepEqual(saveFailure(new ApiError('Not allowed.', 403), true, 'Not allowed.'), { message: 'Not allowed.', checkAgain: false });
+});
+
+test('closing a form never says that nothing changed after an attempt that may have gone through', () => {
+  assert.equal(cancelledText('none'), 'Nothing was changed.');
+  assert.equal(cancelledText('refused'), 'Nothing was changed.');
+  assert.equal(cancelledText('lost'), 'Kainow did not answer, so the change may have been made. Check what this page shows before trying again.');
+  assert.equal(undoCancelledText('none'), 'Nothing was changed.');
+  assert.equal(undoCancelledText('refused'), 'The upload was not undone.');
+  assert.equal(undoCancelledText('lost'), 'The upload may have been undone. Open this page again to see.');
+  assert.equal(undoneText('2026-12-10T04:00:00Z'), 'This upload was undone on 10 Dec 2026.');
 });
 
 test('the saved line names the first and last number', () => {
