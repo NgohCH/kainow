@@ -182,7 +182,7 @@ describe('undoing an upload (D185)', { skip: SKIP_NO_DB }, () => {
 
   test("refused after a person's change, whatever it was, naming the contracts; nothing is undone", async () => {
     let n = 0;
-    /** A licence with a payment, a draft with an obligation, an ended contract and an untouched one; each time new ones. */
+    /** A licence with a payment, a draft with an obligation, an ended contract, one with a Review and an untouched one; each time new ones. */
     const fresh = async () => {
       n += 1;
       const titled = (what: string, over: Cells = {}) => ({ Title: `${what} ${n}`, 'Row label': what, ...over });
@@ -190,7 +190,7 @@ describe('undoing an upload (D185)', { skip: SKIP_NO_DB }, () => {
         handler,
         await workbook(
           [
-            fixed(titled('Licence')), row(titled('Draft', { 'Signed date': '', 'Effective date': '2026-12-01' })), fixed(titled('Ended', { 'End date': '2026-10-31' })), row(titled('Untouched')),
+            fixed(titled('Licence')), row(titled('Draft', { 'Signed date': '', 'Effective date': '2026-12-01' })), fixed(titled('Ended', { 'End date': '2026-10-31' })), row(titled('Reviewed', { 'Review date': '2027-04-01' })), row(titled('Untouched')),
           ],
           [
             { Contract: 'Licence', Type: 'Payment', 'Due date': '2026-12-01', 'PIC email': 'obpic@example.org' },
@@ -198,10 +198,10 @@ describe('undoing an upload (D185)', { skip: SKIP_NO_DB }, () => {
           ],
         ),
       );
-      const [licence, draft, ended] = await uploaded(uploadId);
+      const [licence, draft, ended, reviewed] = await uploaded(uploadId);
       const obligation = async (k: { id: string }) => `/contracts/${k.id}/obligations/${(await rows(`SELECT id FROM contract_obligations WHERE contract_id = $1`, [k.id]))[0].id}`;
       t.clock.advanceSeconds(1);
-      return { uploadId, licence, draft, ended, payment: await obligation(licence), other: await obligation(draft) };
+      return { uploadId, licence, draft, ended, reviewed, payment: await obligation(licence), other: await obligation(draft) };
     };
     type Fresh = Awaited<ReturnType<typeof fresh>>;
     const project = () => seedProject(t.pool, { status: 'active', members: [{ userId: ids.pm, role: 'pm' }] });
@@ -220,6 +220,11 @@ describe('undoing an upload (D185)', { skip: SKIP_NO_DB }, () => {
       'a draft edited, which its history leaves out': async (u) => {
         await ok(colleague, 'PATCH', `/contracts/${u.draft.id}`, { notes: 'Checked' });
         return [u.draft];
+      },
+      'a new PIC, who takes over the Review': async (u) => {
+        await ok(colleague, 'PATCH', `/contracts/${u.reviewed.id}`, { picId: ids.obpic, reason });
+        assert.deepEqual(await rows(`SELECT type, pic_id AS pic FROM contract_obligations WHERE contract_id = $1`, [u.reviewed.id]), [{ type: 'review', pic: ids.obpic }]);
+        return [u.reviewed];
       },
       'an obligation done by its PIC': async (u) => {
         await ok(obpic, 'POST', `${u.payment}/done`, { doneOn: '2026-11-09' });

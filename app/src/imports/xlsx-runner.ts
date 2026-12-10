@@ -61,7 +61,13 @@ export async function runXlsxWorker<T>(script: string, workerData: unknown): Pro
     }, XLSX_LIMITS.pollMs);
     worker.once('message', (reply: T) => finish(reply));
     // Not `once`: an error after the first would otherwise be thrown on this thread.
-    worker.on('error', (err: Error & { code?: string }) => finish({ error: err.code === 'ERR_WORKER_OUT_OF_MEMORY' ? XLSX_TOO_HEAVY : XLSX_UNREADABLE }));
+    worker.on('error', (err: Error & { code?: string }) => {
+      if (err.code === 'ERR_WORKER_OUT_OF_MEMORY') return finish({ error: XLSX_TOO_HEAVY });
+      // A fault of the reader: it answers a damaged file with a message. The error's own message can quote the file.
+      // Not Nest's logger: the worker loads this module too, and would load all of Nest for each file.
+      if (!settled) console.warn(`The spreadsheet reader failed (${[err.name, err.code].filter(Boolean).join(', ') || 'unknown'})`);
+      finish({ error: XLSX_UNREADABLE });
+    });
     worker.once('exit', () => finish({ error: XLSX_UNREADABLE }));
   });
 }

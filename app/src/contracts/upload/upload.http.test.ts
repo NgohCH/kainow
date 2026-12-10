@@ -720,6 +720,7 @@ describe('uploading contracts (D185)', { skip: SKIP_NO_DB }, () => {
       assert.deepEqual([r.status, r.body], [500, { statusCode: 500, message: 'Internal server error' }]);
       const log = cap.lines.join('\n');
       assert.match(log, /23514.*made_to_fail/);
+      assert.match(log, / {4}at .*steps\.js:\d+:\d+/, 'where it failed');
       for (const text of ['Secret', '98765', 'Vendor A', 'contracts.xlsx']) assert.ok(!log.includes(text), `${text} in: ${log}`);
       assert.deepEqual(await written(), before);
     }

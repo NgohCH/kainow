@@ -35,8 +35,8 @@ const CURRENCY = 'Choose a currency that is turned on for the organisation.';
 const NEEDS_REASON = new Set(['ownerId', 'picId', 'startOn', 'endOn', 'reviewOn', 'signedOn', 'valueAmount', 'valueCurrency']);
 /** Fields that decide the Kainow-made Renewal decision and its due date. */
 const RENEWAL_DECISION_FIELDS = new Set(['termKind', 'endOn', 'renewal', 'noticeDays']);
-/** Fields that decide the Kainow-made Review and its due date. */
-const REVIEW_FIELDS = new Set(['termKind', 'reviewOn']);
+/** Fields that decide the Kainow-made Review, its due date and its PIC. */
+const REVIEW_FIELDS = new Set(['termKind', 'reviewOn', 'picId']);
 
 const FIELD_KEYS: Array<keyof ContractFields> = [
   'reference', 'title', 'categoryId', 'counterparty', 'departmentId', 'ownerId', 'picId', 'termKind', 'startOn', 'endOn', 'reviewOn',
@@ -253,9 +253,12 @@ export class ContractsService {
         if (fields.some((k) => RENEWAL_DECISION_FIELDS.has(k))) {
           await followRenewalDecision(c, at, { ...next, id, status: row.status, termNo: row.termNo }, user.id, reason);
         }
-        // The Kainow-made Review follows the new Review date.
+        // The Kainow-made Review follows the new Review date and PIC.
         if (fields.some((k) => REVIEW_FIELDS.has(k))) {
-          await ensureReview(c, at, { ...next, id, status: row.status, termNo: row.termNo }, user.id, { dateChanged: fields.includes('reviewOn') });
+          await ensureReview(c, at, { ...next, id, status: row.status, termNo: row.termNo }, user.id, {
+            dateChanged: fields.includes('reviewOn'),
+            previousPicId: row.picId,
+          });
         }
       }
       return { id };

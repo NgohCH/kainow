@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { deflateRawSync } from 'node:zlib';
 import ExcelJS from 'exceljs';
+import { captureLogs } from '../testing/logs';
 import { _xlsxLoader } from './parse';
 import { MAX_CELL_TEXT, readSheets, type SheetSpec } from './sheets';
 import { readSheetsHere } from './sheets-read';
-import { XLSX_LIMITS, XLSX_TOO_HEAVY } from './xlsx-runner';
+import { runXlsxWorker, XLSX_LIMITS, XLSX_TOO_HEAVY } from './xlsx-runner';
 import { verifiedXlsx } from './zip-limits';
 
 const CONTRACTS: SheetSpec = {
@@ -426,4 +430,44 @@ test('oversized and malformed files are refused before exceljs sees them, withou
 test('a zip that is not a workbook is refused in plain words', async () => {
   const broken = Buffer.from('<workbook><sheets></workbook>');
   await refused({ originalname: 'a.xlsx', buffer: craftZip([['xl/workbook.xml', deflateRawSync(broken), broken.length]]) }, "This file isn't a readable .xlsx file.");
+});
+
+/** What is logged while this runs. */
+async function logged(work: () => Promise<void>): Promise<string> {
+  const cap = captureLogs();
+  try {
+    await work();
+  } finally {
+    cap.stop();
+  }
+  return cap.lines.join('\n');
+}
+
+test("a fault in the reader is logged by its name and code only; the person's answer stays the same", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kainow-reader-'));
+  try {
+    const script = join(dir, 'failing.js');
+    const failing = async (thrown: string) => {
+      writeFileSync(script, `throw ${thrown};`);
+      return logged(async () => assert.deepEqual(await runXlsxWorker(script, {}), { error: "This file isn't a readable .xlsx file." }));
+    };
+    const log = await failing(`Object.assign(new RangeError('Secret title in secret.xlsx'), { code: 'ERR_MADE' })`);
+    assert.match(log, /The spreadsheet reader failed \(RangeError, ERR_MADE\)/);
+    assert.doesNotMatch(log, /secret/i);
+    const bare = await failing(`'Secret title'`);
+    assert.match(bare, /The spreadsheet reader failed \(unknown\)/);
+    assert.doesNotMatch(bare, /secret/i);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a damaged file is not logged as a fault', async () => {
+  const broken = Buffer.from('<workbook><sheets></workbook>');
+  const whole = (await contracts([['Title', 'Counterparty'], ['Licence', 'Vendor A']])).buffer;
+  const damaged = [Buffer.from('not a zip'), whole.subarray(0, whole.length / 2), craftZip([['xl/workbook.xml', deflateRawSync(broken), broken.length]])];
+  const log = await logged(async () => {
+    for (const buffer of damaged) await refused({ originalname: 'a.xlsx', buffer }, "This file isn't a readable .xlsx file.");
+  });
+  assert.equal(log, '');
 });

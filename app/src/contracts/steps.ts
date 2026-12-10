@@ -17,13 +17,26 @@ const REFERENCE_CLASH = 'Another contract already has this reference.';
 export const contractWriteError = (err: unknown): unknown => ((err as { code?: string }).code === '23505' ? new ConflictException(REFERENCE_CLASH) : err);
 
 /**
+ * The "at …" lines of an error's stack, without the message before them. A message can have lines that look like frames,
+ * so it is cut off as a whole; when the stack doesn't start with exactly that message, there are none.
+ */
+function stackFrames(err: { code?: string; name?: string; message?: string; stack?: string }): string | undefined {
+  const { code, name, message, stack } = err;
+  if (typeof stack !== 'string') return undefined;
+  // The name may have been given after the stack was written, and Node adds the code to its own errors.
+  const start = [name, 'Error', `${name} [${code}]`].map((n) => `${n}${message ? `: ${message}` : ''}\n`).find((s) => stack.startsWith(s));
+  if (start === undefined) return undefined;
+  return stack.slice(start.length).split('\n').filter((line) => /^\s+at /.test(line)).join('\n') || undefined;
+}
+
+/**
  * The error to throw from a failed transaction that writes contracts. A refusal stays as it is. Anything else becomes the
- * usual 500 and is logged here by its code and constraint only: the database's own error quotes the whole row.
+ * usual 500 and is logged here by its code, constraint and stack frames only: the database's own error quotes the whole row.
  */
 export function contractFailure(err: unknown): HttpException {
   if (err instanceof HttpException) return err;
   const { code, constraint, name } = err as { code?: string; constraint?: string; name?: string };
-  new Logger('Contracts').error(`A contract change failed (${[code ?? name, constraint].filter(Boolean).join(', ')})`);
+  new Logger('Contracts').error(`A contract change failed (${[code ?? name, constraint].filter(Boolean).join(', ')})`, stackFrames(err as Error));
   return new InternalServerErrorException({ statusCode: 500, message: 'Internal server error' });
 }
 

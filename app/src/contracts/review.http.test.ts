@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, test } from 'node:test';
 import { SKIP_NO_DB } from '../testing/db';
 import { type Client, type TestApp, startTestApp } from '../testing/http';
 import { seedUser } from '../testing/projects';
+import { runContractsDaily } from './daily';
 
 const ADMIN = '/admin/contracts';
 const ON_CONTRACT = 'Change the Review date on the contract instead.';
@@ -135,6 +136,66 @@ describe("the Review made by Kainow for an open-ended contract's Review date (D1
     assert.deepEqual(await openBrief(id), []);
     await edit(id, { termKind: 'open', reviewOn: '2027-08-01' });
     assert.deepEqual(await openBrief(id), [['Review', '2027-08-01', true]], 'open-ended again');
+  });
+
+  test("a new PIC takes over the contract's Review, and its reminders", async () => {
+    const id = await signed();
+    const oid = (await open(id))[0].id;
+    await edit(id, { picId: ids.obpic });
+    assert.deepEqual((await open(id)).map((o) => [o.id, o.picId, o.dueOn]), [[oid, ids.obpic, '2027-04-01']], 'the same one');
+    assert.deepEqual((await events(id, 'obligation_edited')).map((e) => [e.obligationId, e.actorId, e.detail]), [
+      [oid, ids.handler, { previous: { picId: ids.pic }, next: { picId: ids.obpic }, auto: true }],
+    ]);
+    // 30 days before, at 09:00 UTC+8.
+    await runContractsDaily({ pool: t.pool, appUrl: 'https://kainow.example.org' }, new Date('2027-03-02T01:00:00Z'));
+    const told = (await t.pool.query(`SELECT user_id AS id FROM notifications WHERE kind = 'contract_reminder'`)).rows.map((r) => r.id);
+    assert.deepEqual(told.sort(), [ids.obpic, ids.owner].sort());
+  });
+
+  test('a new PIC and a new Review date together give one Review with both', async () => {
+    const id = await signed();
+    const oid = (await open(id))[0].id;
+    await edit(id, { picId: ids.obpic, reviewOn: '2027-06-01' });
+    assert.deepEqual((await open(id)).map((o) => [o.id, o.picId, o.dueOn]), [[oid, ids.obpic, '2027-06-01']]);
+    assert.deepEqual((await events(id, 'obligation_edited')).map((e) => e.detail), [
+      { previous: { dueOn: '2027-04-01', picId: ids.pic }, next: { dueOn: '2027-06-01', picId: ids.obpic }, auto: true },
+    ]);
+    await edit(id, { picId: ids.pic, reviewOn: null });
+    assert.deepEqual(await open(id), [], 'with the date cleared it is cancelled');
+  });
+
+  test('a Review given to someone else stays with them when the PIC changes', async () => {
+    const id = await signed();
+    const oid = (await open(id))[0].id;
+    await send(handler, 'PATCH', `/contracts/${id}/obligations/${oid}`, { picId: ids.owner }, 200);
+    await edit(id, { picId: ids.obpic });
+    assert.deepEqual((await open(id)).map((o) => [o.id, o.picId, o.dueOn]), [[oid, ids.owner, '2027-04-01']]);
+    assert.equal((await events(id, 'obligation_edited')).length, 1, 'only the edit that gave it away');
+    await edit(id, { picId: ids.pic, reviewOn: '2027-06-01' });
+    assert.deepEqual((await open(id)).map((o) => [o.id, o.picId, o.dueOn]), [[oid, ids.owner, '2027-06-01']], 'it still follows the date');
+  });
+
+  test('an overdue Review keeps its due date when the PIC changes', async () => {
+    const id = await signed({ startOn: '2025-04-01', reviewOn: '2026-01-01' });
+    t.clock.advanceSeconds(3 * 86_400);
+    handler = await t.signIn('handler@example.org');
+    await edit(id, { picId: ids.obpic });
+    assert.deepEqual((await open(id)).map((o) => [o.picId, o.dueOn]), [[ids.obpic, '2026-11-09']], 'not moved to today');
+  });
+
+  test("a new PIC leaves the Renewal decision and people's own obligations alone", async () => {
+    const fixed = await signed({ termKind: 'fixed', endOn: '2027-12-31', renewal: 'decision' });
+    const openEnded = await signed();
+    for (const id of [fixed, openEnded]) {
+      await add(id, { title: 'Security review', dueOn: '2027-02-01' });
+      await add(id, { type: 'payment', title: 'Fee' });
+    }
+    const others = async (id: string) => (await all(id)).filter((o) => !(o.auto && o.type === 'review'));
+    const before = [await others(fixed), await others(openEnded)];
+    assert.deepEqual(before.map((list) => list.map((o) => o.type).sort()), [['payment', 'renewal_decision', 'review'], ['payment', 'review']]);
+    for (const id of [fixed, openEnded]) await edit(id, { picId: ids.obpic });
+    assert.deepEqual([await others(fixed), await others(openEnded)], before);
+    assert.deepEqual(await events(fixed, 'obligation_edited'), []);
   });
 
   test('a Review and a Renewal decision are not taken for each other when the term changes', async () => {
