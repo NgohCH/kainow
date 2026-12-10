@@ -316,6 +316,8 @@ test('dates are right in both of Excel\'s date systems, however the file writes 
     ['<workbookPr/>', 46477],
     ['', 46477],
     ['<!-- <workbookPr date1904="true"/> --><workbookPr/>', 46477],
+    ['<!-- one --><!-- <workbookPr date1904="true"/> --><workbookPr/>', 46477],
+    ['<!-- <workbookPr/> --><workbookPr date1904="true"/><!-- two -->', 45015],
   ];
   for (const [workbookPr, serial] of flags) {
     const { Contracts } = await read(handmade([dated(serial)], { workbookPr }));

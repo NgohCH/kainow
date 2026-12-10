@@ -29,7 +29,7 @@ const headings = (ws: ExcelJS.Worksheet): string[] => (ws.getRow(1).values as st
 
 /** The column of a heading, with or without its "*". */
 function column(ws: ExcelJS.Worksheet, heading: string): number {
-  const at = headings(ws).findIndex((h) => h.replace('*', '') === heading);
+  const at = headings(ws).findIndex((h) => h.replace(/[*]$/, '') === heading);
   assert.ok(at >= 0, heading);
   return at + 1;
 }
@@ -71,8 +71,8 @@ test('the template: four sheets in order, the first two with headings only, need
   const [contracts, obligations] = wb.worksheets;
   assert.deepEqual(headings(contracts).filter((h) => h.endsWith('*')), ['Title*', 'Category*', 'Counterparty*', 'Owner email*']);
   assert.deepEqual(headings(obligations).filter((h) => h.endsWith('*')), ['Contract*', 'Type*', 'Due date*']);
-  assert.deepEqual(headings(contracts).map((h) => h.replace('*', '')), CONTRACT_HEADINGS);
-  assert.deepEqual(headings(obligations).map((h) => h.replace('*', '')), OBLIGATION_HEADINGS);
+  assert.deepEqual(headings(contracts).map((h) => h.replace(/[*]$/, '')), CONTRACT_HEADINGS);
+  assert.deepEqual(headings(obligations).map((h) => h.replace(/[*]$/, '')), OBLIGATION_HEADINGS);
   assert.deepEqual([contracts.actualRowCount, obligations.actualRowCount], [1, 1]);
 });
 
@@ -149,9 +149,9 @@ test('the guidance names every column, whether it is needed and what a blank mea
   assert.ok(contractsAt > 0 && obligationsAt > contractsAt);
   // Under each title comes the table's own heading row, then one row per column.
   const table = (at: number, n: number) => rows.slice(at + 2, at + 2 + n);
-  assert.deepEqual(table(contractsAt, CONTRACT_HEADINGS.length).map((r) => r[0].replace('*', '')), CONTRACT_HEADINGS);
-  assert.deepEqual(table(obligationsAt, OBLIGATION_HEADINGS.length).map((r) => r[0].replace('*', '')), OBLIGATION_HEADINGS);
-  const row = (at: number, h: string) => rows.slice(at).find((r) => r[0].replace('*', '') === h)!;
+  assert.deepEqual(table(contractsAt, CONTRACT_HEADINGS.length).map((r) => r[0].replace(/[*]$/, '')), CONTRACT_HEADINGS);
+  assert.deepEqual(table(obligationsAt, OBLIGATION_HEADINGS.length).map((r) => r[0].replace(/[*]$/, '')), OBLIGATION_HEADINGS);
+  const row = (at: number, h: string) => rows.slice(at).find((r) => r[0].replace(/[*]$/, '') === h)!;
   assert.deepEqual(row(contractsAt, 'Title').slice(0, 3), ['Title*', 'Yes', 'Needs fixing']);
   assert.deepEqual(row(contractsAt, 'Effective date').slice(1, 3), ['This or Signed date', 'The signed date is used']);
   assert.deepEqual(row(contractsAt, 'Value').slice(1, 3), ['No', 'Not provided, never zero']);

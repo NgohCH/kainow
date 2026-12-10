@@ -33,12 +33,18 @@ const headingKey = (s: string): string => key(s.trim().replace(/\*$/, ''));
 /** From a day number counted from 1900 to the same number counted from 1904. */
 const DAYS_TO_1904 = 1462;
 
+/** XML without its comments. No opening mark is left, so nothing inside a comment can be taken for a tag. */
+function withoutComments(xml: string): string {
+  const [before, ...rest] = xml.split('<!--');
+  return [before, ...rest.map((part) => part.split('-->').slice(1).join('-->'))].join(' ');
+}
+
 /**
  * The days to add to the library's dates. Some files count days from 1904 and say so with "1" or "true"; the library
  * knows only "1", and would read the others four years and a day early.
  */
 function missedDays(wb: ExcelJS.Workbook, verified: Buffer): number {
-  const xml = (storedPart(verified, 'xl/workbook.xml') ?? '').replace(/<!--[\s\S]*?-->/g, '');
+  const xml = withoutComments(storedPart(verified, 'xl/workbook.xml') ?? '');
   const tag = /<workbookPr\s[^>]*>/.exec(xml)?.[0] ?? '';
   const from1904 = /\sdate1904\s*=\s*(["'])\s*(?:1|true)\s*\1/.test(tag);
   return from1904 && !wb.properties.date1904 ? DAYS_TO_1904 : 0;
