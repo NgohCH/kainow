@@ -120,7 +120,7 @@ export const CONTRACT_COLUMNS: readonly UploadColumn[] = [
     heading: 'Row label',
     needed: 'With obligations and no Reference',
     blank: 'The Reference',
-    about: 'Joins obligations to their contract inside this file. It is not saved. Give each contract a different one.',
+    about: "Joins obligations to their contract inside this file. It is not saved. Give each contract a different one, and don't use another contract's Reference.",
     examples: ['', 'Cleaning', ''],
   },
 ];

@@ -17,7 +17,7 @@ import { isUuid } from './admin.service';
 import { type ContractEvent, ensureReview, followRenewalDecision, makeRenewalDecision, type RenewalDecisionSource, writeContractEvent } from './events';
 
 export { currentTermStart } from './events';
-import { amount, type ContractFields, type ObligationFields, OWNER, PIC, readContract, readObligation, text } from './fields';
+import { amount, type ContractFields, type ObligationFields, OWNER, PIC, readContract, readObligation, refuseFutureSigning, text } from './fields';
 import { writeContractNotice } from './notices';
 import { addDays, contractNo, isContractReview, isDate, nextOccurrence, readRepeat } from './rules';
 import { requireRegisterOn } from './settings';
@@ -29,7 +29,6 @@ export const EDIT_REASON = 'Give a reason for the change (up to 1,000 characters
 const DONE_BY = "Only a handler, the contract's owner or the obligation's PIC can mark it done.";
 const CLOSED = "A closed or withdrawn contract can't be changed.";
 const NOT_OPEN = 'This obligation is no longer open.';
-const SIGNED_FUTURE = "The signed date can't be in the future.";
 const CURRENCY = 'Choose a currency that is turned on for the organisation.';
 
 /** Fields whose change after Draft needs a reason (design §8). */
@@ -228,7 +227,7 @@ export class ContractsService {
       const reason = signed && fields.some((k) => NEEDS_REASON.has(k))
         ? readReason(b.reason, 'a reason', { refusal: EDIT_REASON })
         : readOptionalReason(b.reason, 'a reason', { refusal: EDIT_REASON });
-      if (fields.includes('signedOn') && next.signedOn !== null && next.signedOn > todayUtc8(at)) throw new BadRequestException(SIGNED_FUTURE);
+      if (fields.includes('signedOn') && next.signedOn !== null) refuseFutureSigning(next.signedOn, todayUtc8(at));
       if (fields.includes('ownerId')) await this.activePerson(c, next.ownerId, OWNER);
       if (fields.includes('picId')) await this.activePerson(c, next.picId, PIC);
       if (fields.includes('departmentId')) await this.activeDepartment(c, next.departmentId);
@@ -274,7 +273,7 @@ export class ContractsService {
         }
       } else {
         if (!isDate(b.signedOn)) throw new BadRequestException('Give the date it was signed.');
-        if (b.signedOn > todayUtc8(at)) throw new BadRequestException(SIGNED_FUTURE);
+        refuseFutureSigning(b.signedOn, todayUtc8(at));
         signedOn = b.signedOn;
       }
       if (row.conditional) {

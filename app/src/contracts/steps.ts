@@ -8,11 +8,9 @@ import type { PoolClient } from 'pg';
 import { uuidv7 } from '../common/uuid7';
 import { currentTermStart, ensureReview, makeRenewalDecision, type RenewalDecisionSource, writeContractEvent } from './events';
 import type { ContractFields, ObligationFields } from './fields';
-import { addDays, contractNo, renewedEnd } from './rules';
+import { addDays, contractNo, renewalsUpTo, signedStatus } from './rules';
 
 const REFERENCE_CLASH = 'Another contract already has this reference.';
-/** Automatic renewals made in one go for one contract, at most (a register Off for years, or a very short term). */
-const MAX_RENEWALS = 1000;
 
 /** The error to throw for a failed write of a contract: a reference already taken is a 409 in plain words. */
 export const contractWriteError = (err: unknown): unknown => ((err as { code?: string }).code === '23505' ? new ConflictException(REFERENCE_CLASH) : err);
@@ -71,7 +69,7 @@ export async function signContract(
   signedOn: string | null,
   opts: { currentTermStart?: string } = {},
 ): Promise<'active' | 'pending_conditions'> {
-  const status = row.conditional ? 'pending_conditions' : 'active';
+  const status = signedStatus(row.conditional);
   const renewedOn = opts.currentTermStart !== undefined && opts.currentTermStart > row.startOn ? opts.currentTermStart : null;
   const termNo = renewedOn === null ? 1 : 2;
   await c.query(`UPDATE contracts SET status = $2, signed_on = $3, term_no = $4, updated_at = $5 WHERE id = $1`, [row.id, status, signedOn, termNo, at]);
@@ -118,8 +116,8 @@ export async function cancelRenewalDecision(
 
 /**
  * A fixed-period contract past its end date that renews automatically: a new term after each one that ended, until one
- * ends today or later. It stops after MAX_RENEWALS; the next run goes on from there. Returns the end date and number of
- * the term it is now in.
+ * ends today or later. It stops at the most `renewalsUpTo` gives; the next run goes on from there. Returns the end date
+ * and number of the term it is now in.
  */
 export async function renewUpToToday(c: PoolClient, at: Date, today: string, k: RenewalDecisionSource & { termNo: number }): Promise<{ endOn: string; termNo: number }> {
   // The open Kainow-made Renewal decision of the term that ended is replaced by the next term's.
@@ -127,9 +125,7 @@ export async function renewUpToToday(c: PoolClient, at: Date, today: string, k: 
   let start = (await currentTermStart(c, k.id)) as string;
   let end = k.endOn as string;
   let termNo = k.termNo;
-  for (let i = 0; end < today && i < MAX_RENEWALS; i++) {
-    const nextStart = addDays(end, 1);
-    const nextEnd = renewedEnd(start, end);
+  for (const { startOn: nextStart, endOn: nextEnd } of renewalsUpTo(today, start, end)) {
     termNo += 1;
     await c.query(
       `INSERT INTO contract_terms (id, contract_id, term_no, start_on, end_on, value_amount, value_currency, document_ref, kind, actor_id, at)

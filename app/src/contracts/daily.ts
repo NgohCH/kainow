@@ -25,7 +25,7 @@ import { dayWords } from '../series/rules';
 import { type Viewer, loadViewer, visibilityFor } from './access';
 import { ensureReview } from './events';
 import { type ContractNotice, fireOnce, handleHolders, sendContractEmails, writeContractNotice } from './notices';
-import { OPEN_FOR_REMINDERS, contractNo, daysBetween, noticeDeadline } from './rules';
+import { OPEN_FOR_REMINDERS, contractNo, daysBetween, noticeDeadline, pastEnd } from './rules';
 import { type ContractSettings, loadContractSettings } from './settings';
 import { expireContract, renewUpToToday } from './steps';
 
@@ -157,9 +157,10 @@ class Run {
  */
 async function statusChange(run: Run, k: ContractRow, pending: Pending): Promise<ContractRow> {
   const { c, now, today } = run;
-  if (k.termKind !== 'fixed' || k.endOn === null || k.endOn >= today || (k.status !== 'active' && k.status !== 'pending_conditions')) return k;
-  const endOn = k.endOn;
-  if (k.renewal === 'auto') return { ...k, ...(await renewUpToToday(c, now, today, k)) };
+  const past = pastEnd(k, today);
+  if (past === null || (k.status !== 'active' && k.status !== 'pending_conditions')) return k;
+  const endOn = k.endOn as string;
+  if (past === 'renews') return { ...k, ...(await renewUpToToday(c, now, today, k)) };
   await expireContract(c, now, { id: k.id, status: k.status, endOn });
   await run.send(`c:${k.id}:expired:${k.termNo}:${endOn}`, [k.ownerId, k.picId, ...(await run.handlers(k.categoryId))], k, {
     kind: 'contract_reminder',

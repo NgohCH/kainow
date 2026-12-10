@@ -6,7 +6,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { uuidv7 } from '../common/uuid7';
 import { todayUtc8 } from '../projects/membership';
-import { isContractReview, needsReview, renewalDecisionDue } from './rules';
+import { isContractReview, needsRenewalDecision, needsReview, renewalDecisionDue } from './rules';
 
 export interface ContractEvent {
   contractId: string;
@@ -47,7 +47,7 @@ export interface RenewalDecisionSource {
  * at signing, at a renewal and at an automatic renewal (the daily job).
  */
 export async function makeRenewalDecision(c: PoolClient, at: Date, row: RenewalDecisionSource, termNo: number): Promise<void> {
-  if (row.termKind !== 'fixed' || row.endOn === null || !(row.renewal === 'decision' || row.noticeDays !== null)) return;
+  if (row.endOn === null || !needsRenewalDecision(row)) return;
   const id = uuidv7(at.getTime());
   // A due date already past (signed or renewed late) is due today.
   const due = renewalDecisionDue(row.endOn, row.noticeDays);
@@ -75,14 +75,13 @@ export async function followRenewalDecision(
   reason: string | null,
 ): Promise<void> {
   if (row.status !== 'active' && row.status !== 'pending_conditions') return;
-  const needed = row.termKind === 'fixed' && row.endOn !== null && (row.renewal === 'decision' || row.noticeDays !== null);
   const open = (
     await c.query<{ id: string; dueOn: string }>(
       `SELECT id, due_on::text AS "dueOn" FROM contract_obligations WHERE contract_id = $1 AND auto AND type = 'renewal_decision' AND status = 'open' ORDER BY due_on, id`,
       [row.id],
     )
   ).rows;
-  if (!needed) {
+  if (!needsRenewalDecision(row)) {
     for (const o of open) await cancelMade(c, at, row.id, o.id, actorId, NOT_NEEDED);
     return;
   }

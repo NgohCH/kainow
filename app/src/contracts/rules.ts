@@ -7,6 +7,9 @@ import { BadRequestException } from '@nestjs/common';
 /** The contract statuses whose obligations and dates are still followed up (Call 6). */
 export const OPEN_FOR_REMINDERS = ['pending_conditions', 'active', 'expired', 'terminated'] as const;
 
+/** Automatic renewals made in one go for one contract, at most (a register Off for years, or a very short term). */
+const MAX_RENEWALS = 1000;
+
 /** The most occurrences one repeating obligation may have. */
 export const MAX_OCCURRENCES = 104;
 
@@ -67,6 +70,19 @@ export function renewalDecisionDue(endOn: string, noticeDays: number | null): st
   return noticeDeadline(endOn, noticeDays) ?? addDays(endOn, -30);
 }
 
+/** Whether a signed contract has a Renewal decision made by Kainow: a fixed period renewed by decision or with a notice period. */
+export const needsRenewalDecision = (k: { termKind: string; endOn: string | null; renewal: string | null; noticeDays: number | null }): boolean =>
+  k.termKind === 'fixed' && k.endOn !== null && (k.renewal === 'decision' || k.noticeDays !== null);
+
+/** The status of a contract when it is signed. */
+export const signedStatus = (conditional: boolean): 'active' | 'pending_conditions' => (conditional ? 'pending_conditions' : 'active');
+
+/** What becomes of a signed contract past its end date; null for one that isn't. */
+export const pastEnd = (k: { termKind: string; endOn: string | null; renewal: string | null }, today: string): 'renews' | 'expires' | null => {
+  if (k.termKind !== 'fixed' || k.endOn === null || k.endOn >= today) return null;
+  return k.renewal === 'auto' ? 'renews' : 'expires';
+};
+
 /** A contract that has a Review (D186): signed and not ended, open-ended, with a Review date. */
 export const needsReview = (k: { status: string; termKind: string; reviewOn: string | null }): boolean =>
   (k.status === 'active' || k.status === 'pending_conditions') && k.termKind === 'open' && k.reviewOn !== null;
@@ -90,6 +106,20 @@ export function renewedEnd(startOn: string, endOn: string): string {
     return addDays(onDay(ny, nm + months, nd), -1);
   }
   return addDays(endOn, daysBetween(startOn, endOn) + 1);
+}
+
+/**
+ * The terms an automatic renewal adds after the one given, in order, until one ends today or later, or MAX_RENEWALS are
+ * made. None when that term hasn't ended.
+ */
+export function renewalsUpTo(today: string, startOn: string, endOn: string): Array<{ startOn: string; endOn: string }> {
+  const terms: Array<{ startOn: string; endOn: string }> = [];
+  let last = { startOn, endOn };
+  while (last.endOn < today && terms.length < MAX_RENEWALS) {
+    last = { startOn: addDays(last.endOn, 1), endOn: renewedEnd(last.startOn, last.endOn) };
+    terms.push(last);
+  }
+  return terms;
 }
 
 /** An obligation's repeat as the person sent it, checked; null for none. Refuses with plain words (400). */

@@ -12,10 +12,14 @@ import { isDate, readRepeat, type Repeat } from './rules';
 export const OWNER = 'The owner must be an active user from the organisation.';
 export const PIC = 'The PIC must be an active user from the organisation.';
 
+const SIGNED_FUTURE = "The signed date can't be in the future.";
+export const REPEAT_ENDS_EARLY = 'Choose an end date on or after the due date.';
+
 export const TERM_KINDS = ['fixed', 'open', 'one_off'] as const;
 export const RENEWALS = ['none', 'auto', 'decision'] as const;
 export const TYPES = ['payment', 'stamp_duty', 'deliverable', 'condition', 'review', 'renewal_decision', 'notice', 'other'] as const;
-const WITH_AMOUNT = new Set(['payment', 'stamp_duty']);
+/** The obligation types that can have an amount. */
+export const WITH_AMOUNT: ReadonlySet<string> = new Set(['payment', 'stamp_duty']);
 
 /** The editable fields of a contract, as the API names them. */
 export interface ContractFields {
@@ -52,6 +56,13 @@ export interface ObligationFields {
 
 /** Why a field is refused, in the words the form shows. */
 export type Problem = { field: string; message: string };
+
+/** Whether a signed date is refused for being after today. */
+export const signedInFuture = (signedOn: string, today: string): boolean => signedOn > today;
+
+export function refuseFutureSigning(signedOn: string, today: string): void {
+  if (signedInFuture(signedOn, today)) throw new BadRequestException(SIGNED_FUTURE);
+}
 
 /** Trimmed text of up to `max` characters; required unless `optional` (then empty is null). */
 export function text(v: unknown, max: number, message: string, optional = false): string | null {
@@ -194,7 +205,7 @@ export function checkObligationFields(src: Record<string, unknown>, base: Partia
   if (typeof value === 'string' && typeKnown && !WITH_AMOUNT.has(type)) checks.refuse('amount', 'Only a payment or stamp duty has an amount.');
   const repeat = checks.read('repeat', () => readRepeat(pick('repeat')));
   if (repeat && type === 'condition') checks.refuse('repeat', "A condition can't repeat.");
-  if (repeat?.end && 'until' in repeat.end && isDate(dueOn) && repeat.end.until < dueOn) checks.refuse('repeat', 'Choose an end date on or after the due date.');
+  if (repeat?.end && 'until' in repeat.end && isDate(dueOn) && repeat.end.until < dueOn) checks.refuse('repeat', REPEAT_ENDS_EARLY);
   if (checks.problems.length > 0) return { problems: checks.problems };
   return {
     fields: { type, title: title as string, dueOn: dueOn as string, picId: picId as string, amount: value as string | null, currency, repeat: repeat as Repeat | null },
