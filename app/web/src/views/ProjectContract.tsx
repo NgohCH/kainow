@@ -109,7 +109,7 @@ export function ProjectContract({ projectId, canPropose, onPropose }: {
               <div><dt>PIC</dt><dd>{c.pic.name}</dd></div>
               <div><dt>Next obligation</dt><dd>{c.nextObligation ? `${c.nextObligation.title}, due ${longDay(c.nextObligation.dueOn)}` : 'None open'}</dd></div>
             </dl>
-            <div className="inline-form" role="group" aria-label="Contract actions">
+            <div className="inline-form contract-actions" role="group" aria-label="Contract actions">
               {next && canPropose && <Button type="button" onClick={() => onPropose(next)}>Propose as task</Button>}
               {ctl.unlink && (
                 <Button type="button" aria-expanded={form === 'unlink'} aria-controls="pc-form" onClick={() => { setNotice(''); setForm('unlink'); }}>Unlink</Button>

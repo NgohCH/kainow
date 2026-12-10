@@ -300,10 +300,12 @@ export interface ContractFilters {
   owner: string;
   pic: string;
   department: string;
+  /** The contracts of one upload (D185). */
+  upload: string;
   q: string;
 }
-export const NO_FILTERS: ContractFilters = { view: 'all', status: 'open', category: '', owner: '', pic: '', department: '', q: '' };
-const FILTER_KEYS = ['view', 'status', 'category', 'owner', 'pic', 'department', 'q'] as const;
+export const NO_FILTERS: ContractFilters = { view: 'all', status: 'open', category: '', owner: '', pic: '', department: '', upload: '', q: '' };
+const FILTER_KEYS = ['view', 'status', 'category', 'owner', 'pic', 'department', 'upload', 'q'] as const;
 const ID_OK = /^[0-9a-f-]{36}$/i;
 
 /** The filters in an address (`#/contracts?view=expiring`); anything not understood is left out. */
@@ -320,6 +322,7 @@ export function filtersFromHash(hash: string): ContractFilters {
     owner: id('owner'),
     pic: id('pic'),
     department: id('department'),
+    upload: id('upload'),
     q: (q.get('q') ?? '').slice(0, 200),
   };
 }
@@ -520,7 +523,8 @@ const EVENT_TEXT: Record<string, string> = {
   obligation_cancelled: 'Obligation cancelled',
   obligation_repeated: 'Next repeat created',
 };
-export const eventText = (kind: string): string => EVENT_TEXT[kind] ?? kind.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+export const eventText = (kind: string, detail: Record<string, unknown> | null = null): string =>
+  kind === 'created' && detail?.uploadId ? 'Created by upload' : EVENT_TEXT[kind] ?? kind.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 /** What the repeat boxes hold as typed. */
 export interface RepeatForm {

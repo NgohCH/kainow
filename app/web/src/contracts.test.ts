@@ -55,9 +55,9 @@ import {
 } from './contracts.ts';
 
 test('filters live in the address and come back from it', () => {
-  assert.deepEqual(filtersFromHash('#/contracts'), { view: 'all', status: 'open', category: '', owner: '', pic: '', department: '', q: '' });
+  assert.deepEqual(filtersFromHash('#/contracts'), { view: 'all', status: 'open', category: '', owner: '', pic: '', department: '', upload: '', q: '' });
   const f = filtersFromHash('#/contracts?view=expiring&category=0190aaaa-0000-7000-8000-000000000001&q=cloud%20erp&status=all&bogus=1');
-  assert.deepEqual(f, { view: 'expiring', status: 'all', category: '0190aaaa-0000-7000-8000-000000000001', owner: '', pic: '', department: '', q: 'cloud erp' });
+  assert.deepEqual(f, { view: 'expiring', status: 'all', category: '0190aaaa-0000-7000-8000-000000000001', owner: '', pic: '', department: '', upload: '', q: 'cloud erp' });
   assert.equal(hashFromFilters(f), '#/contracts?view=expiring&status=all&category=0190aaaa-0000-7000-8000-000000000001&q=cloud+erp');
   assert.equal(hashFromFilters(filtersFromHash('#/contracts')), '#/contracts');
   assert.equal(filtersFromHash('#/contracts?view=nonsense&status=nonsense').view, 'all');

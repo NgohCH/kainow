@@ -229,6 +229,23 @@ test('a 401 from a page of the app tells the session-ended listeners; a 401 from
   assert.equal(ended, 1);
 });
 
+test("a file asked for with a POST comes back as it is; a refusal is thrown in the server's words", async () => {
+  setCsrfToken('a-token');
+  let sent: RequestInit | undefined;
+  globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+    sent = init;
+    return new Response('{"not": "read"');
+  }) as typeof fetch;
+  const form = new FormData();
+  assert.equal(await (await api.postForFile('/contracts/uploads/fixes', form)).text(), '{"not": "read"');
+  assert.equal(sent?.method, 'POST');
+  assert.equal(sent?.body, form);
+  assert.equal((sent?.headers as Record<string, string>)['X-CSRF-Token'], 'a-token');
+  globalThis.fetch = (async () => json({ message: 'The file is larger than 2 MB.' }, 400)) as typeof fetch;
+  await assert.rejects(api.postForFile('/contracts/uploads/fixes', form), (e: unknown) => e instanceof ApiError && e.status === 400 && e.message === 'The file is larger than 2 MB.');
+  setCsrfToken(null);
+});
+
 test('the server clock is read from the Date header, so a wrong browser clock does not matter', async () => {
   resetServerClockForTests();
   const ahead = new Date(Date.now() + 3_600_000).toUTCString();

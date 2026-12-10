@@ -138,7 +138,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
     <>
       {header()}
       {statusLine(statusWords)}
-      {actions.length > 0 && <div className="inline-form" role="group" aria-label="Contract actions">{actions}</div>}
+      {actions.length > 0 && <div className="inline-form contract-actions" role="group" aria-label="Contract actions">{actions}</div>}
       {open?.kind === 'edit' && <Box><ContractEditor page={c} categoryIds={me.handles} lookups={{ ...lookups, people }} meId={meId} onDone={(n) => closeForm(n)} onCancel={cancelForm} /></Box>}
       {open?.kind === 'sign' && <Box><SignForm page={c} onDone={closeForm} onCancel={cancelForm} /></Box>}
       {open?.kind === 'renew' && <Box><RenewForm page={c} currencies={lookups.currencies} onDone={closeForm} onCancel={cancelForm} /></Box>}
@@ -192,7 +192,8 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
           <p className="meta">The first term is recorded when the contract is marked signed.</p>
         ) : (
           <DataTable
-            caption="Terms and renewals"
+            caption="List of terms"
+            captionHidden
             rows={c.terms}
             rowKey={(t) => String(t.termNo)}
             empty="No terms yet."
@@ -218,7 +219,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
           <ol className="plain">
             {[...c.events].reverse().map((e) => (
               <li key={e.id}>
-                <strong>{eventText(e.kind)}</strong>
+                <strong>{eventText(e.kind, e.detail)}</strong>
                 <span className="meta"> · {when(e.at)} · {e.actor ?? 'Kainow'}</span>
                 {e.reason && <span> · {e.reason}</span>}
               </li>
@@ -251,7 +252,7 @@ function Obligations({ page, contractId, obligations, open, setOpen, people, cur
   );
   const columns: Column<PageObligation>[] = [
     { key: 'type', header: 'Type', cell: (o) => typeLabel(o.type) },
-    { key: 'title', header: 'Obligation', cell: (o) => <>{o.title}{o.auto && <span className="meta"> (made by Kainow)</span>}</> },
+    { key: 'title', header: 'Obligation', cell: (o) => <span>{o.title}{o.auto && <span className="meta"> (made by Kainow)</span>}</span> },
     { key: 'due', header: 'Due', cell: (o) => longDay(o.dueOn), sortValue: (o) => o.dueOn },
     { key: 'pic', header: 'PIC', cell: (o) => o.pic.name },
     ...(full ? [{ key: 'amount', header: 'Amount', cell: (o: PageObligation) => amountText(o.amount, o.currency) }] : []),
@@ -260,15 +261,14 @@ function Obligations({ page, contractId, obligations, open, setOpen, people, cur
       key: 'status',
       header: 'Status',
       cell: (o) => (
-        <>
+        <span>
           {OBLIGATION_STATUS_LABEL[o.status] ?? o.status}
           {o.status === 'done' && o.doneOn ? ` on ${longDay(o.doneOn)}` : ''}
           {o.reason ? <span className="meta"> · {o.reason}</span> : null}
           {o.note ? <span className="meta"> · {o.note}</span> : null}
           {o.evidenceRef ? <span className="meta"> · Evidence: {o.evidenceRef}</span> : null}
-        </>
+        </span>
       ),
-      wide: true,
     },
     {
       key: 'actions',
@@ -298,7 +298,7 @@ function Obligations({ page, contractId, obligations, open, setOpen, people, cur
       {obligations.length === 0 ? (
         <Empty>No obligations yet.</Empty>
       ) : (
-        <DataTable caption={heading} rows={obligations} rowKey={(o) => o.id} empty="No obligations yet." columns={columns} />
+        <DataTable caption="List of obligations" captionHidden rows={obligations} rowKey={(o) => o.id} empty="No obligations yet." columns={columns} />
       )}
       {form && <Box>{form}</Box>}
     </Box>

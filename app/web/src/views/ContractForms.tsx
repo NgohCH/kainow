@@ -69,7 +69,7 @@ export function InlineForm({ label, submitText, reasonLabel, reasonRequired = tr
   const [busy, setBusy] = useState(false);
   const first = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    first.current?.querySelector<HTMLElement>('input:not([type=hidden]):not([disabled]), select, textarea')?.focus();
+    first.current?.querySelector<HTMLElement>('input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea')?.focus();
   }, []);
   async function submit(e: FormEvent) {
     e.preventDefault();

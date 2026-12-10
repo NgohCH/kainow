@@ -1695,3 +1695,19 @@ kbd { font: var(--weight-strong) var(--text-small)/var(--leading-small) var(--sa
   .leadership-page .data-table tbody th, .leadership-page .data-table tbody td[data-label="Attention"] { grid-column: 1 / -1; }
   .leadership-page .data-table tbody th::before, .leadership-page .data-table tbody td[data-label="Attention"]::before { content: none; }
 }
+
+.date-field input:disabled { opacity: 0.55; cursor: not-allowed; }
+.contract-actions { margin: var(--space-3) 0 var(--space-4); }
+
+/* Uploading contracts (D185): a row's reasons, warnings and what was filled in stand under its title. */
+.upload-title { display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
+.upload-title ul { margin: 0; padding-left: var(--space-4); }
+.upload-file { overflow-wrap: anywhere; }
+.upload-lines { display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
+.upload-lines p { margin: 0; }
+.upload-undo { margin-top: var(--space-4); }
+.upload-notice { margin: 0 0 var(--space-4); }
+.upload-rows { margin-top: var(--space-4); }
+.upload-rows .upload-day { white-space: nowrap; }
+.upload-rows .status-label { white-space: normal; justify-self: start; align-items: flex-start; }
+@media (min-width: 701px) { .upload-rows .data-table :is(th, td) { padding-left: var(--space-2); padding-right: var(--space-2); } }
