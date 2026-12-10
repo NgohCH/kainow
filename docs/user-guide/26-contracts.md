@@ -169,6 +169,8 @@ Kainow adds some obligations itself: the Renewal decision of a signed fixed peri
 | --- | --- |
 | "The file has no sheet named Contracts. Use the template." | The whole file is refused. Name the sheet with your contracts **Contracts**, or copy your rows into the template. |
 | "The Contracts sheet needs a "Title" heading." | The whole file is refused. Put the heading named in the message back in the first row, spelt as in the template. The same can be said of the Obligations sheet. |
+| "The heading Title appears twice on the Contracts sheet." | The whole file is refused. Keep one column with the heading named in the message, and delete or rename the other. The same can be said of the Obligations sheet. |
+| "The file has two sheets named Contracts. Keep one." | The whole file is refused. Excel lets two names differ only by a space. Put all your rows on one of the sheets, then delete or rename the other. The same can be said of the Obligations sheet. |
 | "Owner email: not an active user from the organisation" | Check the address. If the person has no account, ask an Enterprise Administrator. The same goes for a PIC. |
 | "Category: choose one you handle" | Pick a category from the list. If yours isn't there, ask an Enterprise Administrator. |
 | "Effective date or Signed date: give at least one" | Fill in one of the two. |
@@ -229,6 +231,7 @@ An obligation is **Open**, **Done** (with the date done, and an optional note an
 An open-ended contract has no end date to remind anyone of, so its **Review date** does that job. When the contract is signed and has a Review date, Kainow adds a **Review** obligation, marked "made by Kainow". It is due on the Review date and belongs to the contract's PIC. If the date has already passed, it is due today. It is reminded like any other obligation.
 
 - **To move it**, change the Review date on the contract. The Review follows. You can't change the due date on the Review itself: "Change the Review date on the contract instead."
+- **If the contract gets a new PIC**, the Review goes to the new PIC, unless it was given to someone else.
 - **When the review is done**, choose **Mark done**. You can give the **Next review date (optional)**, which must be after today, and Kainow adds the next Review. If you leave it empty, the Review date is cleared and no further review is reminded. A handler, the contract's owner or the Review's PIC can do this.
 - **A handler can Waive it**, with a reason, and can give the next review date there too.
 - **Cancelling it** clears the Review date, so no further review is reminded.
