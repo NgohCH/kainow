@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, api } from '../api.ts';
+import { ApiError, api, replyLost } from '../api.ts';
 import {
   type Attempt, type ContractPageData, type ContractsMe, type FullPage, type PageObligation, OBLIGATION_STATUS_LABEL, RENEWAL_LABEL, STATUS_LABEL,
   amountText, cancelledText, eventText, isSigned, longDay, repeatText, signedText, startLabel, statusText, termNoText, termText, typeLabel, valueText,
@@ -38,19 +38,21 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
   const status = useRef<HTMLParagraphElement>(null);
   const [focusStatus, setFocusStatus] = useState(0);
 
-  const load = useCallback(() => {
+  /** `afterLost`: read again after a change without an answer. If this gets none either, what is shown stays, with its warning. */
+  const load = useCallback((afterLost = false) => {
     api.get<ContractPageData>(`/contracts/${contractId}`).then(
       (r) => {
         setData(r);
         setError(null);
       },
       (e) => {
+        if (afterLost && replyLost(e)) return;
         if (e instanceof ApiError && e.status === 404) setGone(true);
         else setError(e instanceof ApiError ? e.message : 'The contract could not be read. Try again.');
       },
     );
   }, [contractId]);
-  useEffect(load, [load]);
+  useEffect(() => load(), [load]);
   // Focus moves to the status line when an inline form has closed.
   useEffect(() => {
     if (focusStatus > 0) status.current?.focus();
@@ -73,7 +75,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
     setOpen(null);
     setNotice(cancelledText(attempt));
     setFocusStatus((x) => x + 1);
-    if (attempt === 'lost') load();
+    if (attempt === 'lost') load(true);
   };
   const header = (action?: ReactNode) => (
     <PageHeader crumbs={[{ text: 'Contracts', href: '#/contracts' }]} title={`${data.number} ${data.title}`} action={action} />

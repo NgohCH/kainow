@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, api } from '../api.ts';
+import { ApiError, api, replyLost } from '../api.ts';
 import {
   type Attempt, type ProjectContractView, type ProjectRelation, type ProposalPrefill, RELATION_CHOICES, STATUS_LABEL, cancelledText, longDay, proposalPrefill, readSectionOpen,
   referenceProblem, relationLabel, sectionControls, requestText, startLabel, writeSectionOpen,
@@ -40,11 +40,14 @@ export function ProjectContract({ projectId, canPropose, onPropose }: {
   const [focusStatus, setFocusStatus] = useState(0);
   const status = useRef<HTMLParagraphElement>(null);
 
-  const load = useCallback(() => {
+  /** `afterLost`: read again after a change without an answer. If this gets none either, what is shown stays, with its warning. */
+  const load = useCallback((afterLost = false) => {
     // 404 (the register is Off, or an external partner) and any other refusal: nothing is shown.
-    loadProjectContract(projectId).then(setView, () => setView(null));
+    loadProjectContract(projectId).then(setView, (e) => {
+      if (!(afterLost && replyLost(e))) setView(null);
+    });
   }, [projectId]);
-  useEffect(load, [load]);
+  useEffect(() => load(), [load]);
   useEffect(() => {
     if (focusStatus > 0) status.current?.focus();
   }, [focusStatus]);
@@ -65,7 +68,7 @@ export function ProjectContract({ projectId, canPropose, onPropose }: {
     setForm(null);
     setNotice(cancelledText(attempt));
     setFocusStatus((x) => x + 1);
-    if (attempt === 'lost') load();
+    if (attempt === 'lost') load(true);
   };
   const { section, request } = view;
   const c = section?.contract;
