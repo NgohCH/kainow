@@ -2,7 +2,8 @@
  * The contract register's daily run (D167, design §10 and §22.3), at 08:45 UTC+8 on `contracts.daily`; the worker skips
  * it whole in protective mode, and nothing runs while the register is Off. One transaction under an advisory lock:
  *
- * 1. status changes: a fixed-period contract past its end date renews automatically or becomes Expired;
+ * 1. status changes: a fixed-period contract past its end date renews automatically or becomes Expired; then a signed
+ *    open-ended contract whose Review date has no open review gets one (D186);
  * 2. obligations coming due (C134 days before), and 3. overdue ones (the day after, then every 7 days);
  * 4. notice deadlines, expiry and automatic renewal coming (C135 days before);
  * 5. categories with contracts followed up and no active handler (the Administrators, once per episode);
@@ -22,6 +23,7 @@ import { notifyAdmins } from '../ops/notify';
 import { todayUtc8 } from '../projects/membership';
 import { dayWords } from '../series/rules';
 import { type Viewer, loadViewer, visibilityFor } from './access';
+import { ensureReview } from './events';
 import { type ContractNotice, fireOnce, handleHolders, sendContractEmails, writeContractNotice } from './notices';
 import { OPEN_FOR_REMINDERS, contractNo, daysBetween, noticeDeadline } from './rules';
 import { type ContractSettings, loadContractSettings } from './settings';
@@ -54,6 +56,7 @@ interface ContractRow {
   picId: string;
   termKind: string;
   endOn: string | null;
+  reviewOn: string | null;
   renewal: string | null;
   noticeDays: number | null;
   status: string;
@@ -61,7 +64,7 @@ interface ContractRow {
 }
 
 const CONTRACT_COLUMNS = `id, number, title, category_id AS "categoryId", owner_id AS "ownerId", pic_id AS "picId", term_kind AS "termKind",
-  end_on::text AS "endOn", renewal, notice_days AS "noticeDays", status, term_no AS "termNo"`;
+  end_on::text AS "endOn", review_on::text AS "reviewOn", renewal, notice_days AS "noticeDays", status, term_no AS "termNo"`;
 
 /** The notices of one contract, kept apart until its savepoint is released (rolled back with it on a failure). */
 type Pending = ContractNotice[];
@@ -261,11 +264,12 @@ async function handlerGaps(run: Run): Promise<void> {
   }
 }
 
-/** One contract: its status change and its notices. */
+/** One contract: its status change, its Review and its notices. */
 async function oneContract(run: Run, id: string, pending: Pending): Promise<void> {
   const row = (await run.c.query<ContractRow>(`SELECT ${CONTRACT_COLUMNS} FROM contracts WHERE id = $1 FOR UPDATE`, [id])).rows[0];
   if (!row || !(OPEN_FOR_REMINDERS as readonly string[]).includes(row.status)) return;
   const k = await statusChange(run, row, pending);
+  await ensureReview(run.c, run.now, k, null);
   await obligations(run, k, pending);
   await contractDates(run, k, pending);
 }

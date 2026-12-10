@@ -15,7 +15,7 @@ import { todayUtc8 } from '../projects/membership';
 import { handles, loadViewer, type Viewer, visibilityFor } from './access';
 import { isUuid } from './admin.service';
 import { NOT_FOUND } from './contracts.service';
-import { OPEN_FOR_REMINDERS, contractNo, daysBetween, noticeDeadline } from './rules';
+import { OPEN_FOR_REMINDERS, contractNo, daysBetween, isContractReview, noticeDeadline } from './rules';
 import { loadContractSettings, requireRegisterOn } from './settings';
 
 export const EXPORT_REFUSED = 'Only members of a contract access group can export the register.';
@@ -393,7 +393,9 @@ export class ContractReportService {
       [id, vis.kind === 'full' ? null : user.id],
     )).rows.map(({ picId, picName, amount, currency, ...o }) => {
       const mayMarkDone = open && o.status === 'open' && (mayHandle || c.ownerId === user.id || picId === user.id);
-      const base = { ...o, pic: { id: picId, name: picName }, mayMarkDone };
+      // Marking this one done, or waiving it, offers the next review date (D186).
+      const contractReview = o.status === 'open' && isContractReview(c, o);
+      const base = { ...o, pic: { id: picId, name: picName }, mayMarkDone, contractReview };
       return vis.kind === 'full' ? { ...base, amount, currency } : base;
     });
 

@@ -1,11 +1,12 @@
 /**
- * Contract history and the Kainow-made Renewal decision (D167, design §9, §13), shared by the contracts service and
- * the daily job. Plain functions inside the caller's transaction.
+ * Contract history and the obligations made by Kainow: the Renewal decision (D167, design §9, §13) and the Review
+ * (D186). Shared by the contracts service, the writing steps and the daily job. Plain functions inside the caller's
+ * transaction. An obligation marked `auto` is one of the two; its type says which.
  */
 import type { Pool, PoolClient } from 'pg';
 import { uuidv7 } from '../common/uuid7';
 import { todayUtc8 } from '../projects/membership';
-import { renewalDecisionDue } from './rules';
+import { isContractReview, needsReview, renewalDecisionDue } from './rules';
 
 export interface ContractEvent {
   contractId: string;
@@ -22,6 +23,14 @@ export async function writeContractEvent(c: PoolClient, at: Date, e: ContractEve
     `INSERT INTO contract_events (id, contract_id, obligation_id, kind, actor_id, at, reason, detail) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
     [uuidv7(at.getTime()), e.contractId, e.obligationId ?? null, e.kind, e.actorId, at, e.reason ?? null, e.detail === undefined ? null : JSON.stringify(e.detail)],
   );
+}
+
+const NOT_NEEDED = 'No longer needed after the contract was edited';
+
+/** Cancels one open obligation made by Kainow, with its event. */
+async function cancelMade(c: PoolClient, at: Date, contractId: string, obligationId: string, actorId: string | null, reason: string): Promise<void> {
+  await c.query(`UPDATE contract_obligations SET status = 'cancelled', reason = $2, closed_by = $3, closed_at = $4 WHERE id = $1`, [obligationId, reason, actorId, at]);
+  await writeContractEvent(c, at, { contractId, obligationId, kind: 'obligation_cancelled', actorId, reason });
 }
 
 export interface RenewalDecisionSource {
@@ -69,17 +78,12 @@ export async function followRenewalDecision(
   const needed = row.termKind === 'fixed' && row.endOn !== null && (row.renewal === 'decision' || row.noticeDays !== null);
   const open = (
     await c.query<{ id: string; dueOn: string }>(
-      `SELECT id, due_on::text AS "dueOn" FROM contract_obligations WHERE contract_id = $1 AND auto AND status = 'open' ORDER BY due_on, id`,
+      `SELECT id, due_on::text AS "dueOn" FROM contract_obligations WHERE contract_id = $1 AND auto AND type = 'renewal_decision' AND status = 'open' ORDER BY due_on, id`,
       [row.id],
     )
   ).rows;
   if (!needed) {
-    for (const o of open) {
-      await c.query(`UPDATE contract_obligations SET status = 'cancelled', reason = $2, closed_by = $3, closed_at = $4 WHERE id = $1`, [
-        o.id, 'No longer needed after the contract was edited', actorId, at,
-      ]);
-      await writeContractEvent(c, at, { contractId: row.id, obligationId: o.id, kind: 'obligation_cancelled', actorId, reason: 'No longer needed after the contract was edited' });
-    }
+    for (const o of open) await cancelMade(c, at, row.id, o.id, actorId, NOT_NEEDED);
     return;
   }
   const due = renewalDecisionDue(row.endOn as string, row.noticeDays);
@@ -87,7 +91,10 @@ export async function followRenewalDecision(
   const dueOn = due < today ? today : due;
   if (open.length === 0) {
     const had = (
-      await c.query(`SELECT 1 FROM contract_obligations WHERE contract_id = $1 AND auto AND term_no = $2 AND status <> 'cancelled' LIMIT 1`, [row.id, row.termNo])
+      await c.query(
+        `SELECT 1 FROM contract_obligations WHERE contract_id = $1 AND auto AND type = 'renewal_decision' AND term_no = $2 AND status <> 'cancelled' LIMIT 1`,
+        [row.id, row.termNo],
+      )
     ).rows.length;
     if (had === 0) await makeRenewalDecision(c, at, row, row.termNo);
     return;
@@ -101,6 +108,58 @@ export async function followRenewalDecision(
       kind: 'obligation_edited',
       actorId,
       reason,
+      detail: { previous: { dueOn: o.dueOn }, next: { dueOn }, auto: true },
+    });
+  }
+}
+
+/**
+ * Brings the Review made by Kainow into line with the contract (D186); safe to call twice. A signed, open-ended contract
+ * with a Review date has one open review: a person's own due on that date, otherwise one made here for the contract's
+ * PIC, due that day (today when it is already past). Any other contract has none made by Kainow. The due date of an open
+ * one moves only with `dateChanged`, so one made "due today" does become overdue. The caller holds the contract's lock.
+ */
+export async function ensureReview(
+  c: PoolClient,
+  at: Date,
+  k: { id: string; status: string; termKind: string; reviewOn: string | null; picId: string; termNo: number },
+  actorId: string | null,
+  opts: { dateChanged: boolean } = { dateChanged: false },
+): Promise<void> {
+  const open = (
+    await c.query<{ id: string; type: string; dueOn: string; auto: boolean }>(
+      `SELECT id, type, due_on::text AS "dueOn", auto FROM contract_obligations WHERE contract_id = $1 AND type = 'review' AND status = 'open' ORDER BY due_on, id`,
+      [k.id],
+    )
+  ).rows;
+  const made = open.filter((o) => o.auto);
+  if (!needsReview(k) || open.some((o) => !o.auto && isContractReview(k, o))) {
+    const reason = needsReview(k) ? 'Another review is due on the Review date' : NOT_NEEDED;
+    for (const o of made) await cancelMade(c, at, k.id, o.id, actorId, reason);
+    return;
+  }
+  const today = todayUtc8(at);
+  const reviewOn = k.reviewOn as string;
+  const dueOn = reviewOn < today ? today : reviewOn;
+  if (made.length === 0) {
+    const id = uuidv7(at.getTime());
+    await c.query(
+      `INSERT INTO contract_obligations (id, contract_id, type, title, due_on, pic_id, series_id, occurrence_no, auto, term_no, status, created_by, created_at)
+       VALUES ($1, $2, 'review', 'Review', $3, $4, $1, 1, true, $5, 'open', NULL, $6)`,
+      [id, k.id, dueOn, k.picId, k.termNo, at],
+    );
+    await writeContractEvent(c, at, { contractId: k.id, obligationId: id, kind: 'obligation_added', actorId, detail: { type: 'review', dueOn, auto: true, termNo: k.termNo } });
+    return;
+  }
+  if (!opts.dateChanged) return;
+  for (const o of made) {
+    if (o.dueOn === dueOn) continue;
+    await c.query(`UPDATE contract_obligations SET due_on = $2 WHERE id = $1`, [o.id, dueOn]);
+    await writeContractEvent(c, at, {
+      contractId: k.id,
+      obligationId: o.id,
+      kind: 'obligation_edited',
+      actorId,
       detail: { previous: { dueOn: o.dueOn }, next: { dueOn }, auto: true },
     });
   }

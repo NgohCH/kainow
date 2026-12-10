@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'rea
 import { ApiError, api } from '../api.ts';
 import {
   type ContractForm, type FullPage, type Named, type PageObligation, type RepeatForm, NO_REPEAT, OBLIGATION_TYPES, WITH_AMOUNT,
-  AMOUNT_BOTH, changedFields, contractBody, isSigned, mergeNamed, noticeProblem, pairProblem, reasonNeeded, reasonProblem, repeatBody, repeatForm, startLabel, todayText,
+  AMOUNT_BOTH, changedFields, contractBody, hasContractDate, isSigned, mergeNamed, nextReviewBody, nextReviewHint, noticeProblem, pairProblem, reasonNeeded, reasonProblem, repeatBody, repeatForm, startLabel, todayText,
   longDay,
 } from '../contracts.ts';
 import { Button } from '../ui/Button.tsx';
@@ -258,7 +258,7 @@ export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCan
         </>
       )}
       {f.termKind === 'open' && (
-        <DateField label="Review date (recommended)" {...text('reviewOn')} />
+        <DateField label="Review date (recommended)" {...text('reviewOn')} hint={<span className="hint">Kainow reminds the PIC and owner before this date.</span>} />
       )}
       {page && isSigned(page) && !page.signedOn && (
         <DateField label="Signed on (optional, not recorded yet)" max={todayText()} value={signedOn} onChange={(e) => setSignedOn(e.target.value)} />
@@ -381,7 +381,10 @@ export function EndForm({ page, kind, onDone, onCancel }: { page: FullPage; kind
   );
 }
 
-/** Add or edit an obligation. The type of a renewal decision made by Kainow can't change. */
+/**
+ * Add or edit an obligation. The type of one made by Kainow can't change, nor can the due date and repeat of its review:
+ * they follow the contract's Review date.
+ */
 export function ObligationEditor({ page, obligation, people, currencies, onDone, onCancel }: {
   page: FullPage;
   currencies: string[];
@@ -398,6 +401,7 @@ export function ObligationEditor({ page, obligation, people, currencies, onDone,
   const [currency, setCurrency] = useState(obligation?.currency ?? '');
   const [repeat, setRepeat] = useState<RepeatForm>(obligation ? repeatForm(obligation.repeat) : NO_REPEAT);
   const withAmount = WITH_AMOUNT.has(type);
+  const dateOnContract = hasContractDate(obligation);
   const choices = people.some((p) => p.id === picId) ? people : [...people, obligation?.pic ?? page.pic];
   const types = obligation?.auto ? OBLIGATION_TYPES : OBLIGATION_TYPES.filter((t) => t.value !== 'renewal_decision' || obligation?.type === 'renewal_decision');
   return (
@@ -434,10 +438,14 @@ export function ObligationEditor({ page, obligation, people, currencies, onDone,
         Title
         <input required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
       </label>
-      <DateField label="Due date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
+      {dateOnContract ? (
+        <p className="hint">Due on {longDay(dueOn)}. Change the Review date on the contract instead.</p>
+      ) : (
+        <DateField label="Due date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
+      )}
       <PersonSelect label="PIC" value={picId} onChange={setPicId} people={choices} />
       {withAmount && <MoneyFields currencies={currencies} amountLabel="Amount (optional)" amount={amount} currency={currency} onAmount={setAmount} onCurrency={setCurrency} />}
-      {type !== 'condition' && (
+      {type !== 'condition' && !dateOnContract && (
         <fieldset>
           <legend>Repeats</legend>
           <div className="inline-form">
@@ -485,11 +493,26 @@ export function ObligationEditor({ page, obligation, people, currencies, onDone,
   );
 }
 
+/** The next review date, for the contract's review only; from tomorrow on. */
+function NextReviewField({ obligation, value, onChange }: { obligation: PageObligation; value: string; onChange: (v: string) => void }) {
+  if (!obligation.contractReview) return null;
+  return (
+    <DateField
+      label="Next review date (optional)"
+      min={todayText(Date.now() + 86_400_000)}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      hint={<span className="hint">{nextReviewHint(obligation)}</span>}
+    />
+  );
+}
+
 /** Mark done: the date it was done, and optionally a note and where the evidence is kept. */
 export function DoneForm({ page, obligation, currencies, onDone, onCancel }: { page: { id: string }; currencies: string[]; obligation: PageObligation; onDone: (n: string) => void; onCancel: () => void }) {
   const [doneOn, setDoneOn] = useState('');
   const [note, setNote] = useState('');
   const [evidence, setEvidence] = useState('');
+  const [nextReviewOn, setNextReviewOn] = useState('');
   return (
     <InlineForm
       label={`Mark ${obligation.title} done`}
@@ -499,6 +522,7 @@ export function DoneForm({ page, obligation, currencies, onDone, onCancel }: { p
           doneOn,
           ...(note.trim() ? { note: note.trim() } : {}),
           ...(evidence.trim() ? { evidenceRef: evidence.trim() } : {}),
+          ...nextReviewBody(obligation, nextReviewOn),
         });
         return `${obligation.title} marked done.`;
       }}
@@ -506,6 +530,7 @@ export function DoneForm({ page, obligation, currencies, onDone, onCancel }: { p
       onCancel={onCancel}
     >
       <DateField label="Done on" required max={todayText()} value={doneOn} onChange={(e) => setDoneOn(e.target.value)} />
+      <NextReviewField obligation={obligation} value={nextReviewOn} onChange={setNextReviewOn} />
       <label>
         Note (optional)
         <textarea rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
@@ -518,7 +543,7 @@ export function DoneForm({ page, obligation, currencies, onDone, onCancel }: { p
   );
 }
 
-/** Waive or Cancel an obligation: a reason. */
+/** Waive or Cancel an obligation: a reason; waiving the contract's review also offers the next review date. */
 export function ObligationReasonForm({ page, obligation, kind, onDone, onCancel }: {
   page: { id: string };
   obligation: PageObligation;
@@ -527,6 +552,7 @@ export function ObligationReasonForm({ page, obligation, kind, onDone, onCancel 
   onCancel: () => void;
 }) {
   const word = kind === 'waive' ? 'Waive' : 'Confirm cancel';
+  const [nextReviewOn, setNextReviewOn] = useState('');
   return (
     <InlineForm
       label={`${kind === 'waive' ? 'Waive' : 'Cancel'} ${obligation.title}`}
@@ -534,11 +560,13 @@ export function ObligationReasonForm({ page, obligation, kind, onDone, onCancel 
       reasonLabel={kind === 'waive' ? 'Reason for waiving it' : 'Reason for cancelling it'}
       danger={kind === 'cancel'}
       run={async (reason) => {
-        await api.post(`/contracts/${page.id}/obligations/${obligation.id}/${kind}`, { reason });
+        await api.post(`/contracts/${page.id}/obligations/${obligation.id}/${kind}`, kind === 'waive' ? { reason, ...nextReviewBody(obligation, nextReviewOn) } : { reason });
         return kind === 'waive' ? `${obligation.title} waived.` : `${obligation.title} cancelled.`;
       }}
       onDone={onDone}
       onCancel={onCancel}
-    />
+    >
+      {kind === 'waive' && <NextReviewField obligation={obligation} value={nextReviewOn} onChange={setNextReviewOn} />}
+    </InlineForm>
   );
 }

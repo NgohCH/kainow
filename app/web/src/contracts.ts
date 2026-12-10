@@ -200,6 +200,8 @@ export interface PageObligation {
   evidenceRef: string | null;
   reason: string | null;
   mayMarkDone: boolean;
+  /** The contract's open review (D186): Mark done and Waive offer the next review date. */
+  contractReview: boolean;
 }
 export interface PageTerm {
   termNo: number;
@@ -427,6 +429,14 @@ export const OBLIGATION_TYPES: { value: string; text: string }[] = [
 ];
 export const typeLabel = (t: string): string => OBLIGATION_TYPES.find((o) => o.value === t)?.text ?? t;
 export const WITH_AMOUNT = new Set(['payment', 'stamp_duty']);
+/** A review made by Kainow: its due date is the contract's Review date, changed on the contract, and it can't repeat. */
+export const hasContractDate = (o: { type: string; auto: boolean } | undefined): boolean => o !== undefined && o.auto && o.type === 'review';
+/** What leaving the next review date empty means. A person's own review that repeats goes on to its next repeat. */
+export const nextReviewHint = (o: { repeat: unknown }): string =>
+  o.repeat ? 'Leave empty to use the next repeat, if there is one.' : 'Leave empty if no further review is needed. No further review will be reminded.';
+/** The next review date for the request body, only for the contract's review and only when given. */
+export const nextReviewBody = (o: { contractReview: boolean }, nextReviewOn: string): { nextReviewOn?: string } =>
+  o.contractReview && nextReviewOn ? { nextReviewOn } : {};
 export const OBLIGATION_STATUS_LABEL: Record<string, string> = { open: 'Open', done: 'Done', waived: 'Waived', cancelled: 'Cancelled' };
 
 /** What the contract form holds as typed. */

@@ -216,6 +216,24 @@ test('today is the UTC+8 day', () => {
   assert.equal(todayText(Date.parse('2026-12-06T15:59:00Z')), '2026-12-06');
 });
 
+import { hasContractDate, nextReviewBody, nextReviewHint } from './contracts.ts';
+
+test("the contract's review offers the next review date, and says what leaving it empty means", () => {
+  const review = { contractReview: true, repeat: null };
+  assert.equal(nextReviewHint(review), 'Leave empty if no further review is needed. No further review will be reminded.');
+  assert.equal(nextReviewHint({ contractReview: true, repeat: { rule: { every: 'year' } } }), 'Leave empty to use the next repeat, if there is one.');
+  assert.deepEqual(nextReviewBody(review, '2028-04-01'), { nextReviewOn: '2028-04-01' });
+  assert.deepEqual(nextReviewBody(review, ''), {});
+  assert.deepEqual(nextReviewBody({ contractReview: false }, '2028-04-01'), {}, 'never sent for another obligation');
+});
+
+test("only a review made by Kainow takes its due date from the contract", () => {
+  assert.equal(hasContractDate({ type: 'review', auto: true }), true);
+  assert.equal(hasContractDate({ type: 'review', auto: false }), false);
+  assert.equal(hasContractDate({ type: 'renewal_decision', auto: true }), false);
+  assert.equal(hasContractDate(undefined), false);
+});
+
 import { newLinkFor, newProjectContractBody, proposalPrefill, readSectionOpen, referenceProblem, relationLabel, requestText, sectionKey, sectionOpen, subProjectDefault, writeSectionOpen } from './contracts.ts';
 
 test('the Contract section is open unless it was left closed', () => {

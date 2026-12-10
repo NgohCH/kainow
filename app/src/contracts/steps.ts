@@ -6,7 +6,7 @@
 import { ConflictException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { uuidv7 } from '../common/uuid7';
-import { currentTermStart, makeRenewalDecision, type RenewalDecisionSource, writeContractEvent } from './events';
+import { currentTermStart, ensureReview, makeRenewalDecision, type RenewalDecisionSource, writeContractEvent } from './events';
 import type { ContractFields, ObligationFields } from './fields';
 import { addDays, contractNo, renewedEnd } from './rules';
 
@@ -53,10 +53,11 @@ export async function insertObligation(c: PoolClient, at: Date, actorId: string,
   return id;
 }
 
-export type SignSource = RenewalDecisionSource & Pick<ContractFields, 'startOn' | 'valueAmount' | 'valueCurrency' | 'documentRef' | 'conditional'>;
+export type SignSource = RenewalDecisionSource & Pick<ContractFields, 'startOn' | 'reviewOn' | 'valueAmount' | 'valueCurrency' | 'documentRef' | 'conditional'>;
 
 /**
- * A Draft marked signed: its status, its current term from the values at signing, the event and the Renewal decision.
+ * A Draft marked signed: its status, its current term from the values at signing, the event, and the Renewal decision
+ * or Review made by Kainow.
  * `signedOn` is null when the date isn't known: the term row, not the date, is what says a contract is signed. With a
  * `currentTermStart` later than the effective date (a contract already renewed), the time before it is term 1, "Before
  * Kainow", and the current term is term 2. Returns the new status; whether a conditional contract's conditions are
@@ -88,28 +89,41 @@ export async function signContract(
   );
   await writeContractEvent(c, at, { contractId: row.id, kind: 'signed', actorId, detail: { signedOn, previous: 'draft', next: status } });
   await makeRenewalDecision(c, at, row, termNo);
+  await ensureReview(c, at, { ...row, status, termNo }, actorId);
   return status;
 }
 
-/** Cancels the contract's open Kainow-made Renewal decision, with a reason and no actor (Kainow did it). */
-async function cancelRenewalDecision(c: PoolClient, at: Date, contractId: string, reason: string): Promise<void> {
+/**
+ * Cancels the contract's open Kainow-made Renewal decision, with a reason; when `terminated`, its Kainow-made Review and
+ * its open conditions too. The actor is null when Kainow did it.
+ */
+export async function cancelRenewalDecision(
+  c: PoolClient,
+  at: Date,
+  actorId: string | null,
+  contractId: string,
+  reason: string,
+  opts: { terminated: boolean } = { terminated: false },
+): Promise<void> {
   const cancelled = (
     await c.query<{ id: string }>(
-      `UPDATE contract_obligations SET status = 'cancelled', reason = $2, closed_by = NULL, closed_at = $3
-        WHERE contract_id = $1 AND status = 'open' AND auto RETURNING id`,
-      [contractId, reason, at],
+      `UPDATE contract_obligations SET status = 'cancelled', reason = $2, closed_by = $3, closed_at = $4
+        WHERE contract_id = $1 AND status = 'open'
+          AND ((auto AND type = 'renewal_decision') OR ($5 AND (auto OR type = 'condition'))) RETURNING id`,
+      [contractId, reason, actorId, at, opts.terminated],
     )
   ).rows;
-  for (const o of cancelled) await writeContractEvent(c, at, { contractId, obligationId: o.id, kind: 'obligation_cancelled', actorId: null, reason });
+  for (const o of cancelled) await writeContractEvent(c, at, { contractId, obligationId: o.id, kind: 'obligation_cancelled', actorId, reason });
 }
 
 /**
  * A fixed-period contract past its end date that renews automatically: a new term after each one that ended, until one
- * ends today or later. Returns the end date and number of the term it is now in.
+ * ends today or later. It stops after MAX_RENEWALS; the next run goes on from there. Returns the end date and number of
+ * the term it is now in.
  */
 export async function renewUpToToday(c: PoolClient, at: Date, today: string, k: RenewalDecisionSource & { termNo: number }): Promise<{ endOn: string; termNo: number }> {
   // The open Kainow-made Renewal decision of the term that ended is replaced by the next term's.
-  await cancelRenewalDecision(c, at, k.id, 'Replaced by the automatic renewal');
+  await cancelRenewalDecision(c, at, null, k.id, 'Replaced by the automatic renewal');
   let start = (await currentTermStart(c, k.id)) as string;
   let end = k.endOn as string;
   let termNo = k.termNo;
@@ -141,5 +155,5 @@ export async function expireContract(c: PoolClient, at: Date, k: { id: string; s
   await c.query(`UPDATE contracts SET status = 'expired', updated_at = $2 WHERE id = $1`, [k.id, at]);
   await writeContractEvent(c, at, { contractId: k.id, kind: 'expired', actorId: null, detail: { previous: k.status, next: 'expired', endOn: k.endOn } });
   // As at termination: the Renewal decision goes; the other obligations stay owed.
-  await cancelRenewalDecision(c, at, k.id, 'The contract expired');
+  await cancelRenewalDecision(c, at, null, k.id, 'The contract expired');
 }

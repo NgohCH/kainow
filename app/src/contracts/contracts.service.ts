@@ -14,14 +14,14 @@ import { todayUtc8 } from '../projects/membership';
 import { loadResourceSettings } from '../resources/settings.service';
 import { handles, loadViewer, type Viewer, visibilityFor, type Visibility } from './access';
 import { isUuid } from './admin.service';
-import { type ContractEvent, followRenewalDecision, makeRenewalDecision, type RenewalDecisionSource, writeContractEvent } from './events';
+import { type ContractEvent, ensureReview, followRenewalDecision, makeRenewalDecision, type RenewalDecisionSource, writeContractEvent } from './events';
 
 export { currentTermStart } from './events';
 import { amount, type ContractFields, type ObligationFields, OWNER, PIC, readContract, readObligation, text } from './fields';
 import { writeContractNotice } from './notices';
-import { addDays, contractNo, isDate, nextOccurrence, readRepeat } from './rules';
+import { addDays, contractNo, isContractReview, isDate, nextOccurrence, readRepeat } from './rules';
 import { requireRegisterOn } from './settings';
-import { contractWriteError, insertContract, insertObligation, signContract } from './steps';
+import { cancelRenewalDecision, contractWriteError, insertContract, insertObligation, signContract } from './steps';
 
 export const NOT_FOUND = 'Not found.';
 export const HANDLER_ONLY = 'Only a handler of this category can do this.';
@@ -36,6 +36,8 @@ const CURRENCY = 'Choose a currency that is turned on for the organisation.';
 const NEEDS_REASON = new Set(['ownerId', 'picId', 'startOn', 'endOn', 'reviewOn', 'signedOn', 'valueAmount', 'valueCurrency']);
 /** Fields that decide the Kainow-made Renewal decision and its due date. */
 const RENEWAL_DECISION_FIELDS = new Set(['termKind', 'endOn', 'renewal', 'noticeDays']);
+/** Fields that decide the Kainow-made Review and its due date. */
+const REVIEW_FIELDS = new Set(['termKind', 'reviewOn']);
 
 const FIELD_KEYS: Array<keyof ContractFields> = [
   'reference', 'title', 'categoryId', 'counterparty', 'departmentId', 'ownerId', 'picId', 'termKind', 'startOn', 'endOn', 'reviewOn',
@@ -171,16 +173,6 @@ export class ContractsService {
     await makeRenewalDecision(c, at, row, termNo);
   }
 
-  /** Cancels the open Kainow-made Renewal decision(s), and with `conditions` the open conditions too, with a reason. */
-  private async cancelRenewalDecisions(c: PoolClient, at: Date, user: AuthUser, contractId: string, reason: string, conditions = false) {
-    const { rows } = await c.query<{ id: string }>(
-      `UPDATE contract_obligations SET status = 'cancelled', reason = $2, closed_by = $3, closed_at = $4
-        WHERE contract_id = $1 AND status = 'open' AND (auto OR ($5 AND type = 'condition')) RETURNING id`,
-      [contractId, reason, user.id, at, conditions],
-    );
-    for (const r of rows) await this.event(c, at, { contractId, obligationId: r.id, kind: 'obligation_cancelled', actorId: user.id, reason });
-  }
-
   /** A pending contract whose condition obligations are all closed becomes Active, and its owner is told (design §9). */
   private async conditionsCheck(c: PoolClient, at: Date, user: AuthUser, row: ContractRow) {
     if (row.status !== 'pending_conditions') return;
@@ -262,6 +254,10 @@ export class ContractsService {
         if (fields.some((k) => RENEWAL_DECISION_FIELDS.has(k))) {
           await followRenewalDecision(c, at, { ...next, id, status: row.status, termNo: row.termNo }, user.id, reason);
         }
+        // The Kainow-made Review follows the new Review date.
+        if (fields.some((k) => REVIEW_FIELDS.has(k))) {
+          await ensureReview(c, at, { ...next, id, status: row.status, termNo: row.termNo }, user.id, { dateChanged: fields.includes('reviewOn') });
+        }
       }
       return { id };
     });
@@ -322,7 +318,7 @@ export class ContractsService {
         `UPDATE contracts SET end_on = $2, term_no = $3, status = 'active', value_amount = $4, value_currency = $5, document_ref = $6, updated_at = $7 WHERE id = $1`,
         [id, endOn, termNo, valueAmount, valueCurrency, documentRef, at],
       );
-      await this.cancelRenewalDecisions(c, at, user, id, 'Replaced by the renewal');
+      await cancelRenewalDecision(c, at, user.id, id, 'Replaced by the renewal');
       await this.event(c, at, {
         contractId: id,
         kind: 'renewed',
@@ -356,8 +352,8 @@ export class ContractsService {
       await c.query(`UPDATE contracts SET status = $2, status_reason = $3, closing_note = coalesce($4, closing_note), updated_at = $5 WHERE id = $1`, [
         id, kind, reason, closingNote, at,
       ]);
-      // An ended contract has no renewal to decide and no conditions to meet (its other obligations stay owed, Call 6).
-      if (kind === 'terminated') await this.cancelRenewalDecisions(c, at, user, id, 'The contract was terminated', true);
+      // An ended contract has no renewal to decide, no review to make and no conditions to meet (its other obligations stay owed, Call 6).
+      if (kind === 'terminated') await cancelRenewalDecision(c, at, user.id, id, 'The contract was terminated', { terminated: true });
       await this.event(c, at, { contractId: id, kind, actorId: user.id, reason, detail: { previous: row.status, next: kind, ...(closingNote ? { closingNote } : {}) } });
       return { id, status: kind };
     });
@@ -399,7 +395,10 @@ export class ContractsService {
       this.refuseClosed(row);
       const f = readObligation(b, { picId: row.picId });
       await this.checkObligation(c, row, f, null);
-      return { id: await insertObligation(c, at, user.id, id, f) };
+      const oid = await insertObligation(c, at, user.id, id, f);
+      // A person's own review on the Review date takes the place of Kainow's.
+      if (f.type === 'review') await ensureReview(c, at, row, user.id);
+      return { id: oid };
     });
   }
 
@@ -414,7 +413,12 @@ export class ContractsService {
       const next = readObligation(b, base);
       const fields = OBLIGATION_KEYS.filter((k) => !same(base[k], next[k]));
       if (fields.length === 0) throw new BadRequestException('Nothing to change.');
-      if (ob.auto && fields.includes('type')) throw new BadRequestException("The type of a renewal decision made by Kainow can't be changed.");
+      if (ob.auto && fields.includes('type')) {
+        throw new BadRequestException(`The type of a ${ob.type === 'review' ? 'review' : 'renewal decision'} made by Kainow can't be changed.`);
+      }
+      if (ob.auto && ob.type === 'review' && (fields.includes('dueOn') || fields.includes('repeat'))) {
+        throw new BadRequestException('Change the Review date on the contract instead.');
+      }
       const reason = readOptionalReason(b.reason, 'a reason');
       await this.checkObligation(c, row, next, fields);
       await c.query(
@@ -424,6 +428,8 @@ export class ContractsService {
       const pick = (o: ObligationFields) => Object.fromEntries(fields.map((k) => [k, o[k]]));
       await this.event(c, at, { contractId: id, obligationId: oid, kind: 'obligation_edited', actorId: user.id, reason, detail: { previous: pick(base), next: pick(next) } });
       if (ob.type === 'condition') await this.conditionsCheck(c, at, user, row);
+      // A person's own review may now be due on the Review date, or no longer be.
+      if (ob.type === 'review' || next.type === 'review') await ensureReview(c, at, row, user.id);
       return { id: oid };
     });
   }
@@ -437,6 +443,7 @@ export class ContractsService {
       await c.query(`UPDATE contract_obligations SET status = 'cancelled', reason = $2, closed_by = $3, closed_at = $4 WHERE id = $1`, [oid, reason, user.id, at]);
       await this.event(c, at, { contractId: id, obligationId: oid, kind: 'obligation_cancelled', actorId: user.id, reason });
       if (ob.type === 'condition') await this.conditionsCheck(c, at, user, row);
+      await this.afterReview(c, at, user, row, ob, null, reason);
       return { id: oid, status: 'cancelled' };
     });
   }
@@ -447,15 +454,43 @@ export class ContractsService {
       this.refuseClosed(row);
       if (ob.status !== 'open') throw new ConflictException(NOT_OPEN);
       const reason = readReason(b.reason, 'a reason');
+      const nextReviewOn = this.nextReviewDate(at, row, ob, b.nextReviewOn);
       await c.query(`UPDATE contract_obligations SET status = 'waived', reason = $2, closed_by = $3, closed_at = $4 WHERE id = $1`, [oid, reason, user.id, at]);
       await this.event(c, at, { contractId: id, obligationId: oid, kind: 'obligation_waived', actorId: user.id, reason });
-      const nextId = await this.repeatNext(c, at, user, ob, id);
+      const next = await this.repeatNext(c, at, user, ob, id);
       if (ob.type === 'condition') await this.conditionsCheck(c, at, user, row);
-      return { id: oid, status: 'waived', nextId };
+      await this.afterReview(c, at, user, row, ob, nextReviewOn ?? next?.dueOn ?? null, reason);
+      return { id: oid, status: 'waived', nextId: next?.id ?? null };
     });
   }
 
-  /** Done by a handler, the contract's owner or the obligation's PIC (design §15), with the date and an optional note. */
+  /** The next review date given when an obligation is done or waived: after today, and only for the contract's review. */
+  private nextReviewDate(at: Date, row: ContractRow, ob: ObligationRow, v: unknown): string | null {
+    if (v === undefined || v === null || v === '') return null;
+    if (!isContractReview(row, ob)) throw new BadRequestException("Only a contract's review has a next review date.");
+    if (!isDate(v) || v <= todayUtc8(at)) throw new BadRequestException('The next review date must be after today.');
+    return v;
+  }
+
+  /**
+   * After a review is done, waived or cancelled (D186). When it was the contract's, the Review date becomes `nextOn` (null
+   * clears it), recorded as an edit by whoever closed the review: the one field its PIC can change without being a handler.
+   */
+  private async afterReview(c: PoolClient, at: Date, user: AuthUser, row: ContractRow, ob: ObligationRow, nextOn: string | null, reason: string | null) {
+    if (ob.type !== 'review') return;
+    const reviewOn = isContractReview(row, ob) ? nextOn : row.reviewOn;
+    const dateChanged = reviewOn !== row.reviewOn;
+    if (dateChanged) {
+      await c.query(`UPDATE contracts SET review_on = $2, updated_at = $3 WHERE id = $1`, [row.id, reviewOn, at]);
+      await this.event(c, at, { contractId: row.id, kind: 'edited', actorId: user.id, reason, detail: { previous: { reviewOn: row.reviewOn }, next: { reviewOn } } });
+    }
+    await ensureReview(c, at, { ...row, reviewOn }, user.id, { dateChanged });
+  }
+
+  /**
+   * Done by a handler, the contract's owner or the obligation's PIC (design §15), with the date and an optional note; for
+   * the contract's review, whoever marks it done may set the next review date.
+   */
   async markDone(user: AuthUser, id: string, oid: string, b: Record<string, unknown>): Promise<{ id: string; status: string; nextId: string | null }> {
     return this.tx(async (c, at) => {
       const viewer = await loadViewer(c, user.id);
@@ -468,19 +503,21 @@ export class ContractsService {
       if (!isDate(b.doneOn) || b.doneOn > todayUtc8(at)) throw new BadRequestException("Give the date it was done (it can't be in the future).");
       const note = text(b.note, 2000, 'The note can be up to 2,000 characters.', true);
       const evidenceRef = text(b.evidenceRef, 300, 'The evidence reference can be up to 300 characters.', true);
+      const nextReviewOn = this.nextReviewDate(at, row, ob, b.nextReviewOn);
       await c.query(
         `UPDATE contract_obligations SET status = 'done', done_on = $2, note = $3, evidence_ref = $4, closed_by = $5, closed_at = $6 WHERE id = $1`,
         [oid, b.doneOn, note, evidenceRef, user.id, at],
       );
       await this.event(c, at, { contractId: id, obligationId: oid, kind: 'obligation_done', actorId: user.id, detail: { doneOn: b.doneOn } });
-      const nextId = await this.repeatNext(c, at, user, ob, id);
+      const next = await this.repeatNext(c, at, user, ob, id);
       if (ob.type === 'condition') await this.conditionsCheck(c, at, user, row);
-      return { id: oid, status: 'done', nextId };
+      await this.afterReview(c, at, user, row, ob, nextReviewOn ?? next?.dueOn ?? null, null);
+      return { id: oid, status: 'done', nextId: next?.id ?? null };
     });
   }
 
   /** After a repeating occurrence is done or waived, the next one (same series, one open at a time); null at the end. */
-  private async repeatNext(c: PoolClient, at: Date, user: AuthUser, ob: ObligationRow, contractId: string): Promise<string | null> {
+  private async repeatNext(c: PoolClient, at: Date, user: AuthUser, ob: ObligationRow, contractId: string): Promise<{ id: string; dueOn: string } | null> {
     if (!ob.repeat) return null;
     const first = (await c.query<{ dueOn: string }>(
       `SELECT due_on::text AS "dueOn" FROM contract_obligations WHERE series_id = $1 ORDER BY occurrence_no LIMIT 1`,
@@ -495,6 +532,6 @@ export class ContractsService {
       [nid, contractId, ob.type, ob.title, dueOn, ob.picId, ob.amount, ob.currency, JSON.stringify(ob.repeat), ob.seriesId, ob.occurrenceNo + 1, ob.auto, ob.termNo, user.id, at],
     );
     await this.event(c, at, { contractId, obligationId: nid, kind: 'obligation_repeated', actorId: user.id, detail: { seriesId: ob.seriesId, occurrenceNo: ob.occurrenceNo + 1, dueOn } });
-    return nid;
+    return { id: nid, dueOn };
   }
 }

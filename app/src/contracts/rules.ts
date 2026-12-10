@@ -67,6 +67,16 @@ export function renewalDecisionDue(endOn: string, noticeDays: number | null): st
   return noticeDeadline(endOn, noticeDays) ?? addDays(endOn, -30);
 }
 
+/** A contract that has a Review (D186): signed and not ended, open-ended, with a Review date. */
+export const needsReview = (k: { status: string; termKind: string; reviewOn: string | null }): boolean =>
+  (k.status === 'active' || k.status === 'pending_conditions') && k.termKind === 'open' && k.reviewOn !== null;
+
+/** Whether this open obligation is the contract's review: the one made by Kainow, or a person's own on the Review date. */
+export const isContractReview = (
+  k: { status: string; termKind: string; reviewOn: string | null },
+  ob: { type: string; auto: boolean; dueOn: string },
+): boolean => needsReview(k) && ob.type === 'review' && (ob.auto || ob.dueOn === k.reviewOn);
+
 /**
  * The end of the next term when a contract renews automatically (Call 4): when the day after the end falls on the same
  * day of the month as the start, the new term is the same number of whole months; otherwise the same number of days.
