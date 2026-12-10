@@ -288,13 +288,15 @@ describe('backup command', { skip: SKIP_NO_DB }, () => {
 
   test('R22 backstop: the snapshot connection is ended by the server when it sits idle in its transaction too long', async () => {
     const hanging = new HangingDump(testDatabaseUrl() as string);
-    // The server's limit (1 s) is met long before the command's own (2.5 s): the session is ended under it, and the run
+    // The server's limit (1 s) is met long before the command's own (4 s): the session is ended under it, and the run
     // still fails cleanly and the process does not crash on the dropped connection.
     const { d, out } = deps({}, { tools: hanging, toolTimeoutMs: 4000, snapshotIdleTimeout: '1s' });
     const idleInTx = async () =>
       (await pool.query(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND state = 'idle in transaction'`)).rows[0].n;
     const running = runBackup([], d);
-    await sleep(400);
+    // Every table's rows are counted first, which takes longer on a slow machine: wait for pg_dump itself.
+    for (let i = 0; i < 1000 && !hanging.pid; i++) await sleep(10);
+    assert.ok(hanging.pid, 'pg_dump was started');
     assert.equal(await idleInTx(), 1, 'the snapshot transaction is open while pg_dump runs');
     await sleep(2000);
     assert.equal(await idleInTx(), 0, 'the server ended it before the command did');
