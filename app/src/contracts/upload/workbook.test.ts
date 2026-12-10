@@ -98,7 +98,7 @@ test('a misspelt Obligations sheet is reported as not used; an empty sheet and t
   assert.deepEqual(await notUsedSheets(Buffer.from(await wb.xlsx.writeBuffer())), ['Obligation']);
 });
 
-test('drop-downs offer exactly the lists,down to the last row the limits allow', async () => {
+test('drop-downs offer exactly the lists, down to the last row the limits allow', async () => {
   const wb = await open(await buildUploadTemplate(LISTS));
   const [contracts, obligations] = wb.worksheets;
   for (const row of [2, MAX_CONTRACTS + 1]) {

@@ -44,8 +44,8 @@ type ReadOptions = Partial<ExcelJS.XlsxReadOptions>;
 
 const xlsxLoader = { load: (wb: ExcelJS.Workbook, buffer: Buffer, options?: ReadOptions): Promise<unknown> => wb.xlsx.load(buffer as unknown as ExcelJS.Buffer, options) };
 
-/** Loads an uploaded .xlsx into `wb`, only ever from its verified copy. Gives the plain reason when it is refused, otherwise null. */
-export async function loadXlsx(wb: ExcelJS.Workbook, buffer: Buffer, options?: ReadOptions): Promise<{ error: string } | null> {
+/** Loads an uploaded .xlsx into `wb`, only ever from its verified copy. Gives that copy, or the plain reason the file is refused. */
+export async function loadXlsx(wb: ExcelJS.Workbook, buffer: Buffer, options?: ReadOptions): Promise<{ verified: Buffer } | { error: string }> {
   const verified = verifiedXlsx(buffer);
   if ('error' in verified) return verified;
   try {
@@ -53,13 +53,13 @@ export async function loadXlsx(wb: ExcelJS.Workbook, buffer: Buffer, options?: R
   } catch {
     return { error: "This file isn't a readable .xlsx file." };
   }
-  return null;
+  return { verified: verified.buffer };
 }
 
 async function xlsxSource(buffer: Buffer): Promise<Source | { error: string }> {
   const wb = new ExcelJS.Workbook();
-  const refused = await loadXlsx(wb, buffer);
-  if (refused) return refused;
+  const loaded = await loadXlsx(wb, buffer);
+  if ('error' in loaded) return loaded;
   const sheet = wb.worksheets.find((w) => w.state === 'visible');
   if (!sheet) return { error: 'The file has no visible sheet.' };
   return {

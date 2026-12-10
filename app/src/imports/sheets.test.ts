@@ -4,6 +4,8 @@ import { deflateRawSync } from 'node:zlib';
 import ExcelJS from 'exceljs';
 import { _xlsxLoader } from './parse';
 import { MAX_CELL_TEXT, readSheets, type SheetSpec } from './sheets';
+import { readSheetsHere } from './sheets-read';
+import { XLSX_LIMITS, XLSX_TOO_HEAVY } from './xlsx-runner';
 import { verifiedXlsx } from './zip-limits';
 
 const CONTRACTS: SheetSpec = {
@@ -282,12 +284,123 @@ test('drop-downs, merged cells, columns and names as large as a sheet, or larger
   assert.deepEqual(Contracts.rows.map((r) => r.line), [2]);
 });
 
+/** A workbook written by hand: the rows of each sheet as XML, the first sheet being Contracts. */
+function handmade(sheets: string[], parts: { workbookPr?: string; dateFormat?: string; sharedString?: string } = {}): File {
+  const ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+  const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const files: Array<[string, string]> = [
+    ['xl/workbook.xml', `<workbook ${ns} xmlns:r="${rel}">${parts.workbookPr ?? ''}<sheets>${sheets.map((_, i) => `<sheet name="${i ? `S${i}` : 'Contracts'}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${rel}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}</Relationships>`],
+    ['xl/styles.xml', `<styleSheet ${ns}><numFmts count="1"><numFmt numFmtId="164" formatCode="${parts.dateFormat ?? 'yyyy-mm-dd'}"/></numFmts><fonts count="1"><font/></fonts><fills count="1"><fill/></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>`],
+    ['xl/sharedStrings.xml', `<sst ${ns}><si><t xml:space="preserve">${parts.sharedString ?? ''}</t></si></sst>`],
+    ...sheets.map((rows, i): [string, string] => [`xl/worksheets/sheet${i + 1}.xml`, `<worksheet ${ns}><sheetData>${rows}</sheetData></worksheet>`]),
+  ];
+  return { originalname: 'a.xlsx', buffer: craftZip(files.map(([name, xml]) => [name, deflateRawSync(Buffer.from(xml)), Buffer.byteLength(xml)])) };
+}
+const inline = (at: string, text: string): string => `<c r="${at}" t="inlineStr"><is><t>${text}</t></is></c>`;
+const HEAD = `<row r="1">${inline('A1', 'Title')}${inline('B1', 'Counterparty')}${inline('C1', 'End date')}${inline('D1', 'Value')}</row>`;
+/** A date as a number in End date, and as a formula's stored value in Value. */
+const dated = (serial: number): string => `${HEAD}<row r="2">${inline('A2', 'A')}<c r="C2" s="1"><v>${serial}</v></c><c r="D2" s="1"><f>C2</f><v>${serial}</v></c></row>`;
+
+test('dates are right in both of Excel\'s date systems, however the file writes the flag', async () => {
+  const flags: Array<[workbookPr: string, serial: number]> = [
+    ['<workbookPr date1904="1"/>', 45015],
+    ['<workbookPr date1904="true"/>', 45015],
+    ["<workbookPr filterPrivacy='1'\n date1904 = 'true'></workbookPr>", 45015],
+    ['<workbookPr date1904="0"/>', 46477],
+    ['<workbookPr date1904="false"/>', 46477],
+    ['<workbookPr/>', 46477],
+    ['', 46477],
+    ['<!-- <workbookPr date1904="true"/> --><workbookPr/>', 46477],
+  ];
+  for (const [workbookPr, serial] of flags) {
+    const { Contracts } = await read(handmade([dated(serial)], { workbookPr }));
+    assert.deepEqual([Contracts.rows[0].cells['End date'], Contracts.rows[0].cells['Value']], ['2027-03-31', '2027-03-31'], workbookPr);
+  }
+});
+
+/** Reads the file under these limits; the event loop must keep turning meanwhile, and a normal file must read afterwards. */
+async function readLimited(file: File, limits: Partial<typeof XLSX_LIMITS>) {
+  assert.ok(file.buffer.length < 2 * 1024 * 1024, 'the file itself is small');
+  const saved = { ...XLSX_LIMITS };
+  Object.assign(XLSX_LIMITS, limits);
+  const started = performance.now();
+  let last = started;
+  let longest = 0;
+  let ticks = 0;
+  const beat = setInterval(() => {
+    const now = performance.now();
+    longest = Math.max(longest, now - last);
+    last = now;
+    ticks += 1;
+  }, 5);
+  let result: Awaited<ReturnType<typeof readSheets>>;
+  try {
+    result = await readSheets(file, SPECS);
+  } finally {
+    clearInterval(beat);
+    Object.assign(XLSX_LIMITS, saved);
+  }
+  const total = performance.now() - started;
+  longest = Math.max(longest, performance.now() - last);
+  assert.ok(ticks >= 3 && longest < total / 2, `the event loop stood still for ${Math.round(longest)} of ${Math.round(total)} ms`);
+  const { Contracts } = await read(handmade([dated(46477)]));
+  assert.equal(Contracts.rows[0].cells['End date'], '2027-03-31');
+  return result;
+}
+
+test('a number format that takes minutes to check is stopped by the time limit', async () => {
+  const file = handmade([dated(46477)], { dateFormat: '['.repeat(1_000_000) });
+  assert.deepEqual(await readLimited(file, { timeoutMs: 1500 }), { error: XLSX_TOO_HEAVY });
+});
+
+test('many sheets with one cell in the last column are stopped by the memory limit', async () => {
+  const far = '<row r="3"><c r="XFD3"><v>1</v></c></row>';
+  const file = handmade(Array.from({ length: 990 }, (_, i) => (i ? far : HEAD + far)));
+  assert.deepEqual(await readLimited(file, { maxGrowthBytes: 100 * 1024 * 1024 }), { error: XLSX_TOO_HEAVY });
+});
+
+test('very many small cells are stopped by the memory limit', async () => {
+  const rows = Array.from({ length: 56 }, (_, i) => `<row r="${i + 2}">${inline(`A${i + 2}`, 'A')}${'<c><v>1</v></c>'.repeat(16_000)}</row>`);
+  assert.deepEqual(await readLimited(handmade([HEAD + rows.join('')]), { maxGrowthBytes: 100 * 1024 * 1024 }), { error: XLSX_TOO_HEAVY });
+});
+
+const sharing = (n: number): string => HEAD + Array.from({ length: n }, (_, i) => `<row r="${i + 2}"><c r="A${i + 2}" t="s"><v>0</v></c></row>`).join('');
+
+test('one very long string of spaces shared by many cells is trimmed once, and reads as blank', async () => {
+  const r = await readLimited(handmade([sharing(4000)], { sharedString: ' '.repeat(5_000_000) }), {});
+  assert.deepEqual(r, { sheets: { Contracts: { rows: [], notUsed: [] }, Obligations: { rows: [], notUsed: [] } }, notUsedSheets: [] });
+});
+
+test('one long text shared by many cells crosses the thread once', async () => {
+  const before = process.memoryUsage().heapUsed;
+  const cells = (row: number): string => ['A', 'B', 'C', 'D'].map((c) => `<c r="${c}${row}" t="s"><v>0</v></c>`).join('');
+  const file = handmade([HEAD + Array.from({ length: 500 }, (_, i) => `<row r="${i + 2}">${cells(i + 2)}</row>`).join('')], { sharedString: ` ${'x'.repeat(40_000)} ` });
+  const { Contracts } = await read(file);
+  assert.equal(Contracts.rows.length, 500);
+  assert.equal(Contracts.rows[499].cells['Value'], 'x'.repeat(MAX_CELL_TEXT));
+  // 2,000 cells of 32,767 characters would be 65 MB.
+  assert.ok(process.memoryUsage().heapUsed - before < 30 * 1024 * 1024);
+});
+
+test('more files than may be read at once all finish, refused ones among them', async () => {
+  const files = Array.from({ length: XLSX_LIMITS.concurrent * 3 + 1 }, (_, i) =>
+    i % 3 === 1 ? { originalname: 'a.xlsx', buffer: Buffer.from('not a zip') } : handmade([dated(46477 + i)]),
+  );
+  const results = await Promise.all(files.map((f) => readSheets(f, SPECS)));
+  results.forEach((r, i) => {
+    if (i % 3 === 1) assert.deepEqual(r, { error: "This file isn't a readable .xlsx file." });
+    else assert.equal('sheets' in r && r.sheets.Contracts.rows[0].cells['End date'], new Date(Date.UTC(2027, 2, 31 + i)).toISOString().slice(0, 10));
+  });
+});
+
 async function refusedUnread(buffer: Buffer, error: string): Promise<void> {
   const real = _xlsxLoader.load;
   let called = false;
   _xlsxLoader.load = async () => { called = true; throw new Error('should not be reached'); };
   try {
-    await refused({ originalname: 'a.xlsx', buffer }, error);
+    // Read on this thread: the worker has its own copy of the loader.
+    assert.deepEqual(await readSheetsHere(buffer, SPECS, []), { error });
     assert.equal(called, false, 'the workbook library must not see the file');
   } finally {
     _xlsxLoader.load = real;
