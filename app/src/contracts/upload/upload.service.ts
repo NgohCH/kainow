@@ -1,13 +1,15 @@
 /**
- * Uploading contracts from a spreadsheet (D185, design §4, §7, §8): the template, the preview, the rows to fix, and
- * saving. Saving checks the file again inside its transaction and goes on only when the result is the one previewed.
- * Contracts are written by the steps the form and the daily job use (`steps.ts`). Nothing here sends a notice.
+ * Uploading contracts from a spreadsheet (D185, design §4, §7, §8, §9): the template, the preview, the rows to fix,
+ * saving, the person's recent uploads, and undoing one. Saving checks the file again inside its transaction and goes on
+ * only when the result is the one previewed. Contracts are written by the steps the form and the daily job use
+ * (`steps.ts`). Nothing here sends a notice.
  */
 import { createHash } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import { writeAudit } from '../../audit/audit';
 import { CLOCK, type AuthUser, type Clock } from '../../auth/tokens';
+import { readReason } from '../../common/reason';
 import { uuidv7 } from '../../common/uuid7';
 import { PG_POOL } from '../../db/database.module';
 import type { RawRow } from '../../imports/parse';
@@ -15,11 +17,12 @@ import { readSheets } from '../../imports/sheets';
 import { todayUtc8 } from '../../projects/membership';
 import { loadResourceSettings } from '../../resources/settings.service';
 import { loadViewer } from '../access';
+import { isUuid } from '../admin.service';
 import { HANDLER_ONLY, NOT_FOUND } from '../contracts.service';
-import type { ContractFields, ObligationFields } from '../fields';
+import { type ContractFields, type ObligationFields, refuseUnsaveable } from '../fields';
 import { contractNo, pastEnd } from '../rules';
 import { requireRegisterOn } from '../settings';
-import { contractFailure, expireContract, insertContract, insertObligations, renewUpToToday, signContract } from '../steps';
+import { contractFailure, expireContract, insertContract, insertObligations, renewUpToToday, signContract, withdrawContracts } from '../steps';
 import { type CheckContext, type CheckedContract, type CheckResult, checkUpload, key, sameKey } from './check';
 import { CONTRACTS_SHEET, OBLIGATIONS_SHEET, OTHER_SHEETS } from './columns';
 import { buildFixFile, buildUploadTemplate, type FixRow, type UploadLists } from './workbook';
@@ -27,6 +30,12 @@ import { buildFixFile, buildUploadTemplate, type FixRow, type UploadLists } from
 const CHANGED = 'Something changed since you checked this file. Check it again.';
 const STRAYS = 'Some obligations name no contract in the file. Fix or remove them first.';
 const NONE_READY = 'No contracts are ready to save. Fix the rows listed and try again.';
+const TOO_LATE = 'An upload can be undone for 7 days.';
+const ALREADY_UNDONE = 'This upload has already been undone.';
+/** How long an upload can be undone, and is listed. */
+const UNDO_MS = 7 * 86_400_000;
+/** What a person does about a contract that leaves it as it was. */
+const NO_CHANGE = ['link_requested', 'link_declined'];
 /** The most `contract_uploads.file_name` takes. */
 const MAX_FILE_NAME = 300;
 
@@ -54,6 +63,16 @@ export interface UploadSaved {
   obligations: number;
   first: string;
   last: string;
+}
+
+export interface RecentUpload {
+  id: string;
+  fileName: string;
+  at: Date;
+  contracts: number;
+  undoneAt: Date | null;
+  /** From this moment on it can't be undone. */
+  undoUntil: Date;
 }
 
 interface Sheets {
@@ -164,9 +183,9 @@ export class ContractUploadService {
   /**
    * What the check knows of the register, in a fixed order, so the same data gives the same result. With `lockFor` (the
    * person saving), the categories and people in the file can't be retired, disabled or marked outside until the
-   * transaction ends, as on the form.
+   * transaction ends, as on the form; and that person's rights are read again once those rows are locked.
    */
-  private async context(db: Db, handled: string[], sheets: Sheets, today: string, lockFor?: string): Promise<CheckContext> {
+  private async context(db: Db, handled: string[], sheets: Sheets, today: string, lockFor?: AuthUser): Promise<CheckContext> {
     const lock = lockFor !== undefined;
     const { categories: all, departments, currencies } = await this.choices(db, handled);
     const named = new Set(sheets.contracts.map((r) => key(r.cells.Category ?? '')));
@@ -183,8 +202,13 @@ export class ContractUploadService {
     const people = (await db.query<Named & { email: string }>(
       `SELECT id, email, display_name AS name FROM users WHERE (email = ANY($1::text[]) OR id = $2) AND status = 'active' AND NOT outside
         ORDER BY role <> 'enterprise_administrator', id${lock ? ' FOR SHARE' : ''}`,
-      [emails, lockFor ?? null],
+      [emails, lockFor?.id ?? null],
     )).rows;
+    if (lockFor) {
+      // A right may have gone during the wait. Its category is then one the person doesn't handle, as in any check.
+      const still = await this.handled(db, lockFor);
+      categories = categories.filter((c) => still.includes(c.id));
+    }
 
     const references = (await db.query<{ reference: string }>(`SELECT reference FROM contracts WHERE reference IS NOT NULL AND status <> 'withdrawn'`)).rows;
     // Only of categories in the file that the person handles, because they are shown the number.
@@ -280,25 +304,32 @@ export class ContractUploadService {
     return this.inTurn(() => this.saveNow(user, sheets, fileName, check));
   }
 
-  private async saveNow(user: AuthUser, sheets: Sheets, fileName: string, check: unknown): Promise<UploadSaved> {
+  /** One transaction; what it logs of a failure holds no contract's text. */
+  private async tx<T>(work: (c: PoolClient) => Promise<T>): Promise<T> {
     const c = await this.pool.connect();
     try {
       await c.query('BEGIN');
-      // For the saves of other processes.
-      await c.query(`SELECT pg_advisory_xact_lock(hashtext('kainow.contract-upload'))`);
-      // After any wait for the lock: dates are judged by the day the contracts are saved.
-      const at = this.now();
-      const ctx = await this.context(c, await this.handled(c, user), sheets, todayUtc8(at), user.id);
-      const ready = readyToSave(checkUpload(sheets.contracts, sheets.obligations, ctx), check);
-      const saved = await this.write(c, at, user.id, fileName, ready);
+      const out = await work(c);
       await c.query('COMMIT');
-      return saved;
+      return out;
     } catch (err) {
       await c.query('ROLLBACK').catch(() => undefined);
       throw contractFailure(err);
     } finally {
       c.release();
     }
+  }
+
+  private saveNow(user: AuthUser, sheets: Sheets, fileName: string, check: unknown): Promise<UploadSaved> {
+    return this.tx(async (c) => {
+      // For the saves of other processes.
+      await c.query(`SELECT pg_advisory_xact_lock(hashtext('kainow.contract-upload'))`);
+      // After any wait for the lock: dates are judged by the day the contracts are saved.
+      const at = this.now();
+      const ctx = await this.context(c, await this.handled(c, user), sheets, todayUtc8(at), user);
+      const ready = readyToSave(checkUpload(sheets.contracts, sheets.obligations, ctx), check);
+      return this.write(c, at, user.id, fileName, ready);
+    });
   }
 
   private async write(c: PoolClient, at: Date, actorId: string, fileName: string, ready: CheckedContract[]): Promise<UploadSaved> {
@@ -344,5 +375,71 @@ export class ContractUploadService {
       await renewUpToToday(c, at, today, { ...row, termNo });
     }
     return number;
+  }
+
+  /** The person's own uploads that can be undone or were, newest first. Only here is a file's name shown. */
+  async recent(user: AuthUser): Promise<RecentUpload[]> {
+    await this.handled(this.pool, user);
+    const { rows } = await this.pool.query<Omit<RecentUpload, 'undoUntil'>>(
+      `SELECT id, file_name AS "fileName", uploaded_at AS at, contract_count AS contracts, undone_at AS "undoneAt"
+         FROM contract_uploads WHERE uploaded_by = $1 AND uploaded_at > $2 ORDER BY uploaded_at DESC, id DESC`,
+      [user.id, new Date(this.now().getTime() - UNDO_MS)],
+    );
+    return rows.map((u) => ({ ...u, undoUntil: new Date(u.at.getTime() + UNDO_MS) }));
+  }
+
+  /**
+   * Withdraws every contract of the person's own upload, or none (design §9): for 7 days, while they handle every category
+   * its contracts are in, and only if no person has changed one since. Anyone else's upload doesn't exist (404).
+   */
+  async undo(user: AuthUser, id: string, givenReason: unknown): Promise<{ withdrawn: number }> {
+    if (!isUuid(id)) {
+      await this.handled(this.pool, user);
+      throw new NotFoundException(NOT_FOUND);
+    }
+    return this.tx(async (c) => {
+      // The person first, as when an account is disabled; then the contracts by number, as the daily job locks them. With
+      // these held, nothing written below waits for another transaction. What decides is read after them.
+      await c.query(`SELECT id FROM users WHERE id = $1 FOR SHARE`, [user.id]);
+      const upload = (await c.query<{ uploadedAt: Date; undoneAt: Date | null; lastEventSeq: string }>(
+        `SELECT uploaded_at AS "uploadedAt", undone_at AS "undoneAt", last_event_seq AS "lastEventSeq" FROM contract_uploads WHERE id = $1 AND uploaded_by = $2 FOR UPDATE`,
+        [id, user.id],
+      )).rows[0];
+      const contracts = upload
+        ? (await c.query<{ id: string; number: number; status: string; categoryId: string; draftEdited: boolean }>(
+            `SELECT id, number, status, category_id AS "categoryId", status = 'draft' AND updated_at <> created_at AS "draftEdited"
+               FROM contracts WHERE upload_id = $1 ORDER BY number FOR UPDATE`,
+            [id],
+          )).rows
+        : [];
+      const handled = new Set(await this.handled(c, user));
+      if (!upload) throw new NotFoundException(NOT_FOUND);
+      if (!contracts.every((k) => handled.has(k.categoryId))) throw new ForbiddenException(HANDLER_ONLY);
+      const at = this.now();
+      if (upload.undoneAt !== null) throw new ConflictException(ALREADY_UNDONE);
+      if (at.getTime() - upload.uploadedAt.getTime() >= UNDO_MS) throw new ConflictException(TOO_LATE);
+      const reason = readReason(givenReason);
+      refuseUnsaveable(reason, 'Reason');
+
+      const ids = contracts.map((k) => k.id);
+      const byPerson = new Set(
+        (await c.query<{ id: string }>(
+          `SELECT DISTINCT contract_id AS id FROM contract_events
+            WHERE contract_id = ANY($1::uuid[]) AND seq > $2 AND actor_id IS NOT NULL AND kind <> ALL($3::text[])`,
+          [ids, upload.lastEventSeq, NO_CHANGE],
+        )).rows.map((e) => e.id),
+      );
+      // An edit of a Draft isn't kept in its history. Only a person changes a Draft, so its own time of change tells.
+      const changed = contracts.filter((k) => byPerson.has(k.id) || k.draftEdited);
+      if (changed.length > 0) {
+        throw new ConflictException(`These contracts have changed since the upload: ${changed.map((k) => contractNo(k.number)).join(', ')}. Nothing was undone.`);
+      }
+
+      await withdrawContracts(c, at, user.id, contracts, reason);
+      await c.query(`UPDATE contract_uploads SET undone_by = $2, undone_at = $3, undo_reason = $4 WHERE id = $1`, [id, user.id, at, reason]);
+      const detail = { uploadId: id, contracts: contracts.length };
+      await writeAudit(c, { at, action: 'contracts.upload_undone', actorUserId: user.id, subjectType: 'contract_upload', subjectId: id, detail });
+      return { withdrawn: contracts.length };
+    });
   }
 }

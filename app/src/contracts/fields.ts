@@ -69,12 +69,17 @@ export function refuseFutureSigning(signedOn: string, today: string): void {
 /** What the database refuses in text or in JSON: a NUL, and half of a character pair (with the `u` flag, whole pairs don't match). */
 const UNSAVEABLE = /[\u0000\uD800-\uDFFF]/u;
 
+/** Refuses text the database can't hold. `name` is the field's. */
+export function refuseUnsaveable(s: string, name: string): void {
+  if (UNSAVEABLE.test(s)) throw new BadRequestException(`${name} ${CANT_BE_SAVED}`);
+}
+
 /** Trimmed text of up to `max` characters; required unless `optional` (then empty is null). `name` is the field's, for a refusal. */
 export function text(v: unknown, name: string, max: number, message: string, optional = false): string | null {
   if (optional && (v === undefined || v === null || (typeof v === 'string' && v.trim() === ''))) return null;
   const s = typeof v === 'string' ? v.trim() : '';
   if (s === '' || s.length > max) throw new BadRequestException(message);
-  if (UNSAVEABLE.test(s)) throw new BadRequestException(`${name} ${CANT_BE_SAVED}`);
+  refuseUnsaveable(s, name);
   refuseSecrets(s);
   return s;
 }

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, test } from 'node:test';
 import ExcelJS from 'exceljs';
 import { readSheets } from '../../imports/sheets';
 import { OperationsState } from '../../ops/state';
+import { type Cells, fixed, row, untilHeldUp, uploadContracts, waitingForLock, workbook } from '../../testing/contract-uploads';
 import { SKIP_NO_DB } from '../../testing/db';
 import { type Client, type Reply, type TestApp, multipart, startTestApp, uploadFile } from '../../testing/http';
 import { captureLogs } from '../../testing/logs';
@@ -16,31 +17,6 @@ const UPLOADS = '/contracts/uploads';
 const CHANGED = 'Something changed since you checked this file. Check it again.';
 const NONE_READY = 'No contracts are ready to save. Fix the rows listed and try again.';
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-
-type Cells = Record<string, string | number>;
-
-/** An .xlsx with these rows under the template's headings. */
-async function workbook(contracts: Cells[], obligations: Cells[] = [], change?: (wb: ExcelJS.Workbook) => void): Promise<Buffer> {
-  const wb = new ExcelJS.Workbook();
-  const sheets = [['Contracts', CONTRACT_HEADINGS, contracts], ['Obligations', OBLIGATION_HEADINGS, obligations]] as const;
-  for (const [name, headings, rows] of sheets) {
-    const ws = wb.addWorksheet(name);
-    ws.addRow([...headings]);
-    for (const r of rows) {
-      for (const h of Object.keys(r)) assert.ok(headings.includes(h), h);
-      ws.addRow(headings.map((h) => r[h] ?? null));
-    }
-  }
-  change?.(wb);
-  return Buffer.from(await wb.xlsx.writeBuffer());
-}
-
-/** An active, open-ended contract with nothing to fix; its Review date keeps it free of warnings. */
-const row = (over: Cells = {}): Cells => ({
-  Title: 'Cloud ERP licence', Category: 'Software', Counterparty: 'Vendor A', 'Owner email': 'owner@example.org', 'Signed date': '2026-03-12', 'Review date': '2027-06-01', ...over,
-});
-/** The same with a fixed period. */
-const fixed = (over: Cells = {}): Cells => row({ 'Effective date': '2026-04-01', 'End date': '2027-03-31', 'Review date': '', ...over });
 
 test('the name a file is kept under', () => {
   /** As a browser's UTF-8 name arrives: read as Latin-1. */
@@ -109,12 +85,7 @@ describe('uploading contracts (D185)', { skip: SKIP_NO_DB }, () => {
   };
   const save = (file: Buffer, check: string | undefined, name = 'contracts.xlsx'): Promise<Reply> =>
     uploadFile(handler, check === undefined ? UPLOADS : `${UPLOADS}?check=${check}`, name, file);
-  /** Previews and saves, as the page does. */
-  const upload = async (file: Buffer, name?: string) => {
-    const r = await save(file, (await preview(file)).checkId, name);
-    assert.equal(r.status, 201, JSON.stringify(r.body));
-    return r.body as { uploadId: string; contracts: number; obligations: number; first: string; last: string };
-  };
+  const upload = (file: Buffer, name?: string) => uploadContracts(handler, file, name);
   const refused = (r: Reply, status: number, message: string, what?: string) => assert.deepEqual([r.status, r.body.message], [status, message], what);
   const runDaily = (day: string) => runContractsDaily({ pool: t.pool, appUrl: 'https://kainow.example.org' }, new Date(`${day}T01:00:00Z`));
 
@@ -553,18 +524,7 @@ describe('uploading contracts (D185)', { skip: SKIP_NO_DB }, () => {
     assert.equal((await save(file, checkId)).status, 201, 'a new day alone changes nothing');
   });
 
-  /** The app's connections held up by a lock. */
-  const waiting = async (): Promise<number> =>
-    (await rows(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND usename = 'kainow_app' AND wait_event_type = 'Lock'`))[0].n;
-  const pause = () => new Promise((r) => setTimeout(r, 25));
-  /** Waits until the app is held up by a lock. */
-  const heldUp = async () => {
-    for (let i = 0; i < 200; i += 1) {
-      if ((await waiting()) > 0) return;
-      await pause();
-    }
-    assert.fail('the save never waited');
-  };
+  const heldUp = () => untilHeldUp(t.pool);
   /** Runs one change on its own, giving up after half a second behind a lock. Says whether it went through. */
   const goesThrough = async (sql: string, values: unknown[]): Promise<boolean> => {
     const c = await t.pool.connect();
@@ -607,6 +567,34 @@ describe('uploading contracts (D185)', { skip: SKIP_NO_DB }, () => {
     assert.equal((await written()).contracts, 0);
   });
 
+  test('rights are read again once the rows are locked', async () => {
+    const file = await workbook([row(), row({ Title: 'Second', Category: 'Corporate' })]);
+    const { checkId } = await preview(file);
+    const remove = `UPDATE contract_group_rights SET removed_by = $1, removed_at = now() WHERE level = 'handle'`;
+    const giveBack = `UPDATE contract_group_rights SET removed_by = NULL, removed_at = NULL`;
+    const c = await t.pool.connect();
+    try {
+      for (const [what, change, values, back, status, message] of [
+        ['Handle lost on one of two categories', `${remove} AND id = $2`, [ids.admin, ids.corporateRight], giveBack, 409, CHANGED],
+        ['Handle lost on both', remove, [ids.admin], giveBack, 403, 'Only a handler of this category can do this.'],
+        ['the uploader disabled', `UPDATE users SET status = 'disabled' WHERE id = $1`, [ids.handler], `UPDATE users SET status = 'active'`, 404, 'Not found.'],
+      ] as const) {
+        await c.query('BEGIN');
+        await c.query(`SELECT id FROM contract_categories WHERE id = $1 FOR UPDATE`, [ids.Software]);
+        const saving = save(file, checkId);
+        await heldUp(); // its rights were read; it waits for the category
+        await t.pool.query(change, [...values]);
+        await c.query('COMMIT');
+        refused(await saving, status, message, what);
+        await t.pool.query(back);
+      }
+    } finally {
+      c.release();
+    }
+    assert.equal((await written()).contracts, 0);
+    assert.equal((await save(file, checkId)).status, 201);
+  });
+
   test('saves wait their turn without each holding a database connection', async () => {
     const file = await workbook([row()]);
     const { checkId } = await preview(file);
@@ -617,8 +605,8 @@ describe('uploading contracts (D185)', { skip: SKIP_NO_DB }, () => {
       const saving = [1, 2, 3, 4].map(() => save(file, checkId));
       await heldUp();
       for (let i = 0; i < 80; i += 1) {
-        assert.equal(await waiting(), 1);
-        await pause();
+        assert.equal(await waitingForLock(t.pool), 1);
+        await new Promise((r) => setTimeout(r, 25));
       }
       await c.query('COMMIT');
       // The refused ones pass the turn on as well.

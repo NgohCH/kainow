@@ -366,6 +366,48 @@ describe('contract visibility matrix: list, page and CSV (D167, D168)', { skip: 
     assert.equal(rows[0][11], '');
   });
 
+  test("one upload's contracts: only those the viewer may see, on the list and the CSV", async () => {
+    const { S, M, K, X } = contract;
+    const upload = uuidv7();
+    const other = uuidv7();
+    for (const id of [upload, other]) {
+      await t.pool.query(
+        `INSERT INTO contract_uploads (id, file_name, contract_count, obligation_count, uploaded_by, uploaded_at) VALUES ($1, 'Secret name.xlsx', 1, 0, $2, '2026-11-01T00:00:00Z')`,
+        [id, ids.handler],
+      );
+    }
+    await t.pool.query(`UPDATE contracts SET upload_id = $1 WHERE id = ANY($2::uuid[])`, [upload, [S, M, X]]);
+    await t.pool.query(`UPDATE contracts SET upload_id = $1 WHERE id = $2`, [other, K]);
+    const q = `?upload=${upload}`;
+    assert.deepEqual(await listed('reader', q), [full(S), full(M)]);
+    assert.deepEqual(await listed('reader', `${q}&status=all`), [full(S), full(M), full(X)], 'together with another filter');
+    assert.deepEqual(await listed('handler', q), [full(M)], 'a right on one of its two categories');
+    assert.deepEqual(await listed('cfo', q), [full(S)], 'a Read right on the other');
+    assert.deepEqual(await listed('owner', q), [full(S)]);
+
+    // Which upload a contract came in isn't part of the summary: to these viewers the id is like one never used.
+    const unknown = `?upload=${uuidv7()}`;
+    for (const [who, query] of [['obpic', q], ['cfo', `?upload=${other}`], ['stranger', q], ['admin', q]]) {
+      const seen = await list(who, query);
+      assert.deepEqual(seen.rows, [], who);
+      assert.deepEqual(seen, await list(who, unknown), who);
+    }
+    assert.deepEqual((await list('reader', q)).counts, (await list('reader')).counts, 'the counts stay those of everything visible');
+    assert.ok(!JSON.stringify(await list('reader', q)).includes('Secret name'));
+
+    const file = await csv('handler', q);
+    assert.deepEqual(csvOf(file.text).rows.map((x) => x[0]), ['C-0002']);
+    assert.ok(!file.text.includes('Secret name'));
+    const audits = (await t.pool.query(`SELECT detail FROM audit_events WHERE action = 'contracts.exported'`)).rows;
+    assert.deepEqual(audits.map((a) => [a.detail.filters.upload, a.detail.rows]), [[upload, 1]]);
+
+    for (const bad of ['?upload=nope', '?upload=1', `${q}&upload=${upload}`]) {
+      const r = await c.reader.request('GET', `/contracts${bad}`);
+      assert.deepEqual([r.status, r.body.message], [400, "That filter isn't one of the choices."], bad);
+      assert.equal((await csv('reader', bad)).status, 400, bad);
+    }
+  });
+
   test('leaving: removed from the group or disabled, refused on the next request', async () => {
     assert.equal(await access('reader', 'S'), 'full');
     const removed = await c.admin.request('POST', `${ADMIN}/groups/${ids.legal}/members/${ids.reader}/remove`, { reason: 'Moved to another team' });

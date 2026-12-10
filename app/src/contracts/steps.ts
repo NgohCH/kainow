@@ -144,6 +144,26 @@ export async function cancelRenewalDecision(
 }
 
 /**
+ * Contracts whose upload is undone (D185, upload design §9): each becomes Withdrawn and its open obligations are
+ * cancelled, all with the same reason. A few statements for all of them: an upload holds up to 500.
+ */
+export async function withdrawContracts(c: PoolClient, at: Date, actorId: string, contracts: Array<{ id: string; status: string }>, reason: string): Promise<void> {
+  const ids = contracts.map((k) => k.id);
+  const cancelled = (
+    await c.query<{ id: string; contractId: string }>(
+      `UPDATE contract_obligations SET status = 'cancelled', reason = $2, closed_by = $3, closed_at = $4
+        WHERE contract_id = ANY($1::uuid[]) AND status = 'open' RETURNING id, contract_id AS "contractId"`,
+      [ids, reason, actorId, at],
+    )
+  ).rows;
+  await c.query(`UPDATE contracts SET status = 'withdrawn', status_reason = $2, updated_at = $3 WHERE id = ANY($1::uuid[])`, [ids, reason, at]);
+  await writeContractEvents(c, at, [
+    ...cancelled.map((o) => ({ contractId: o.contractId, obligationId: o.id, kind: 'obligation_cancelled', actorId, reason })),
+    ...contracts.map((k) => ({ contractId: k.id, kind: 'withdrawn', actorId, reason, detail: { previous: k.status, next: 'withdrawn' } })),
+  ]);
+}
+
+/**
  * A fixed-period contract past its end date that renews automatically: a new term after each one that ended, until one
  * ends today or later. It stops at the most `renewalsUpTo` gives; the next run goes on from there. Returns the end date
  * and number of the term it is now in.

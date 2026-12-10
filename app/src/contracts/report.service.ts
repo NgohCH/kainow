@@ -49,6 +49,7 @@ export interface ReportFilters {
   owner: string | null;
   pic: string | null;
   department: string | null;
+  upload: string | null;
   q: string | null;
 }
 
@@ -111,6 +112,7 @@ interface VisibleRow {
   picName: string;
   departmentId: string | null;
   departmentName: string | null;
+  uploadId: string | null;
   startOn: string;
   endOn: string | null;
   noticeDays: number | null;
@@ -145,6 +147,7 @@ export function readFilters(q: Record<string, unknown>): ReportFilters {
     owner: anId(q.owner),
     pic: anId(q.pic),
     department: anId(q.department),
+    upload: anId(q.upload),
     q: typeof search === 'string' && search.trim() !== '' ? search.trim().toLowerCase() : null,
   };
 }
@@ -167,6 +170,7 @@ SELECT c.id, c.number, CASE WHEN v.full_access THEN c.reference END AS reference
        c.category_id AS "categoryId", cat.name AS "categoryName", c.counterparty,
        c.owner_id AS "ownerId", ow.display_name AS "ownerName", c.pic_id AS "picId", pi.display_name AS "picName",
        CASE WHEN v.full_access THEN c.department_id END AS "departmentId", CASE WHEN v.full_access THEN d.name END AS "departmentName",
+       CASE WHEN v.full_access THEN c.upload_id END AS "uploadId",
        c.start_on::text AS "startOn", c.end_on::text AS "endOn", CASE WHEN v.full_access THEN c.notice_days END AS "noticeDays",
        c.status, CASE WHEN v.full_access THEN c.value_amount::text END AS "valueAmount",
        CASE WHEN v.full_access THEN c.value_currency END AS "valueCurrency", v.full_access AS full,
@@ -296,6 +300,7 @@ export class ContractReportService {
       if (f.owner && r.ownerId !== f.owner) return false;
       if (f.pic && r.picId !== f.pic) return false;
       if (f.department && r.departmentId !== f.department) return false; // null on summary rows: never matches
+      if (f.upload && r.uploadId !== f.upload) return false; // null on summary rows, like the department
       if (f.q) {
         const hay = [row.number, row.title, row.counterparty, r.reference ?? ''].join('\n').toLowerCase();
         if (!hay.includes(f.q)) return false;

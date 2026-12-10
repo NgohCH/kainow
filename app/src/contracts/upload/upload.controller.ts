@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, NotFoundException, Post, Query, Req, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Query, Req, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { AnySignedInUser } from '../../auth/access';
@@ -45,6 +45,13 @@ export class ContractUploadController {
     return sendXlsx(res, 'contracts-template.xlsx', await this.uploads.template(who(req)));
   }
 
+  /** The person's own uploads of the last 7 days. */
+  @Get()
+  @AnySignedInUser()
+  async recent(@Req() req: HttpRequest) {
+    return { uploads: await this.uploads.recent(who(req)) };
+  }
+
   /** Multipart `file` → every row as checked; nothing is written. */
   @Post('preview')
   @AnySignedInUser()
@@ -70,5 +77,13 @@ export class ContractUploadController {
   @UseInterceptors(upload)
   save(@UploadedFile() file: UploadedWorkbook | undefined, @Query('check') check: unknown, @Req() req: HttpRequest) {
     return this.uploads.save(who(req), file, check);
+  }
+
+  /** `{ reason }` → every contract of the upload withdrawn, or none. */
+  @Post(':id/undo')
+  @AnySignedInUser()
+  @HttpCode(200)
+  undo(@Param('id') id: string, @Body() body: { reason?: unknown } | undefined, @Req() req: HttpRequest) {
+    return this.uploads.undo(who(req), id, body?.reason);
   }
 }
