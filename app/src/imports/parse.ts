@@ -19,7 +19,7 @@ const pad = (n: number): string => String(n).padStart(2, '0');
 const isoDate = (d: Date): string => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 
 /** One worksheet cell as the text a person sees. A formula gives its stored result, or nothing when it has none. */
-function cellText(v: ExcelJS.CellValue): string {
+export function cellText(v: ExcelJS.CellValue): string {
   if (v === null || v === undefined) return '';
   if (v instanceof Date) return isoDate(v);
   if (typeof v === 'string') return v;
@@ -40,17 +40,26 @@ interface Source {
   get(i: number, cols?: Set<number>): string[];
 }
 
-const xlsxLoader = { load: (wb: ExcelJS.Workbook, buffer: Buffer): Promise<unknown> => wb.xlsx.load(buffer as unknown as ExcelJS.Buffer) };
+type ReadOptions = Partial<ExcelJS.XlsxReadOptions>;
 
-async function xlsxSource(buffer: Buffer): Promise<Source | { error: string }> {
+const xlsxLoader = { load: (wb: ExcelJS.Workbook, buffer: Buffer, options?: ReadOptions): Promise<unknown> => wb.xlsx.load(buffer as unknown as ExcelJS.Buffer, options) };
+
+/** Loads an uploaded .xlsx into `wb`, only ever from its verified copy. Gives the plain reason when it is refused, otherwise null. */
+export async function loadXlsx(wb: ExcelJS.Workbook, buffer: Buffer, options?: ReadOptions): Promise<{ error: string } | null> {
   const verified = verifiedXlsx(buffer);
   if ('error' in verified) return verified;
-  const wb = new ExcelJS.Workbook();
   try {
-    await xlsxLoader.load(wb, verified.buffer);
+    await xlsxLoader.load(wb, verified.buffer, options);
   } catch {
     return { error: "This file isn't a readable .xlsx file." };
   }
+  return null;
+}
+
+async function xlsxSource(buffer: Buffer): Promise<Source | { error: string }> {
+  const wb = new ExcelJS.Workbook();
+  const refused = await loadXlsx(wb, buffer);
+  if (refused) return refused;
   const sheet = wb.worksheets.find((w) => w.state === 'visible');
   if (!sheet) return { error: 'The file has no visible sheet.' };
   return {
