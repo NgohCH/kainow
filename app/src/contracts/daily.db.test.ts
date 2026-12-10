@@ -8,6 +8,7 @@ import { stillRelevant, type Relevance } from '../email/relevance';
 import { SKIP_NO_DB, resetPublicSchema, testDatabaseUrl } from '../testing/db';
 import { seedUser } from '../testing/projects';
 import { runContractsDaily } from './daily';
+import { signContract, type SignSource } from './steps';
 
 const migrationsDir = loadDatabaseConfig({ DATABASE_URL: 'x' }).migrationsDir;
 const APP = 'https://kainow.example.org';
@@ -250,6 +251,49 @@ describe('contract daily reminders (database)', { skip: SKIP_NO_DB }, () => {
       { status: 'open', due_on: '2027-11-01', term_no: 2 },
     ]);
     assert.equal((await summariesFor(owner)).filter((s) => s.startsWith(auto.no) && s.includes('Expired')).length, 0);
+  });
+
+  test('signed with the current term started later: two terms, and the automatic renewal runs as long as the current one', async () => {
+    const sign = async (id: string, start: string) => {
+      const row: SignSource = {
+        id, termKind: 'fixed', renewal: 'auto', noticeDays: 30, startOn: '2015-04-01', endOn: '2027-03-31', picId: pic,
+        valueAmount: VALUE, valueCurrency: 'MYR', documentRef: DOC_REF, conditional: false,
+      };
+      const c = await pool.connect();
+      try {
+        assert.equal(await signContract(c, on('2026-12-02'), handler, row, null, { currentTermStart: start }), 'active');
+      } finally {
+        c.release();
+      }
+    };
+    const terms = async (id: string) =>
+      (await pool.query(
+        `SELECT term_no, kind, start_on::text AS s, end_on::text AS e, value_amount::text AS value, value_currency AS currency, document_ref AS doc FROM contract_terms WHERE contract_id = $1 ORDER BY term_no`,
+        [id],
+      )).rows;
+    const state = async (id: string) => (await pool.query(`SELECT status, signed_on, term_no, start_on::text AS s, end_on::text AS e FROM contracts WHERE id = $1`, [id])).rows[0];
+    const decisions = async (id: string) =>
+      (await pool.query(`SELECT status, term_no, due_on::text AS due FROM contract_obligations WHERE contract_id = $1 AND auto ORDER BY term_no`, [id])).rows;
+    const seed = { status: 'draft', startOn: '2015-04-01', endOn: '2027-03-31', renewal: 'auto' as const, noticeDays: 30 };
+
+    const k = await addContract(seed);
+    await sign(k.id, '2026-04-01');
+    const earlier = { term_no: 1, kind: 'before', s: '2015-04-01', e: '2026-03-31', value: null, currency: null, doc: null };
+    const current = { term_no: 2, kind: 'initial', s: '2026-04-01', e: '2027-03-31', value: VALUE, currency: 'MYR', doc: DOC_REF };
+    assert.deepEqual(await terms(k.id), [earlier, current]);
+    assert.deepEqual(await state(k.id), { status: 'active', signed_on: null, term_no: 2, s: '2015-04-01', e: '2027-03-31' });
+    assert.deepEqual(await decisions(k.id), [{ status: 'open', term_no: 2, due: '2027-03-01' }]);
+
+    // Not later than the effective date: one term, as without it.
+    const same = await addContract(seed);
+    await sign(same.id, '2015-04-01');
+    assert.deepEqual(await terms(same.id), [{ ...current, term_no: 1, s: '2015-04-01' }]);
+    assert.equal((await state(same.id)).term_no, 1);
+
+    await run('2027-04-01');
+    assert.deepEqual(await terms(k.id), [earlier, current, { ...current, term_no: 3, kind: 'automatic', s: '2027-04-01', e: '2028-03-31' }], 'one year, not twelve');
+    assert.deepEqual(await state(k.id), { status: 'active', signed_on: null, term_no: 3, s: '2015-04-01', e: '2028-03-31' });
+    assert.deepEqual(await decisions(k.id), [{ status: 'cancelled', term_no: 2, due: '2027-03-01' }, { status: 'open', term_no: 3, due: '2028-03-01' }]);
   });
 
   test('catch up after a 10-day outage: only overdue and expired go; advance reminders more than 7 days late are skipped', async () => {

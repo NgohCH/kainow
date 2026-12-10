@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'rea
 import { ApiError, api } from '../api.ts';
 import {
   type ContractForm, type FullPage, type Named, type PageObligation, type RepeatForm, NO_REPEAT, OBLIGATION_TYPES, WITH_AMOUNT,
-  AMOUNT_BOTH, changedFields, contractBody, mergeNamed, noticeProblem, pairProblem, reasonNeeded, reasonProblem, repeatBody, repeatForm, todayText,
+  AMOUNT_BOTH, changedFields, contractBody, isSigned, mergeNamed, noticeProblem, pairProblem, reasonNeeded, reasonProblem, repeatBody, repeatForm, todayText,
   longDay,
 } from '../contracts.ts';
 import { Button } from '../ui/Button.tsx';
@@ -154,7 +154,8 @@ export function formFromPage(c: FullPage): ContractForm {
 }
 
 /**
- * A new contract (it starts as a Draft) or the edit of one. It never sends the signed date: signing is "Mark signed".
+ * A new contract (it starts as a Draft) or the edit of one. Signing is "Mark signed"; the edit offers the signed date only
+ * for a contract signed without one, to add it.
  * Changing the owner, PIC, dates or value after the Draft asks for a reason.
  */
 export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCancel }: {
@@ -173,7 +174,8 @@ export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCan
     onChange: (e: { target: { value: string } }) => set(k, e.target.value),
   });
   const categories = page ? lookups.categories : lookups.categories.filter((c) => categoryIds.includes(c.id));
-  const body = contractBody(f);
+  const [signedOn, setSignedOn] = useState('');
+  const body = signedOn ? { ...contractBody(f), signedOn } : contractBody(f);
   const changed = page ? changedFields(contractBody(formFromPage(page)), body) : [];
   const needsReason = page ? reasonNeeded(changed, page.status) : false;
   const fixed = f.termKind === 'fixed';
@@ -236,7 +238,7 @@ export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCan
           <option value="one_off">One-off</option>
         </select>
       </label>
-      <DateField label={f.termKind === 'one_off' ? 'Date' : 'Start date'} required {...text('startOn')} />
+      <DateField label={f.termKind === 'one_off' ? 'Date' : 'Effective date'} required {...text('startOn')} />
       {fixed && (
         <>
           <DateField label="End date" required {...text('endOn')} />
@@ -258,6 +260,9 @@ export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCan
       {f.termKind === 'open' && (
         <DateField label="Review date (recommended)" {...text('reviewOn')} />
       )}
+      {page && isSigned(page) && !page.signedOn && (
+        <DateField label="Signed on (optional, not recorded yet)" max={todayText()} value={signedOn} onChange={(e) => setSignedOn(e.target.value)} />
+      )}
       <label className="check">
         <input type="checkbox" checked={f.conditional} onChange={(e) => set('conditional', e.target.checked)} />
         Conditional: it waits in Pending conditions until its conditions are done or waived
@@ -276,21 +281,33 @@ export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCan
   );
 }
 
-/** Mark signed: needs the signing date. */
+/** Mark signed: needs the signing date, or that it isn't known. */
 export function SignForm({ page, onDone, onCancel }: { page: FullPage; onDone: (n: string) => void; onCancel: () => void }) {
   const [signedOn, setSignedOn] = useState('');
+  const [notKnown, setNotKnown] = useState(false);
   return (
     <InlineForm
       label={`Mark ${page.number} signed`}
       submitText="Mark signed"
       run={async () => {
-        const r = await api.post<{ status: string }>(`/contracts/${page.id}/sign`, { signedOn });
+        const r = await api.post<{ status: string }>(`/contracts/${page.id}/sign`, notKnown ? { dateNotKnown: true } : { signedOn });
         return r.status === 'pending_conditions' ? 'Marked signed. It is waiting for its conditions.' : 'Marked signed. It is now active.';
       }}
       onDone={onDone}
       onCancel={onCancel}
     >
-      <DateField label="Signed on" required max={todayText()} value={signedOn} onChange={(e) => setSignedOn(e.target.value)} />
+      <DateField label="Signed on" required={!notKnown} disabled={notKnown} max={todayText()} value={signedOn} onChange={(e) => setSignedOn(e.target.value)} />
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={notKnown}
+          onChange={(e) => {
+            setNotKnown(e.target.checked);
+            if (e.target.checked) setSignedOn('');
+          }}
+        />
+        Signing date not known
+      </label>
       {page.conditional && <p className="hint">A conditional contract needs its conditions added before it can be marked signed.</p>}
     </InlineForm>
   );

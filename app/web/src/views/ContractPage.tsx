@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api } from '../api.ts';
 import {
   type ContractPageData, type ContractsMe, type FullPage, type PageObligation, OBLIGATION_STATUS_LABEL, RENEWAL_LABEL, STATUS_LABEL,
-  amountText, eventText, longDay, repeatText, statusText, termText, typeLabel, valueText,
+  amountText, eventText, isSigned, longDay, repeatText, signedText, statusText, termNoText, termText, typeLabel, valueText,
 } from '../contracts.ts';
 import { formatWhen } from '../format.ts';
 import { type Column, DataTable } from '../ui/DataTable.tsx';
@@ -93,7 +93,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
           <dl className="facts">
             <Row label="Category">{data.category.name}</Row>
             <Row label="Counterparty">{data.counterparty}</Row>
-            <Row label="Starts">{longDay(data.startOn)}</Row>
+            <Row label="Effective date">{longDay(data.startOn)}</Row>
             <Row label="Ends">{data.endOn ? longDay(data.endOn) : 'No end date'}</Row>
             <Row label="Owner">{data.owner.name}</Row>
             <Row label="PIC">{data.pic.name}</Row>
@@ -163,7 +163,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
           {c.termKind === 'fixed' && <Row label="Renewal">{c.renewal ? RENEWAL_LABEL[c.renewal] : 'None'}</Row>}
           {c.termKind === 'fixed' && <Row label="Notice period">{c.noticeDays === null ? 'None' : `${c.noticeDays} days`}</Row>}
           {c.noticeDeadline && <Row label="Notice deadline">{longDay(c.noticeDeadline)}</Row>}
-          <Row label="Signed on">{c.signedOn ? longDay(c.signedOn) : 'Not signed yet'}</Row>
+          <Row label="Signed on">{signedText({ signedOn: c.signedOn, signed: isSigned(c) })}</Row>
           <Row label="Conditional">{c.conditional ? 'Yes' : 'No'}</Row>
           <Row label="Value">{valueText(c.value)}</Row>
           <Row label="Document reference">{c.documentRef ?? 'None'}</Row>
@@ -197,7 +197,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
             rowKey={(t) => String(t.termNo)}
             empty="No terms yet."
             columns={[
-              { key: 'no', header: 'Term', cell: (t) => t.termNo },
+              { key: 'no', header: 'Term', cell: termNoText },
               { key: 'start', header: 'Starts', cell: (t) => longDay(t.startOn) },
               { key: 'end', header: 'Ends', cell: (t) => (t.endOn ? longDay(t.endOn) : 'No end date') },
               { key: 'value', header: 'Value', cell: (t) => valueText(t.value) },

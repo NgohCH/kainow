@@ -29,6 +29,7 @@ export const EDIT_REASON = 'Give a reason for the change (up to 1,000 characters
 const DONE_BY = "Only a handler, the contract's owner or the obligation's PIC can mark it done.";
 const CLOSED = "A closed or withdrawn contract can't be changed.";
 const NOT_OPEN = 'This obligation is no longer open.';
+const SIGNED_FUTURE = "The signed date can't be in the future.";
 const CURRENCY = 'Choose a currency that is turned on for the organisation.';
 
 /** Fields whose change after Draft needs a reason (design §8). */
@@ -235,6 +236,7 @@ export class ContractsService {
       const reason = signed && fields.some((k) => NEEDS_REASON.has(k))
         ? readReason(b.reason, 'a reason', { refusal: EDIT_REASON })
         : readOptionalReason(b.reason, 'a reason', { refusal: EDIT_REASON });
+      if (fields.includes('signedOn') && next.signedOn !== null && next.signedOn > todayUtc8(at)) throw new BadRequestException(SIGNED_FUTURE);
       if (fields.includes('ownerId')) await this.activePerson(c, next.ownerId, OWNER);
       if (fields.includes('picId')) await this.activePerson(c, next.picId, PIC);
       if (fields.includes('departmentId')) await this.activeDepartment(c, next.departmentId);
@@ -269,13 +271,21 @@ export class ContractsService {
     return this.tx(async (c, at) => {
       const { row } = await this.forHandler(c, user, id);
       if (row.status !== 'draft') throw new ConflictException('Only a draft can be marked signed.');
-      if (!isDate(b.signedOn)) throw new BadRequestException('Give the date it was signed.');
-      if (b.signedOn > todayUtc8(at)) throw new BadRequestException("The signed date can't be in the future.");
+      let signedOn: string | null = null;
+      if (b.dateNotKnown === true) {
+        if (b.signedOn !== undefined && b.signedOn !== null && b.signedOn !== '') {
+          throw new BadRequestException("Give the signing date, or say it isn't known, not both.");
+        }
+      } else {
+        if (!isDate(b.signedOn)) throw new BadRequestException('Give the date it was signed.');
+        if (b.signedOn > todayUtc8(at)) throw new BadRequestException(SIGNED_FUTURE);
+        signedOn = b.signedOn;
+      }
       if (row.conditional) {
         const has = (await c.query(`SELECT 1 FROM contract_obligations WHERE contract_id = $1 AND type = 'condition' AND status <> 'cancelled' LIMIT 1`, [id])).rows.length;
         if (has === 0) throw new BadRequestException('Add the conditions before marking it signed.');
       }
-      const status = await signContract(c, at, user.id, row, b.signedOn);
+      const status = await signContract(c, at, user.id, row, signedOn);
       // Conditions already all done or waived: Active at once.
       if (status === 'pending_conditions') await this.conditionsCheck(c, at, user, { ...row, status });
       const now = (await c.query<{ status: string }>(`SELECT status FROM contracts WHERE id = $1`, [id])).rows[0].status;

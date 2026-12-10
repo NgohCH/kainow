@@ -17,7 +17,7 @@ const MAX_RENEWALS = 1000;
 /** The error to throw for a failed write of a contract: a reference already taken is a 409 in plain words. */
 export const contractWriteError = (err: unknown): unknown => ((err as { code?: string }).code === '23505' ? new ConflictException(REFERENCE_CLASH) : err);
 
-/** A new Draft and its `created` event. A draft has no term rows: term 1 is written when it is marked signed. */
+/** A new Draft and its `created` event. A draft has no term rows: they start when it is marked signed. */
 export async function insertContract(c: PoolClient, at: Date, actorId: string, f: ContractFields): Promise<{ id: string; number: number }> {
   const id = uuidv7(at.getTime());
   let number: number;
@@ -56,19 +56,38 @@ export async function insertObligation(c: PoolClient, at: Date, actorId: string,
 export type SignSource = RenewalDecisionSource & Pick<ContractFields, 'startOn' | 'valueAmount' | 'valueCurrency' | 'documentRef' | 'conditional'>;
 
 /**
- * A Draft marked signed: its status, term 1 from the values at signing, the event and the Renewal decision. Returns the
- * new status; whether a conditional contract's conditions are already met is the caller's to look at.
+ * A Draft marked signed: its status, its current term from the values at signing, the event and the Renewal decision.
+ * `signedOn` is null when the date isn't known: the term row, not the date, is what says a contract is signed. With a
+ * `currentTermStart` later than the effective date (a contract already renewed), the time before it is term 1, "Before
+ * Kainow", and the current term is term 2. Returns the new status; whether a conditional contract's conditions are
+ * already met is the caller's to look at.
  */
-export async function signContract(c: PoolClient, at: Date, actorId: string, row: SignSource, signedOn: string): Promise<'active' | 'pending_conditions'> {
+export async function signContract(
+  c: PoolClient,
+  at: Date,
+  actorId: string,
+  row: SignSource,
+  signedOn: string | null,
+  opts: { currentTermStart?: string } = {},
+): Promise<'active' | 'pending_conditions'> {
   const status = row.conditional ? 'pending_conditions' : 'active';
-  await c.query(`UPDATE contracts SET status = $2, signed_on = $3, updated_at = $4 WHERE id = $1`, [row.id, status, signedOn, at]);
+  const renewedOn = opts.currentTermStart !== undefined && opts.currentTermStart > row.startOn ? opts.currentTermStart : null;
+  const termNo = renewedOn === null ? 1 : 2;
+  await c.query(`UPDATE contracts SET status = $2, signed_on = $3, term_no = $4, updated_at = $5 WHERE id = $1`, [row.id, status, signedOn, termNo, at]);
+  if (renewedOn !== null) {
+    // No value or document reference: only the current term's are known.
+    await c.query(
+      `INSERT INTO contract_terms (id, contract_id, term_no, start_on, end_on, kind, actor_id, at) VALUES ($1, $2, 1, $3, $4, 'before', $5, $6)`,
+      [uuidv7(at.getTime()), row.id, row.startOn, addDays(renewedOn, -1), actorId, at],
+    );
+  }
   await c.query(
     `INSERT INTO contract_terms (id, contract_id, term_no, start_on, end_on, value_amount, value_currency, document_ref, kind, actor_id, at)
-     VALUES ($1, $2, 1, $3, $4, $5, $6, $7, 'initial', $8, $9)`,
-    [uuidv7(at.getTime()), row.id, row.startOn, row.endOn, row.valueAmount, row.valueCurrency, row.documentRef, actorId, at],
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'initial', $9, $10)`,
+    [uuidv7(at.getTime()), row.id, termNo, renewedOn ?? row.startOn, row.endOn, row.valueAmount, row.valueCurrency, row.documentRef, actorId, at],
   );
   await writeContractEvent(c, at, { contractId: row.id, kind: 'signed', actorId, detail: { signedOn, previous: 'draft', next: status } });
-  await makeRenewalDecision(c, at, row, 1);
+  await makeRenewalDecision(c, at, row, termNo);
   return status;
 }
 

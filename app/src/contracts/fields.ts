@@ -124,13 +124,13 @@ export function checkContractFields(src: Record<string, unknown>, base: Partial<
   const picId = pick('picId');
   if (!isUuid(picId)) checks.refuse('picId', PIC);
   const startOn = pick('startOn');
-  if (!isDate(startOn)) checks.refuse('startOn', kind === 'one_off' ? 'Give the date.' : 'Give the start date.');
+  if (!isDate(startOn)) checks.refuse('startOn', kind === 'one_off' ? 'Give the date.' : 'Give the effective date.');
   let endOn: string | null = null;
   let renewal: ContractFields['renewal'] = null;
   let noticeDays: number | null = null;
   if (kind === 'fixed') {
     const e = pick('endOn');
-    if (!isDate(e) || (isDate(startOn) && e < startOn)) checks.refuse('endOn', 'Give an end date on or after the start date.');
+    if (!isDate(e) || (isDate(startOn) && e < startOn)) checks.refuse('endOn', 'Give an end date on or after the effective date.');
     else endOn = e;
     const r = pick('renewal');
     if (!RENEWALS.includes(r as never)) checks.refuse('renewal', 'Choose how it renews: not at all, automatically or by decision.');

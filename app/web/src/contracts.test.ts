@@ -163,7 +163,7 @@ test('a repeat in words', () => {
   assert.equal(repeatText({ rule: { every: 'week' } }), 'Every week');
 });
 
-import { AMOUNT_BOTH, NOTICE_PROBLEM, VALUE_BOTH, mergeNamed, noticeProblem, pairProblem, todayText } from './contracts.ts';
+import { AMOUNT_BOTH, NOTICE_PROBLEM, VALUE_BOTH, isSigned, mergeNamed, noticeProblem, pairProblem, signedText, termNoText, todayText } from './contracts.ts';
 
 test('a half-filled value is refused in words', () => {
   assert.equal(pairProblem('100', ''), VALUE_BOTH);
@@ -188,6 +188,22 @@ test('the signed-in person stays in the people list under their real name', () =
 test('the status says the start date once, from the row when it has one', () => {
   assert.equal(statusText({ status: 'active', expiring: false, startsLater: true, startOn: '2027-03-01' }), 'Active, starts 1 Mar 2027');
   assert.equal(statusText({ status: 'active', expiring: false, startsLater: false, startOn: '2027-03-01' }), 'Active');
+});
+
+test('signed in words: the date, signed without one, or not signed', () => {
+  assert.equal(signedText({ signedOn: '2026-03-20', signed: true }), '20 Mar 2026');
+  assert.equal(signedText({ signedOn: null, signed: true }), 'Signed, date not recorded');
+  assert.equal(signedText({ signedOn: null, signed: false }), 'Not signed yet'); // a draft, also once withdrawn: it has no term
+});
+
+test('a contract is signed when it has at least one term', () => {
+  assert.equal(isSigned({ terms: [] }), false);
+  assert.equal(isSigned({ terms: [{}] }), true);
+});
+
+test('a term from before the register says so', () => {
+  assert.equal(termNoText({ termNo: 1, kind: 'before' }), '1 (Before Kainow)');
+  for (const kind of ['initial', 'renewal', 'automatic']) assert.equal(termNoText({ termNo: 2, kind }), '2', kind);
 });
 
 test('today is the UTC+8 day', () => {

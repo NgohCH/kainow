@@ -11,7 +11,7 @@ describe('contract fields', () => {
     const r = checkContractFields({ termKind: 'fixed', startOn: '2026-04-01', endOn: '2026-03-01', title: '', counterparty: 'Vendor A', categoryId: ID, ownerId: ID, picId: ID, renewal: 'none' }, {});
     assert.ok('problems' in r);
     assert.deepEqual(r.problems, [
-      { field: 'endOn', message: 'Give an end date on or after the start date.' },
+      { field: 'endOn', message: 'Give an end date on or after the effective date.' },
       { field: 'title', message: 'Give a title (up to 200 characters).' },
     ]);
   });
@@ -30,7 +30,7 @@ describe('contract fields', () => {
   test('a problem in one field does not cause another in a field that depends on it', () => {
     assert.deepEqual(checkContractFields({ ...CONTRACT, startOn: '', valueAmount: '1.234', valueCurrency: 'MYR' }, {}), {
       problems: [
-        { field: 'startOn', message: 'Give the start date.' },
+        { field: 'startOn', message: 'Give the effective date.' },
         { field: 'valueAmount', message: 'Enter an amount with at most 2 decimal places.' },
       ],
     });

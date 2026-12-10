@@ -399,6 +399,16 @@ export function termText(c: { termKind: string; startOn: string; endOn: string |
   return `One-off on ${longDay(c.startOn)}`;
 }
 
+/** Signed: it has a term, recorded from signing onwards. The signing date itself may not be known. */
+export const isSigned = (c: { terms: readonly unknown[] }): boolean => c.terms.length > 0;
+/** The signing date, or what is known without one. */
+export function signedText(c: { signedOn: string | null; signed: boolean }): string {
+  if (c.signedOn) return longDay(c.signedOn);
+  return c.signed ? 'Signed, date not recorded' : 'Not signed yet';
+}
+/** "2", or "1 (Before Kainow)" for the time before the term a contract was in when it came in. */
+export const termNoText = (t: { termNo: number; kind: string }): string => (t.kind === 'before' ? `${t.termNo} (Before Kainow)` : String(t.termNo));
+
 export const RENEWAL_LABEL: Record<string, string> = { none: 'Does not renew', auto: 'Renews automatically', decision: 'Renewal by decision' };
 
 export const OBLIGATION_TYPES: { value: string; text: string }[] = [
