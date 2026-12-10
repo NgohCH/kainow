@@ -60,7 +60,7 @@
 
 **Gantt chart.** The Timeline view that draws each task as a bar from its planned start to its due date, with arrows between tasks that wait for one another.
 
-**Handler.** Someone who holds **Handle** on a contract's category, through a contract access group. A handler records, edits, renews, terminates and closes contracts and manages their obligations.
+**Handler.** Someone who holds **Handle** on a contract's category, through a contract access group. A handler records, uploads, edits, renews, terminates and closes contracts and manages their obligations.
 
 **Held.** Hidden while a suspected password, key or other secret in it is checked. It is shown as "Credential removed — under review" once cleaned.
 
