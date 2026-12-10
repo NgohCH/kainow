@@ -45,7 +45,7 @@ The page has five views:
 
 | View | Shows |
 | --- | --- |
-| **All** | Every contract you may see, except closed and withdrawn ones. To see those too, choose **Any status** under **Status**. |
+| **All** | Every contract you may see, except closed and withdrawn ones. To see those, choose **Closed**, **Withdrawn** or **Any status** under **Status**. |
 | **Expiring in 90 days** | Active contracts whose end date or notice deadline is within the expiring window (90 days unless the Administrator changed it) |
 | **Obligations overdue** | Contracts with an open obligation past its due date |
 | **Pending conditions** | Signed contracts still waiting for their conditions |
@@ -106,7 +106,7 @@ The file must be .xlsx, up to 2 MB, with at most 500 contracts and 2,000 obligat
 
 Saving sends no notices. Reminders start with the next daily run.
 
-**Keep the names of the sheets and headings.** The columns can be in any order. A column or sheet that Kainow doesn't know is listed above the results, for example "Not used, column: "Colour"." **Check this line if your obligations are missing.** Kainow reads obligations only from a sheet named **Obligations**. If that name is misspelt, the sheet isn't read. The page then lists it under "Not used, sheet" and warns: "No obligations were read from this file. Kainow reads them only from a sheet named "Obligations"."
+**Keep the names of the sheets and headings.** The columns can be in any order. Without a sheet named **Contracts**, or without a heading that ends with "*" on a sheet it reads, Kainow refuses the whole file and says what is missing. Any other column or sheet that Kainow doesn't know is listed above the results, for example "Not used, column: "Colour"." **Check this line if your obligations are missing.** Kainow reads obligations only from a sheet named **Obligations**. If that name is misspelt, the sheet isn't read. The page then lists it under "Not used, sheet" and warns: "No obligations were read from this file. Kainow reads them only from a sheet named "Obligations"."
 
 ### The Contracts sheet
 
@@ -167,16 +167,18 @@ Kainow adds some obligations itself: the Renewal decision of a signed fixed peri
 
 | Kainow says | What to do |
 | --- | --- |
+| "The file has no sheet named Contracts. Use the template." | The whole file is refused. Name the sheet with your contracts **Contracts**, or copy your rows into the template. |
+| "The Contracts sheet needs a "Title" heading." | The whole file is refused. Put the heading named in the message back in the first row, spelt as in the template. The same can be said of the Obligations sheet. |
 | "Owner email: not an active user from the organisation" | Check the address. If the person has no account, ask an Enterprise Administrator. The same goes for a PIC. |
 | "Category: choose one you handle" | Pick a category from the list. If yours isn't there, ask an Enterprise Administrator. |
 | "Effective date or Signed date: give at least one" | Fill in one of the two. |
 | "Effective date: write it as 2027-03-31, or use an Excel date" | Write the date that way. It can be said of any date column. |
 | "Signed: says No, but there is a signed date" | Change one of the two. |
 | "Conditional: add its conditions on the Obligations sheet" | A signed conditional contract needs at least one obligation of type Condition. |
-| "Reference: another contract already has this reference" | Check whether the contract is already in Kainow. If it isn't, give it another Reference. |
-| "Already in the register as C-0142" | A contract with the same category, title, counterparty and effective date is there already. Remove the row. |
+| "Reference: another contract already has this reference" | Check whether the contract is already in Kainow. If it is, remove its row and its rows on the Obligations sheet. If it isn't, give it another Reference, and use the new one on the Obligations sheet too. |
+| "Already in the register as C-0142" | A contract with the same category, title, counterparty and effective date is there already. Remove the row, and the contract's rows on the Obligations sheet. Obligations left behind name no contract, and then nothing can be saved. |
 | "Obligations row 14: Due date missing" | Fix that row of the Obligations sheet. A contract waits until all its obligations are right, because they are saved together. |
-| "Kainow adds the Renewal decision itself. Remove this row." | Remove the row. The same goes for the Review on the Review date. |
+| "Kainow adds the Renewal decision itself. Remove this row." | Remove that row of the Obligations sheet. The same goes for the Review on the Review date. |
 | "Nothing can be saved until every obligation names a contract in the file." | Some obligations name no contract in the file. Fix or remove the rows listed, then choose the file again. |
 | "No reminders will be sent: this contract has no end date, no Review date and no obligations." | This is a warning, and you can still save. Check whether the end date was forgotten, or add a Review date. |
 | "Something changed since you checked this file. Check it again." | For example, an owner's account was disabled meanwhile. Nothing was saved. Choose **Check the file again**. |
@@ -190,7 +192,7 @@ If you uploaded the wrong file, you can undo it for 7 days. Only the person who 
 1. On the **Upload contracts** page, find the file under **Your uploads in the last 7 days** and choose **Undo**.
 2. Give a **Reason** and choose **Undo this upload**.
 
-Every contract in the upload becomes **Withdrawn**, its open obligations are cancelled and its reminders stop. The contracts are not deleted. The Contracts page shows them under **Closed**, or when you choose **Any status**. Their References can be used again, so you can upload the corrected file.
+Every contract in the upload becomes **Withdrawn**, its open obligations are cancelled and its reminders stop. The contracts are not deleted. To see them on the Contracts page, choose the **Closed** view, or **Withdrawn** or **Any status** under **Status**. Their References can be used again, so you can upload the corrected file.
 
 An undo covers the whole upload or nothing. If someone has changed one of the contracts since, Kainow names it and changes nothing: "These contracts have changed since the upload: C-0151. Nothing was undone."
 

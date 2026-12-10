@@ -1723,7 +1723,8 @@ export async function contractUploadWalk({ base, db, api, must, check, wide, nar
     await page.evaluate(() => window.releaseReply());
     await sees(page, 'Upload undone. 2 contracts are now Withdrawn.');
     await settle(page);
-    await sees(page, 'Undone on');
+    const undoneRow = await page.$$eval('main tbody tr', (rows, file) => rows.find((r) => r.textContent.includes(file))?.textContent ?? '', `lost-${scheme}.xlsx`);
+    say(undoneRow.includes('Undone on'), `after its undo the row of lost-${scheme}.xlsx says "${undoneRow}"`);
     await audit('Upload contracts, after an undo');
     const undone = (await db.query('select id from contract_uploads where file_name = $1', [`lost-${scheme}.xlsx`])).rows[0].id;
     await page.click(`main a[href*="${undone}"]`);
