@@ -26,6 +26,8 @@ export interface Client {
   request(method: string, path: string, body?: unknown): Promise<Reply>;
   /** Sends raw bytes (a file upload) with the given type. */
   upload(method: string, path: string, body: Buffer, contentType: string): Promise<Reply>;
+  /** A request answered with a file: status, headers and its bytes. A body is sent as given, with its type. */
+  download(method: string, path: string, body?: { bytes: Buffer; contentType: string }): Promise<{ status: number; headers: Headers; bytes: Buffer }>;
   /** A request whose answer is read as sent (a download, a redirect, or headers to check): status, headers and the text. A body is sent as JSON. */
   raw(method: string, path: string, body?: unknown): Promise<{ status: number; headers: Headers; text: string }>;
   /** Like raw, but sends the given text as the JSON body exactly as written (for malformed bodies). */
@@ -63,13 +65,19 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
-/** A multipart upload of one file (and an optional title) by a signed-in person, as a browser sends it. */
-export async function uploadFile(client: Client, path: string, filename: string, bytes: Buffer, title?: string): Promise<Reply> {
+/** A multipart body holding one file (and an optional title), as a browser sends it. */
+export async function multipart(filename: string, bytes: Buffer, title?: string): Promise<{ bytes: Buffer; contentType: string }> {
   const form = new FormData();
   if (title !== undefined) form.set('title', title);
   form.set('file', new Blob([new Uint8Array(bytes)]), filename);
   const req = new Request('http://localhost/', { method: 'POST', body: form });
-  return client.upload('POST', path, Buffer.from(await req.arrayBuffer()), req.headers.get('content-type') as string);
+  return { bytes: Buffer.from(await req.arrayBuffer()), contentType: req.headers.get('content-type') as string };
+}
+
+/** A multipart upload of one file (and an optional title) by a signed-in person. */
+export async function uploadFile(client: Client, path: string, filename: string, bytes: Buffer, title?: string): Promise<Reply> {
+  const body = await multipart(filename, bytes, title);
+  return client.upload('POST', path, body.bytes, body.contentType);
 }
 
 async function send(base: string, method: string, path: string, body: unknown, headers: Record<string, string>): Promise<Reply> {
@@ -129,6 +137,14 @@ export async function startTestApp(startAt = Date.UTC(2026, 10, 9, 2, 0, 0), opt
         const res = await fetch(`${base}${path}`, { method, headers: { Cookie: cookie, 'X-CSRF-Token': csrfToken, 'Content-Type': contentType }, body: new Uint8Array(body) });
         const text = await res.text();
         return { status: res.status, body: text ? JSON.parse(text) : undefined };
+      },
+      download: async (method, path, body) => {
+        const res = await fetch(`${base}${path}`, {
+          method,
+          headers: { Cookie: cookie, 'X-CSRF-Token': csrfToken, ...(body ? { 'Content-Type': body.contentType } : {}) },
+          body: body ? new Uint8Array(body.bytes) : undefined,
+        });
+        return { status: res.status, headers: res.headers, bytes: Buffer.from(await res.arrayBuffer()) };
       },
       raw: async (method, path, body) => {
         const res = await fetch(`${base}${path}`, {

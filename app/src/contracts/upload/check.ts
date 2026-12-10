@@ -74,7 +74,8 @@ const EXCEL_ERRORS = new Set([
   '#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM!', '#N/A', '#GETTING_DATA', '#SPILL!', '#CALC!', '#FIELD!', '#BLOCKED!', '#CONNECT!', '#BUSY!', '#UNKNOWN!',
 ]);
 
-const key = (s: string): string => s.trim().toLowerCase();
+/** How names, References and addresses are compared: without regard to capitals. */
+export const key = (s: string): string => s.trim().toLowerCase();
 const anySpaces = (s: string): string => key(s).replace(/\s+/g, ' ');
 
 /** The same for two contracts with one category, title, counterparty and effective date, whatever their capitals and spaces. */

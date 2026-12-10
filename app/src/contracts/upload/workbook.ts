@@ -58,7 +58,8 @@ function writeCell(cell: ExcelJS.Cell, column: UploadColumn, value: string): voi
     cell.value = new Date(`${value}T00:00:00Z`);
     return;
   }
-  cell.value = value.slice(0, MAX_CELL_TEXT);
+  // XML has no way to hold these two characters: one cell with either would make the whole file unreadable.
+  cell.value = value.replace(/[\uFFFE\uFFFF]/g, '').slice(0, MAX_CELL_TEXT);
   // It is text already. The format keeps it text when the person opens the cell and presses Enter.
   if (/^[=+\-@]/.test(value)) cell.numFmt = TEXT_FORMAT;
 }

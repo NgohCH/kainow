@@ -17,13 +17,23 @@ export interface ContractEvent {
   detail?: unknown;
 }
 
-/** One row of the contract's append-only history. */
-export async function writeContractEvent(c: PoolClient, at: Date, e: ContractEvent): Promise<void> {
+/** Rows of the append-only history, in this order, in one statement. */
+export async function writeContractEvents(c: PoolClient, at: Date, events: ContractEvent[]): Promise<void> {
   await c.query(
-    `INSERT INTO contract_events (id, contract_id, obligation_id, kind, actor_id, at, reason, detail) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [uuidv7(at.getTime()), e.contractId, e.obligationId ?? null, e.kind, e.actorId, at, e.reason ?? null, e.detail === undefined ? null : JSON.stringify(e.detail)],
+    `INSERT INTO contract_events (id, contract_id, obligation_id, kind, actor_id, at, reason, detail)
+     SELECT e.id, e.contract_id, e.obligation_id, e.kind, e.actor_id, $1, e.reason, e.detail::jsonb
+       FROM unnest($2::uuid[], $3::uuid[], $4::uuid[], $5::text[], $6::uuid[], $7::text[], $8::text[])
+            WITH ORDINALITY AS e(id, contract_id, obligation_id, kind, actor_id, reason, detail, n)
+      ORDER BY e.n`,
+    [
+      at, events.map(() => uuidv7(at.getTime())), events.map((e) => e.contractId), events.map((e) => e.obligationId ?? null), events.map((e) => e.kind),
+      events.map((e) => e.actorId), events.map((e) => e.reason ?? null), events.map((e) => (e.detail === undefined ? null : JSON.stringify(e.detail))),
+    ],
   );
 }
+
+/** One row of the contract's append-only history. */
+export const writeContractEvent = (c: PoolClient, at: Date, e: ContractEvent): Promise<void> => writeContractEvents(c, at, [e]);
 
 const NOT_NEEDED = 'No longer needed after the contract was edited';
 

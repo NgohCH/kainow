@@ -21,7 +21,7 @@ import { amount, type ContractFields, type ObligationFields, OWNER, PIC, readCon
 import { writeContractNotice } from './notices';
 import { addDays, contractNo, isContractReview, isDate, nextOccurrence, readRepeat } from './rules';
 import { requireRegisterOn } from './settings';
-import { cancelRenewalDecision, contractWriteError, insertContract, insertObligation, signContract } from './steps';
+import { cancelRenewalDecision, contractWriteError, insertContract, insertObligations, signContract } from './steps';
 
 export const NOT_FOUND = 'Not found.';
 export const HANDLER_ONLY = 'Only a handler of this category can do this.';
@@ -394,7 +394,7 @@ export class ContractsService {
       this.refuseClosed(row);
       const f = readObligation(b, { picId: row.picId });
       await this.checkObligation(c, row, f, null);
-      const oid = await insertObligation(c, at, user.id, id, f);
+      const [oid] = await insertObligations(c, at, user.id, id, [f]);
       // A person's own review on the Review date takes the place of Kainow's.
       if (f.type === 'review') await ensureReview(c, at, row, user.id);
       return { id: oid };

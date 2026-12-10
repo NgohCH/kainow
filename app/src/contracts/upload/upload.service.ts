@@ -1,0 +1,320 @@
+/**
+ * Uploading contracts from a spreadsheet (D185, design §4, §7, §8): the template, the preview, the rows to fix, and
+ * saving. Saving checks the file again inside its transaction and goes on only when the result is the one previewed.
+ * Contracts are written by the steps the form and the daily job use (`steps.ts`). Nothing here sends a notice.
+ */
+import { createHash } from 'node:crypto';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type { Pool, PoolClient } from 'pg';
+import { writeAudit } from '../../audit/audit';
+import { CLOCK, type AuthUser, type Clock } from '../../auth/tokens';
+import { uuidv7 } from '../../common/uuid7';
+import { PG_POOL } from '../../db/database.module';
+import type { RawRow } from '../../imports/parse';
+import { readSheets } from '../../imports/sheets';
+import { todayUtc8 } from '../../projects/membership';
+import { loadResourceSettings } from '../../resources/settings.service';
+import { loadViewer } from '../access';
+import { HANDLER_ONLY, NOT_FOUND } from '../contracts.service';
+import type { ContractFields, ObligationFields } from '../fields';
+import { contractNo, pastEnd } from '../rules';
+import { requireRegisterOn } from '../settings';
+import { expireContract, insertContract, insertObligations, renewUpToToday, signContract } from '../steps';
+import { type CheckContext, type CheckedContract, type CheckResult, checkUpload, key, sameKey } from './check';
+import { CONTRACTS_SHEET, OBLIGATIONS_SHEET, OTHER_SHEETS } from './columns';
+import { buildFixFile, buildUploadTemplate, type FixRow, type UploadLists } from './workbook';
+
+const CHANGED = 'Something changed since you checked this file. Check it again.';
+const STRAYS = 'Some obligations name no contract in the file. Fix or remove them first.';
+const NONE_READY = 'No contracts are ready to save. Fix the rows listed and try again.';
+/** The most `contract_uploads.file_name` takes. */
+const MAX_FILE_NAME = 300;
+
+type Db = Pool | PoolClient;
+type Named = { id: string; name: string };
+export type UploadedWorkbook = { originalname: string; buffer: Buffer };
+
+export type PreviewRow = Omit<CheckedContract, 'fields' | 'obligations'> & { obligations: number };
+
+export interface UploadPreview {
+  /** Sent back when saving: it stands for the result the person saw. */
+  checkId: string;
+  contracts: PreviewRow[];
+  strays: CheckResult['strays'];
+  /** Headings Kainow doesn't know, and sheets it doesn't read. */
+  notUsed: string[];
+  notUsedSheets: string[];
+  /** Obligations, overdue ones and statuses are those of the ready contracts. */
+  counts: { ready: number; needsFixing: number; obligations: number; overdue: number; byStatus: Record<string, number> };
+}
+
+export interface UploadSaved {
+  uploadId: string;
+  contracts: number;
+  obligations: number;
+  first: string;
+  last: string;
+}
+
+interface Sheets {
+  contracts: RawRow[];
+  obligations: RawRow[];
+  notUsed: string[];
+  notUsedSheets: string[];
+}
+
+/** The same text for the same value, whatever order its properties were set in. */
+function canonicalJson(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v !== null && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v,
+  );
+}
+const checkIdOf = (result: CheckResult): string => createHash('sha256').update(canonicalJson(result)).digest('hex');
+
+const isReady = (k: CheckedContract): boolean => k.result !== 'needs_fixing';
+const obligationsOf = (contracts: CheckedContract[]) => contracts.flatMap((k) => k.obligations);
+
+/** The contracts to save. Refuses a result that isn't the one previewed, or that can't be saved. */
+function readyToSave(result: CheckResult, check: unknown): CheckedContract[] {
+  if (check !== checkIdOf(result)) throw new ConflictException(CHANGED);
+  if (result.strays.length > 0) throw new BadRequestException(STRAYS);
+  const ready = result.contracts.filter(isReady);
+  if (ready.length === 0) throw new BadRequestException(NONE_READY);
+  return ready;
+}
+
+/**
+ * The file's name as kept: without folders, control characters or halves of a character, and cut between characters.
+ * Browsers send it in UTF-8, which arrives here read as Latin-1.
+ */
+export function uploadFileName(raw: string): string {
+  let name = raw;
+  if ([...raw].every((ch) => ch <= '\u00ff')) {
+    try {
+      name = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(raw, 'latin1'));
+    } catch {
+      // Not UTF-8, so it is the name as it is.
+    }
+  }
+  name = (name.split(/[\\/]/).pop() ?? '').replace(/[\p{Cc}\p{Cs}]/gu, '').trim();
+  return [...name].slice(0, MAX_FILE_NAME).join('') || 'contracts.xlsx';
+}
+
+@Injectable()
+export class ContractUploadService {
+  constructor(
+    @Inject(PG_POOL) private readonly pool: Pool,
+    @Inject(CLOCK) private readonly now: Clock,
+  ) {}
+
+  /** The categories this person handles; 404 while the register is Off or for an external partner, 403 without any. */
+  private async handled(db: Db, user: AuthUser): Promise<string[]> {
+    await requireRegisterOn(db);
+    const viewer = await loadViewer(db, user.id);
+    if (!viewer.active || viewer.outside) throw new NotFoundException(NOT_FOUND);
+    const ids = [...viewer.levels].filter(([, level]) => level === 'handle').map(([id]) => id);
+    if (ids.length === 0) throw new ForbiddenException(HANDLER_ONLY);
+    return ids;
+  }
+
+  /** What a row can choose from. With `lock`, the categories can't be retired until the transaction ends, as on the form. */
+  private async choices(db: Db, handled: string[], lock = false) {
+    const categories = (await db.query<Named>(
+      `SELECT id, name FROM contract_categories WHERE id = ANY($1::uuid[]) AND status = 'active' ORDER BY lower(name), id${lock ? ' FOR SHARE' : ''}`,
+      [handled],
+    )).rows;
+    const departments = (await db.query<Named>(`SELECT id, name FROM departments WHERE status = 'active' ORDER BY lower(name), id`)).rows;
+    const { enabledCurrencies } = await loadResourceSettings(db);
+    return { categories, departments, currencies: [...enabledCurrencies] as string[] };
+  }
+
+  private async lists(handled: string[]): Promise<UploadLists> {
+    const { categories, departments, currencies } = await this.choices(this.pool, handled);
+    return { categories: categories.map((c) => c.name), departments: departments.map((d) => d.name), currencies };
+  }
+
+  private async read(file: UploadedWorkbook | undefined): Promise<Sheets> {
+    if (!file) throw new BadRequestException('Choose a file to upload.');
+    const read = await readSheets(file, [CONTRACTS_SHEET, OBLIGATIONS_SHEET], OTHER_SHEETS);
+    if ('error' in read) throw new BadRequestException(read.error);
+    const contracts = read.sheets[CONTRACTS_SHEET.name];
+    const obligations = read.sheets[OBLIGATIONS_SHEET.name];
+    return {
+      contracts: contracts.rows,
+      obligations: obligations.rows,
+      notUsed: [...new Set([...contracts.notUsed, ...obligations.notUsed])],
+      notUsedSheets: read.notUsedSheets,
+    };
+  }
+
+  /**
+   * What the check knows of the register, in a fixed order, so the same data gives the same result. With `lock`, the
+   * people named can't be disabled or marked outside until the transaction ends, as on the form.
+   */
+  private async context(db: Db, handled: string[], sheets: Sheets, today: string, lock = false): Promise<CheckContext> {
+    const { categories, departments, currencies } = await this.choices(db, handled, lock);
+    const byName = (list: Named[]) => new Map(list.map((x) => [key(x.name), x]));
+
+    const cells = [...sheets.contracts.flatMap((r) => [r.cells['Owner email'], r.cells['PIC email']]), ...sheets.obligations.map((r) => r.cells['PIC email'])];
+    // The database refuses a NUL even in a search, and no address has one.
+    const emails = [...new Set(cells.map((e) => key(e ?? '')))].filter((e) => e !== '' && !e.includes('\u0000'));
+    const people = (await db.query<Named & { email: string }>(
+      `SELECT id, email, display_name AS name FROM users WHERE email = ANY($1::text[]) AND status = 'active' AND NOT outside ORDER BY id${lock ? ' FOR SHARE' : ''}`,
+      [emails],
+    )).rows;
+
+    const references = (await db.query<{ reference: string }>(`SELECT reference FROM contracts WHERE reference IS NOT NULL AND status <> 'withdrawn'`)).rows;
+    // Only of categories the person handles, because they are shown the number.
+    const contracts = (await db.query<{ number: number; categoryId: string; title: string; counterparty: string; startOn: string }>(
+      `SELECT number, category_id AS "categoryId", title, counterparty, start_on::text AS "startOn" FROM contracts
+        WHERE category_id = ANY($1::uuid[]) AND status <> 'withdrawn' ORDER BY number`,
+      [categories.map((c) => c.id)],
+    )).rows;
+    const existing = new Map<string, string>();
+    for (const k of contracts) {
+      const same = sameKey(k.categoryId, k.title, k.counterparty, k.startOn);
+      if (!existing.has(same)) existing.set(same, contractNo(k.number));
+    }
+    return {
+      today,
+      categories: byName(categories),
+      departments: byName(departments),
+      currencies,
+      people: new Map(people.map(({ id, name, email }) => [email, { id, name }])),
+      takenReferences: new Set(references.map((r) => key(r.reference))),
+      existing,
+    };
+  }
+
+  async template(user: AuthUser): Promise<Buffer> {
+    return buildUploadTemplate(await this.lists(await this.handled(this.pool, user)));
+  }
+
+  /** The person's rights, then the file, then its rows checked against the register as it is now. */
+  private async check(user: AuthUser, file: UploadedWorkbook | undefined) {
+    const handled = await this.handled(this.pool, user);
+    const sheets = await this.read(file);
+    const ctx = await this.context(this.pool, handled, sheets, todayUtc8(this.now()));
+    return { handled, sheets, ctx, result: checkUpload(sheets.contracts, sheets.obligations, ctx) };
+  }
+
+  /** The rows as they would be saved; writes nothing. */
+  async preview(user: AuthUser, file: UploadedWorkbook | undefined): Promise<UploadPreview> {
+    const { sheets, result } = await this.check(user, file);
+    const ready = result.contracts.filter(isReady);
+    const byStatus: Record<string, number> = {};
+    for (const { comesInAs } of ready) if (comesInAs !== null) byStatus[comesInAs] = (byStatus[comesInAs] ?? 0) + 1;
+    return {
+      checkId: checkIdOf(result),
+      contracts: result.contracts.map(({ fields: _fields, obligations, ...k }) => ({ ...k, obligations: obligations.length })),
+      strays: result.strays,
+      notUsed: sheets.notUsed,
+      notUsedSheets: sheets.notUsedSheets,
+      counts: {
+        ready: ready.length,
+        needsFixing: result.contracts.length - ready.length,
+        obligations: obligationsOf(ready).length,
+        overdue: obligationsOf(ready).filter((o) => o.overdue).length,
+        byStatus,
+      },
+    };
+  }
+
+  /** An .xlsx of the contracts that need fixing with all their obligations, and the obligations that name no contract. */
+  async fixes(user: AuthUser, file: UploadedWorkbook | undefined): Promise<Buffer> {
+    const { handled, sheets, ctx, result } = await this.check(user, file);
+    const ready = result.contracts.filter(isReady);
+    /** The other rows, numbered as in the new file. */
+    const without = (rows: RawRow[], lines: number[]): RawRow[] => {
+      const out = new Set(lines);
+      return rows.filter((r) => !out.has(r.line)).map((r, i) => ({ line: i + 2, cells: r.cells }));
+    };
+    const contracts = without(sheets.contracts, ready.map((k) => k.line));
+    const obligations = without(sheets.obligations, obligationsOf(ready).map((o) => o.line));
+    // Checked again on their own, because reasons name rows: "also used on row 4" must be row 4 of the new file.
+    const left = checkUpload(contracts, obligations, ctx);
+    const ofObligation = new Map(left.strays.map((s) => [s.line, s.reason]));
+    for (const k of left.contracts) {
+      for (const { line } of k.obligations) {
+        const start = `Obligations row ${line}: `;
+        ofObligation.set(line, k.reasons.filter((r) => r.startsWith(start)).map((r) => r.slice(start.length)).join('\n'));
+      }
+    }
+    const contractRows: FixRow[] = contracts.map((r, i) => ({ cells: r.cells, toFix: left.contracts[i].reasons.join('\n') }));
+    const obligationRows: FixRow[] = obligations.map((r) => ({ cells: r.cells, toFix: ofObligation.get(r.line) ?? '' }));
+    return buildFixFile(contractRows, obligationRows, await this.lists(handled));
+  }
+
+  /**
+   * Saves the ready contracts in one transaction, one upload at a time. The file is read and first checked outside it, so
+   * a slow or refused file never holds the lock. The check inside it decides, with the rights, people and register as
+   * they are then.
+   */
+  async save(user: AuthUser, file: UploadedWorkbook | undefined, check: unknown): Promise<UploadSaved> {
+    const { sheets, result } = await this.check(user, file);
+    readyToSave(result, check);
+    const fileName = uploadFileName((file as UploadedWorkbook).originalname);
+    const c = await this.pool.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query(`SELECT pg_advisory_xact_lock(hashtext('kainow.contract-upload'))`);
+      // After any wait for the lock: dates are judged by the day the contracts are saved.
+      const at = this.now();
+      const ctx = await this.context(c, await this.handled(c, user), sheets, todayUtc8(at), true);
+      const ready = readyToSave(checkUpload(sheets.contracts, sheets.obligations, ctx), check);
+      const saved = await this.write(c, at, user.id, fileName, ready);
+      await c.query('COMMIT');
+      return saved;
+    } catch (err) {
+      await c.query('ROLLBACK').catch(() => undefined);
+      throw err;
+    } finally {
+      c.release();
+    }
+  }
+
+  private async write(c: PoolClient, at: Date, actorId: string, fileName: string, ready: CheckedContract[]): Promise<UploadSaved> {
+    const uploadId = uuidv7(at.getTime());
+    const contracts = ready.length;
+    const obligations = obligationsOf(ready).length;
+    await c.query(
+      `INSERT INTO contract_uploads (id, file_name, contract_count, obligation_count, uploaded_by, uploaded_at) VALUES ($1, $2, $3, $4, $5, $6)`,
+      [uploadId, fileName, contracts, obligations, actorId, at],
+    );
+    const numbers: number[] = [];
+    for (const k of ready) numbers.push(await this.writeContract(c, at, actorId, uploadId, k));
+    await c.query(
+      `UPDATE contract_uploads
+          SET last_event_seq = (SELECT max(e.seq) FROM contract_events e JOIN contracts k ON k.id = e.contract_id WHERE k.upload_id = $1)
+        WHERE id = $1`,
+      [uploadId],
+    );
+    // Counts and ids only: never a title, name, value or the file's name.
+    const detail = { uploadId, contracts, obligations };
+    await writeAudit(c, { at, action: 'contracts.uploaded', actorUserId: actorId, subjectType: 'contract_upload', subjectId: uploadId, detail });
+    return { ...detail, first: contractNo(numbers[0]), last: contractNo(numbers[numbers.length - 1]) };
+  }
+
+  /** One contract as by hand: created, its obligations added, then marked signed; and settled when its end is past (design §6.4). */
+  private async writeContract(c: PoolClient, at: Date, actorId: string, uploadId: string, k: CheckedContract): Promise<number> {
+    // A ready contract has its fields, and so have its obligations.
+    const f = k.fields as ContractFields;
+    const { id, number } = await insertContract(c, at, actorId, f, { uploadId }).catch((err: unknown) => {
+      // Its Reference was taken since the check, by the form.
+      throw err instanceof ConflictException ? new ConflictException(CHANGED) : err;
+    });
+    await insertObligations(c, at, actorId, id, k.obligations.map((o) => o.fields as ObligationFields));
+    if (!k.signed) return number;
+
+    const row = { ...f, id };
+    const status = await signContract(c, at, actorId, row, f.signedOn, { currentTermStart: k.currentTermStart ?? undefined, settlePast: true });
+    const today = todayUtc8(at);
+    const past = pastEnd(f, today);
+    if (past === 'expires') await expireContract(c, at, { id, status, endOn: f.endOn as string });
+    if (past === 'renews') {
+      const { termNo } = (await c.query<{ termNo: number }>(`SELECT term_no AS "termNo" FROM contracts WHERE id = $1`, [id])).rows[0];
+      await renewUpToToday(c, at, today, { ...row, termNo });
+    }
+    return number;
+  }
+}
