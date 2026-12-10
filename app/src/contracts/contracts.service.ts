@@ -249,9 +249,13 @@ export class ContractsService {
       if (signed) {
         const pick = (o: ContractFields) => Object.fromEntries(fields.map((k) => [k, o[k]]));
         await this.event(c, at, { contractId: id, kind: 'edited', actorId: user.id, reason, detail: { previous: pick(base), next: pick(next) } });
-        // The Kainow-made Renewal decision follows the new end date and notice period.
-        if (fields.some((k) => RENEWAL_DECISION_FIELDS.has(k))) {
-          await followRenewalDecision(c, at, { ...next, id, status: row.status, termNo: row.termNo }, user.id, reason);
+        // The Kainow-made Renewal decision follows the new end date, notice period and PIC.
+        const termChanged = fields.some((k) => RENEWAL_DECISION_FIELDS.has(k));
+        if (termChanged || fields.includes('picId')) {
+          await followRenewalDecision(c, at, { ...next, id, status: row.status, termNo: row.termNo }, user.id, reason, {
+            termChanged,
+            previousPicId: row.picId,
+          });
         }
         // The Kainow-made Review follows the new Review date and PIC.
         if (fields.some((k) => REVIEW_FIELDS.has(k))) {

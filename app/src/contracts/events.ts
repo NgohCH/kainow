@@ -74,23 +74,30 @@ export async function makeRenewalDecision(c: PoolClient, at: Date, row: RenewalD
 /**
  * After an edit of a signed contract's dates or renewal terms: the open Kainow-made Renewal decision follows them. It
  * moves to the new due date (today when that is already past), or is cancelled when the contract no longer needs one;
- * a contract that needs one and has none for its current term (none open, done or waived) gets one. Each change is
- * recorded with the editor as actor.
+ * a contract that needs one and has none for its current term (none open, done or waived) gets one. The dates are
+ * looked at only with `termChanged`. After a change of the contract's PIC, an open one still held by `previousPicId`
+ * goes to the new PIC; one given to someone else stays theirs. Each change is recorded with the editor as actor.
  */
 export async function followRenewalDecision(
   c: PoolClient,
   at: Date,
-  row: RenewalDecisionSource & { status: string; termNo: number },
+  row: RenewalDecisionSource & { status: string; termNo: number; picId: string },
   actorId: string,
   reason: string | null,
+  opts: { termChanged?: boolean; previousPicId?: string } = {},
 ): Promise<void> {
+  // An Expired or Terminated contract has no open one: it was cancelled then.
   if (row.status !== 'active' && row.status !== 'pending_conditions') return;
   const open = (
-    await c.query<{ id: string; dueOn: string }>(
-      `SELECT id, due_on::text AS "dueOn" FROM contract_obligations WHERE contract_id = $1 AND auto AND type = 'renewal_decision' AND status = 'open' ORDER BY due_on, id`,
+    await c.query<{ id: string; dueOn: string; picId: string }>(
+      `SELECT id, due_on::text AS "dueOn", pic_id AS "picId" FROM contract_obligations WHERE contract_id = $1 AND auto AND type = 'renewal_decision' AND status = 'open' ORDER BY due_on, id`,
       [row.id],
     )
   ).rows;
+  if (!opts.termChanged) {
+    await moveRenewalDecisions(c, at, row, open, actorId, reason, { previousPicId: opts.previousPicId });
+    return;
+  }
   if (!needsRenewalDecision(row)) {
     for (const o of open) await cancelMade(c, at, row.id, o.id, actorId, NOT_NEEDED);
     return;
@@ -108,16 +115,32 @@ export async function followRenewalDecision(
     if (had === 0) await makeRenewalDecision(c, at, row, row.termNo);
     return;
   }
+  await moveRenewalDecisions(c, at, row, open, actorId, reason, { dueOn, previousPicId: opts.previousPicId });
+}
+
+/** Gives each open Renewal decision the new due date (when given) and, if still held by `previousPicId`, the new PIC. */
+async function moveRenewalDecisions(
+  c: PoolClient,
+  at: Date,
+  row: { id: string; picId: string },
+  open: Array<{ id: string; dueOn: string; picId: string }>,
+  actorId: string,
+  reason: string | null,
+  to: { dueOn?: string; previousPicId?: string },
+): Promise<void> {
   for (const o of open) {
-    if (o.dueOn === dueOn) continue;
-    await c.query(`UPDATE contract_obligations SET due_on = $2 WHERE id = $1`, [o.id, dueOn]);
+    const next = { dueOn: to.dueOn ?? o.dueOn, picId: o.picId === to.previousPicId ? row.picId : o.picId };
+    const fields = (['dueOn', 'picId'] as const).filter((f) => next[f] !== o[f]);
+    if (fields.length === 0) continue;
+    await c.query(`UPDATE contract_obligations SET due_on = $2, pic_id = $3 WHERE id = $1`, [o.id, next.dueOn, next.picId]);
+    const pick = (from: typeof next) => Object.fromEntries(fields.map((f) => [f, from[f]]));
     await writeContractEvent(c, at, {
       contractId: row.id,
       obligationId: o.id,
       kind: 'obligation_edited',
       actorId,
       reason,
-      detail: { previous: { dueOn: o.dueOn }, next: { dueOn }, auto: true },
+      detail: { previous: pick(o), next: pick(next), auto: true },
     });
   }
 }
