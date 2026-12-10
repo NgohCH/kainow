@@ -392,7 +392,7 @@ describe("a project's contract: setting, section, links and requests (D169)", { 
     assert.deepEqual(await notices(ids.owner), []);
   });
 
-  test('a link-request email is dropped once the register is Off, the request is closed, or the handler loses the right', async () => {
+  test('a link-request email is dropped once the register is Off, the request or its contract is closed, or the handler loses the right', async () => {
     await request('pm', 'C-0001', ids.project);
     const rid = (await t.pool.query(`SELECT id FROM contract_link_requests`)).rows[0].id as string;
     const row = (await t.pool.query(`SELECT relevance FROM email_outbox WHERE kind = 'contract_link_request'`)).rows;
@@ -410,6 +410,16 @@ describe("a project's contract: setting, section, links and requests (D169)", { 
     await t.pool.query(`UPDATE contract_group_rights SET removed_at = now(), removed_by = $1 WHERE level = 'handle'`, [ids.admin]);
     assert.equal(await stillRelevant(t.pool, check), false, 'the right was removed');
     await t.pool.query(`UPDATE contract_group_rights SET removed_at = NULL, removed_by = NULL WHERE level = 'handle'`);
+    assert.equal(await stillRelevant(t.pool, check), true);
+
+    const status = (s: string) => t.pool.query(`UPDATE contracts SET status = $2 WHERE id = $1`, [contract.M, s]);
+    await status('closed');
+    assert.equal(await stillRelevant(t.pool, check), false, 'the contract closed');
+    await status('draft');
+    assert.equal(await stillRelevant(t.pool, check), true, 'a draft can be linked');
+    assert.equal((await c.handler.request('POST', `/contracts/${contract.M}/withdraw`, { reason: 'Not needed' })).status, 200);
+    assert.equal(await stillRelevant(t.pool, check), false, 'the draft withdrawn by hand');
+    await status('active');
     assert.equal(await stillRelevant(t.pool, check), true);
 
     await t.pool.query(`UPDATE contract_link_requests SET status = 'withdrawn', decided_by = $1, decided_at = now()`, [ids.pm]);

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import type { PoolClient } from 'pg';
 import { uuidv7 } from '../../common/uuid7';
+import { stillRelevant } from '../../email/relevance';
 import { OperationsState } from '../../ops/state';
 import { type Cells, fixed, row, untilHeldUp, uploadContracts, workbook } from '../../testing/contract-uploads';
 import { SKIP_NO_DB } from '../../testing/db';
@@ -107,7 +108,7 @@ describe('undoing an upload (D185)', { skip: SKIP_NO_DB }, () => {
     const [{ seq }] = await rows(`SELECT last_event_seq AS seq FROM contract_uploads`);
     t.clock.advanceMinutes(5);
 
-    const r = await undo(first.uploadId, '  Wrong file ');
+    const r = await undo(first.uploadId.toUpperCase(), '  Wrong file '); // recorded under the id as stored
     assert.deepEqual([r.status, r.body], [200, { withdrawn: 5 }]);
     assert.deepEqual(await uploaded(first.uploadId), before.map((k) => ({ ...k, status: 'withdrawn', reason: 'Wrong file' })));
     const at = t.clock.now();
@@ -317,12 +318,15 @@ describe('undoing an upload (D185)', { skip: SKIP_NO_DB }, () => {
     await ok(handler, 'POST', `/contracts/link-requests/${await ask()}/decline`, { reason: 'Not this one' });
     const open = await ask();
     assert.deepEqual(await kinds('Asked for'), ['link_requested', 'link_declined', 'link_requested']);
+    const email = { kind: 'contract_link_request' as const, requestId: open, userId: ids.colleague };
+    assert.equal(await stillRelevant(t.pool, email), true);
 
     const r = await undo(uploadId);
     assert.deepEqual([r.status, r.body], [200, { withdrawn: 5 }]);
     assert.deepEqual([...new Set((await uploaded(uploadId)).map((k) => k.status))], ['withdrawn']);
     assert.deepEqual(await rows(`SELECT count(*)::int AS n FROM contract_obligations WHERE status = 'open'`), [{ n: 0 }]);
     assert.deepEqual(await rows(`SELECT status FROM contract_link_requests WHERE id = $1`, [open]), [{ status: 'open' }], 'left as when a draft is withdrawn by hand');
+    assert.equal(await stillRelevant(t.pool, email), false, 'an email still waiting about the request is not sent');
   });
 
   test('who may undo, when, and with what reason', async () => {

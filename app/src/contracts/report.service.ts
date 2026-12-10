@@ -130,10 +130,11 @@ const one = (v: unknown, allowed: readonly string[], fallback: string): string =
   if (typeof v !== 'string' || !allowed.includes(v)) throw new BadRequestException(BAD_FILTER);
   return v;
 };
+/** An id in lower case, as the database gives ids. */
 const anId = (v: unknown): string | null => {
   if (v === undefined || v === '') return null;
   if (!isUuid(v)) throw new BadRequestException(BAD_FILTER);
-  return v;
+  return v.toLowerCase();
 };
 
 /** The report's filters from the query string; anything not offered is refused (400). */

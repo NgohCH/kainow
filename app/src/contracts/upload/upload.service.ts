@@ -401,8 +401,9 @@ export class ContractUploadService {
       // The person first, as when an account is disabled; then the contracts by number, as the daily job locks them. With
       // these held, nothing written below waits for another transaction. What decides is read after them.
       await c.query(`SELECT id FROM users WHERE id = $1 FOR SHARE`, [user.id]);
-      const upload = (await c.query<{ uploadedAt: Date; undoneAt: Date | null; lastEventSeq: string }>(
-        `SELECT uploaded_at AS "uploadedAt", undone_at AS "undoneAt", last_event_seq AS "lastEventSeq" FROM contract_uploads WHERE id = $1 AND uploaded_by = $2 FOR UPDATE`,
+      const upload = (await c.query<{ id: string; uploadedAt: Date; undoneAt: Date | null; lastEventSeq: string }>(
+        `SELECT id, uploaded_at AS "uploadedAt", undone_at AS "undoneAt", last_event_seq AS "lastEventSeq"
+           FROM contract_uploads WHERE id = $1 AND uploaded_by = $2 FOR UPDATE`,
         [id, user.id],
       )).rows[0];
       const contracts = upload
@@ -436,9 +437,10 @@ export class ContractUploadService {
       }
 
       await withdrawContracts(c, at, user.id, contracts, reason);
-      await c.query(`UPDATE contract_uploads SET undone_by = $2, undone_at = $3, undo_reason = $4 WHERE id = $1`, [id, user.id, at, reason]);
-      const detail = { uploadId: id, contracts: contracts.length };
-      await writeAudit(c, { at, action: 'contracts.upload_undone', actorUserId: user.id, subjectType: 'contract_upload', subjectId: id, detail });
+      await c.query(`UPDATE contract_uploads SET undone_by = $2, undone_at = $3, undo_reason = $4 WHERE id = $1`, [upload.id, user.id, at, reason]);
+      // The id as stored: the one in the address may be in capitals.
+      const detail = { uploadId: upload.id, contracts: contracts.length };
+      await writeAudit(c, { at, action: 'contracts.upload_undone', actorUserId: user.id, subjectType: 'contract_upload', subjectId: upload.id, detail });
       return { withdrawn: contracts.length };
     });
   }

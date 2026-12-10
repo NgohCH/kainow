@@ -395,7 +395,9 @@ describe('contract visibility matrix: list, page and CSV (D167, D168)', { skip: 
     assert.deepEqual((await list('reader', q)).counts, (await list('reader')).counts, 'the counts stay those of everything visible');
     assert.ok(!JSON.stringify(await list('reader', q)).includes('Secret name'));
 
-    const file = await csv('handler', q);
+    const capitals = `?upload=${upload.toUpperCase()}`;
+    assert.deepEqual(await listed('reader', capitals), [full(S), full(M)], 'an id in capitals is the same id');
+    const file = await csv('handler', capitals);
     assert.deepEqual(csvOf(file.text).rows.map((x) => x[0]), ['C-0002']);
     assert.ok(!file.text.includes('Secret name'));
     const audits = (await t.pool.query(`SELECT detail FROM audit_events WHERE action = 'contracts.exported'`)).rows;
