@@ -954,7 +954,7 @@ export async function ganttWalk({ base, db, api, must, check, wide, narrow, user
   }
   must('light', await prefs('light', 'gantt'));
   await open(wide, timeline);
-  // Approve all names its count and asks first (D181).
+  // Approve all names its count and asks first (D188).
   wide.once('dialog', (d) => void d.accept());
   await press(wide, /^Approve all \d+ /);
   await sees(wide, 'applied');

@@ -309,7 +309,7 @@ describe("a project's contract: setting, section, links and requests (D169)", { 
     assert.equal((await get('pm', plain.body.project.id)).required, false);
     assert.equal((await c.pm.request('POST', '/projects', { name: 'Bad', purpose: 'p', owningDepartmentId: ids.dept, contract: { required: 'yes' } })).status, 400);
 
-    assert.equal((await link('handler', 'M', parent)).status, 201, 'a Draft project is in the picker (D182)');
+    assert.equal((await link('handler', 'M', parent)).status, 201, 'a Draft project is in the picker (D189)');
     await t.pool.query(`UPDATE projects SET status = 'active' WHERE id = $1`, [parent]);
     const sub = await c.pm.request('POST', `/projects/${parent}/sub-projects`, { name: 'Finance department' });
     assert.equal(sub.status, 201, JSON.stringify(sub.body));
@@ -425,7 +425,7 @@ describe("a project's contract: setting, section, links and requests (D169)", { 
     assert.equal(direct.status, 400);
     assert.equal(direct.body.message, 'Choose a project from the list.');
     assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM contract_project_links`)).rows[0].n, 0);
-    // A Draft project is in the picker (D182): it is offered and can be linked.
+    // A Draft project is in the picker (D189): it is offered and can be linked.
     await t.pool.query(`UPDATE projects SET status = 'draft', closure_outcome = NULL WHERE id = $1`, [ids.project]);
     const targets = await c.handler.request('GET', '/contracts/link-targets');
     assert.ok(Array.isArray(targets.body) && targets.body.some((p: { id: string }) => p.id === ids.project), JSON.stringify(targets.body));

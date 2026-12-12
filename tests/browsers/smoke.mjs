@@ -645,7 +645,7 @@ const STEPS = [
     await page.getByRole('status').filter({ hasText: 'Sent for approval' }).waitFor();
     const batch = page.locator('main section.box').filter({ has: page.getByRole('heading', { name: 'Reschedule waiting for approval (1)', level: 3 }) }).first();
     await batch.waitFor();
-    // Approve all names its count and asks first (D181).
+    // Approve all names its count and asks first (D188).
     page.once('dialog', (d) => d.accept());
     await batch.getByRole('button', { name: /^Approve all/ }).first().click();
     await page.getByRole('status').filter({ hasText: 'applied' }).waitFor();

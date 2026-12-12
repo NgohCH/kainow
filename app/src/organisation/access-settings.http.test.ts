@@ -184,7 +184,7 @@ describe('access and records settings (D90)', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(kept, { s: '2026-11-09', e: '2027-02-07' }, 'the existing grant keeps its dates');
 
     // Extension is measured against the new maximum: 2027-02-07 plus 45 days is 2027-03-24. The Owner recorded the
-    // request, so the Administrator extends it (D182).
+    // request, so the Administrator extends it (D189).
     const over = await admin.request('POST', `/grants/${gid}/extend`, { expiresOn: '2027-03-25' });
     assert.equal(over.status, 400);
     assert.equal(over.body.message, 'Access can be granted for at most 45 days at a time.');

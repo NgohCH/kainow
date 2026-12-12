@@ -40,7 +40,7 @@ const PROJECT = 'Choose a project from the list.';
 const NOT_OPEN = 'This request is no longer open.';
 const CLOSED_CONTRACT = "A closed or withdrawn contract can't be changed.";
 const CLOSED_PROJECT = "A closed project's contract can't be changed.";
-/** The projects a contract may be linked to: the handler's picker set, every project that is not Closed (design §22.5, D182). */
+/** The projects a contract may be linked to: the handler's picker set, every project that is not Closed (design §22.5, D189). */
 const LINKABLE: readonly string[] = ['draft', 'planned', 'active', 'deferred'];
 const NO_LINK = 'This project has no linked contract.';
 const UNLINK_REFUSAL = "Only the Project Manager or a handler of the contract's category can unlink it.";
@@ -483,7 +483,7 @@ export class ProjectContractService {
     return [...viewer.levels].filter(([, level]) => level === 'handle').map(([id]) => id);
   }
 
-  /** The handler's project picker (design §22.5, D182): Draft, Planned, Active and Deferred projects, by name only. */
+  /** The handler's project picker (design §22.5, D189): Draft, Planned, Active and Deferred projects, by name only. */
   async linkTargets(user: AuthUser): Promise<Named[]> {
     const viewer = await this.reader(user);
     if (this.handledIds(viewer).length === 0) throw new ForbiddenException(HANDLER_ONLY);

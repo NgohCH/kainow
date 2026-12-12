@@ -72,7 +72,7 @@ cd app && npm run build && npm run build:web && npm run migrate
 npm run load-test -- --seed                               # about 30 s; refuses a database that is not empty
 node ../tests/fake-oidc-serve.mjs 3199 > /tmp/browsers/fake.log 2>&1 &                   # the fake Microsoft and Google
 export KAINOW_DEV_OIDC_ISSUER=http://127.0.0.1:3199 KAINOW_PROTECTED_KEY_FILE=/tmp/browsers/protected.key   # a throwaway 32-byte key
-export KAINOW_DEV_CODES_PER_HOUR=200   # each size signs the same account in again; Kainow otherwise allows 4 emailed codes an hour (D180)
+export KAINOW_DEV_CODES_PER_HOUR=200   # each size signs the same account in again; Kainow otherwise allows 4 emailed codes an hour (D187)
 AUTH_SECRET=<32+ random characters> PORT=3312 APP_URL=http://localhost:3312 LOG_SIGN_IN_CODES=true COOKIE_SECURE=false \
   KAINOW_RELEASE_API=http://127.0.0.1:9 node dist/main.js > /tmp/browsers/api.log 2>&1 &     # keep this running
 AUTH_SECRET=<the same> KAINOW_RELEASE_API=http://127.0.0.1:9 node dist/worker/main.js > /tmp/browsers/worker.log 2>&1 &   # makes the shared items' copies, sends invitations

@@ -11,7 +11,7 @@ export interface AuthSettings {
   idleMinutes: number;
   /** Design detail, not an accepted product default: minimum gap between codes for one account. */
   codeResendSeconds: number;
-  /** At most this many emailed codes for one account in any hour (D180). Raised only for local test runs. */
+  /** At most this many emailed codes for one account in any hour (D187). Raised only for local test runs. */
   emailCodesPerHour: number;
 }
 
