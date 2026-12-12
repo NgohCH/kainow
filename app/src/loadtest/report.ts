@@ -223,7 +223,7 @@ export function writeReport(r: RunResult, m: Machine): string {
   out.push(`- Size before ${mb(r.db.sizeBeforeBytes)}, after ${mb(r.db.sizeAfterBytes)}.`);
   if (r.db.slowest && r.db.slowest.length) {
     out.push('- Slowest statements (pg_stat_statements, mean time):', '', '| Mean ms | Calls | Statement |', '|---|---|---|');
-    for (const s of r.db.slowest) out.push(`| ${s.meanMs.toFixed(1)} | ${s.calls} | \`${s.query.replace(/\s+/g, ' ').replace(/\|/g, '\\|').slice(0, 160)}\` |`);
+    for (const s of r.db.slowest) out.push(`| ${s.meanMs.toFixed(1)} | ${s.calls} | \`${s.query.replace(/\s+/g, ' ').replace(/[\\|]/g, '\\$&').slice(0, 160)}\` |`);
     out.push('');
   } else {
     out.push(`- Slowest statements: ${r.db.slowestNote}.`, '');

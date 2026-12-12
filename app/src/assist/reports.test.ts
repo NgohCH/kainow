@@ -126,7 +126,7 @@ describe('report drafts (pure)', () => {
       },
       [{ marker: 'P1', location: 'Pump notes — Paragraph 1', href: '#/notes/a' }],
     );
-    assert.ok(!body.includes('example.com'), body);
+    assert.doesNotMatch(body, /\bexample\.com\b/, body);
     assert.ok(!body.includes('<b>'));
     assert.match(body, /See the vendor and logo now \[\^P1\]\./);
     assert.match(body, /\[\^P1\]: \[Pump notes — Paragraph 1\]\(#\/notes\/a\)/);

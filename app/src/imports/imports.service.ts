@@ -20,7 +20,7 @@ import { IMPORT_CLOSED, importWindow, noteWindowClosed } from './window';
 type Db = Pool | PoolClient;
 type Upload = { originalname: string; buffer: Buffer };
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/;
 export const DISABLED_ACCOUNT = 'That account is disabled; an Administrator must enable it first.';
 export const MEMBER_APPOINTMENT = 'This person already has a Member appointment here; extend or restore it on the People tab, then choose them.';
 export const OUTSIDE_REFUSED = "This address is outside your organisation, and external partners aren't allowed";

@@ -22,7 +22,7 @@ await fetch(`${base}/auth/request-code`, { method: 'POST', headers: { 'content-t
 let code;
 for (let i = 0; i < 90 && !code; i += 1) {
   await wait(1000);
-  code = [...readFileSync(API_LOG, 'utf8').slice(before).matchAll(new RegExp(EMAIL.replace(/\./g, '\\.') + ': (\\d{6})', 'g'))].pop()?.[1];
+  code = [...readFileSync(API_LOG, 'utf8').slice(before).matchAll(new RegExp(EMAIL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ': (\\d{6})', 'g'))].pop()?.[1];
   // The API sends one code a minute per person: ask again once the minute is up.
   if (!code && i === 61) await fetch(`${base}/auth/request-code`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: EMAIL }) });
 }

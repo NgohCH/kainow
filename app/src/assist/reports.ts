@@ -247,19 +247,29 @@ function footnotes(markdown: string): string {
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+/** Removes HTML tags, again and again until none is left, so a tag hidden inside another (`<scr<b>ipt>`) cannot come back. */
+function withoutTags(text: string): string {
+  let before: string;
+  let after = text;
+  do {
+    before = after;
+    after = before.replace(/<\/?[a-z][^>]*>/gi, '');
+  } while (after !== before);
+  return after;
+}
+
 /**
  * The AI writes text only: its own footnote definitions, links and images are removed (the link text stays), so every
  * source link in a draft is one Kainow rendered from the material. Raw HTML tags are removed too.
  */
 export function plainNarrative(markdown: string): string {
-  return markdown
+  const withoutLinks = markdown
     .split('\n')
     .filter((line) => !/^\s{0,3}\[\^[^\]]*\]:/.test(line) && !/^\s{0,3}\[[^\]]+\]:\s*\S/.test(line))
     .join('\n')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/<\/?[a-z][^>]*>/gi, '')
-    .replace(/\[\^([^\]]*)\]/g, '[$1]');
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
+  return withoutTags(withoutLinks).replace(/\[\^([^\]]*)\]/g, '[$1]');
 }
 
 /**
@@ -294,6 +304,6 @@ export function assembleDraft(head: DraftHead, facts: Record<string, string>, na
     .filter((x): x is Pick<MaterialItem, 'marker' | 'location' | 'href'> => x !== undefined)
     .sort((a, b) => Number(a.marker.slice(1)) - Number(b.marker.slice(1)));
   if (sources.length === 0) lines.push('No sources were cited.');
-  else lines.push(...sources.map((s) => `[^${s.marker}]: [${s.location.replace(/([[\]])/g, '\\$1')}](${s.href})`));
+  else lines.push(...sources.map((s) => `[^${s.marker}]: [${s.location.replace(/([\\[\]])/g, '\\$1')}](${s.href})`));
   return `${lines.join('\n')}\n`;
 }

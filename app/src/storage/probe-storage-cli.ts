@@ -42,7 +42,7 @@ export interface ProbeArgs {
 
 const USAGE =
   'Usage: npm run probe-storage -- --destination "<label>" [--test-account <address in the tenant>] [--granted write|fullcontrol]';
-const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ADDRESS = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/;
 
 export function parseProbeArgs(argv: string[]): ProbeArgs {
   const out: Partial<ProbeArgs> = {};

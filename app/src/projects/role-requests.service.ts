@@ -14,7 +14,7 @@ import {
 
 type Db = Pool | PoolClient;
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/;
 const EMAIL_MAX = 320;
 const OPEN_STATUSES = ['draft', 'planned', 'active'];
 

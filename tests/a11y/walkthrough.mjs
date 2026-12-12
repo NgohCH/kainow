@@ -1039,7 +1039,7 @@ export async function outsideWalk({ base, db, api, must, check, wide, narrow, ne
     must(`invite ${email}`, await api('POST', `/projects/${project.id}/invitations`, { email, displayName, role: 'member', startsOn: addDays(0) }));
   }
   const tokenFor = async (address) => {
-    const pattern = new RegExp(address.replace(/\./g, '\\.') + ':[\\s\\S]*?#\\/invitations\\/([A-Za-z0-9_-]+)', 'g');
+    const pattern = new RegExp(address.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':[\\s\\S]*?#\\/invitations\\/([A-Za-z0-9_-]+)', 'g');
     for (let i = 0; i < 120; i++) {
       const found = [...readLog().matchAll(pattern)].pop();
       if (found) return found[1];
