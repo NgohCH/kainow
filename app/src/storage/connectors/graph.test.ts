@@ -236,7 +236,7 @@ test('a next page outside Graph is refused and never sent the token', async () =
     // rewrites the permissions page so its next link names another host
     const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
-      if (url.startsWith('https://elsewhere.example.net')) { foreign.push(url); return new Response('{"value":[]}', { status: 200 }); }
+      if (new URL(url).host === 'elsewhere.example.net') { foreign.push(url); return new Response('{"value":[]}', { status: 200 }); }
       const res = await s.fake.fetch(input, init);
       if (!url.includes('/permissions')) return res;
       const body = await res.json() as Record<string, unknown>;

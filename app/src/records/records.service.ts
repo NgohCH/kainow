@@ -63,7 +63,7 @@ export const NOT_ASSIGNED = 'This shared task has no assignee yet. The sub-proje
 /** A record held in a cleaned case is under review; a record masked at once as a possible copy awaits its check (I3). */
 const UNDER_REVIEW_SQL = (alias: string, kind: 'task' | 'decision' | 'question' | 'risk') =>
   `CASE WHEN ${alias}.held_case_id IS NOT NULL THEN '${UNDER_REVIEW_TEXT}' WHEN ${possibleCopySql(kind, `${alias}.id`)} THEN '${POSSIBLE_COPY_TEXT}' END AS "quarantineLabel"`;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/;
 
 export type RecordKind = 'task' | 'decision' | 'question' | 'risk' | 'shared_item' | 'series';
 export interface Created {

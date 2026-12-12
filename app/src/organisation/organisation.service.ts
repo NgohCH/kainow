@@ -182,7 +182,8 @@ export class OrganisationProfileService {
   }
 
   async uploadLogo(shape: LogoShape, body: unknown, actorUserId: string): Promise<{ logo: LogoMeta }> {
-    const buf = Buffer.isBuffer(body) ? body : Buffer.alloc(0);
+    // Only raw bytes count as a logo: a JSON array or a string (a tampered request) becomes an empty file, which is refused.
+    const buf = Buffer.isBuffer(body) && !Array.isArray(body) && typeof body !== 'string' ? body : Buffer.alloc(0);
     const info = checkLogo(shape, buf);
     const at = this.now();
     await this.tx(async (c) => {

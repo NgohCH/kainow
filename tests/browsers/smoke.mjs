@@ -1003,7 +1003,7 @@ const lines = [
     '',
     '| # | Step | Result | Detail |',
     '|---|---|---|---|',
-    ...r.steps.map((s) => `| ${s.n} | ${s.name} | ${s.result} | ${(s.detail || (s.shot ? `\`${rel(s.shot)}\`` : '')).replace(/\|/g, '\\|')} |`),
+    ...r.steps.map((s) => `| ${s.n} | ${s.name} | ${s.result} | ${(s.detail || (s.shot ? `\`${rel(s.shot)}\`` : '')).replace(/[\\|]/g, '\\$&')} |`),
     '',
   ]),
 ];

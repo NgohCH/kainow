@@ -47,7 +47,16 @@ export const PAGES = [
 ];
 
 const stem = (file) => file.replace(/\.md$/, '');
-const slug = (text) => text.toLowerCase().replace(/<[^>]+>/g, '').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-');
+/** The text without HTML tags, removed again and again until none is left. */
+const withoutTags = (text) => {
+  let before;
+  do {
+    before = text;
+    text = text.replace(/<[^>]+>/g, '');
+  } while (text !== before);
+  return text;
+};
+const slug = (text) => withoutTags(text.toLowerCase()).replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-');
 
 /** Turns one page's Markdown into HTML whose ids and links are unique within the whole guide. */
 export function pageHtml(file, markdown) {

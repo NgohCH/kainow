@@ -63,10 +63,13 @@ function feedbackEmail(repo) {
   return m ? m[2].trim() : null;
 }
 
+/** The text, with every regular-expression character escaped, for use inside a RegExp. */
+const reEscape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /** The text of the `## X.Y.Z` (or `## vX.Y.Z`, `## X.Y.Z - date`) section, or null when absent or empty. */
 function changelogSection(text, version) {
   const lines = text.replace(/\r\n/g, '\n').split('\n');
-  const head = new RegExp(`^##\\s+\\[?v?${version.replace(/\./g, '\\.')}\\]?(\\s.*)?$`);
+  const head = new RegExp(`^##\\s+\\[?v?${reEscape(version)}\\]?(\\s.*)?$`);
   const start = lines.findIndex((l) => head.test(l));
   if (start === -1) return null;
   let end = lines.length;
@@ -129,7 +132,7 @@ function setJsonVersion(file, version, alsoRoot) {
 function setComposeTags(text, version) {
   const out = text.replace(/^(\s*image:\s*kainow-[a-z0-9-]+:)(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-rc\.[1-9][0-9]*)?(\s*)$/gm, `$1${version}$2`);
   const lines = out.split(/\r?\n/).filter((l) => /^\s*image:\s*["']?kainow-/.test(l));
-  const want = new RegExp(String.raw`^\s*image:\s*kainow-[a-z0-9-]+:` + version.replace(/\./g, String.raw`\.`) + String.raw`\s*$`);
+  const want = new RegExp(String.raw`^\s*image:\s*kainow-[a-z0-9-]+:` + reEscape(version) + String.raw`\s*$`);
   const stale = lines.filter((l) => !want.test(l));
   if (!lines.length) refuse('compose.yaml has no "image: kainow-<name>:X.Y.Z" line.');
   if (stale.length) {

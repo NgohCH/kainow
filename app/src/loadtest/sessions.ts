@@ -62,7 +62,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
  * earlier sign-in in the same log is ignored).
  */
 export async function signIn(base: string, email: string, readLog: () => string, timeoutMs = 15_000, resendGapMs = 61_000): Promise<Session> {
-  const count = () => (readLog().match(new RegExp(`\] ${escape(email)}: `, 'g')) ?? []).length;
+  const count = () => (readLog().match(new RegExp(`\\] ${escape(email)}: `, 'g')) ?? []).length;
   const waitForCode = async (seen: number): Promise<string | null> => {
     const until = Date.now() + timeoutMs;
     while (Date.now() < until) {

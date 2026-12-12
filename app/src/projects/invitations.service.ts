@@ -23,7 +23,7 @@ import { forgetFanOutNudge, releaseWithNudge } from '../shared-items/fan-out';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NO_LONGER_VALID = 'This invitation link is no longer valid.';
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/;
 
 const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
 

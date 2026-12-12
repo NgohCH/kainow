@@ -257,7 +257,7 @@ const signInAs = async (email) => {
   const before = readFileSync(API_LOG, 'utf8').length;
   await fetch(`${base}/auth/request-code`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }) });
   await wait(800);
-  const theirs = [...readFileSync(API_LOG, 'utf8').slice(before).matchAll(new RegExp(email.replace(/\./g, '\\.') + ': (\\d{6})', 'g'))].pop()[1];
+  const theirs = [...readFileSync(API_LOG, 'utf8').slice(before).matchAll(new RegExp(email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ': (\\d{6})', 'g'))].pop()[1];
   const verified = await fetch(`${base}/auth/verify`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, code: theirs }) });
   return ownWindow(verified.headers.get('set-cookie').split(';')[0], 1200);
 };
@@ -407,7 +407,7 @@ const replacement = must('replace', await api('POST', `/projects/${recordsId}/ch
   const before = readFileSync(API_LOG, 'utf8').length;
   await fetch(`${base}/auth/request-code`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: second }) });
   await new Promise((r) => setTimeout(r, 500));
-  const code2 = [...readFileSync(API_LOG, 'utf8').slice(before).matchAll(new RegExp(second.replace(/\./g, '\\.') + ': (\\d{6})', 'g'))].pop()[1];
+  const code2 = [...readFileSync(API_LOG, 'utf8').slice(before).matchAll(new RegExp(second.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ': (\\d{6})', 'g'))].pop()[1];
   const v2 = await fetch(`${base}/auth/verify`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: second, code: code2 }) });
   const cookie2 = v2.headers.get('set-cookie').split(';')[0];
   const csrf2 = (await v2.json()).csrfToken;
@@ -432,7 +432,7 @@ must('stage added', await api('POST', `/projects/${projectId}/stages`, { name: '
 // The invitation link is written to the API log (LOG_SIGN_IN_CODES); read it after the invitation was sent.
 // Project invitations go out through the email outbox, so the worker writes them to its own log (KAINOW_WORKER_LOG).
 const inviteTokenFor = async (address) => {
-  const pattern = new RegExp(address.replace(/\./g, '\\.') + ':[\\s\\S]*?#\\/invitations\\/([A-Za-z0-9_-]+)', 'g');
+  const pattern = new RegExp(address.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':[\\s\\S]*?#\\/invitations\\/([A-Za-z0-9_-]+)', 'g');
   for (let i = 0; i < 120; i++) {
     const found = [...[API_LOG, WORKER_LOG].filter(Boolean).map((f) => (existsSync(f) ? readFileSync(f, 'utf8') : '')).join('\n').matchAll(pattern)].pop();
     if (found) return found[1];
