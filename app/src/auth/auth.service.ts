@@ -31,7 +31,7 @@ export interface SignInResult {
   user: AuthUser;
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/;
 
 /** Trims and lower-cases an address. Returns null if it is not plausibly an email address. */
 export function normaliseEmail(raw: unknown): string | null {

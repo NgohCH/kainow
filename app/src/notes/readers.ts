@@ -209,10 +209,13 @@ const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"'
 
 /** The text of mammoth's HTML, with one blank line after each paragraph, heading or list item, like the raw-text reader gave. */
 function htmlToText(html: string): string {
-  return html
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|h[1-6]|li)>/gi, '\n\n')
-    .replace(/<[^>]*>/g, '')
+  let text = html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|h[1-6]|li)>/gi, '\n\n');
+  // Again and again until no tag is left, so a tag hidden inside another cannot come back.
+  for (let before = ''; before !== text; ) {
+    before = text;
+    text = text.replace(/<[^>]*>/g, '');
+  }
+  return text
     .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
       if (e[0] === '#') {
         const code = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);

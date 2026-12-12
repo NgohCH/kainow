@@ -15,7 +15,7 @@ function inlineMd(list: Inline[]): string {
 }
 
 function cellMd(list: Inline[]): string {
-  return inlineMd(list).replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
+  return inlineMd(list).replace(/[\\|]/g, '\\$&').replace(/\s*\n\s*/g, ' ');
 }
 
 function blocksMd(blocks: Block[], indent = ''): string[] {
