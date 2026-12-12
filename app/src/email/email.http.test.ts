@@ -106,6 +106,10 @@ describe('delivery history and email administration', { skip: SKIP_NO_DB }, () =
     assert.equal((await admin.request('POST', `/deliveries/${uuidv7()}/resend`)).status, 404);
     const list = await admin.request('GET', '/deliveries');
     assert.equal(list.body.items.find((i: any) => i.id === r.body.id).resendOf, failed);
+    // The original says it was resent, so the page can stop offering Resend; the copy and other rows do not.
+    assert.equal(list.body.items.find((i: any) => i.id === failed).resent, true);
+    assert.equal(list.body.items.find((i: any) => i.id === r.body.id).resent, false);
+    assert.equal(list.body.items.find((i: any) => i.id === sent).resent, false);
   });
 
   test('the test email is queued to the Administrator only', async () => {

@@ -6,6 +6,8 @@ import { PageHeader } from '../ui/PageHeader.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { useOnce } from '../ui/useOnce.ts';
+import { domainRemovalEffects } from '../domains.ts';
 
 /** A full page (header, breadcrumb) or, embedded in onboarding, a panel with a heading. */
 function Page({ embedded, id, title, intro, children }: { embedded: boolean; id: string; title: string; intro: string; children: ReactNode }) {
@@ -36,6 +38,9 @@ export function Departments({ embedded = false }: { embedded?: boolean } = {}) {
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   /** A name refused because a retired department has it: offered back instead of a second department. */
   const [retired, setRetired] = useState<{ id: string; name: string } | null>(null);
+  /** The department whose Retire was pressed: asked once more before it is retired. */
+  const [retiring, setRetiring] = useState<string | null>(null);
+  const { busy, once } = useOnce();
 
   const load = useCallback(() => {
     api.get<{ departments: Department[] }>('/departments?all=1').then((r) => setList(r.departments), (e) => setError(errText(e)));
@@ -43,18 +48,21 @@ export function Departments({ embedded = false }: { embedded?: boolean } = {}) {
   useEffect(load, [load]);
 
   const run = async (work: () => Promise<unknown>) => {
-    setError(null);
-    setRetired(null);
-    try {
-      await work();
-      load();
-      return true;
-    } catch (e) {
-      setError(errText(e));
-      const found = e instanceof ApiError ? (e.data as { retiredDepartment?: { id: string; name: string } } | undefined)?.retiredDepartment : undefined;
-      if (found) setRetired(found);
-      return false;
-    }
+    let ok = false;
+    await once(async () => {
+      setError(null);
+      setRetired(null);
+      try {
+        await work();
+        load();
+        ok = true;
+      } catch (e) {
+        setError(errText(e));
+        const found = e instanceof ApiError ? (e.data as { retiredDepartment?: { id: string; name: string } } | undefined)?.retiredDepartment : undefined;
+        if (found) setRetired(found);
+      }
+    });
+    return ok;
   };
   const restore = async (d: { id: string; name: string }) => {
     if (await run(() => api.post(`/departments/${d.id}/restore`))) {
@@ -85,7 +93,7 @@ export function Departments({ embedded = false }: { embedded?: boolean } = {}) {
             <label>
               Name <input required value={renaming.name} onChange={(e) => setRenaming({ id: d.id, name: e.target.value })} />
             </label>
-            <Button variant="main" type="submit">Save</Button>
+            <Button variant="main" type="submit" disabled={busy}>Save</Button>
             <Button type="button" onClick={() => setRenaming(null)}>Cancel</Button>
           </form>
         ) : d.name,
@@ -96,11 +104,27 @@ export function Departments({ embedded = false }: { embedded?: boolean } = {}) {
       header: 'Actions',
       cell: (d) =>
         renaming?.id === d.id ? null : d.status === 'retired' ? (
-          <Button variant="quiet" size="small" onClick={() => void restore(d)} aria-label={`Bring back ${d.name}`}>Bring back</Button>
+          <Button variant="quiet" size="small" disabled={busy} onClick={() => void restore(d)} aria-label={`Bring back ${d.name}`}>Bring back</Button>
+        ) : retiring === d.id ? (
+          <span role="group" aria-label={`Confirm retiring ${d.name}`}>
+            <span className="meta">It stays on existing projects but cannot be chosen for new ones. </span>
+            <Button
+              variant="danger"
+              size="small"
+              disabled={busy}
+              onClick={async () => {
+                if (await run(() => api.post(`/departments/${d.id}/retire`))) setRetiring(null);
+              }}
+              aria-label={`Yes, retire ${d.name}`}
+            >
+              Yes, retire
+            </Button>{' '}
+            <Button size="small" disabled={busy} onClick={() => setRetiring(null)}>Cancel</Button>
+          </span>
         ) : (
           <>
             <Button variant="quiet" size="small" onClick={() => setRenaming({ id: d.id, name: d.name })} aria-label={`Rename ${d.name}`}>Rename</Button>{' '}
-            <Button variant="danger" size="small" onClick={() => void run(() => api.post(`/departments/${d.id}/retire`))} aria-label={`Retire ${d.name}`}>Retire</Button>
+            <Button variant="danger" size="small" disabled={busy} onClick={() => setRetiring(d.id)} aria-label={`Retire ${d.name}`}>Retire</Button>
           </>
         ),
     },
@@ -113,7 +137,7 @@ export function Departments({ embedded = false }: { embedded?: boolean } = {}) {
           <label>
             New department <input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
           </label>
-          <Button variant="main" type="submit">Add</Button>
+          <Button variant="main" type="submit" disabled={busy}>Add</Button>
         </form>
         {error && (
           <Notice tone="error">
@@ -132,36 +156,49 @@ export function Domains({ embedded = false }: { embedded?: boolean } = {}) {
   const [list, setList] = useState<Array<{ id: string; domain: string }> | null>(null);
   const [domain, setDomain] = useState('');
   const [error, setError] = useState<string | null>(null);
+  /** A removal waiting for the Administrator to confirm it, having read what it stops. */
+  const [removing, setRemoving] = useState<{ id: string; domain: string } | null>(null);
+  const { busy, once } = useOnce();
 
   const load = useCallback(() => {
     api.get<{ domains: Array<{ id: string; domain: string }> }>('/domains').then((r) => setList(r.domains), (e) => setError(errText(e)));
   }, []);
   useEffect(load, [load]);
 
-  async function add(e: FormEvent) {
+  function add(e: FormEvent) {
     e.preventDefault();
-    setError(null);
-    try {
-      await api.post('/domains', { domain });
-      setDomain('');
-      load();
-    } catch (err) {
-      setError(errText(err));
-    }
+    void once(async () => {
+      setError(null);
+      try {
+        await api.post('/domains', { domain });
+        setDomain('');
+        load();
+      } catch (err) {
+        setError(errText(err));
+      }
+    });
   }
 
-  const remove = async (d: { id: string; domain: string }) => {
-    setError(null);
-    try {
-      await api.post(`/domains/${d.id}/remove`);
-      load();
-    } catch (err) {
-      setError(errText(err));
-    }
-  };
+  const remove = (d: { id: string; domain: string }) =>
+    once(async () => {
+      setError(null);
+      try {
+        await api.post(`/domains/${d.id}/remove`);
+        setRemoving(null);
+        load();
+      } catch (err) {
+        setError(errText(err));
+      }
+    });
   const columns: Column<{ id: string; domain: string }>[] = [
     { key: 'domain', header: 'Domain', sortValue: (d) => d.domain.toLowerCase(), cell: (d) => d.domain },
-    { key: 'actions', header: 'Actions', cell: (d) => <Button variant="danger" size="small" onClick={() => void remove(d)} aria-label={`Remove ${d.domain}`}>Remove</Button> },
+    {
+      key: 'actions',
+      header: 'Actions',
+      cell: (d) => (
+        <Button variant="danger" size="small" disabled={busy || removing !== null} onClick={() => { setError(null); setRemoving(d); }} aria-label={`Remove ${d.domain}`}>Remove</Button>
+      ),
+    },
   ];
 
   return (
@@ -171,10 +208,20 @@ export function Domains({ embedded = false }: { embedded?: boolean } = {}) {
           <label>
             Domain <input required value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="example.com" />
           </label>
-          <Button variant="main" type="submit">Add</Button>
+          <Button variant="main" type="submit" disabled={busy}>Add</Button>
         </form>
         {error && <Notice tone="error">{error}</Notice>}
       </Box>
+      {removing && (
+        <Box meaning="review" labelledBy="domain-remove-heading">
+          <h3 id="domain-remove-heading" className="box-title">Remove {removing.domain}?</h3>
+          <p>{domainRemovalEffects(removing.domain)}</p>
+          <div className="decision">
+            <Button variant="danger" disabled={busy} onClick={() => void remove(removing)}>Remove {removing.domain}</Button>
+            <Button disabled={busy} onClick={() => setRemoving(null)}>Keep it</Button>
+          </div>
+        </Box>
+      )}
       <DataTable caption="Eligible email domains" columns={columns} rows={list ?? []} rowKey={(d) => d.id} loading={!list && !error} empty="No eligible domains yet, so nobody new can be invited." initialSort={{ key: 'domain', dir: 'asc' }} />
     </Page>
   );

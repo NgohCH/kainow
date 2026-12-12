@@ -149,3 +149,13 @@ test('output and version statuses have meanings', async () => {
   assert.equal(VERSION_STATUS_MEANING.draft, 'draft');
   assert.equal(outputMeaning('unknown'), 'off');
 });
+
+test('sharing poll: a failed look is retried later with a growing wait, capped at five minutes', async () => {
+  const { sharingPollDelay, SHARING_POLL_MS, SHARING_POLL_MAX_MS } = await import('./outputs.ts');
+  assert.equal(sharingPollDelay('updating', 0), SHARING_POLL_MS);
+  assert.equal(sharingPollDelay('retrying', 0), SHARING_POLL_MS * 6);
+  assert.equal(sharingPollDelay('updating', 1), SHARING_POLL_MS * 2);
+  assert.equal(sharingPollDelay('updating', 3), SHARING_POLL_MS * 8);
+  assert.equal(sharingPollDelay('retrying', 10), SHARING_POLL_MAX_MS);
+  assert.equal(sharingPollDelay('updating', 1000), SHARING_POLL_MAX_MS);
+});

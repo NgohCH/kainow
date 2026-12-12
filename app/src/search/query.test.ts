@@ -52,6 +52,9 @@ test('parseOffset', () => {
   assert.throws(() => parseOffset('-1'), (e) => e instanceof BadRequestException && e.message === msg);
   assert.throws(() => parseOffset('1.5'), (e) => e instanceof BadRequestException && e.message === msg);
   assert.throws(() => parseOffset('abc'), (e) => e instanceof BadRequestException && e.message === msg);
+  assert.equal(parseOffset('1000'), 1000);
+  assert.throws(() => parseOffset('1001'), (e) => e instanceof BadRequestException && /at most the first 1000 results/.test(e.message));
+  assert.throws(() => parseOffset('9007199254740991'), BadRequestException);
 });
 
 test('KIND_ORDER', () => {

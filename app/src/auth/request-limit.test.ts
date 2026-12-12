@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AuditSampler, WindowLimiter, clientAddress, limitKey } from './request-limit';
+import { AuditSampler, WindowLimiter, clientAddress, limitKey, siteKey } from './request-limit';
 
 function clockAt(ms: number) {
   let now = ms;
@@ -57,4 +57,30 @@ test('once the address table is full, new addresses share an overflow bucket ins
   for (let i = 0; i < 10_000; i += 1) assert.equal(l.take(`10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`), null);
   const extra = Array.from({ length: 11 }, (_, i) => l.take(`172.16.0.${i}`));
   assert.deepEqual(extra, [...Array(10).fill(null), 'address'], 'ten requests through the shared bucket, then refused');
+});
+
+// Pentest P5: rotating through the /64s of one /48 does not multiply the limit, and only costly requests fill the overall one.
+test('IPv6 /48s share three times the per-address limit; IPv4 has no wider unit', () => {
+  assert.equal(siteKey('2001:db8:1:2::1'), '2001:db8:1::/48');
+  assert.equal(siteKey('2001:0db8:0001:ffff::1'), '2001:db8:1::/48');
+  assert.equal(siteKey('192.0.2.7'), null);
+  assert.equal(siteKey('::ffff:192.0.2.7'), null);
+  assert.equal(siteKey('unknown'), null);
+
+  const c = clockAt(Date.UTC(2026, 10, 20, 0, 0, 0));
+  const l = new WindowLimiter({ perAddress: 2, overall: 100 }, c.now);
+  const got = Array.from({ length: 7 }, (_, i) => l.take(`2001:db8:1:${i}::1`));
+  assert.deepEqual(got, [null, null, null, null, null, null, 'address']);
+  assert.equal(l.take('2001:db8:2::1'), null, 'another /48 is separate');
+});
+
+test('takeAddress leaves the overall count to countOverall, and refuses everyone once it is full', () => {
+  const c = clockAt(Date.UTC(2026, 10, 20, 0, 0, 0));
+  const l = new WindowLimiter({ perAddress: 100, overall: 2 }, c.now);
+  for (let i = 0; i < 10; i += 1) assert.equal(l.takeAddress(`198.51.100.${i}`), null, 'uncounted requests never fill the overall limit');
+  assert.deepEqual([l.countOverall(), l.countOverall(), l.countOverall()], [true, true, false]);
+  assert.equal(l.takeAddress('198.51.100.50'), 'overall');
+  c.advance(60);
+  assert.equal(l.takeAddress('198.51.100.50'), null);
+  assert.equal(l.countOverall(), true);
 });

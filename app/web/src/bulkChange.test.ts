@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  type Form, MAX_BULK, approveSummary, checkSummary, groupWaiting, readForm, selectAllOpen, sendLabel, sentSummary, stillPicked, toggle,
+  type Form, MAX_BULK, approveSummary, checkSummary, groupWaiting, readForm, selectAllOpen, sendLabel, sentSummary, stillPicked, toggle, seriesWaitingKey, workTabWaiting,
 } from './bulkChange.ts';
 
 const form = (over: Partial<Form> = {}): Form => ({ what: 'due', assignee: '', email: '', invite: '__invite__', mode: 'shift', date: '', days: '', ...over });
@@ -66,4 +66,13 @@ test('the approval line names what was not approved', () => {
     approveSummary([{ requestId: '1', taskId: 'a', outcome: 'applied' }, { requestId: '2', taskId: 'b', outcome: 'refused', reason: 'Too late', title: 'B' }]),
     '1 applied, 0 waiting for more approvals, 1 not approved. B: Too late',
   );
+});
+
+test('the Work tab waiting box leaves out changes to repeating tasks, which wait with their series (audit M7)', () => {
+  const q = (id: string, kind: string, status = 'pending') => ({ id, status, target: { kind } });
+  const all = [q('1', 'task'), q('2', 'task_series'), q('3', 'task', 'approved'), q('4', 'decision')];
+  assert.deepEqual(workTabWaiting(all).map((r) => r.id), ['1', '4']);
+  assert.equal(seriesWaitingKey(all), '2');
+  assert.equal(seriesWaitingKey([q('9', 'task_series'), q('2', 'task_series'), q('5', 'task_series', 'approved')]), '2,9');
+  assert.equal(seriesWaitingKey([q('2', 'task_series', 'approved')]), '');
 });

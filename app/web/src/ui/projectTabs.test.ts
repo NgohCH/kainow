@@ -49,12 +49,17 @@ test('Closing shows only while closingNeeded, Deadline review only while deadlin
   assert.deepEqual(keys({ ...member, closingNeeded: true, deadlineReview: true }).slice(-2), ['closing', 'deadline-review']);
 });
 
-test('badges: Proposals when items wait, Work when tasks are overdue, none at zero', () => {
+test('badges: Proposals when items wait (for those who review them), Work when tasks are overdue, none at zero', () => {
   assert.ok(projectTabs(member).every((t) => t.badge === undefined));
-  const tabs = projectTabs({ ...member, waiting: 3, overdue: 2 });
+  const tabs = projectTabs({ ...member, roles: ['owner'], waiting: 3, overdue: 2 });
   assert.deepEqual(tabs.find((t) => t.key === 'proposals')?.badge, { count: 3, meaning: 'review' });
   assert.deepEqual(tabs.find((t) => t.key === 'work')?.badge, { count: 2, meaning: 'overdue' });
   assert.equal(tabs.filter((t) => t.badge).length, 2);
+  assert.deepEqual(projectTabs({ ...member, roles: ['sponsor'], waiting: 3 }).find((t) => t.key === 'proposals')?.badge, { count: 3, meaning: 'review' });
+  // A Member or the Project Manager reads the proposals but does not review them: no "needs review" count for them.
+  for (const roles of [['member'], ['pm'], ['deputy_pm']]) {
+    assert.equal(projectTabs({ ...member, roles, waiting: 3 }).find((t) => t.key === 'proposals')?.badge, undefined, roles[0]);
+  }
   const review = projectTabs({ ...member, deadlineReview: true, deadlineTasks: 4 }).find((t) => t.key === 'deadline-review');
   assert.deepEqual(review?.badge, { count: 4, meaning: 'review' });
 });

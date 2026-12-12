@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { formatWhen } from '../format.ts';
 import { NO_ACCESS_TEXT, type NotificationItem, type NotificationPage } from '../notifications.ts';
-import { GROUP_SHOWN, type KindGroup, type ProjectGroup, groupNotifications, unreadIds } from '../notificationGroups.ts';
+import { GROUP_SHOWN, type GroupCounts, type KindGroup, type ProjectGroup, countsAfterGroupRead, groupNotifications, unreadIds, withCounts } from '../notificationGroups.ts';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { notificationsPath, type NotificationFilter } from '../mentions.ts';
 import { Box } from '../ui/Box.tsx';
@@ -75,7 +75,7 @@ function KindList({ k, onRead }: { k: KindGroup; onRead: (id: string) => void })
   return (
     <section className="notif-kind">
       <h3>
-        {k.label} <span className="meta">({k.items.length}{k.unread > 0 ? `, ${k.unread} unread` : ''})</span>
+        {k.label} <span className="meta">({k.total}{k.unread > 0 ? `, ${k.unread} unread` : ''})</span>
       </h3>
       <ul className="notif-list">
         {shown.map((n) => (
@@ -91,26 +91,25 @@ function KindList({ k, onRead }: { k: KindGroup; onRead: (id: string) => void })
   );
 }
 
-/** How many reads run at once when a whole group is marked read (the server marks one notice per request). */
-const AT_ONCE = 6;
-
-/** One project's notices (U12), by kind, with "Mark this group read". */
-function ProjectNotices({ g, onRead, onReadMany }: { g: ProjectGroup; onRead: (id: string) => void; onReadMany: (ids: string[]) => void }) {
+/**
+ * One project's notices (U12), by kind, with "Mark this group read". The group is marked read on the server, all of it,
+ * loaded or not (audit M11); under Mentions only its mentions.
+ */
+function ProjectNotices({ g, filter, onRead, onGroupRead }: { g: ProjectGroup; filter: NotificationFilter; onRead: (id: string) => void; onGroupRead: (key: string, loadedIds: string[]) => void }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const id = `notif-group-${g.key}`;
   async function markGroup() {
-    const ids = unreadIds(g);
     setBusy(true);
     setFailed(false);
-    const done: string[] = [];
-    for (let i = 0; i < ids.length; i += AT_ONCE) {
-      const batch = ids.slice(i, i + AT_ONCE);
-      const results = await Promise.allSettled(batch.map((x) => api.post(`/notifications/${x}/read`)));
-      results.forEach((r, j) => (r.status === 'fulfilled' ? done.push(batch[j]) : setFailed(true)));
+    try {
+      await api.post('/notifications/read-group', { group: g.key, ...(filter === 'mentions' ? { kind: 'mentioned' } : {}) });
+      onGroupRead(g.key, unreadIds(g));
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
     }
-    onReadMany(done);
-    setBusy(false);
   }
   return (
     <Box labelledBy={id} className="notif-group">
@@ -126,7 +125,7 @@ function ProjectNotices({ g, onRead, onReadMany }: { g: ProjectGroup; onRead: (i
         {g.total} {g.total === 1 ? 'notice' : 'notices'}
         {g.unread > 0 ? `, ${g.unread} unread` : ''}
       </p>
-      {failed && <p role="alert" className="field-error">Some notices could not be marked read. Try again.</p>}
+      {failed && <p role="alert" className="field-error">The notices could not be marked read. Try again.</p>}
       {g.kinds.map((k) => (
         <KindList key={k.kind} k={k} onRead={onRead} />
       ))}
@@ -146,41 +145,65 @@ export function Notifications() {
   // "Mentions" shows only the notices that someone @mentioned you (D164).
   const [filter, setFilter] = useState<NotificationFilter>('all');
   const heading = useRef<HTMLHeadingElement>(null);
+  // Each group's and kind's counts from the server, for the filter chosen (audit M11).
+  const [counts, setCounts] = useState<GroupCounts[] | null>(null);
+  // Answers for a filter no longer chosen are dropped (audit M12): every read carries the generation it was made in.
+  const generation = useRef(0);
 
   const loadCount = useCallback(() => {
     api.get<{ count: number }>('/notifications/unread-count').then((r) => setUnreadCount(r.count), () => undefined);
   }, []);
+  const loadGroupCounts = useCallback(() => {
+    const mine = generation.current;
+    api.get<{ groups: GroupCounts[] }>(`/notifications/counts${filter === 'mentions' ? '?kind=mentioned' : ''}`).then(
+      (r) => mine === generation.current && setCounts(r.groups),
+      () => undefined,
+    );
+  }, [filter]);
   useEffect(() => {
-    loadCount();
-    window.addEventListener('notifications-changed', loadCount);
-    return () => window.removeEventListener('notifications-changed', loadCount);
-  }, [loadCount]);
+    const both = () => {
+      loadCount();
+      loadGroupCounts();
+    };
+    window.addEventListener('notifications-changed', both);
+    return () => window.removeEventListener('notifications-changed', both);
+  }, [loadCount, loadGroupCounts]);
+  useEffect(loadCount, [loadCount]);
 
   const load = useCallback(() => {
+    const mine = ++generation.current;
     setError(null);
     setItems(null);
+    setNext(null);
+    setCounts(null);
+    setMoreError(null);
+    setLoadingMore(false);
     api.get<NotificationPage>(notificationsPath(filter)).then(
       (r) => {
+        if (mine !== generation.current) return;
         setItems(r.items);
         setNext(r.more ? r.next : null);
       },
-      (e: unknown) => setError(message(e)),
+      (e: unknown) => mine === generation.current && setError(message(e)),
     );
-  }, [filter]);
+    loadGroupCounts();
+  }, [filter, loadGroupCounts]);
   useEffect(load, [load]);
 
   async function showMore() {
     if (!next) return;
+    const mine = generation.current;
     setLoadingMore(true);
     setMoreError(null);
     try {
       const r = await api.get<NotificationPage>(notificationsPath(filter, next));
+      if (mine !== generation.current) return;
       setItems((cur) => [...(cur ?? []), ...r.items]);
       setNext(r.more ? r.next : null);
     } catch (e) {
-      setMoreError(message(e));
+      if (mine === generation.current) setMoreError(message(e));
     } finally {
-      setLoadingMore(false);
+      if (mine === generation.current) setLoadingMore(false);
     }
   }
 
@@ -211,6 +234,13 @@ export function Notifications() {
     setItems((cur) => cur && cur.map((n) => (read.has(n.id) && !n.readAt ? { ...n, readAt: now } : n)));
   };
   const markOne = (id: string) => markMany([id]);
+  const groupRead = (key: string, loadedIds: string[]) => {
+    setCounts((c) => countsAfterGroupRead(c, key));
+    const read = new Set(loadedIds);
+    const now = new Date().toISOString();
+    setItems((cur) => cur && cur.map((n) => (read.has(n.id) && !n.readAt ? { ...n, readAt: now } : n)));
+    changed();
+  };
   const anyUnread = unreadCount > 0 || (!!items && items.some((n) => n.readAt === null));
 
   return (
@@ -243,8 +273,8 @@ export function Notifications() {
       {items && items.length === 0 && <p className="meta">{filter === 'mentions' ? 'No mentions yet.' : 'No notifications yet.'}</p>}
       {items && items.length > 0 && (
         <div className="notif-groups">
-          {groupNotifications(items).map((g) => (
-            <ProjectNotices key={g.key} g={g} onRead={markOne} onReadMany={markMany} />
+          {withCounts(groupNotifications(items), counts).map((g) => (
+            <ProjectNotices key={g.key} g={g} filter={filter} onRead={markOne} onGroupRead={groupRead} />
           ))}
         </div>
       )}

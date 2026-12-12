@@ -474,7 +474,7 @@ describe('sign in with Microsoft or Google', { skip: SKIP_NO_DB }, () => {
     assert.equal((await signIn('google', hint('g-pat', 'pat@partnerco.example', '', '', 'true'))).location, failed('account'));
   });
 
-  test('a disabled account is refused, and so are locked and unknown ones', async () => {
+  test('a disabled account is refused, and so is an unknown one; an emailed-code lock no longer blocks Microsoft (pentest P3)', async () => {
     const id = await seedUser(t.pool, 'sam@example.org');
     assert.equal((await signIn('microsoft', hint('sam-oid', 'sam@example.org', ORG))).location, signedIn);
     await t.pool.query(`UPDATE users SET status = 'disabled' WHERE id = $1`, [id]);
@@ -482,7 +482,7 @@ describe('sign in with Microsoft or Google', { skip: SKIP_NO_DB }, () => {
     assert.equal(a.location, failed('account'));
     assert.equal(cookieNamed(a, 'kainow_session'), undefined);
     await t.pool.query(`UPDATE users SET status = 'active', locked_until = $2 WHERE id = $1`, [id, new Date(t.clock.now().getTime() + 600_000)]);
-    assert.equal((await signIn('microsoft', hint('sam-oid', 'sam@example.org', ORG))).location, failed('account'));
+    assert.equal((await signIn('microsoft', hint('sam-oid', 'sam@example.org', ORG))).location, signedIn);
     assert.equal((await signIn('microsoft', hint('nobody-oid', 'nobody@example.org', ORG))).location, failed('account'));
     assert.equal((await rows(`SELECT count(*)::int AS n FROM users WHERE email = 'nobody@example.org'`))[0].n, 0);
   });

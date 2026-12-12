@@ -50,6 +50,29 @@ describe('human proposals', { skip: SKIP_NO_DB }, () => {
     assert.equal((await member.request('POST', `/proposals/${r.body.proposal.id}/authorise`, {})).status, 403, 'a member does not authorise');
   });
 
+  test('a second authoriser is told who authorised it first and that their choices were not applied', async () => {
+    const sponsorId = await seedUser(t.pool, 'sponsor@example.org');
+    const other = await seedProject(t.pool, {
+      status: 'active',
+      members: [{ userId: ids.pm, role: 'pm' }, { userId: ids.owner, role: 'owner' }, { userId: sponsorId, role: 'sponsor' }, { userId: ids.mem, role: 'member' }],
+    });
+    const sponsor = await t.signIn('sponsor@example.org');
+    const id = (await member.request('POST', `/projects/${other}/proposals`, { kind: 'action', text: 'Book the room' })).body.proposal.id;
+    const first = await owner.request('POST', `/proposals/${id}/authorise`, { assigneeId: ids.mem, dueOn: '2027-01-10' });
+    assert.equal(first.status, 201, JSON.stringify(first.body));
+    assert.equal(first.body.alreadyAuthorised, undefined);
+    const second = await sponsor.request('POST', `/proposals/${id}/authorise`, { assigneeId: ids.pm, dueOn: '2027-02-03' });
+    assert.equal(second.status, 200, JSON.stringify(second.body));
+    assert.equal(second.body.record.id, first.body.record.id);
+    assert.deepEqual(second.body.alreadyAuthorised.by, { id: ids.owner, displayName: 'owner' });
+    assert.ok(second.body.alreadyAuthorised.at);
+    const task = (await t.pool.query(`SELECT assignee_id, to_char(due_on, 'YYYY-MM-DD') AS due FROM tasks WHERE id = $1`, [first.body.record.id])).rows[0];
+    assert.deepEqual([task.assignee_id, task.due], [ids.mem, '2027-01-10'], 'the second choices were not applied');
+    const many = await sponsor.request('POST', `/projects/${other}/proposals/authorise-many`, { items: [{ proposalId: id, assigneeId: ids.pm, dueOn: '2027-02-03' }] });
+    assert.equal(many.status, 200, JSON.stringify(many.body));
+    assert.deepEqual([many.body.results[0].ok, many.body.results[0].alreadyAuthorised?.by.id], [true, ids.owner]);
+  });
+
   test('rejecting needs a reason', async () => {
     const id = (await propose(member, { kind: 'question', text: 'Who books the room?' })).body.proposal.id;
     const r = await owner.request('POST', `/proposals/${id}/reject`, {});

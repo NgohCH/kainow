@@ -175,18 +175,20 @@ export function aiRule(i: { models: { modelId: string; provider: string }[] }): 
   ]);
 }
 
+/** Failing when an email failed in the last 24 hours; with the log-only provider nothing is sent, so it is never "Set up". */
 export function emailDeliveryRule(i: { provider: string; failedLast24h: number; waiting: number }): SettingSummary {
   const failing = i.failedLast24h > 0;
-  return make(
-    'emailDelivery',
-    failing ? 'failing' : 'ok',
-    [
-      { label: 'Provider', value: i.provider === 'log' ? 'Log only (nothing is sent)' : i.provider === 'm365' ? 'Microsoft 365' : 'SMTP' },
-      { label: 'Failed in the last 24 hours', value: String(i.failedLast24h) },
-      { label: 'Waiting to send', value: String(i.waiting) },
-    ],
-    failing ? 'At least one email failed in the last 24 hours.' : undefined,
-  );
+  const logOnly = i.provider === 'log';
+  const values: Value[] = [
+    { label: 'Provider', value: logOnly ? 'Log only (nothing is sent)' : i.provider === 'm365' ? 'Microsoft 365' : 'SMTP' },
+    { label: 'Failed in the last 24 hours', value: String(i.failedLast24h) },
+    { label: 'Waiting to send', value: String(i.waiting) },
+  ];
+  if (failing) return make('emailDelivery', 'failing', values, 'At least one email failed in the last 24 hours.');
+  if (logOnly) {
+    return { ...make('emailDelivery', 'attention', values, 'Emails are written to the server log and nobody receives them. Set an email provider when Kainow is installed.'), stateWord: 'Not sending' };
+  }
+  return make('emailDelivery', 'ok', values);
 }
 
 export type StorageConnection = 'connected' | 'not_configured' | 'protected_key_missing' | 'refused' | 'unreachable' | 'not_checked';

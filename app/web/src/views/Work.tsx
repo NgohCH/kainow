@@ -26,6 +26,7 @@ import {
   type RiskStatus,
   SEVERITY_LABEL,
   type Severity,
+  TASK_ACTION_DONE,
   TASK_ACTION_LABEL,
   actionsMainFirst,
   mainTaskAction,
@@ -52,7 +53,7 @@ import { ProposeTaskButton } from './ProposeTask.tsx';
 import { mayProposeTask } from '../proposeTask.ts';
 import { ChangeRequestPanel, useRequests } from './ChangeRequest.tsx';
 import { ChangeSelected } from './ChangeSelected.tsx';
-import { LIMIT_TEXT, MAX_BULK, SELECT_ALL_LABEL, type BatchResult, approveSummary, changeSelectedLabel, groupWaiting, isOpenTask, selectAllOpen, stillPicked, toggle } from '../bulkChange.ts';
+import { LIMIT_TEXT, MAX_BULK, SELECT_ALL_LABEL, type BatchResult, approveSummary, changeSelectedLabel, groupWaiting, isOpenTask, selectAllOpen, stillPicked, toggle, workTabWaiting } from '../bulkChange.ts';
 import { ExportControls } from './ProjectOutputs.tsx';
 import { useOutputPolicy } from './ProjectOutputSettings.tsx';
 import { useFocusItem } from './useFocusItem.ts';
@@ -205,6 +206,9 @@ export function Work({
   // Many-task changes (D162): the ticked tasks of the list view, and the form that changes them.
   const [picked, setPicked] = useState<string[]>([]);
   const [changing, setChanging] = useState(false);
+  // "Approve all" under way (audit L14): one at a time, so a double click does not send a second approval that refuses every line.
+  const [approving, setApproving] = useState<string | null>(null);
+  const approvingRef = useRef(false);
   const { leaving } = useReturnFocus(changing ? 'bulk-change' : null);
   const mayBulk = status === 'active' && roles.some((r) => r === 'pm' || r === 'deputy_pm');
   // Goes up when a change made outside the panel needs the panel (and with it the board) read again.
@@ -364,7 +368,7 @@ export function Work({
   const work: WorkContext = { people, tasks: records.tasks, decisions: records.decisions, questions: records.questions, risks: records.risks, hoursPerDay: records.hoursPerDay };
   // Waiting requests: those the viewer may approve first, then the ones they can revise, then the rest.
   const rank = (r: RequestView) => (r.mayApprove ? 0 : r.mayRevise ? 1 : 2);
-  const waiting = requests.filter((r) => r.status === 'pending').sort((a, b) => rank(a) - rank(b));
+  const waiting = workTabWaiting(requests).sort((a, b) => rank(a) - rank(b));
   const exported = (m: string) => {
     setError(null);
     setNotice(m);
@@ -372,7 +376,7 @@ export function Work({
   const titles = new Map(records.tasks.map((t) => [t.id, t.title]));
   const offBoard = offBoardText(split.offBoard.length);
 
-  const listed = filterTasks(records.tasks, taskFilter, today);
+  const listed = filterTasks(records.tasks, taskFilter, today, meId);
   const ticked = stillPicked(picked, listed);
   const atLimit = ticked.length >= MAX_BULK;
   const openListed = listed.filter(isOpenTask);
@@ -386,6 +390,9 @@ export function Work({
       ) : null,
   };
   async function approveAll(batchId: string) {
+    if (approvingRef.current) return;
+    approvingRef.current = true;
+    setApproving(batchId);
     setError(null);
     try {
       const r = await api.post<{ results: BatchResult[] }>(`/changes/batch/${batchId}/approve`);
@@ -393,8 +400,12 @@ export function Work({
       changed(approveSummary(named));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'That did not work. Try again.');
+    } finally {
+      approvingRef.current = false;
+      setApproving(null);
     }
   }
+  const seriesWaiting = requests.filter((r) => r.status === 'pending' && r.target.kind === 'task_series').length;
 
   const taskColumns: Column<TaskView>[] = [
     ...(mayBulk && view === 'list' ? [pickColumn] : []),
@@ -486,15 +497,20 @@ export function Work({
       <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       <Box labelledBy="waiting-heading">
         <h2 id="waiting-heading" className="box-title">Waiting for authorisation</h2>
+        {seriesWaiting > 0 && (
+          <p className="meta">
+            {seriesWaiting === 1 ? '1 change to a repeating task waits with its series' : `${seriesWaiting} changes to repeating tasks wait with their series`} in Repeating tasks, below.
+          </p>
+        )}
         {waiting.length === 0 ? (
-          <Empty>Nothing is waiting for authorisation.</Empty>
+          <Empty>{seriesWaiting > 0 ? 'Nothing else is waiting for authorisation.' : 'Nothing is waiting for authorisation.'}</Empty>
         ) : (
           groupWaiting(waiting).map((g) =>
             g.batchId && g.heading ? (
               <Box key={g.batchId} labelledBy={`batch-${g.batchId}`}>
                 <div className="settings-box-head">
                   <h3 id={`batch-${g.batchId}`} className="box-title">{g.isImport ? g.heading : `${g.heading} (${g.requests.length})`}</h3>
-                  {g.mayApprove && !g.isImport && <Button type="button" variant="main" onClick={() => void approveAll(g.batchId as string)}>Approve all</Button>}
+                  {g.mayApprove && !g.isImport && <Button type="button" variant="main" disabled={approving !== null} aria-busy={approving === g.batchId} onClick={() => void approveAll(g.batchId as string)}>{approving === g.batchId ? 'Approving' : 'Approve all'}</Button>}
                 </div>
                 {g.isImport ? (
                   // An import is approved as one, in the order its tasks start after each other, with Review import.
@@ -798,7 +814,10 @@ export function TaskActions({
     }
   }
   async function run(action: TaskAction) {
-    if (TASK_ACTION_PROMPT[action] === null) return act(`/records/tasks/${t.id}/${action}`, {}, `${TASK_ACTION_LABEL[action]}: done.`);
+    if (TASK_ACTION_PROMPT[action] === null) return act(`/records/tasks/${t.id}/${action}`, {}, TASK_ACTION_DONE[action]);
+    // A note typed for another action, or left by Cancel, never carries into this one.
+    setNote('');
+    setOverride('');
     setOpen(action);
     return true;
   }
@@ -806,7 +825,7 @@ export function TaskActions({
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!isAction(open)) return;
-    if (await act(`/records/tasks/${t.id}/${open}`, { note, ...(override ? { overrideReason: override } : {}) }, `${TASK_ACTION_LABEL[open]}: done.`)) {
+    if (await act(`/records/tasks/${t.id}/${open}`, { note, ...(override ? { overrideReason: override } : {}) }, TASK_ACTION_DONE[open])) {
       setOpen(null);
       setNote('');
       setOverride('');
@@ -830,7 +849,11 @@ export function TaskActions({
   // A copy of a parent's shared item (D144): its first assignee is given here without approval; its own due date is a proposal.
   const mayAssign = Boolean(t.mayAssign);
   const mayOwnDates = Boolean(t.sharedItemId) && proposer && !finished && !t.changeWaiting;
-  const cancel = () => setOpen(null);
+  const cancel = () => {
+    setOpen(null);
+    setNote('');
+    setOverride('');
+  };
   const forms = (
       <div ref={formBox}>
         {isAction(open) && (

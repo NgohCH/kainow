@@ -6,6 +6,7 @@ import { AuthoriseForm, type Person } from './AuthoriseForm.tsx';
 import { ProjectCalendarProvider } from './ProjectCalendar.tsx';
 import { ChangeRequestPanel, pendingAuthorisation, useRequests } from './ChangeRequest.tsx';
 import { waitingLine, type RequestView } from '../changes.ts';
+import { type AlreadyAuthorised, alreadyAuthorisedLine } from '../authoriseMany.ts';
 import { plural } from '../format.ts';
 import { KINDS, correctionLine, kindWord, needsReason, originalLine, setAsideWarning } from '../ui/corrections.ts';
 import { REVIEW_STATUS_LABEL } from '../records.ts';
@@ -76,13 +77,37 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
     );
   }, [view?.projectId]);
 
+  // A refusal or a "someone else got there first" that belongs to one proposal, shown at its card (M10, H1).
+  const [cardNote, setCardNote] = useState<{ id: string; tone: 'error' | 'warning'; text: string } | null>(null);
+  /**
+   * A 409 means the proposal changed under this reviewer (another reviewer acted first): the run is read again so the
+   * card shows where it now stands, and the refusal is shown at the card rather than at the top of the page (M10).
+   */
+  const refusedAtCard = useCallback(
+    async (id: string, e: unknown, fallback: string) => {
+      if (e instanceof ApiError && e.status === 409) {
+        setCardNote({ id, tone: 'error', text: e.message });
+        reloadRequests();
+        try {
+          setView(await api.get<RunView>(`/extractions/${runId}`));
+        } catch {
+          // The card keeps what it showed; the refusal is still beside it.
+        }
+        return;
+      }
+      setError(e instanceof ApiError ? e.message : fallback);
+    },
+    [runId, reloadRequests],
+  );
+
   /** Authorise one proposal into its record; on success reload the run so the card shows it. */
   const authorise = useCallback(
     async (item: Item, body: Record<string, unknown>) => {
       if (!view) return false;
       setError(null);
+      setCardNote(null);
       try {
-        const r = await api.post<{ record?: { kind: string }; request?: RequestView; delivered?: boolean }>(`/extractions/${runId}/items/${item.id}/authorise`, {
+        const r = await api.post<{ record?: { kind: string }; request?: RequestView; delivered?: boolean; alreadyAuthorised?: AlreadyAuthorised }>(`/extractions/${runId}/items/${item.id}/authorise`, {
           sourceVersionId: view.run.sourceVersionId,
           occurrence: item.quoteMatches > 1 ? pick[item.id] : undefined,
           ...body,
@@ -91,14 +116,19 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
         setAuthorising(null);
         reloadRequests();
         if (r.request) setNotice(`${waitingLine(r.request)}. Another Owner or Sponsor can approve it from this proposal.`);
-        else setNotice(r.delivered === false ? 'Authorised. The invitation email was not sent; send it again from People.' : `Authorised: a ${r.record?.kind ?? 'record'} is now on the Work tab.`);
+        else if (r.alreadyAuthorised) {
+          // Someone else got there first (H1): say who, and that these choices were not applied. The card links to it.
+          const line = alreadyAuthorisedLine(r.alreadyAuthorised, meId);
+          setNotice(line);
+          setCardNote({ id: item.id, tone: 'warning', text: line });
+        } else setNotice(r.delivered === false ? 'Authorised. The invitation email was not sent; send it again from People.' : `Authorised: a ${r.record?.kind ?? 'record'} is now on the Work tab.`);
         return true;
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : 'It was not authorised. Try again.');
+        await refusedAtCard(item.id, e, 'It was not authorised. Try again.');
         return false;
       }
     },
-    [view, runId, pick, reloadRequests],
+    [view, runId, pick, reloadRequests, meId, refusedAtCard],
   );
   const root = useRef<HTMLDivElement>(null);
   const marks = useRef(new Map<string, HTMLElement>());
@@ -177,6 +207,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
       if (!view || saving.has(item.id)) return;
       setSaving((s) => new Set(s).add(item.id));
       setError(null);
+      setCardNote(null);
       try {
         const r = await api.post<{ item: Item }>(`/extractions/${runId}/items/${item.id}/review`, {
           decision,
@@ -190,7 +221,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
           cards.current.get(item.id)?.focus({ preventScroll: true });
         }
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : 'The decision was not saved. Try again.');
+        await refusedAtCard(item.id, e, 'The decision was not saved. Try again.');
       } finally {
         setSaving((s) => {
           const next = new Set(s);
@@ -199,7 +230,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
         });
       }
     },
-    [view, saving, runId, pick],
+    [view, saving, runId, pick, refusedAtCard],
   );
 
   const saveEdit = useCallback(async () => {
@@ -208,6 +239,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
     const before = view.items.find((i) => i.id === id);
     setSaving((s) => new Set(s).add(id));
     setError(null);
+    setCardNote(null);
     try {
       const r = await api.post<{ item: Item }>(`/extractions/${runId}/items/${id}/edit`, {
         sourceVersionId: view.run.sourceVersionId,
@@ -231,7 +263,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
       reloadRequests();
       setNotice(before && before.reviewStatus !== 'pending' ? 'Saved. The earlier decision was withdrawn, so this proposal needs review again.' : 'Saved.');
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'The change was not saved. Try again.');
+      await refusedAtCard(id, e, 'The change was not saved. Try again.');
     } finally {
       setSaving((s) => {
         const next = new Set(s);
@@ -239,7 +271,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
         return next;
       });
     }
-  }, [view, editing, saving, runId, reloadRequests]);
+  }, [view, editing, saving, runId, reloadRequests, refusedAtCard]);
 
   /** j and k: the card moved to has the focus as well as the selection. */
   const moveTo = useCallback(
@@ -650,6 +682,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                 </Button>
                 )}
               </div>
+              {cardNote?.id === item.id && <Notice tone={cardNote.tone} role="alert">{cardNote.text}</Notice>}
               {!item.record && pendingAuthorisation(requests, item.id) && (
                 <ChangeRequestPanel
                   request={pendingAuthorisation(requests, item.id) as RequestView}

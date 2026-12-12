@@ -13,6 +13,7 @@ import { PreviewList } from './PreviewList.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { dayLabel } from '../dashboard.ts';
+import { todayUtc8 } from '../changes.ts';
 import { Box } from '../ui/Box.tsx';
 import { Empty } from '../ui/Empty.tsx';
 
@@ -365,7 +366,8 @@ export function NotificationsSettings() {
   }, []);
   useEffect(load, [load]);
 
-  const year = String(new Date().getFullYear());
+  // This year in UTC+8, as every date here is (audit L19): not the browser's own year.
+  const year = todayUtc8().slice(0, 4);
   const thisYear = (holidays ?? []).filter((h) => h.date.startsWith(year));
   const header = {
     crumbs: [{ text: 'Settings', href: '#/settings' }],

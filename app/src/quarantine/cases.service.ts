@@ -59,7 +59,7 @@ export { POSSIBLE_COPY_TEXT, MIN_MARK, MAX_MARK_CHARS };
 export const CANCELLED_REASON = HELD_EMAIL_REASON;
 export const MARKS_REFUSED = 'Mark the suspected secret: text of at least 4 characters that appears exactly in the item as it is now.';
 export const REASON_REPEATS = 'Do not repeat the suspected secret in the reason.';
-export const HOLDER_REFUSED = 'Name the credential holder from the organisation’s people.';
+export const HOLDER_REFUSED = 'Name the credential holder from the project’s current people (not an external partner).';
 export const KIND_REFUSED = 'Choose the kind of item the suspected secret is in.';
 export const WAITING_FOR_KEY = 'Waiting for the protected key';
 export const CASE_CLOSED = 'This case is closed.';
@@ -243,6 +243,12 @@ const REFERENCE: Record<ItemKind, string> = {
   feedback: `SELECT 'Feedback note' AS ref`,
   thread: `SELECT title AS ref FROM discussion_threads WHERE id = $1`,
   output: `SELECT title AS ref FROM outputs WHERE id = $1`,
+};
+
+/** "An AI answer": the reference for a place the reviewer cannot read themselves (no title or text of it). */
+const neutralReference = (kind: ItemKind): string => {
+  const words = KIND_WORDS[kind];
+  return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
 /** "in a note" (spec 7.4 alert). Sources by their own kind. */
@@ -539,7 +545,12 @@ export class CasesService {
       }
       const holder = input.holderUserId ?? null;
       if (holder !== null) {
-        const ok = UUID.test(holder) && (await db.query(`SELECT 1 FROM users WHERE id = $1 AND status = 'active'`, [holder])).rowCount;
+        // One of the project's own people (an Active role in it today), not an external partner: the notice and email
+        // name the project, so they go to nobody outside it.
+        const ok =
+          UUID.test(holder) &&
+          effectiveRoles(ctx.rows, holder, ctx.today).length > 0 &&
+          (await db.query(`SELECT 1 FROM users WHERE id = $1 AND status = 'active' AND NOT outside`, [holder])).rowCount;
         if (!ok) throw new BadRequestException(HOLDER_REFUSED);
       }
       return this.open(db, ctx, user === 'kainow' ? null : user.id, input, marks, text, reason, holder);
@@ -834,13 +845,13 @@ export class CasesService {
   // -------------------------------------------------------------------------------------------------------------
 
   /** The case, for the PM or a Deputy of its project: 404 for anyone outside it, 403 for other roles. */
-  private async caseFor(db: Db, user: AuthUser, caseId: string, lock = false): Promise<{ id: string; projectId: string; state: string }> {
+  private async caseFor(db: Db, user: AuthUser, caseId: string, lock = false): Promise<{ id: string; projectId: string; state: string; ctx: ProjectContext }> {
     if (!UUID.test(caseId)) throw new NotFoundException();
     if (lock) await this.lockCaseProject(db, caseId);
     const c = (await db.query(`SELECT id, project_id AS "projectId", state FROM quarantine_cases WHERE id = $1 ${lock ? 'FOR UPDATE' : ''}`, [caseId])).rows[0];
     if (!c) throw new NotFoundException();
-    await this.access.authorize(user, 'quarantine.copies', c.projectId, db);
-    return c;
+    const ctx = await this.access.authorize(user, 'quarantine.copies', c.projectId, db);
+    return { ...c, ctx };
   }
 
   /**
@@ -878,8 +889,12 @@ export class CasesService {
       // Only a masked place's own text is shown, never one still holding the marked text (held, waiting for the key).
       let reference: string | null = null;
       if (r.masked && r.decision !== 'dismissed') {
-        const ref = (await this.pool.query<{ ref: string | null }>(REFERENCE[r.kind], [r.id])).rows[0]?.ref ?? null;
-        reference = ref && ref.length > 80 ? `${ref.slice(0, 79)}…` : ref;
+        // The place's own title or text only for a reviewer who could read it (as if not held by this case): another
+        // person's private AI question, an unshared draft or a Restricted output is named by its kind alone.
+        if (await this.readable(this.pool, c.ctx, user, r.kind, r.id, c.id)) {
+          const ref = (await this.pool.query<{ ref: string | null }>(REFERENCE[r.kind], [r.id])).rows[0]?.ref ?? null;
+          reference = ref && ref.length > 80 ? `${ref.slice(0, 79)}…` : ref;
+        } else reference = neutralReference(r.kind);
       }
       out.push({
         kind: r.kind,

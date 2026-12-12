@@ -32,17 +32,44 @@ export function EmailPreferencesSection() {
   }, []);
   useEffect(load, [load]);
 
+  // Quick changes to one project's choice (audit L18): one save at a time per project, the latest choice sent last, and a
+  // failure goes back to what the server last kept, so the screen never shows a choice the server did not keep.
+  const kept = useRef<Record<string, EmailChoice>>({});
+  const wanted = useRef<Record<string, EmailChoice>>({});
+  const sending = useRef<Record<string, boolean>>({});
+  const show = (projectId: string, choice: EmailChoice) =>
+    setPrefs((cur) => cur && { ...cur, projects: cur.projects.map((p) => (p.projectId === projectId ? { ...p, choice } : p)) });
   async function choose(projectId: string, choice: EmailChoice) {
     if (!prefs) return;
-    const before = prefs.projects.find((p) => p.projectId === projectId)?.choice;
-    setPrefs({ ...prefs, projects: prefs.projects.map((p) => (p.projectId === projectId ? { ...p, choice } : p)) });
+    if (!sending.current[projectId]) {
+      const shown = prefs.projects.find((p) => p.projectId === projectId)?.choice;
+      if (!shown) return;
+      kept.current[projectId] = shown as EmailChoice;
+    }
+    wanted.current[projectId] = choice;
+    show(projectId, choice);
     setStatus((s) => ({ ...s, [projectId]: 'Saving' }));
+    // A save under way sends the latest choice when it ends.
+    if (sending.current[projectId]) return;
+    sending.current[projectId] = true;
     try {
-      await api.put(`/email-preferences/${projectId}`, { choice });
+      while (wanted.current[projectId] !== kept.current[projectId]) {
+        const sent = wanted.current[projectId];
+        try {
+          await api.put(`/email-preferences/${projectId}`, { choice: sent });
+          kept.current[projectId] = sent;
+        } catch (e) {
+          // A newer choice is still tried; otherwise the screen goes back to what the server kept.
+          if (wanted.current[projectId] !== sent) continue;
+          wanted.current[projectId] = kept.current[projectId];
+          show(projectId, kept.current[projectId]);
+          setStatus((s) => ({ ...s, [projectId]: `Not saved. ${message(e)}` }));
+          return;
+        }
+      }
       setStatus((s) => ({ ...s, [projectId]: 'Saved' }));
-    } catch (e) {
-      setPrefs((cur) => (cur && before ? { ...cur, projects: cur.projects.map((p) => (p.projectId === projectId ? { ...p, choice: before } : p)) } : cur));
-      setStatus((s) => ({ ...s, [projectId]: `Not saved. ${message(e)}` }));
+    } finally {
+      sending.current[projectId] = false;
     }
   }
 

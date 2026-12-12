@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type ManyProposal, buildItems, isTyped, itemProblem, manyCandidates, resultLine, startItem } from './authoriseMany.ts';
+import { type ManyProposal, alreadyAuthorisedLine, buildItems, isTyped, itemProblem, manyCandidates, resultLine, startItem } from './authoriseMany.ts';
 
 const proposal = (over: Partial<ManyProposal> = {}): ManyProposal => ({
   id: 'p1', kind: 'action', text: 'Plan', owner: null, due: null, reviewStatus: 'pending', proposedSubtasks: null,
@@ -47,6 +47,15 @@ test('results in plain words', () => {
   assert.deepEqual(resultLine({ proposalId: 'p', ok: true, record: { kind: 'task', id: 't' } }), { word: 'Authorised', detail: 'It is now on the Work tab.' });
   assert.equal(resultLine({ proposalId: 'p', ok: true, waiting: true, request: { approvals: [{}], requiredApprovals: 2 } }).word, 'Waiting for 1 more approval');
   assert.deepEqual(resultLine({ proposalId: 'p', ok: false, error: 'Nope.' }), { word: 'Not authorised', detail: 'Nope.' });
+});
+
+test('one someone else had already authorised says who, and that these choices were not applied', () => {
+  const already = { by: { id: 'u2', displayName: 'Ben' }, at: '2026-12-09T01:00:00.000Z' };
+  assert.deepEqual(resultLine({ proposalId: 'p', ok: true, record: { kind: 'task', id: 't' }, alreadyAuthorised: already }, 'u1'), {
+    word: 'Already authorised',
+    detail: 'Already authorised by Ben; your choices were not applied.',
+  });
+  assert.equal(alreadyAuthorisedLine(already, 'u2'), 'You had already authorised this; the choices you made just now were not applied.');
 });
 
 test('a copied subtask keeps its estimate through the bulk body', async () => {

@@ -92,13 +92,69 @@ describe('Audit and Oversight grants', { skip: SKIP_NO_DB }, () => {
     assert.equal(await see(), 404);
     assert.equal((await owner.request('POST', `/grants/${gid}/restore`, { reason: 'Scope confirmed' })).status, 200);
     assert.equal(await see(), 200);
-    assert.equal((await owner.request('POST', `/grants/${gid}/extend`, { expiresOn: '2027-03-09' })).status, 200);
-    assert.equal((await owner.request('POST', `/grants/${gid}/extend`, { expiresOn: '2027-06-09' })).body.message, 'Access can be granted for at most 90 days at a time.');
+    assert.equal((await sponsor.request('POST', `/grants/${gid}/extend`, { expiresOn: '2027-03-09' })).status, 200);
+    assert.equal((await sponsor.request('POST', `/grants/${gid}/extend`, { expiresOn: '2027-06-09' })).body.message, 'Access can be granted for at most 90 days at a time.');
     assert.equal((await owner.request('POST', `/grants/${gid}/revoke`, { reason: 'Audit finished' })).status, 200);
     assert.equal(await see(), 404);
     const again = await owner.request('POST', `/grants/${gid}/restore`, { reason: 'x' });
     assert.equal(again.status, 409);
     assert.equal(again.body.message, 'This access was revoked; record a new request instead.');
+  });
+
+  test('the person who recorded the request cannot extend it alone, and an ended grant is not revived', async () => {
+    const gid = (await request(owner, { expiresOn: '2026-11-20' })).body.grant.id;
+    await sponsor.request('POST', `/grants/${gid}/approve`, {});
+    const mayExtend = async (c: Client) => (await c.request('GET', `/projects/${projectId}`)).body.project.grants[0].mayExtend;
+    assert.equal(await mayExtend(owner), false, 'the recorder is not offered Extend');
+    assert.equal(await mayExtend(sponsor), true);
+    const self = await owner.request('POST', `/grants/${gid}/extend`, { expiresOn: '2026-12-01' });
+    assert.equal(self.status, 403);
+    assert.equal(self.body.message, 'The person who recorded the request cannot also extend it.');
+    assert.equal((await admin.request('POST', `/grants/${gid}/extend`, { expiresOn: '2026-12-01' })).status, 200, 'another manager extends it');
+    t.clock.advanceSeconds(30 * 86400);
+    sponsor = await t.signIn('sponsor@example.org');
+    const late = await sponsor.request('POST', `/grants/${gid}/extend`, { expiresOn: '2027-01-30' });
+    assert.equal(late.status, 409);
+    assert.equal(late.body.message, 'This access has ended; record a new request instead.');
+    assert.equal(await mayExtend(sponsor), false, 'an ended grant offers no Extend');
+    const ends = (await t.pool.query(`SELECT to_char(expires_on, 'YYYY-MM-DD') AS d FROM access_grants WHERE id = $1`, [gid])).rows[0].d;
+    assert.equal(ends, '2026-12-01');
+  });
+
+  test('a request may name any enabled organisation account, chosen from a list for grant managers only', async () => {
+    const partner = await seedUser(t.pool, 'partner@partner.example.net');
+    await t.pool.query(`UPDATE users SET outside = true WHERE id = $1`, [partner]);
+    const gone = await seedUser(t.pool, 'gone@example.org');
+    await t.pool.query(`UPDATE users SET status = 'disabled' WHERE id = $1`, [gone]);
+    const auditor = await seedUser(t.pool, 'auditor@example.org');
+    const list = await owner.request('GET', `/projects/${projectId}/grant-candidates`);
+    assert.equal(list.status, 200, JSON.stringify(list.body));
+    const listed = list.body.people.map((p: { id: string }) => p.id);
+    assert.ok(listed.includes(auditor), 'someone outside the project is offered');
+    assert.ok(!listed.includes(partner), 'external partners are not offered');
+    assert.ok(!listed.includes(gone), 'disabled accounts are not offered');
+    assert.equal((await sponsor.request('GET', `/projects/${projectId}/grant-candidates`)).status, 200);
+    assert.equal((await admin.request('GET', `/projects/${projectId}/grant-candidates`)).status, 200);
+    const pm = await t.signIn('pm@example.org');
+    assert.equal((await pm.request('GET', `/projects/${projectId}/grant-candidates`)).status, 403, 'a Project Manager does not manage grants');
+    const stranger = await t.signIn('auditor@example.org');
+    assert.equal((await stranger.request('GET', `/projects/${projectId}/grant-candidates`)).status, 404);
+    assert.equal((await request(owner, { userId: auditor })).status, 201);
+  });
+
+  test('the grant lengths and archive delay come with the project', async () => {
+    await t.pool.query(`UPDATE access_settings SET grant_default_days = 7, grant_max_days = 14, archive_after_months = 6`);
+    const p = (await owner.request('GET', `/projects/${projectId}`)).body.project;
+    assert.equal(p.grantDefaultDays, 7);
+    assert.equal(p.grantMaxDays, 14);
+    assert.equal(p.archiveAfterMonths, 6);
+    const pm = await t.signIn('pm@example.org');
+    const forPm = (await pm.request('GET', `/projects/${projectId}`)).body.project;
+    assert.equal(forPm.grantMaxDays, undefined, 'sent only to grant managers');
+    assert.equal(forPm.archiveAfterMonths, 6);
+    const r = await request(owner);
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.grant.expiresOn, '2026-11-16', 'the server applies the default length when no end is sent');
   });
 
   test('a grant ends after its last day', async () => {

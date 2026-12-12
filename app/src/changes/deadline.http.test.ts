@@ -382,6 +382,101 @@ describe('deadline review and completion reconciliation', { skip: SKIP_NO_DB }, 
     assert.equal((await row(a)).marked, false);
   });
 
+  describe('a request slipped into someone else\'s group is never approved with it', () => {
+    const NOT_PART = 'Not approved: this request was not part of this group. Review it on its own.';
+    const amend = (c: Client, project: string, taskId: string, extra: object = {}) =>
+      c.request('POST', `/projects/${project}/changes`, {
+        kind: 'amend_task', targetKind: 'task', targetId: taskId, terms: { reason: 'x', dueOn: '2027-12-31' }, ...extra,
+      });
+    /** A deadline review batch for task a, prepared while Deferred; the project is Active again afterwards. */
+    const prepared = async () => {
+      const a = await task();
+      await defer();
+      const sub = await review(pm, [{ taskId: a, dueOn: '2026-11-30' }]);
+      assert.equal(sub.status, 201, JSON.stringify(sub.body));
+      await resume();
+      return { a, batchId: sub.body.batchId as string };
+    };
+
+    test('a Member cannot name a batch when sending a change', async () => {
+      const { batchId } = await prepared();
+      const mine = await task({ assignee: ids.ann });
+      const before = (await t.pool.query(`SELECT count(*)::int AS n FROM change_requests`)).rows[0].n;
+      const r = await amend(ann, projectId, mine, { batchId });
+      assert.deepEqual([r.status, r.body.message], [400, 'Send this change on its own. Groups of changes are prepared by the screens that make them.']);
+      assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM change_requests`)).rows[0].n, before, 'nothing was stored');
+      assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM change_requests WHERE batch_id = $1`, [batchId])).rows[0].n, 1);
+    });
+
+    test('approve all refuses a request of another sender or kind in the batch', async () => {
+      const { a, batchId } = await prepared();
+      const mine = await task({ assignee: ids.ann, due: '2026-11-20' });
+      const sent = await amend(ann, projectId, mine);
+      assert.equal(sent.status, 201, JSON.stringify(sent.body));
+      // As if it had got in before the submit route refused batch ids (older data).
+      await t.pool.query(`UPDATE change_requests SET batch_id = $1 WHERE id = $2`, [batchId, sent.body.request.id]);
+      t.clock.advanceSeconds(60);
+      const all = await owner.request('POST', `/changes/batch/${batchId}/approve`, { kind: 'deadline' });
+      assert.equal(all.status, 200, JSON.stringify(all.body));
+      const of = (id: string) => all.body.results.find((x: { requestId: string }) => x.requestId === id);
+      assert.equal(all.body.results.length, 2);
+      assert.equal(all.body.results.find((x: { taskId: string }) => x.taskId === a).outcome, 'applied');
+      assert.deepEqual([of(sent.body.request.id).outcome, of(sent.body.request.id).reason], ['refused', NOT_PART]);
+      assert.equal((await row(mine)).due, '2026-11-20', 'the slipped-in amendment was not applied');
+      const still = (await t.pool.query(`SELECT status FROM change_requests WHERE id = $1`, [sent.body.request.id])).rows[0];
+      assert.equal(still.status, 'pending', 'it waits to be reviewed on its own');
+      assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM approvals WHERE request_id = $1`, [sent.body.request.id])).rows[0].n, 0);
+    });
+
+    test('approve all refuses a request from another project in the batch', async () => {
+      const { a, batchId } = await prepared();
+      const other = await seedProject(t.pool, {
+        status: 'active',
+        members: [
+          { userId: ids.pm, role: 'pm' },
+          { userId: ids.owner, role: 'owner' },
+          { userId: ids.ann, role: 'member' },
+        ],
+      });
+      const there = uuidv7();
+      await t.pool.query(
+        `INSERT INTO tasks (id, project_id, parent_id, depth, title, assignee_id, due_on, status, authorised_by, authorised_at)
+         VALUES ($1, $2, NULL, 0, 'Elsewhere', $3, '2026-11-20', 'not_started', $4, now())`,
+        [there, other, ids.ann, ids.owner],
+      );
+      const refused = await amend(ann, other, there, { batchId });
+      assert.equal(refused.status, 400, 'a batch of another project cannot be named either');
+      const sent = await amend(ann, other, there);
+      assert.equal(sent.status, 201, JSON.stringify(sent.body));
+      await t.pool.query(`UPDATE change_requests SET batch_id = $1 WHERE id = $2`, [batchId, sent.body.request.id]);
+      t.clock.advanceSeconds(60);
+      const mixed = await owner.request('POST', `/changes/batch/${batchId}/approve`, {});
+      assert.deepEqual(
+        [mixed.status, mixed.body.message],
+        [409, 'This group holds requests from more than one person, project or kind. Approve them one by one.'],
+        'without the screen\'s kind, a mixed group is not approved at all',
+      );
+      assert.equal((await row(a)).marked, true, 'nothing was approved');
+      const all = await owner.request('POST', `/changes/batch/${batchId}/approve`, { kind: 'deadline' });
+      assert.equal(all.status, 200, JSON.stringify(all.body));
+      const theirs = all.body.results.find((x: { requestId: string }) => x.requestId === sent.body.request.id);
+      assert.deepEqual([theirs.outcome, theirs.reason, theirs.title, theirs.taskId], ['refused', NOT_PART, undefined, '']);
+      assert.equal(all.body.results.find((x: { taskId: string }) => x.taskId === a).outcome, 'applied');
+      const due = (await t.pool.query(`SELECT to_char(due_on, 'YYYY-MM-DD') AS due FROM tasks WHERE id = $1`, [there])).rows[0].due;
+      assert.equal(due, '2026-11-20', 'the other project\'s task is unchanged');
+    });
+
+    test('a screen approves only the kind of group it shows', async () => {
+      const { a, batchId } = await prepared();
+      t.clock.advanceSeconds(60);
+      const wrong = await owner.request('POST', `/changes/batch/${batchId}/approve`, { kind: 'reschedule' });
+      assert.deepEqual([wrong.status, wrong.body.message], [409, 'This group of changes is not the kind shown on this screen. Reload the page.']);
+      assert.equal((await row(a)).marked, true, 'nothing was approved');
+      const junk = await owner.request('POST', `/changes/batch/${batchId}/approve`, { kind: 'everything' });
+      assert.equal(junk.status, 400);
+    });
+  });
+
   test('normal completion records when the task was completed', async () => {
     const a = await task({ status: 'in_progress' });
     const r = await act(ann, a, 'complete', { note: 'Done' });

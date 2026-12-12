@@ -90,7 +90,16 @@ export function NewProjectForm({ onCreated, guided = false, offerGuide = true, f
         </label>
         <label>
           Owning department
-          <select required value={owning} onChange={(e) => setOwning(e.target.value)}>
+          <select
+            required
+            value={owning}
+            onChange={(e) => {
+              const next = e.target.value;
+              setOwning(next);
+              // The owning department is not also a contributor: drop it if it was ticked before (its box is hidden now).
+              setContributing((c) => c.filter((x) => x !== next));
+            }}
+          >
             <option value="">Choose a department</option>
             {departments.map((d) => (
               <option key={d.id} value={d.id}>

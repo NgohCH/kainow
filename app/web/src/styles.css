@@ -958,7 +958,8 @@ details > summary { cursor: pointer; font-weight: var(--weight-strong); }
 .manage-actions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .manage-actions .btn { width: 100%; }
 .overview-extra { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-@media (max-width: 899px) { .detail-layout { grid-template-columns: minmax(0, 1fr); } .facts-panel { order: -1; } }
+/* Below 900 px the panel comes first: DetailLayout puts it first in the page, so the reading order matches (no CSS order). */
+@media (max-width: 899px) { .detail-layout { grid-template-columns: minmax(0, 1fr); } }
 
 /* Tile rows and box grids: every item in a row is as tall as the tallest. */
 .tile-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(8rem, calc((100% - 4 * var(--space-3)) / 5)), 1fr)); grid-auto-rows: 1fr; gap: var(--space-3); margin: 0 0 var(--space-4); }
@@ -1608,9 +1609,10 @@ kbd { font: var(--weight-strong) var(--text-small)/var(--leading-small) var(--sa
 .about-url { display: block; color: var(--muted); font-size: var(--text-small); overflow-wrap: anywhere; }
 .about-card .box { margin: var(--space-4) 0 0; }
 
-/* The idle warning (D166 item 1): a modal over the page. */
-.idle-warning-backdrop { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--ink) 55%, transparent); }
-.idle-warning { max-width: 28rem; margin: var(--space-4); background: var(--surface); color: var(--ink); }
+/* The idle warning (D166 item 1): its own modal <dialog> in the top layer, over the page and any panel already open. */
+.idle-warning-dialog { max-width: min(28rem, calc(100% - 2 * var(--space-4))); margin: auto; padding: 0; border: 0; background: transparent; color: var(--ink); overflow: visible; }
+.idle-warning-dialog::backdrop { background: color-mix(in srgb, var(--ink) 55%, transparent); }
+.idle-warning { margin: 0; background: var(--surface); color: var(--ink); }
 /* @mentions (D164): the list under a message box, and a mention inside a message. Never colour alone: the @ and the name say it. */
 .mention-box { position: relative; display: grid; gap: var(--space-1); }
 .mention-box > label { font-weight: var(--weight-medium); }

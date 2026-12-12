@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { MembershipRow } from './membership';
-import { type GrantRow, defaultGrantEnd, grantGivesAccess, grantSpanOk, grantState, mayDecide } from './grants';
+import { type GrantRow, defaultGrantEnd, grantGivesAccess, grantSpanOk, grantState, mayDecide, mayExtend } from './grants';
 
 const grant = (over: Partial<GrantRow> = {}): GrantRow => ({
   id: 'g', userId: 'x', kind: 'audit', startsOn: '2026-11-10', expiresOn: '2026-11-20', requestedBy: 'r', decision: 'approved',
@@ -32,6 +32,12 @@ test('nobody decides their own grant or the one they recorded', () => {
   assert.deepEqual(mayDecide({ deciderId: 'x', grant: grant() }), { allowed: false, reason: 'Nobody can approve access for themselves.' });
   assert.deepEqual(mayDecide({ deciderId: 'r', grant: grant() }), { allowed: false, reason: 'The person who recorded the request cannot also decide it.' });
   assert.deepEqual(mayDecide({ deciderId: 'z', grant: grant() }), { allowed: true });
+});
+
+test('neither the holder nor the recorder extends a grant', () => {
+  assert.deepEqual(mayExtend({ extenderId: 'x', grant: grant() }), { allowed: false, reason: 'Nobody can extend their own access.' });
+  assert.deepEqual(mayExtend({ extenderId: 'r', grant: grant() }), { allowed: false, reason: 'The person who recorded the request cannot also extend it.' });
+  assert.deepEqual(mayExtend({ extenderId: 'z', grant: grant() }), { allowed: true });
 });
 
 test('a hold suspends the grant in that project', () => {

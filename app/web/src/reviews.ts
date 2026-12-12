@@ -22,5 +22,8 @@ export function reviewBoxes(items: NeedsYouItem[]): ReviewBox[] {
 /** The box's header: "◆ 40 waiting". */
 export const reviewCounts = (b: ReviewBox): HeaderCount[] => [{ key: 'review', meaning: 'review', word: `${b.counts[0].count} waiting` }];
 
-/** Whether the project has more than one person's proposal to authorise, so Authorise several is worth offering. */
-export const severalProposals = (b: ReviewBox): boolean => b.items.filter((i) => i.kind === 'proposal').length > 1;
+/**
+ * Whether the project has more than one person's action waiting, so the Proposals tab offers Authorise several there
+ * (it takes people's actions only: not risks, decisions or questions, nor AI runs or imports).
+ */
+export const severalProposals = (b: ReviewBox): boolean => b.items.filter((i) => i.kind === 'proposal' && i.proposalKind === 'action').length > 1;

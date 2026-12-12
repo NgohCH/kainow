@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type GlanceRow, projectGlanceRows } from './projectSettings.ts';
+import { type GlanceRow, digestSource, projectGlanceRows } from './projectSettings.ts';
 
 const existing: GlanceRow[] = [{ key: 'dayCounting', setting: 'Day counting', value: 'Working Days', source: 'The organisation', who: 'You may change this.' }];
 
@@ -34,4 +34,11 @@ test('who may change it follows the permission, and the project own count and de
   assert.equal(rows[0].source, 'Set for this project');
   assert.equal(rows[0].who, 'You may change this.');
   assert.equal(rows[2].value, 'Project Manager allowed');
+});
+
+test('the action-item email schedule never says "Set for this project" when none is set (audit L34)', () => {
+  assert.equal(digestSource(false, false), 'Not set');
+  assert.equal(digestSource(false, true), 'Not set');
+  assert.equal(digestSource(true, true), 'Set for this project');
+  assert.match(digestSource(true, false), /before the Administrator stopped/);
 });

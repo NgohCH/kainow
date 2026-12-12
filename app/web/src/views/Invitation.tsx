@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError, api, type User } from '../api.ts';
 import { AuthFrame, SignIn, go } from '../App.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
@@ -28,6 +28,13 @@ export function Invitation({ token, user, onSignedIn, notice }: { token: string;
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Declining cannot be undone, so it is asked twice; focus goes to the safe choice.
+  const [confirmDecline, setConfirmDecline] = useState(false);
+  const keepButton = useRef<HTMLButtonElement>(null);
+  const askDecline = () => {
+    setConfirmDecline(true);
+    setTimeout(() => keepButton.current?.focus(), 0);
+  };
 
   useEffect(() => {
     api.get<{ invitation: Shown }>(`/invitations/by-token/${token}`).then(
@@ -37,6 +44,7 @@ export function Invitation({ token, user, onSignedIn, notice }: { token: string;
   }, [token]);
 
   async function answer(kind: 'accept' | 'decline') {
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -113,10 +121,25 @@ export function Invitation({ token, user, onSignedIn, notice }: { token: string;
         ) : open ? (
           <>
             {error && <Notice tone="error">{error}</Notice>}
-            <div className="decision">
-              <Button variant="main" disabled={busy} onClick={() => void answer('accept')}>Accept</Button>
-              <Button disabled={busy} onClick={() => void answer('decline')}>Decline</Button>
-            </div>
+            {confirmDecline ? (
+              <div className="stack" role="group" aria-labelledby="decline-confirm">
+                <p id="decline-confirm">
+                  <strong>Decline this invitation?</strong>{' '}
+                  {inv.kind === 'handover'
+                    ? 'You will not take over as Project Manager. This cannot be undone: a new handover would have to be started.'
+                    : 'This cannot be undone: the person who invited you would have to send a new invitation.'}
+                </p>
+                <div className="decision">
+                  <Button variant="danger" disabled={busy} onClick={() => void answer('decline')}>Yes, decline</Button>
+                  <Button disabled={busy} onClick={() => setConfirmDecline(false)} ref={keepButton}>Keep the invitation</Button>
+                </div>
+              </div>
+            ) : (
+              <div className="decision">
+                <Button variant="main" disabled={busy} onClick={() => void answer('accept')}>Accept</Button>
+                <Button disabled={busy} onClick={() => askDecline()}>Decline</Button>
+              </div>
+            )}
           </>
         ) : (
           closed

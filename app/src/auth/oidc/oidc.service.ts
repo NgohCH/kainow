@@ -497,10 +497,12 @@ export class OidcService {
     return { user, linked: false };
   }
 
-  /** Disabled, locked and setup-lapsed accounts cannot sign in by any method. */
+  /**
+   * Disabled and setup-lapsed accounts cannot sign in by any method. Wrong emailed codes never stop a Microsoft or Google
+   * sign-in: a stranger can type them (pentest P3).
+   */
   private async refuseUnusable(c: PoolClient, user: UserRow, now: Date): Promise<void> {
     if (!SIGN_IN_STATUSES.includes(user.status)) throw new Refused('account', 'disabled', user.id);
-    if (user.locked_until && user.locked_until > now) throw new Refused('account', 'locked', user.id);
     if (await setupLapsed(c, user.id, user.status, now)) throw new Refused('account', 'setup_lapsed', user.id);
   }
 
