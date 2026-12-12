@@ -47,7 +47,9 @@ export class EmailController {
     const { rows } = await this.pool.query(
       `SELECT o.id, COALESCE(u.display_name, o.to_address) AS "recipientName", o.to_address AS "toAddress", o.kind, o.subject,
               o.created_at AS "createdAt", o.status, o.attempts, o.last_reason AS "lastReason", o.possible_duplicate AS "possibleDuplicate",
-              o.resend_of AS "resendOf", o.replaces, ${cursorTime('o.created_at')} AS cur
+              o.resend_of AS "resendOf", o.replaces,
+              o.id IN (SELECT c.resend_of FROM email_outbox c WHERE c.resend_of IS NOT NULL) AS resent,
+              ${cursorTime('o.created_at')} AS cur
          FROM email_outbox o LEFT JOIN users u ON u.id = o.to_user_id
         WHERE ${where} AND ($${n + 1}::timestamptz IS NULL OR (o.created_at, o.id) < ($${n + 1}::timestamptz, $${n + 2}::uuid))
         ORDER BY o.created_at DESC, o.id DESC LIMIT ${PAGE + 1}`,

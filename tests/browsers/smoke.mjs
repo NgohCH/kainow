@@ -196,7 +196,7 @@ const STEPS = [
     await task.getByRole('button', { name: action, exact: true }).click();
     await task.getByLabel(prompt).fill(note);
     await task.getByRole('form', { name: `${action} task` }).getByRole('button', { name: action, exact: true }).click();
-    await page.getByRole('status').filter({ hasText: `${action}: done.` }).waitFor();
+    await page.getByRole('status').filter({ hasText: action === 'Block' ? 'Task marked blocked.' : 'Task unblocked: back in progress.' }).waitFor();
     await task.getByText(after, { exact: true }).first().waitFor();
   }],
   ['Follow a task link to its page', async (page) => {
@@ -289,7 +289,10 @@ const STEPS = [
     await item.getByRole('button', { name: /^Authorise “/ }).click();
     await page.getByRole('form', { name: 'Authorise this proposal' }).getByRole('button', { name: 'Authorise', exact: true }).click();
     await page.getByText('Authorised: it is now on the Work tab.').waitFor();
-    // The link to the decision sits in the row's "⋯" list (More for <proposal>).
+    // Authorised ones fold under "Already authorised or rejected (N)" (audit M6); the link to the decision sits in the
+    // row's "⋯" list (More for <proposal>).
+    const folded = page.locator('section[aria-labelledby="human-proposals-heading"] details.decided-proposals');
+    if (!(await folded.evaluate((d) => d.open))) await folded.locator('summary').click();
     const row = page.locator('section[aria-labelledby="human-proposals-heading"] tbody tr').filter({ has: page.locator('strong', { hasText: exactly(text) }) });
     await row.getByRole('button', { name: `More for ${text}`, exact: true }).click();
     await row.getByRole('link', { name: /^authorised: open the decision/ }).waitFor();
@@ -642,7 +645,9 @@ const STEPS = [
     await page.getByRole('status').filter({ hasText: 'Sent for approval' }).waitFor();
     const batch = page.locator('main section.box').filter({ has: page.getByRole('heading', { name: 'Reschedule waiting for approval (1)', level: 3 }) }).first();
     await batch.waitFor();
-    await batch.getByRole('button', { name: 'Approve all' }).first().click();
+    // Approve all names its count and asks first (D188).
+    page.once('dialog', (d) => d.accept());
+    await batch.getByRole('button', { name: /^Approve all/ }).first().click();
     await page.getByRole('status').filter({ hasText: 'applied' }).waitFor();
   }],
   // External partners and sign-in with Microsoft or Google (D147 to D151), through the fake OpenID provider: the Administrator

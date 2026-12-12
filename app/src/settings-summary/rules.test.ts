@@ -21,6 +21,16 @@ describe('settings summary rules', () => {
     assert.equal(emailDeliveryRule({ provider: 'm365', failedLast24h: 0, waiting: 2 }).state, 'ok');
   });
 
+  test('email delivery with the log-only provider is "Not sending", needing attention, never "Set up"', () => {
+    const s = emailDeliveryRule({ provider: 'log', failedLast24h: 0, waiting: 0 });
+    assert.equal(s.state, 'attention');
+    assert.equal(s.stateWord, 'Not sending');
+    assert.equal(s.values[0].value, 'Log only (nothing is sent)');
+    assert.ok(s.note);
+    assert.equal(emailDeliveryRule({ provider: 'log', failedLast24h: 2, waiting: 0 }).state, 'failing');
+    assert.equal(emailDeliveryRule({ provider: 'smtp', failedLast24h: 0, waiting: 0 }).stateWord, 'Set up');
+  });
+
   test('leadership access needs attention when requests wait', () => {
     assert.equal(leadershipRule({ active: 2, scheduled: 0, waitingForAction: 1 }).state, 'attention');
     assert.equal(leadershipRule({ active: 2, scheduled: 0, waitingForAction: 0 }).state, 'ok');

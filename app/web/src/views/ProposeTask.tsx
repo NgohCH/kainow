@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { api, type Project } from '../api.ts';
 import { readEstimateBox } from '../estimate.ts';
 import { personLabel } from '../person.ts';
-import { type ProposeTaskForm, chosenProject, currentPeople, emptyProposeTask, hasDraft, keepDraft, proposeTaskBody, readDraft } from '../proposeTask.ts';
+import { type ProposeTaskForm, chosenProject, currentPeople, hasDraft, keepDraft, proposeTaskBody, readDraft, startProposeTask } from '../proposeTask.ts';
 import { Button } from '../ui/Button.tsx';
 import { DateField } from '../ui/DateField.tsx';
 import { Notice } from '../ui/Notice.tsx';
@@ -20,15 +20,18 @@ export const PROPOSED = 'Proposed. The Owner or a Sponsor reviews it.';
  * or discarded, so closing loses nothing. It sends the same proposal the Proposals tab does: it becomes a task only
  * when the Owner or a Sponsor authorises it. Without `people` the project's people are read here.
  */
-export function ProposeTaskPanel({ projectId, projectName, projectChoice, people: given, followUpOf, onClose, onSent }: {
-  projectId: string; projectName?: string; projectChoice?: ReactNode; people?: Person[]; followUpOf?: string; onClose: () => void; onSent: (message: string) => void;
+export function ProposeTaskPanel({ projectId, projectName, projectChoice, people: given, followUpOf, followUpTo, onClose, onSent }: {
+  projectId: string; projectName?: string; projectChoice?: ReactNode; people?: Person[];
+  /** A follow-up: the task's title (written into the description) and its id (the follow-up's own draft is kept under it). */
+  followUpOf?: string; followUpTo?: string;
+  onClose: () => void; onSent: (message: string) => void;
 }) {
-  const [form, setForm] = useState<ProposeTaskForm>(() => {
-    const draft = readDraft(window.localStorage, projectId);
-    if (draft) return draft;
-    return followUpOf ? { ...emptyProposeTask(), description: `Follow-up to “${followUpOf}”.` } : emptyProposeTask();
-  });
-  const [restored] = useState(() => readDraft(window.localStorage, projectId) !== null);
+  // A follow-up keeps its draft per task, apart from the project's "Propose a task" draft (audit M4).
+  const draftTo = followUpOf !== undefined ? (followUpTo ?? followUpOf) : undefined;
+  const [start] = useState(() => startProposeTask(followUpOf));
+  const place = { followUpTo: draftTo, start };
+  const [form, setForm] = useState<ProposeTaskForm>(() => readDraft(window.localStorage, projectId, draftTo) ?? start);
+  const [restored] = useState(() => readDraft(window.localStorage, projectId, draftTo) !== null);
   const [people, setPeople] = useState<Person[]>(given ?? []);
   const [tasks, setTasks] = useState<PickerTask[]>([]);
   const [hoursPerDay, setHoursPerDay] = useState(8);
@@ -39,7 +42,8 @@ export function ProposeTaskPanel({ projectId, projectName, projectChoice, people
     if (!given) api.get<{ project: Project }>(`/projects/${projectId}`).then((r) => setPeople(currentPeople(r.project.memberships)), () => setPeople([]));
     api.get<{ tasks: PickerTask[]; hoursPerDay?: number }>(`/projects/${projectId}/records`).then((r) => { setTasks(r.tasks); setHoursPerDay(r.hoursPerDay ?? 8); }, () => setTasks([]));
   }, [projectId, given]);
-  useEffect(() => keepDraft(window.localStorage, projectId, form), [projectId, form]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `place` is fixed for the panel's life
+  useEffect(() => keepDraft(window.localStorage, projectId, form, place), [projectId, form]);
 
   const set = (patch: Partial<ProposeTaskForm>) => setForm((f) => ({ ...f, ...patch }));
   async function send(e: FormEvent) {
@@ -49,7 +53,7 @@ export function ProposeTaskPanel({ projectId, projectName, projectChoice, people
     setSending(true);
     try {
       await api.post(`/projects/${projectId}/proposals`, proposeTaskBody(form, people, estimate.hours));
-      keepDraft(window.localStorage, projectId, emptyProposeTask());
+      keepDraft(window.localStorage, projectId, start, place);
       onSent(PROPOSED);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -58,7 +62,7 @@ export function ProposeTaskPanel({ projectId, projectName, projectChoice, people
     }
   }
   const discard = () => {
-    keepDraft(window.localStorage, projectId, emptyProposeTask());
+    keepDraft(window.localStorage, projectId, start, place);
     onClose();
   };
 
@@ -97,7 +101,7 @@ export function ProposeTaskPanel({ projectId, projectName, projectChoice, people
         <div className="row">
           <Button type="submit" variant="main" disabled={sending}>Send proposal</Button>
           <Button onClick={onClose}>Keep as draft</Button>
-          {hasDraft(form) && <Button variant="quiet" onClick={discard}>Discard draft</Button>}
+          {hasDraft(form, start) && <Button variant="quiet" onClick={discard}>Discard draft</Button>}
         </div>
       </form>
     </SidePanel>
@@ -106,7 +110,7 @@ export function ProposeTaskPanel({ projectId, projectName, projectChoice, people
 
 /** The "Propose a task" button and its panel; `label` lets the task page say "Propose a follow-up task". */
 export function ProposeTaskButton({ label = 'Propose a task', variant = 'plain', onSent, ...panel }: {
-  label?: string; variant?: 'main' | 'plain' | 'quiet'; projectId: string; projectName?: string; people?: Person[]; followUpOf?: string; onSent: (message: string) => void;
+  label?: string; variant?: 'main' | 'plain' | 'quiet'; projectId: string; projectName?: string; people?: Person[]; followUpOf?: string; followUpTo?: string; onSent: (message: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   return (

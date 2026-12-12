@@ -113,7 +113,7 @@ export function countTile(value: number, note: string, link: string, tone: Tone)
 
 export function myOverdueTile(overdue: { overdueDays?: number }[]): TileValue {
   const oldest = Math.max(0, ...overdue.map((t) => t.overdueDays ?? 0));
-  return countTile(overdue.length, overdue.length === 0 ? 'Nothing late' : `Oldest ${plural(oldest, 'day', 'days')} late`, '#/my-tasks?show=overdue', 'overdue');
+  return countTile(overdue.length, overdue.length === 0 ? 'Nothing late' : `Oldest ${plural(oldest, 'working day', 'working days')} late`, '#/my-tasks?show=overdue', 'overdue');
 }
 
 export function myDueSoonTile(dueSoon: { dueOn: string }[], today: string): TileValue {
@@ -128,12 +128,14 @@ export function onTimeTile(done: number, due: number): TileValue {
 
 /** A management tile: counted over the projects the person leads, and saying so. */
 export function leadTile(which: 'risks' | 'questions', value: number, led: number): TileValue {
-  return countTile(value, `in the ${plural(led, 'project', 'projects')} you lead`, `#/projects?has=${which}`, which === 'risks' ? 'attention' : 'review');
+  // Lead roles are PM, Deputy, Owner and Sponsor: "lead" misdescribed a Sponsor (audit L9); the scope is said in full
+  // so it reads apart from the whole-project tiles beside it (audit L7).
+  return countTile(value, `in the ${plural(led, 'project', 'projects')} you manage, own or sponsor`, `#/projects?has=${which}`, which === 'risks' ? 'attention' : 'review');
 }
 
 /** Whole-project tiles over the projects with figures. */
 export function projTile(which: 'overdue' | 'blocked', value: number, projects: number): TileValue {
-  return countTile(value, `in your ${plural(projects, 'project', 'projects')}`, `#/projects?has=${which}`, which);
+  return countTile(value, projects === 1 ? 'in your 1 project' : `across all ${projects} of your projects`, `#/projects?has=${which}`, which);
 }
 
 const STATUS_ORDER: readonly { status: ProjectStatus; label: string }[] = [
@@ -234,7 +236,7 @@ export function onTimeChart(units: (Bar & { onTime: { done: number; due: number 
       cells: [u.onTime.due > 0 ? { value: percent(u.onTime.done, u.onTime.due), link: `#/projects/${u.id}` } : { value: null, text: 'Nothing due yet', link: `#/projects/${u.id}` }],
     })),
     more: Math.max(0, sorted.length - MAX_BARS),
-    empty: 'No projects you lead to show yet.',
+    empty: 'No projects you manage, own or sponsor to show yet.',
   });
 }
 

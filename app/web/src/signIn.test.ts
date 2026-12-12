@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { NO_METHOD_MESSAGE, SECOND_CHECK_NOTICE, failureMessage, hashFailure, mustShowSecondCheckNotice, providerUrl, safeReturnTo, signInChoices, signedInTarget } from './signIn.ts';
+import { NEW_CODE_SENT, NO_METHOD_MESSAGE, SECOND_CHECK_NOTICE, resendHint, resendWaitSeconds, failureMessage, hashFailure, mustShowSecondCheckNotice, providerUrl, safeReturnTo, signInChoices, signedInTarget } from './signIn.ts';
 
 const all = { microsoft: true, google: true, emailCodes: true };
 
@@ -100,4 +100,16 @@ test('an external partner is told about 2-step verification once', () => {
 test('with every method Off for a page, the page says who to ask', () => {
   assert.deepEqual(signInChoices({ microsoft: false, google: false, emailCodes: false }, 'normal'), []);
   assert.equal(NO_METHOD_MESSAGE, 'Ask your Administrator how to sign in.');
+});
+
+test('"Send a new code" waits out the 60-second gap and says how long is left', () => {
+  const sent = Date.UTC(2026, 11, 9, 10, 0, 0);
+  assert.equal(resendWaitSeconds(sent, sent), 60);
+  assert.equal(resendWaitSeconds(sent, sent + 59_001), 1);
+  assert.equal(resendWaitSeconds(sent, sent + 60_000), 0);
+  assert.equal(resendWaitSeconds(sent, sent + 120_000), 0);
+  assert.equal(resendHint(45), 'You can ask for a new code in 45 seconds.');
+  assert.equal(resendHint(1), 'You can ask for a new code in 1 second.');
+  assert.equal(resendHint(0), null);
+  assert.match(NEW_CODE_SENT, /^If the address has an account/);
 });

@@ -434,6 +434,14 @@ test('resend creates a linked row with fresh attempts', { skip: SKIP_NO_DB }, as
   assert.equal((await row(newId)).status, 'sent');
 });
 
+test('an email already resent cannot be resent again, so a second click does not send it twice', { skip: SKIP_NO_DB }, async () => {
+  const id = await queue({ relevance: { kind: 'none', scope: 'account' } });
+  await dispatcher(new ScriptedTransport([perm()])).dispatchDue();
+  await resend(pool, id, adminId, clock.now());
+  await assert.rejects(resend(pool, id, adminId, clock.now()), NotResendable);
+  assert.equal((await pool.query(`SELECT 1 FROM email_outbox WHERE resend_of = $1`, [id])).rows.length, 1);
+});
+
 test('only failed or uncertain rows can be resent', { skip: SKIP_NO_DB }, async () => {
   const id = await queue();
   await assert.rejects(resend(pool, id, adminId, clock.now()), NotResendable);

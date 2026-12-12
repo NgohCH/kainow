@@ -107,7 +107,7 @@ export class ExtractionRunner {
     const requester = run.requested_by;
     const m = await this.d.pool.query<MembershipRow>(
       `SELECT user_id AS "userId", role, to_char(starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(expires_on, 'YYYY-MM-DD') AS "expiresOn",
-              revoked_at AS "revokedAt"
+              revoked_at AS "revokedAt", held_at AS "heldAt", restored_at AS "restoredAt"
          FROM memberships WHERE project_id = $1 AND user_id = $2`,
       [project.project_id, requester],
     );

@@ -40,6 +40,14 @@ export const RISK_STATUS_MEANING: Record<RiskStatus, Meaning> = { open: 'attenti
 export const decisionMeaning = (status: string): Meaning => (status === 'active' ? 'active' : 'off');
 
 export const TASK_ACTION_LABEL: Record<TaskAction, string> = { start: 'Start', block: 'Block', unblock: 'Unblock', complete: 'Complete', reopen: 'Reopen' };
+/** What is said once a task change is saved (audit L5: plain words, not "Block: done."). */
+export const TASK_ACTION_DONE: Record<TaskAction, string> = {
+  start: 'Task started.',
+  block: 'Task marked blocked.',
+  unblock: 'Task unblocked: back in progress.',
+  complete: 'Task completed.',
+  reopen: 'Task reopened.',
+};
 
 /**
  * The task page's main button (U14): the next step for the task's state, when the server offers it. Not started →

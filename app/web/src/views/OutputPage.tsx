@@ -5,7 +5,7 @@ import { OUTPUT_EVENT_TEXT } from '../history.ts';
 import {
   type AffectedPerson, APPROVAL_NOTICE, FILE_ACTION_LABEL, type FileAction, type OpenRefusal, type OutputDetail, type OutputSummary, type OutputVersion, audiencePreviewText,
   checkLabel, fileAccess, filingLabel, formatLabel, mayAskApproval, mayFile, openRefusal, originLabel, outputMeaning, outputStatusLabel, versionMeaning, versionStatusLabel,
-  SHARING_DONE, SHARING_POLL_MS, SHARING_UPDATING, sharingRetryingLabel,
+  SHARING_DONE, SHARING_UPDATING, sharingPollDelay, sharingRetryingLabel,
 } from '../outputs.ts';
 import type { ProjectRole, ProjectStatus } from '../projects.ts';
 import { sizeLabel } from '../storage.ts';
@@ -55,15 +55,19 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
   const manages = pmOrDeputy && OPEN.includes(status);
   const mayRequestApproval = pmOrDeputy && (status === 'planned' || status === 'active');
 
-  const load = useCallback(async () => {
+  /** Loads the output; true when it was read. A quiet load (the sharing poll) does not show a failure to reach the server. */
+  const load = useCallback(async (quiet = false): Promise<boolean> => {
+    let ok = false;
     try {
       setOutput(await api.get<OutputDetail>(`/projects/${projectId}/outputs/${outputId}`));
       setGone(null);
+      ok = true;
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) setGone('This output was not found, or you cannot read it.');
-      else setError(errText(e));
+      else if (!quiet) setError(errText(e));
     }
     reloadRequests();
+    return ok;
   }, [projectId, outputId, reloadRequests]);
   useEffect(() => void load(), [load]);
   // While sharing in SharePoint is being updated, look again every few seconds (less often while it waits to try again),
@@ -71,6 +75,8 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
   const sharingUpdate = output?.sharingUpdate;
   const [sharingDone, setSharingDone] = useState(false);
   const sharingWasPending = useRef(false);
+  // Looks that failed in a row: the next look waits longer (backoff) rather than the poll stopping for good.
+  const [pollFailures, setPollFailures] = useState(0);
   useEffect(() => {
     if (!sharingUpdate) {
       if (sharingWasPending.current) setSharingDone(true);
@@ -79,17 +85,26 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
     }
     sharingWasPending.current = true;
     setSharingDone(false);
-    const timer = window.setTimeout(() => void load(), sharingUpdate.state === 'updating' ? SHARING_POLL_MS : SHARING_POLL_MS * 6);
+    const timer = window.setTimeout(() => {
+      // A failed look counts towards a longer wait; a good one starts again from the usual wait.
+      void load(true).then((ok) => setPollFailures((n) => (ok ? 0 : n + 1)));
+    }, sharingPollDelay(sharingUpdate.state, pollFailures));
     return () => window.clearTimeout(timer);
-  }, [sharingUpdate, load]);
+  }, [sharingUpdate, load, pollFailures]);
   const arrived = output !== null;
   useEffect(() => {
     if (arrived) heading.current?.focus();
   }, [arrived]);
 
+  // One change at a time: a second click while a change is being sent does nothing (no second version or entry).
+  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
   /** Runs one change, then reloads; a result the person can no longer read says so rather than failing. */
   const act = useCallback(
     async (work: () => Promise<unknown>, done: string): Promise<boolean> => {
+      if (sending.current) return false;
+      sending.current = true;
+      setBusy(true);
       setError(null);
       setNotice(null);
       try {
@@ -109,6 +124,9 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
       } catch (e) {
         setError(errText(e));
         return false;
+      } finally {
+        sending.current = false;
+        setBusy(false);
       }
     },
     [load],
@@ -135,7 +153,7 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
       ),
     },
     { key: 'status', header: 'Status', sortValue: (v) => versionStatusLabel(v.status), cell: (v) => <StatusLabel meaning={versionMeaning(v.status)} word={versionStatusLabel(v.status)} /> },
-    { key: 'filing', header: 'Filing', cell: (v) => <VersionFiling v={v} base={base} manages={versionManages} act={act} /> },
+    { key: 'filing', header: 'Filing', cell: (v) => <VersionFiling v={v} base={base} manages={versionManages} act={act} busy={busy} /> },
     {
       key: 'check',
       header: 'Check',
@@ -163,6 +181,7 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
           mayRequestApproval={mayRequestApproval && output.status === 'registered' && !approvals.some((r) => r.output?.versionNo === v.no)}
           approvalPending={approvals.some((r) => r.output?.versionNo === v.no)}
           act={act}
+          busy={busy}
         />
       ),
     },
@@ -215,16 +234,16 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
       </div>
 
       {(mode === 'register' || mode === 'edit') && (
-        <RegisterForm projectId={projectId} output={output} people={people} edit={mode === 'edit'} onCancel={() => setMode(null)}
+        <RegisterForm busy={busy} projectId={projectId} output={output} people={people} edit={mode === 'edit'} onCancel={() => setMode(null)}
           onSubmit={(body) => act(() => (mode === 'edit' ? api.put(base, body) : api.post(`${base}/register`, body)), mode === 'edit' ? 'The details were saved.' : 'Registered. It is not filed or approved yet.')} />
       )}
-      {mode === 'decline' && <ReasonForm title="Decline this submission" button="Decline" hint="The submitter still sees it, marked Declined. Nothing is deleted." onCancel={() => setMode(null)} onSubmit={(reason) => act(() => api.post(`${base}/decline`, { reason }), 'Declined.')} />}
-      {mode === 'withdraw' && <ReasonForm title="Withdraw this output" button="Withdraw" hint="Withdrawn is final. Its files move to the output's own folder, which nobody is given access to. They are not deleted." onCancel={() => setMode(null)} onSubmit={(reason) => act(() => api.post(`${base}/withdraw`, { reason }), 'Withdrawn.')} />}
-      {mode === 'delete' && <ReasonForm title="Delete this register entry" button="Delete" hint="The entry leaves the register and search. Its files in storage are never deleted. It can be restored." onCancel={() => setMode(null)} onSubmit={(reason) => act(() => api.post(`${base}/delete`, { reason }), 'Deleted.')} />}
-      {mode === 'review-clear' && <ReasonForm title="Clear the access review" button="Clear the review" hint="The output goes back to its audience and is shared with them again." onCancel={() => setMode(null)} onSubmit={(reason) => act(() => api.post(`${base}/review/clear`, { reason }), 'The access review was cleared.')} />}
-      {mode === 'review-withdraw' && <ReasonForm title="Withdraw the output" button="Withdraw" hint="Withdrawn is final. Its files stay in storage, shared with nobody." onCancel={() => setMode(null)} onSubmit={(reason) => act(() => api.post(`${base}/review/withdraw`, { reason }), 'Withdrawn.')} />}
-      {mode === 'version' && <AddVersionForm base={base} onCancel={() => setMode(null)} act={act} />}
-      {mode === 'accept' && <AcceptIntoForm projectId={projectId} outputId={outputId} onCancel={() => setMode(null)} act={act} />}
+      {mode === 'decline' && <ReasonForm busy={busy} title="Decline this submission" button="Decline" hint="The submitter still sees it, marked Declined. Nothing is deleted." onCancel={() => setMode(null)} onSubmit={(reason) => act(() => api.post(`${base}/decline`, { reason }), 'Declined.')} />}
+      {mode === 'withdraw' && <ReasonForm busy={busy} title="Withdraw this output" button="Withdraw" hint="Withdrawn is final. Its files move to the output's own folder, which nobody is given access to. They are not deleted." onCancel={() => setMode(null)} onSubmit={(reason) => act(() => api.post(`${base}/withdraw`, { reason }), 'Withdrawn.')} />}
+      {mode === 'delete' && <ReasonForm busy={busy} title="Delete this register entry" button="Delete" hint="The entry leaves the register and search. Its files in storage are never deleted. It can be restored." onCancel={() => setMode(null)} onSubmit={(reason) => act(() => api.post(`${base}/delete`, { reason }), 'Deleted.')} />}
+      {mode === 'review-clear' && <ReasonForm busy={busy} title="Clear the access review" button="Clear the review" hint="The output goes back to its audience and is shared with them again." onCancel={() => setMode(null)} onSubmit={(reason) => act(() => api.post(`${base}/review/clear`, { reason }), 'The access review was cleared.')} />}
+      {mode === 'review-withdraw' && <ReasonForm busy={busy} title="Withdraw the output" button="Withdraw" hint="Withdrawn is final. Its files stay in storage, shared with nobody." onCancel={() => setMode(null)} onSubmit={(reason) => act(() => api.post(`${base}/review/withdraw`, { reason }), 'Withdrawn.')} />}
+      {mode === 'version' && <AddVersionForm busy={busy} base={base} onCancel={() => setMode(null)} act={act} />}
+      {mode === 'accept' && <AcceptIntoForm busy={busy} projectId={projectId} outputId={outputId} onCancel={() => setMode(null)} act={act} />}
       </Box>
 
       <Box labelledBy="output-versions">
@@ -253,7 +272,7 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
       )}
       </Box>
 
-      <AudienceSection projectId={projectId} output={output} base={base} people={people} act={act} sharingDone={sharingDone} />
+      <AudienceSection projectId={projectId} output={output} base={base} people={people} act={act} busy={busy} sharingDone={sharingDone} />
 
       <Box labelledBy="output-history">
       <h3 id="output-history" className="box-title">History</h3>
@@ -272,9 +291,11 @@ export function OutputPage({ projectId, outputId, roles, status, people }: {
 }
 
 type Act = (work: () => Promise<unknown>, done: string) => Promise<boolean>;
+/** True while a change is being sent: its buttons are disabled so a double click sends it once. */
+type Busy = boolean;
 
 /** A version's filing, with File it (or Try again) for the PM or a Deputy. */
-function VersionFiling({ v, base, manages, act }: { v: OutputVersion; base: string; manages: boolean; act: Act }) {
+function VersionFiling({ v, base, manages, act, busy }: { v: OutputVersion; base: string; manages: boolean; act: Act; busy: Busy }) {
   const f = v.filing;
   return (
     <span>
@@ -284,7 +305,7 @@ function VersionFiling({ v, base, manages, act }: { v: OutputVersion; base: stri
       {f.path && <span className="hint path">{f.path}</span>}
       {f.sharing && <span className="hint">{f.sharing}</span>}
       {manages && mayFile(v) && (
-        <Button type="button" variant="quiet" size="small" onClick={() => void act(() => api.post(`${base}/versions/${v.no}/file`), 'Filing was requested. The register shows when it is filed.')}>
+        <Button type="button" variant="quiet" size="small" disabled={busy} onClick={() => void act(() => api.post(`${base}/versions/${v.no}/file`), 'Filing was requested. The register shows when it is filed.')}>
           {f.state === 'failed' ? 'Try again' : 'File it'}<span className="visually-hidden"> (version {v.no})</span>
         </Button>
       )}
@@ -293,8 +314,8 @@ function VersionFiling({ v, base, manages, act }: { v: OutputVersion; base: stri
 }
 
 /** One version's approval and file: the approval state and Ask for approval, Open and (for a filed file) Download, and the file actions. */
-function VersionActions({ v, base, manages, mayRequestApproval, approvalPending, act }: {
-  v: OutputVersion; base: string; manages: boolean; mayRequestApproval: boolean; approvalPending: boolean; act: Act;
+function VersionActions({ v, base, manages, mayRequestApproval, approvalPending, act, busy }: {
+  v: OutputVersion; base: string; manages: boolean; mayRequestApproval: boolean; approvalPending: boolean; act: Act; busy: Busy;
 }) {
   const [refusal, setRefusal] = useState<OpenRefusal | null>(null);
   const [opening, setOpening] = useState(false);
@@ -346,7 +367,7 @@ function VersionActions({ v, base, manages, mayRequestApproval, approvalPending,
             <p>An Owner or Sponsor approves this exact version under the project's approval policy.</p>
             <Notice tone="warning" live={false}>{APPROVAL_NOTICE}</Notice>
             <div className="actions">
-              <Button type="button" variant="main" autoFocus onClick={() => void act(() => api.post(`${path}/approval`), 'Approval was requested.').then((ok) => ok && setMode(null))}>Ask for approval</Button>
+              <Button type="button" variant="main" autoFocus disabled={busy} onClick={() => void act(() => api.post(`${path}/approval`), 'Approval was requested.').then((ok) => ok && setMode(null))}>Ask for approval</Button>
               <Button type="button" onClick={() => setMode(null)}>Cancel</Button>
             </div>
           </Box>
@@ -359,7 +380,7 @@ function VersionActions({ v, base, manages, mayRequestApproval, approvalPending,
         </div>
         {refusal && <Notice tone="warning">{refusal.label}</Notice>}
         {actions.includes('register_changed') && (
-          <Button type="button" variant="quiet" size="small" onClick={() => void act(() => api.post(`${path}/register-changed`), 'Kainow is registering the changed file as a new version.')}>
+          <Button type="button" variant="quiet" size="small" disabled={busy} onClick={() => void act(() => api.post(`${path}/register-changed`), 'Kainow is registering the changed file as a new version.')}>
             {FILE_ACTION_LABEL.register_changed}
           </Button>
         )}
@@ -381,7 +402,7 @@ function VersionActions({ v, base, manages, mayRequestApproval, approvalPending,
               <input type="url" maxLength={2048} value={url} onChange={(e) => setUrl(e.target.value)} />
             </label>
             <div className="actions">
-              <Button type="submit" variant="main">Relink</Button>
+              <Button type="submit" variant="main" disabled={busy}>Relink</Button>
               <Button type="button" onClick={() => setMode(null)}>Cancel</Button>
             </div>
           </form>
@@ -392,7 +413,7 @@ function VersionActions({ v, base, manages, mayRequestApproval, approvalPending,
 }
 
 /** A form with one required reason, focus placed in it, Escape closes it. */
-function ReasonForm({ title, button, hint, onSubmit, onCancel }: { title: string; button: string; hint: string; onSubmit: (reason: string) => Promise<boolean>; onCancel: () => void }) {
+function ReasonForm({ title, button, hint, onSubmit, onCancel, busy }: { title: string; button: string; hint: string; onSubmit: (reason: string) => Promise<boolean>; onCancel: () => void; busy: Busy }) {
   const [reason, setReason] = useState('');
   const uid = useId();
   return (
@@ -411,7 +432,7 @@ function ReasonForm({ title, button, hint, onSubmit, onCancel }: { title: string
         Reason <input required autoFocus value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
       <div className="actions">
-        <Button type="submit" variant="main">{button}</Button>
+        <Button type="submit" variant="main" disabled={busy}>{button}</Button>
         <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
     </form></Box>
@@ -419,8 +440,8 @@ function ReasonForm({ title, button, hint, onSubmit, onCancel }: { title: string
 }
 
 /** Registering (or later editing): title, report type, categories, issue date, contributors and, when registering, the audience (spec 4.2). */
-function RegisterForm({ projectId, output, people, edit, onSubmit, onCancel }: {
-  projectId: string; output: OutputDetail; people: ProjectPeople; edit: boolean; onSubmit: (body: Record<string, unknown>) => Promise<boolean>; onCancel: () => void;
+function RegisterForm({ projectId, output, people, edit, onSubmit, onCancel, busy }: {
+  projectId: string; output: OutputDetail; people: ProjectPeople; edit: boolean; onSubmit: (body: Record<string, unknown>) => Promise<boolean>; onCancel: () => void; busy: Busy;
 }) {
   const types = useReportTypes();
   const uid = useId();
@@ -554,7 +575,7 @@ function RegisterForm({ projectId, output, people, edit, onSubmit, onCancel }: {
         </label>
       )}
       <div className="actions">
-        <Button type="submit" variant="main">{edit ? 'Save' : 'Register'}</Button>
+        <Button type="submit" variant="main" disabled={busy}>{edit ? 'Save' : 'Register'}</Button>
         <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
     </form></Box>
@@ -562,7 +583,7 @@ function RegisterForm({ projectId, output, people, edit, onSubmit, onCancel }: {
 }
 
 /** A new version from a file or a link (the output keeps its title). */
-function AddVersionForm({ base, act, onCancel }: { base: string; act: Act; onCancel: () => void }) {
+function AddVersionForm({ base, act, onCancel, busy }: { base: string; act: Act; onCancel: () => void; busy: Busy }) {
   const uid = useId();
   const [how, setHow] = useState<'upload' | 'link'>('upload');
   const [file, setFile] = useState<File | null>(null);
@@ -595,7 +616,7 @@ function AddVersionForm({ base, act, onCancel }: { base: string; act: Act; onCan
         <label>Link <input type="url" required maxLength={2000} value={url} onChange={(e) => setUrl(e.target.value)} /></label>
       )}
       <div className="actions">
-        <Button type="submit" variant="main">Add version</Button>
+        <Button type="submit" variant="main" disabled={busy}>{busy ? 'Adding…' : 'Add version'}</Button>
         <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
     </form></Box>
@@ -603,7 +624,7 @@ function AddVersionForm({ base, act, onCancel }: { base: string; act: Act; onCan
 }
 
 /** A submission accepted into a registered output: its versions become new versions there (spec 4.3). */
-function AcceptIntoForm({ projectId, outputId, act, onCancel }: { projectId: string; outputId: string; act: Act; onCancel: () => void }) {
+function AcceptIntoForm({ projectId, outputId, act, onCancel, busy }: { projectId: string; outputId: string; act: Act; onCancel: () => void; busy: Busy }) {
   const [targets, setTargets] = useState<OutputSummary[]>([]);
   const [target, setTarget] = useState('');
   useEffect(() => {
@@ -631,7 +652,7 @@ function AcceptIntoForm({ projectId, outputId, act, onCancel }: { projectId: str
       </label>
       {targets.length === 0 && <p className="meta">There is no registered output to add it to.</p>}
       <div className="actions">
-        <Button type="submit" variant="main" disabled={!target}>Add as a new version</Button>
+        <Button type="submit" variant="main" disabled={!target || busy}>Add as a new version</Button>
         <Button type="button" onClick={onCancel}>Cancel</Button>
       </div>
     </form></Box>
@@ -639,7 +660,7 @@ function AcceptIntoForm({ projectId, outputId, act, onCancel }: { projectId: str
 }
 
 /** Who may read the output, people Kainow could not share with, and (for the PM, Owner or a Sponsor) changing it. */
-function AudienceSection({ projectId, output, base, people, act, sharingDone }: { projectId: string; output: OutputDetail; base: string; people: ProjectPeople; act: Act; sharingDone: boolean }) {
+function AudienceSection({ projectId, output, base, people, act, busy, sharingDone }: { projectId: string; output: OutputDetail; base: string; people: ProjectPeople; act: Act; busy: Busy; sharingDone: boolean }) {
   const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<'project' | 'restricted'>(output.audience.mode);
   const [chosen, setChosen] = useState<string[]>(output.audience.people.map((p) => p.id));
@@ -687,7 +708,7 @@ function AudienceSection({ projectId, output, base, people, act, sharingDone }: 
           {!preview ? (
             <Button type="submit" variant="main">Check who gains or loses access</Button>
           ) : (
-            <Button type="button" variant="main" onClick={() => void act(() => api.put(`${base}/audience`, body()), 'Who may read it was changed. Sharing in SharePoint follows.').then((ok) => ok && setEditing(false))}>
+            <Button type="button" variant="main" disabled={busy} onClick={() => void act(() => api.put(`${base}/audience`, body()), 'Who may read it was changed. Sharing in SharePoint follows.').then((ok) => ok && setEditing(false))}>
               Confirm the change
             </Button>
           )}

@@ -72,14 +72,27 @@ export interface Created {
 }
 
 /** What authorising a proposal answers: the record (made now, or already), or the request still waiting for approvers. */
-export type Authorised = (Created & { created: boolean }) | { request: RequestView; created: false; waiting: true };
+export type Authorised = (Created & { created: boolean; alreadyAuthorised?: AlreadyAuthorisedBy }) | { request: RequestView; created: false; waiting: true };
+
+/**
+ * Who had already authorised a proposal when someone authorised it again (another authoriser on a stale page, or a
+ * repeated click). The second person's choices (assignee, dates and so on) were not applied.
+ */
+export interface AlreadyAuthorisedBy {
+  by: { id: string; displayName: string };
+  at: string;
+}
+
+const AUTHORISED_TABLE: Record<string, string> = {
+  task: 'tasks', decision: 'decisions', question: 'questions', risk: 'risks', shared_item: 'shared_items', series: 'task_series',
+};
 
 /** Most proposals authorised in one go. */
 export const MAX_AUTHORISE_MANY = 100;
 
 /** How one of several authorisations ended: made (now or before), waiting for more approvers, or refused with the single route's words. */
 export type ManyResult =
-  | { proposalId: string; ok: true; record: Created['record'] }
+  | { proposalId: string; ok: true; record: Created['record']; alreadyAuthorised?: AlreadyAuthorisedBy }
   | { proposalId: string; ok: true; waiting: true; request: RequestView }
   | { proposalId: string; ok: false; error: string };
 
@@ -281,9 +294,25 @@ export class RecordsService {
       }
       return { request: out.request, created: false, waiting: true };
     } catch (err) {
-      if (err instanceof AlreadyAuthorised) return { record: err.record, created: false };
+      if (err instanceof AlreadyAuthorised) {
+        const by = await this.authorisedBy(err.record);
+        return { record: err.record, created: false, ...(by ? { alreadyAuthorised: by } : {}) };
+      }
       throw err;
     }
+  }
+
+  /** Who authorised a record and when, for the answer to a second authorisation. */
+  private async authorisedBy(record: Created['record']): Promise<AlreadyAuthorisedBy | null> {
+    const table = AUTHORISED_TABLE[record.kind];
+    if (!table) return null;
+    const row = (
+      await this.pool.query(
+        `SELECT r.authorised_by AS id, u.display_name AS name, r.authorised_at AS at FROM ${table} r JOIN users u ON u.id = r.authorised_by WHERE r.id = $1`,
+        [record.id],
+      )
+    ).rows[0];
+    return row ? { by: { id: row.id as string, displayName: row.name as string }, at: (row.at as Date).toISOString() } : null;
   }
 
   /** Resolve a task assignee: a project person, or an eligible email (account made Invited, invitation issued). */
@@ -629,7 +658,11 @@ export class RecordsService {
       }
       try {
         const done = await this.authoriseProposal(user, proposalId, terms);
-        results.push('waiting' in done ? { proposalId, ok: true, waiting: true, request: done.request } : { proposalId, ok: true, record: done.record });
+        results.push(
+          'waiting' in done
+            ? { proposalId, ok: true, waiting: true, request: done.request }
+            : { proposalId, ok: true, record: done.record, ...(done.alreadyAuthorised ? { alreadyAuthorised: done.alreadyAuthorised } : {}) },
+        );
       } catch (err) {
         // A refusal keeps its own words; one without any (a bare 404) or a failure says what to do. Never a value in the log.
         const said = err instanceof HttpException && err.message !== 'Not Found' ? err.message : null;

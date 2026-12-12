@@ -432,6 +432,8 @@ export interface Grant {
   inspectDeleted?: boolean;
   /** This viewer may approve or decline it (a manager who is neither the grantee nor the recorder). */
   mayDecide: boolean;
+  /** This viewer may extend it (a manager who is neither the grantee nor the recorder; not once it has ended). */
+  mayExtend?: boolean;
   /** The viewer's own access: they may not extend or restore it. */
   self: boolean;
 }
@@ -505,6 +507,11 @@ export interface Project {
   isAdmin: boolean;
   /** Days a new invitation stays valid; sent only to those who invite or hand over. */
   invitationValidDays?: number;
+  /** The Administrator's Audit/Oversight grant lengths; sent only to those who manage grants. */
+  grantDefaultDays?: number;
+  grantMaxDays?: number;
+  /** Months after closing before a Closed project is archived automatically (the setting in force). */
+  archiveAfterMonths?: number;
   missingAccountability: boolean;
   missingRoles: string[];
   onHold: boolean;

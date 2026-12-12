@@ -42,8 +42,8 @@ describe('home figures', () => {
   });
 
   test('my overdue tile: the oldest lateness, or nothing late', () => {
-    assert.deepEqual(myOverdueTile([{ overdueDays: 2 }, { overdueDays: 9 }]), { kind: 'tile', value: 2, note: 'Oldest 9 days late', link: '#/my-tasks?show=overdue', tone: 'overdue' });
-    assert.equal(myOverdueTile([{ overdueDays: 1 }]).note, 'Oldest 1 day late');
+    assert.deepEqual(myOverdueTile([{ overdueDays: 2 }, { overdueDays: 9 }]), { kind: 'tile', value: 2, note: 'Oldest 9 working days late', link: '#/my-tasks?show=overdue', tone: 'overdue' });
+    assert.equal(myOverdueTile([{ overdueDays: 1 }]).note, 'Oldest 1 working day late');
     assert.deepEqual(myOverdueTile([]), { kind: 'tile', value: 0, note: 'Nothing late', link: '#/my-tasks?show=overdue', tone: 'none' });
   });
 
@@ -59,8 +59,8 @@ describe('home figures', () => {
   });
 
   test('management tiles say how many projects the person leads', () => {
-    assert.equal(leadTile('risks', 4, 3).note, 'in the 3 projects you lead');
-    assert.equal(leadTile('questions', 1, 1).note, 'in the 1 project you lead');
+    assert.equal(leadTile('risks', 4, 3).note, 'in the 3 projects you manage, own or sponsor');
+    assert.equal(leadTile('questions', 1, 1).note, 'in the 1 project you manage, own or sponsor');
     assert.equal(leadTile('risks', 4, 3).link, '#/projects?has=risks');
     assert.equal(leadTile('questions', 0, 1).link, '#/projects?has=questions');
   });

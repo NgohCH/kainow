@@ -123,6 +123,19 @@ export function groupWaiting<T extends Waiting>(requests: T[]): Array<WaitingGro
   return out;
 }
 
+/**
+ * The Work tab's "Waiting for authorisation" box: pending changes, except those to a repeating task, which wait with their
+ * series in the Repeating tasks box (audit M7: shown once, and approved where the series is read again).
+ */
+export function workTabWaiting<T extends { status: string; target: { kind: string } }>(requests: T[]): T[] {
+  return requests.filter((r) => r.status === 'pending' && r.target.kind !== 'task_series');
+}
+
+/** A key that changes when the set of pending changes to repeating tasks changes: the Repeating tasks box then reads its series again. */
+export function seriesWaitingKey(requests: Array<{ id: string; status: string; target: { kind: string } }>): string {
+  return requests.filter((r) => r.status === 'pending' && r.target.kind === 'task_series').map((r) => r.id).sort().join(',');
+}
+
 export interface BatchResult { requestId: string; taskId: string; outcome: 'applied' | 'waiting' | 'refused'; reason?: string; title?: string }
 
 /** "12 applied, 0 waiting for more approvals, 1 not approved. Task: reason" */

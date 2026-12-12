@@ -193,11 +193,22 @@ export type ThreadAction =
   | { type: 'startEdit'; id: string; text: string; basedOn: number }
   | { type: 'editText'; text: string }
   | { type: 'cancelEdit' }
-  | { type: 'posted'; message: MessageView }
+  /** `sent` is the text that was posted: words typed while it was being sent stay in the box. */
+  | { type: 'posted'; message: MessageView; sent?: string }
   | { type: 'merged'; message: MessageView };
 
 export function initialThread(thread: ThreadView, meId: string): ThreadState {
   return { thread, meId, draft: '', replyToId: null, editing: null, announce: '' };
+}
+
+/**
+ * What stays in the composer after a message was posted: nothing when the box still holds exactly what was sent;
+ * the words added after it when the person carried on typing; the whole box when they changed the text while it was sent.
+ */
+export function draftAfterPost(current: string, sent: string): string {
+  if (current === sent) return '';
+  if (current.startsWith(sent)) return current.slice(sent.length).replace(/^\s+/, '');
+  return current;
 }
 
 /** A poll replaces what the server owns (messages, rights, title) and leaves what the person is typing alone. */
@@ -225,8 +236,12 @@ export function threadReducer(s: ThreadState, a: ThreadAction): ThreadState {
       return s.editing ? { ...s, editing: { ...s.editing, text: a.text } } : s;
     case 'cancelEdit':
       return { ...s, editing: null };
-    case 'posted':
-      return { ...s, thread: { ...s.thread, messages: mergeMessages(s.thread.messages, [a.message]) }, draft: '', replyToId: null, announce: '' };
+    case 'posted': {
+      const thread = { ...s.thread, messages: mergeMessages(s.thread.messages, [a.message]) };
+      const draft = a.sent === undefined ? '' : draftAfterPost(s.draft, a.sent);
+      // The posted message's reply target goes with it; text typed meanwhile is a new message.
+      return { ...s, thread, draft, replyToId: null, announce: '' };
+    }
     case 'merged':
       return { ...s, thread: { ...s.thread, messages: mergeMessages(s.thread.messages, [a.message]) }, announce: '' };
   }

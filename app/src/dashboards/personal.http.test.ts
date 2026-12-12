@@ -211,7 +211,8 @@ describe('personal dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     const titles = (rows: TaskRow[]) => rows.map((r) => r.title);
     assert.deepEqual(titles(body.myTasks.overdue), ['Overdue']);
     assert.deepEqual(body.myTasks.overdue[0], {
-      id: overdue, title: 'Overdue', projectId, projectName: 'Harbour works', dueOn: '2026-11-05', status: 'in_progress', overdueDays: 4,
+      // Thursday 5 November to Monday 9 November: 2 working days late (Friday and Monday), as the task page counts it.
+      id: overdue, title: 'Overdue', projectId, projectName: 'Harbour works', dueOn: '2026-11-05', status: 'in_progress', overdueDays: 2,
       completedOn: null, blockedReason: null, parent: null, subtasks: { done: 0, total: 0 },
     });
     assert.deepEqual(titles(body.myTasks.dueSoon), ['Due today', 'Due in seven']);
@@ -364,6 +365,18 @@ describe('personal dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(kinds(await me('sponsor'), 'blocked'), []);
     await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'deputy_pm', '2026-11-01')`, [uuidv7(), projectId, ids.sponsor2]);
     assert.deepEqual(kinds(await me('sponsor2'), 'blocked').map((n) => n.label), ['Blocked', 'Owner blocked'], 'a Deputy PM too');
+  });
+
+  test('a task both overdue and blocked is one item, under Overdue; blocked and due soon is one, under Blocked (audit M5)', async () => {
+    const late = await task({ title: 'Late and blocked', dueOn: '2026-11-05', status: 'blocked' });
+    const soon = await task({ title: 'Soon and blocked', dueOn: '2026-11-10', status: 'blocked' });
+    const mem = await me('mem');
+    const tasks = mem.needsYou.filter((n: NeedsYou) => ['overdue', 'blocked', 'due_soon'].includes(n.kind));
+    assert.deepEqual(tasks.map((n: NeedsYou) => [n.kind, n.label]), [['overdue', 'Late and blocked'], ['blocked', 'Soon and blocked']]);
+    assert.equal(tasks.filter((n: NeedsYou) => n.link.endsWith(late)).length, 1);
+    assert.equal(tasks.filter((n: NeedsYou) => n.link.endsWith(soon)).length, 1);
+    // The PM, who is not the assignee, sees both as Blocked.
+    assert.deepEqual(kinds(await me('pm'), 'blocked').map((n) => n.label), ['Late and blocked', 'Soon and blocked']);
   });
 
   test('due soon follows the project calendar', async () => {
@@ -553,7 +566,7 @@ describe('personal dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     const proposedAt = (await t.pool.query(`SELECT proposed_at FROM human_proposals WHERE id = $1`, [proposalId])).rows[0].proposed_at as Date;
     const expected = {
       kind: 'proposal', projectId, projectName: 'Harbour works', label: 'Authorise a proposal: Hire a second crane',
-      since: proposedAt.toISOString(), link: `#/projects/${projectId}/notes/${proposalId}`,
+      since: proposedAt.toISOString(), link: `#/projects/${projectId}/notes/${proposalId}`, proposalKind: 'action',
     };
     assert.deepEqual(kinds(await me('owner'), 'proposal'), [expected]);
     assert.deepEqual(kinds(await me('sponsor'), 'proposal'), [expected]);

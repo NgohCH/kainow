@@ -67,7 +67,8 @@ function Column<I>({ column, current, prefix, revealed, itemKey, renderItem, nou
           label
         )}
         <span className="board-count" aria-hidden="true">{count}</span>
-        <span className="visually-hidden">{plural(count, noun)}</span>
+        {/* Read as "Overdue, 1 item": the separator keeps the word and the count apart (audit L6). */}
+        <span className="visually-hidden">, {plural(count, noun)}</span>
       </Heading>
       <div id={bodyId} className="board-body" hidden={!open}>
         {count === 0 ? (

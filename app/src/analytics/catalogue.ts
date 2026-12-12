@@ -36,7 +36,6 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
     ['auth.code_request_ignored', 'A sign-in code was requested for an address that cannot sign in; nothing was sent.'],
     ['auth.code_send_failed', 'A sign-in code could not be sent.'],
     ['auth.sign_in_failed', 'A sign-in attempt failed (wrong, expired or used code).'],
-    ['auth.locked_out', 'Sign-in was locked for a while after repeated failures.'],
     ['auth.signed_in', 'A person signed in.'],
     ['auth.identity_linked', 'A Microsoft or Google account was linked to a person, after they proved their email address with a code.'],
     ['auth.provider_tested', 'An Administrator tested the Google connection; nothing was linked and no one was signed in.'],

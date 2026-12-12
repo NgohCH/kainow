@@ -76,3 +76,20 @@ export const mustShowSecondCheckNotice = (user: { outside?: boolean }, prefs: { 
 export const NO_METHOD_MESSAGE = 'Ask your Administrator how to sign in.';
 /** Said when saving "I have seen the notice" failed: the notice stays closed for this visit. */
 export const NOTICE_NOT_SAVED = 'We could not save that you have seen this, so it may appear again the next time you sign in.';
+
+/** The server sends at most one code a minute to an address (its resend gap); asking sooner is quietly ignored. */
+export const RESEND_GAP_SECONDS = 60;
+
+/** Whole seconds until "Send a new code" may be used, from when the last code was asked for (browser clock, ms). */
+export function resendWaitSeconds(sentAt: number, now: number, gapSeconds: number = RESEND_GAP_SECONDS): number {
+  return Math.max(0, Math.ceil((sentAt + gapSeconds * 1000 - now) / 1000));
+}
+
+/** Said beside "Send a new code" while it cannot be used yet; null once it can. */
+export function resendHint(waitSeconds: number): string | null {
+  if (waitSeconds <= 0) return null;
+  return `You can ask for a new code in ${waitSeconds} ${waitSeconds === 1 ? 'second' : 'seconds'}.`;
+}
+
+/** Said once a new code has been asked for: the same words whether or not the address has an account. */
+export const NEW_CODE_SENT = 'If the address has an account, a new code is on its way. Use the newest code: earlier ones no longer work.';

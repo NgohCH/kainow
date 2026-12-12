@@ -153,7 +153,8 @@ export const DEFAULT_STATUSES = ['planned', 'active', 'deferred'] as const;
 /** The query string for `GET /dashboard/leadership`; empty for the defaults. */
 export function leadershipQuery(f: { statuses: readonly string[]; department: string; includeArchived: boolean }): string {
   const q = new URLSearchParams();
-  const isDefault = f.statuses.length === DEFAULT_STATUSES.length && DEFAULT_STATUSES.every((s) => f.statuses.includes(s));
+  // Nothing ticked is read by the server as the defaults; send nothing so the address says so too.
+  const isDefault = f.statuses.length === 0 || (f.statuses.length === DEFAULT_STATUSES.length && DEFAULT_STATUSES.every((s) => f.statuses.includes(s)));
   if (!isDefault) q.set('status', f.statuses.join(','));
   if (f.department) q.set('department', f.department);
   if (f.includeArchived) q.set('includeArchived', '1');
@@ -184,7 +185,9 @@ const STATUS_ORDER = ['draft', 'planned', 'active', 'deferred', 'closed'];
 /** The folded filters in one line: "all departments · Planned, Active, Deferred" (U04). */
 export function filtersSummary(f: { statuses: readonly string[]; department: string; includeArchived: boolean }, departments: ReadonlyArray<{ id: string; name: string }>): string {
   const dept = f.department ? (departments.find((d) => d.id === f.department)?.name ?? 'a department not in your scope') : 'all departments';
-  const shown = STATUS_ORDER.filter((s) => f.statuses.includes(s)).map((s) => STATUS_WORD[s]);
-  const statuses = shown.length === 0 ? 'no status chosen' : shown.length === STATUS_ORDER.length ? 'every status' : shown.join(', ');
+  // With nothing ticked the server shows the usual statuses (Planned, Active, Deferred); say so rather than "none".
+  const none = f.statuses.length === 0;
+  const shown = STATUS_ORDER.filter((s) => (none ? DEFAULT_STATUSES : f.statuses).includes(s)).map((s) => STATUS_WORD[s]);
+  const statuses = none ? `${shown.join(', ')} (none ticked, so the usual ones)` : shown.length === STATUS_ORDER.length ? 'every status' : shown.join(', ');
   return [dept, statuses, ...(f.includeArchived ? ['archived included'] : [])].join(' · ');
 }

@@ -203,7 +203,7 @@ function MarkMore({ caseId, onDone }: { caseId: string; onDone: () => void }) {
 }
 
 /** Possible copies (spec 7.4): places that also held the reported text, masked at once; the Project Manager or a Deputy confirms or dismisses each. */
-export function PossibleCopies({ caseId, onChanged }: { caseId: string; onChanged?: () => void }) {
+export function PossibleCopies({ caseId, onChanged, reload = 0 }: { caseId: string; onChanged?: () => void; reload?: number }) {
   const [copies, setCopies] = useState<PossibleCopy[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [hidden, setHidden] = useState(false);
@@ -218,7 +218,8 @@ export function PossibleCopies({ caseId, onChanged }: { caseId: string; onChange
       },
       (e) => (quiet(e) ? setHidden(true) : setError(errText(e))),
     );
-  }, [caseId]);
+    // `reload` changes after Mark more, which can mask further places: read the list again.
+  }, [caseId, reload]);
   useEffect(load, [load]);
   if (hidden || (copies && copies.length === 0 && !error)) return null;
   const key = (c: PossibleCopy) => `${c.kind}:${c.id}`;
@@ -296,6 +297,7 @@ export function CasePage({ caseId }: { caseId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [releasing, setReleasing] = useState(false);
+  const [copiesReload, setCopiesReload] = useState(0);
   const releaseButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const load = useCallback(() => {
@@ -352,7 +354,13 @@ export function CasePage({ caseId }: { caseId: string }) {
           {open && (
             <Box title="What you can do">
               <div className="decision">
-                {view.text !== null && <MarkMore caseId={view.caseId} onDone={load} />}
+                {view.text !== null && <MarkMore
+                    caseId={view.caseId}
+                    onDone={() => {
+                      load();
+                      setCopiesReload((n) => n + 1);
+                    }}
+                  />}
                 <Button variant="main" type="button" ref={releaseButton} aria-expanded={releasing} onClick={() => setReleasing((r) => !r)}>Release</Button>
               </div>
             </Box>
@@ -377,7 +385,7 @@ export function CasePage({ caseId }: { caseId: string }) {
           )}
         </>
       )}
-      <PossibleCopies caseId={caseId} onChanged={load} />
+      <PossibleCopies caseId={caseId} onChanged={load} reload={copiesReload} />
     </main>
   );
 }

@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, type Project } from '../api.ts';
 import { isPastDay, todayUtc8 } from '../changes.ts';
 import { MEMBERSHIP_MEANING, membershipStateLabel, type MembershipState } from '../projects.ts';
@@ -14,6 +14,9 @@ import { Box } from '../ui/Box.tsx';
 import { dayLabel } from '../dashboard.ts';
 import { StatusRegion } from '../ui/StatusRegion.tsx';
 import { DateField } from '../ui/DateField.tsx';
+import { type BatchSummary, approveAllLabel, approveAllQuestion, summariseBatches } from '../batchApproval.ts';
+
+const DATES = { one: 'new due date', many: 'new due dates' };
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
 
@@ -72,7 +75,9 @@ export function DeadlineReview({ project }: { project: Project }) {
   };
 
   const waiting = requests.filter((r) => r.status === 'pending' && (r.kind === 'deadline_review' || r.kind === 'reconcile_completion'));
-  const batches = [...new Set(waiting.filter((r) => r.kind === 'deadline_review' && r.mayApprove && r.batchId).map((r) => r.batchId as string))];
+  // Each group of new dates is named with its count (and, with more than one, who sent it), and confirmed first (M9).
+  const batches = summariseBatches(waiting, (r) => r.kind === 'deadline_review');
+  const [approving, setApproving] = useState(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -88,11 +93,14 @@ export function DeadlineReview({ project }: { project: Project }) {
     }
   }
 
-  async function approveAll(batchId: string) {
+  async function approveAll(batch: BatchSummary) {
+    if (approving || !window.confirm(approveAllQuestion(batch, DATES))) return;
+    setApproving(true);
     setError(null);
     setNotice(null);
     try {
-      const r = await api.post<{ results: BatchResult[] }>(`/changes/batch/${batchId}/approve`);
+      // The server approves only the deadline review requests of the group: anything else in it is listed as not approved.
+      const r = await api.post<{ results: BatchResult[] }>(`/changes/batch/${batch.batchId}/approve`, { kind: 'deadline' });
       const count = (o: string) => r.results.filter((x) => x.outcome === o).length;
       const refused = r.results.filter((x) => x.outcome === 'refused');
       const titleOf = (id: string) => review?.tasks.find((t) => t.id === id)?.title ?? 'A task';
@@ -102,6 +110,8 @@ export function DeadlineReview({ project }: { project: Project }) {
       );
     } catch (err) {
       setError(errText(err));
+    } finally {
+      setApproving(false);
     }
   }
 
@@ -141,10 +151,16 @@ export function DeadlineReview({ project }: { project: Project }) {
               {date !== '' && isPastDay(date) && `This date is before today (${dayLabel(todayUtc8())}).`}
               {date !== '' && t.parentDueOn && date > t.parentDueOn && `Later than its parent task, due ${dayLabel(t.parentDueOn)}. It will be flagged, not changed.`}
             </span>
-            <Button variant="quiet" size="small" type="button" aria-expanded={reconciling === t.id} onClick={() => setReconciling(reconciling === t.id ? null : t.id)}>
+            <Button
+              variant="quiet"
+              size="small"
+              type="button"
+              aria-expanded={reconciling === t.id}
+              aria-controls={reconciling === t.id ? 'dr-reconcile' : undefined}
+              onClick={() => setReconciling(reconciling === t.id ? null : t.id)}
+            >
               This work was finished during the pause<span className="visually-hidden">: {t.title}</span>
             </Button>
-            {reconciling === t.id && <ReconcileForm projectId={project.id} task={t} onDone={(m) => { setReconciling(null); changed(m); }} />}
           </div>
         );
       },
@@ -176,7 +192,9 @@ export function DeadlineReview({ project }: { project: Project }) {
           <div className="settings-box-head">
             <h3 id="dr-waiting" className="box-title">Waiting for authorisation</h3>
             {batches.map((b) => (
-              <Button variant={batches.length === 1 ? 'main' : undefined} key={b} onClick={() => void approveAll(b)}>Approve all</Button>
+              <Button variant={batches.length === 1 ? 'main' : undefined} key={b.batchId} disabled={approving} onClick={() => void approveAll(b)}>
+                {approveAllLabel(b, DATES, batches.length > 1)}
+              </Button>
             ))}
           </div>
           {waiting.map((r) => (
@@ -199,19 +217,36 @@ export function DeadlineReview({ project }: { project: Project }) {
               {!anyDate && <span id="dr-send-why" className="hint">Enter at least one new date first.</span>}
             </div>
           </form>
+          {/* Its own form, outside "New due dates": sending it never sends the dates typed above (H3). */}
+          {reconciling && open.some((t) => t.id === reconciling) && (
+            <ReconcileForm
+              key={reconciling}
+              projectId={project.id}
+              task={open.find((t) => t.id === reconciling) as MarkedTask}
+              onDone={(m) => { setReconciling(null); changed(m); }}
+              onCancel={() => setReconciling(null)}
+            />
+          )}
         </Box>
       )}
     </>
   );
 }
 
-function ReconcileForm({ projectId, task, onDone }: { projectId: string; task: MarkedTask; onDone: (message: string) => void }) {
+function ReconcileForm({ projectId, task, onDone, onCancel }: { projectId: string; task: MarkedTask; onDone: (message: string) => void; onCancel: () => void }) {
   const [completedOn, setCompletedOn] = useState('');
   const [explanation, setExplanation] = useState('');
   const [evidence, setEvidence] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  // It opens below the table: the focus moves to it, so the person pressing the row's button is taken there.
+  useEffect(() => heading.current?.focus(), []);
   async function submit(e: FormEvent) {
     e.preventDefault();
+    e.stopPropagation();
+    if (busy) return;
+    setBusy(true);
     setError(null);
     try {
       await api.post(`/projects/${projectId}/changes`, {
@@ -224,10 +259,13 @@ function ReconcileForm({ projectId, task, onDone }: { projectId: string; task: M
       onDone('Sent for authorisation.');
     } catch (err) {
       setError(errText(err));
+    } finally {
+      setBusy(false);
     }
   }
   return (
-    <form className="change-form stack" onSubmit={submit} aria-label={`Confirm that ${task.title} was finished`}>
+    <form id="dr-reconcile" className="change-form stack" onSubmit={submit} aria-labelledby="dr-reconcile-title">
+      <h4 id="dr-reconcile-title" ref={heading} tabIndex={-1} className="box-title">Confirm that {task.title} was finished</h4>
       <DateField label="Finished on" required max={todayUtc8()} value={completedOn} onChange={(e) => setCompletedOn(e.target.value)} />
       <label>
         How it was finished
@@ -238,7 +276,10 @@ function ReconcileForm({ projectId, task, onDone }: { projectId: string; task: M
         <input value={evidence} onChange={(e) => setEvidence(e.target.value)} />
       </label>
       {error && <Notice tone="error">{error}</Notice>}
-      <Button variant="main" type="submit">Send for authorisation</Button>
+      <div className="decision">
+        <Button variant="main" type="submit" disabled={busy}>Send for authorisation</Button>
+        <Button type="button" onClick={onCancel}>Cancel</Button>
+      </div>
     </form>
   );
 }
