@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { draftKey, dueWords, emptyProposeTask, hasDraft, keepDraft, mayProposeTask, proposeTaskBody, readDraft } from './proposeTask.ts';
+import { draftKey, dueWords, emptyProposeTask, hasDraft, keepDraft, mayProposeTask, proposeTaskBody, readDraft, startProposeTask } from './proposeTask.ts';
 
 const people = [{ userId: 'u1', displayName: 'Load Person 002' }, { userId: 'u2', displayName: 'Mei Tan' }];
 
@@ -38,6 +38,25 @@ test('a draft is kept per project while something is typed, and removed once emp
   assert.equal(m.has(draftKey('p1')), false);
   m.set(draftKey('p3'), 'not json');
   assert.equal(readDraft(store, 'p3'), null);
+});
+
+test('a follow-up opened and left untouched keeps no draft; a typed one is kept for its own task only (audit M4)', () => {
+  const m = new Map<string, string>();
+  const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+  const start = startProposeTask('A');
+  assert.equal(start.description, 'Follow-up to “A”.');
+  assert.deepEqual(startProposeTask(), emptyProposeTask());
+  assert.equal(hasDraft(start, start), false);
+  keepDraft(store, 'p1', start, { followUpTo: 'task-a', start });
+  assert.equal(m.size, 0);
+  keepDraft(store, 'p1', { ...start, text: 'Check the invoice' }, { followUpTo: 'task-a', start });
+  assert.equal(readDraft(store, 'p1', 'task-a')?.text, 'Check the invoice');
+  assert.equal(readDraft(store, 'p1', 'task-b'), null);
+  assert.equal(readDraft(store, 'p1'), null);
+  assert.notEqual(draftKey('p1', 'task-a'), draftKey('p1'));
+  // Discarding (or sending) writes the starting form back, which removes the draft.
+  keepDraft(store, 'p1', start, { followUpTo: 'task-a', start });
+  assert.equal(m.size, 0);
 });
 
 test('anyone with a role may propose a task while the project is Draft, Planned or Active', () => {

@@ -200,8 +200,10 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
     setPosting(true);
     setPostError(null);
     try {
-      const message = await postMessage(t.id, s.draft, s.replyToId ?? undefined, mySubs.length > 1 && replyFor ? replyFor : undefined);
-      dispatch({ type: 'posted', message });
+      const sent = s.draft;
+      const message = await postMessage(t.id, sent, s.replyToId ?? undefined, mySubs.length > 1 && replyFor ? replyFor : undefined);
+      // Only the words that were sent leave the box: anything typed while it was posting stays.
+      dispatch({ type: 'posted', message, sent });
       composer.current?.focus();
     } catch (err) {
       // The text stays in the box, so nothing is lost when the post is refused.
@@ -284,6 +286,7 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
               <ThreadAnswerItem key={`a-${item.answer.id}`} answer={item.answer} projectId={projectId} canModerate={t.canModerate} onChanged={() => void reloadThread()} />
             ) : (
               <MessageItem
+                directory={memberships}
                 key={item.message.id}
                 projectId={projectId}
                 threadId={t.id}
@@ -335,6 +338,7 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
             value={s.draft}
             onChange={(text) => dispatch({ type: 'draft', text })}
             inputRef={composer}
+            directory={memberships}
             replyToId={s.replyToId}
             subProjectId={mySubs.length > 1 && replyFor ? replyFor : null}
             hint="Plain text, up to 10,000 characters. Do not paste passwords or keys."
@@ -360,6 +364,7 @@ const ACTION_LABEL: Record<MessageActionName, string> = {
 };
 
 function MessageItem({
+  directory,
   projectId,
   threadId,
   onReported,
@@ -389,6 +394,7 @@ function MessageItem({
   onToggle: () => void;
   dispatch: (a: Parameters<typeof threadReducer>[1]) => void;
   onReply: () => void;
+  directory: ReadonlyArray<{ userId: string; email: string }>;
 }) {
   const lines = messageLines(m);
   const actions = messageActions(m, { meId, canPost, canModerate, canRestore });
@@ -492,6 +498,7 @@ function MessageItem({
             label={`Edit message ${m.no}`}
             value={editing.text}
             onChange={(text) => dispatch({ type: 'editText', text })}
+            directory={directory}
             replyToId={m.replyTo?.id ?? null}
             autoFocus
           />

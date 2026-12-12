@@ -26,10 +26,45 @@ export function activeQuery(text: string, caret: number): { start: number; query
   return { start: before.length - m[2].length - 1, query: m[2] };
 }
 
-/** People whose name has a word starting with the query (any case), in the order given, at most 8. */
+/**
+ * A name or query folded for matching: any case, accents dropped ("José" as "jose") and apostrophes and full stops
+ * dropped ("O'Brien" as "obrien", "St. John" as "st john").
+ */
+export function foldName(s: string): string {
+  return s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/['‘’`.]/g, '');
+}
+
+/**
+ * People whose name has a word starting with the query, in the order given, at most 8. Case, accents and apostrophes
+ * are ignored, and a hyphenated name's parts count as words ("@jane" finds "Mary-Jane"), as does the whole name
+ * written without spaces ("@maryjane" finds "Mary Jane").
+ */
 export function filterPeople<P extends MentionPerson>(people: readonly P[], query: string): P[] {
-  const q = query.trim().toLowerCase();
-  return people.filter((p) => q === '' || p.displayName.toLowerCase().split(/\s+/).some((w) => w.startsWith(q))).slice(0, SHOWN);
+  const q = foldName(query.trim());
+  return people
+    .filter((p) => {
+      if (q === '') return true;
+      const name = foldName(p.displayName);
+      return name.split(/[\s-]+/).some((w) => w.startsWith(q)) || name.replace(/[\s-]+/g, '').startsWith(q);
+    })
+    .slice(0, SHOWN);
+}
+
+/**
+ * What tells apart people in the list who share a name (any case or accents): their email address where the page
+ * knows it (from the project's people), else "another person with this name" (an outside person's name already
+ * carries their domain). People with a name of their own get nothing.
+ */
+export function sameNameDetails(people: readonly MentionPerson[], emails: ReadonlyMap<string, string>): Map<string, string> {
+  const count = new Map<string, number>();
+  for (const p of people) count.set(foldName(p.displayName), (count.get(foldName(p.displayName)) ?? 0) + 1);
+  const out = new Map<string, string>();
+  for (const p of people) {
+    if ((count.get(foldName(p.displayName)) ?? 0) < 2) continue;
+    const email = emails.get(p.id);
+    out.set(p.id, email ?? 'another person with this name');
+  }
+  return out;
 }
 
 /**

@@ -1,5 +1,6 @@
-import { type FormEvent, useCallback, useEffect, useId, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
+import { seriesWaitingKey } from '../bulkChange.ts';
 import type { RequestView } from '../changes.ts';
 import { dayLabel } from '../dashboard.ts';
 import { estimateText, formatEstimate, readEstimateBox } from '../estimate.ts';
@@ -148,6 +149,14 @@ export function RepeatingTasks({ projectId, people, hoursPerDay, focusId, reques
     reloadRequests();
   }, [loadSeries, reloadRequests]);
   useEffect(loadSeries, [loadSeries]);
+  // A change to a series approved, rejected or withdrawn anywhere (another box, another person) changes the series: read it
+  // again whenever the set of waiting changes to series moves (audit M7), not only after this box's own buttons.
+  const waitingKey = seriesWaitingKey(requests);
+  const seenKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (seenKey.current !== null && seenKey.current !== waitingKey) loadSeries();
+    seenKey.current = waitingKey;
+  }, [waitingKey, loadSeries]);
   useFocusItem(focusId, (series?.length ?? 0) > 0);
 
   async function propose(id: string, kind: 'amend_series' | 'stop_series', terms: Record<string, unknown>): Promise<boolean> {

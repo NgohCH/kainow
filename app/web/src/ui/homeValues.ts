@@ -57,7 +57,7 @@ export function tileShown(v: TileValue | Unavailable): { value: string; note: st
 }
 
 /**
- * How urgent a task in the compact My tasks list is, in the words of My tasks: "Overdue 4 days", "Deadline review",
+ * How urgent a task in the compact My tasks list is, in the words of My tasks: "Overdue by 4 working days", "Deadline review",
  * "Due soon" or its due day. The server tags each row with the list it came from (due soon needs the project's
  * calendar). A row without the tag (an older reply) never guesses due soon: it says overdue, deadline review, blocked
  * or the due day.
@@ -77,3 +77,10 @@ export function taskUrgency(t: MyTask & { group?: TaskGroup }, today: string): {
   if (t.status === 'blocked') return { meaning: 'blocked', word: 'Blocked' };
   return due;
 }
+
+/**
+ * Needs you beside My tasks when only the person's own tasks need them (audit L2): it says those are what the "All n"
+ * below counts, instead of "Nothing else needs you now." just above "All 2 items that need you".
+ */
+export const onlyOwnTasksText = (n: number): string =>
+  `Only your own ${n === 1 ? 'task needs' : `${n} tasks need`} you now: ${n === 1 ? 'it is' : 'they are'} in My tasks.`;

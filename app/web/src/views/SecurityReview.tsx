@@ -391,7 +391,7 @@ const caseColumns: Column<SecurityCase>[] = [
 ];
 
 /** The security reviewer's page: grants and cases as tables, the request form, and each case's actions (Reveal original, Release unchanged) in boxes. */
-export function SecurityReviewPage() {
+export function SecurityReviewPage({ meId }: { meId: string }) {
   const [cases, setCases] = useState<SecurityCase[] | null>(null);
   const [grants, setGrants] = useState<Grant[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -408,8 +408,10 @@ export function SecurityReviewPage() {
   }, []);
   useEffect(load, [load]);
   const openCases = cases?.filter((c) => c.state === 'held' || c.state === 'cleaned').length ?? 0;
-  const currentGrants = grants?.filter((g) => g.status === 'current').length ?? 0;
-  const waitingGrants = grants?.filter((g) => g.status === 'waiting').length ?? 0;
+  // An Administrator who is also a reviewer is sent every request; this page is about their own (the rest are on the organisation page).
+  const mine = grants?.filter((g) => g.requesterId === meId) ?? null;
+  const currentGrants = mine?.filter((g) => g.status === 'current').length ?? 0;
+  const waitingGrants = mine?.filter((g) => g.status === 'waiting').length ?? 0;
   return (
     <main className="page">
       <PageHeader
@@ -425,10 +427,10 @@ export function SecurityReviewPage() {
           <StatTile label="Requests waiting" value={String(waitingGrants)} />
         </div>
       )}
-      {grants && (
+      {mine && (
         <section aria-labelledby="my-grants-heading" className="settings-area">
           <h2 id="my-grants-heading">My grants</h2>
-          <DataTable caption="Requests to open originals" columns={grantColumns} rows={grants} rowKey={(g) => g.id} empty="You have not asked for any." initialSort={{ key: 'asked', dir: 'desc' }} />
+          <DataTable caption="Requests to open originals" columns={grantColumns} rows={mine} rowKey={(g) => g.id} empty="You have not asked for any." initialSort={{ key: 'asked', dir: 'desc' }} />
         </section>
       )}
       {cases && (

@@ -1,4 +1,5 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type BatchSummary, approveAllLabel, approveAllQuestion } from '../batchApproval.ts';
 import { ApiError, api } from '../api.ts';
 import { type RequestView, approvalsLine, termsRows } from '../changes.ts';
 import { dayLabel } from '../dashboard.ts';
@@ -23,7 +24,9 @@ const dates = (d: { plannedStart: string | null; dueOn: string }) => (d.plannedS
  * batch. For an Owner or Sponsor: each waiting batch, with "Approve all" and "Take out" (a rejection with a reason) per line.
  * Forecasts never change dates by themselves: only an approved request does.
  */
-export function Reschedule({ projectId, parent, mayReschedule, count, titles, onChanged }: {
+export function Reschedule({ projectId, parent, mayReschedule, count, titles, onChanged, reloadKey = 0 }: {
+  /** A change made elsewhere on the screen: each new value reads the waiting changes again. */
+  reloadKey?: number;
   projectId: string;
   /** On a parent the lines are shared items (their common dates). */
   parent: boolean;
@@ -45,6 +48,17 @@ export function Reschedule({ projectId, parent, mayReschedule, count, titles, on
   const waiting = waitingTargets(requests);
   const batches = rescheduleBatches(requests);
   const what = parent ? 'shared items' : 'tasks';
+  const noun = parent ? { one: 'shared item', many: 'shared items' } : { one: 'task', many: 'tasks' };
+  const [approving, setApproving] = useState(false);
+  // Each box is one group: named with its count and who sent it.
+  const summaryOf = (b: { batchId: string; requests: RequestView[] }): BatchSummary => ({
+    batchId: b.batchId, count: b.requests.length, submittedBy: b.requests[0].submittedBy, submittedAt: b.requests[0].submittedAt,
+  });
+  // Something changed elsewhere on the screen (the task side panel): the waiting changes are read again (M8).
+  const firstKey = useRef(reloadKey);
+  useEffect(() => {
+    if (reloadKey !== firstKey.current) reload();
+  }, [reloadKey, reload]);
 
   const loadLines = useCallback(() => {
     setLines(null);
@@ -86,14 +100,21 @@ export function Reschedule({ projectId, parent, mayReschedule, count, titles, on
     }
   }
 
-  async function approveAll(batchId: string) {
+  // A group is named with its count and confirmed first (M9); a second click while it runs does nothing (L14).
+  async function approveAll(batch: BatchSummary) {
+    if (approving || !window.confirm(approveAllQuestion(batch, noun))) return;
+    setApproving(true);
     setError(null);
     setNotice(null);
     try {
-      const r = await api.post<{ results: BatchResult[] }>(`/changes/batch/${batchId}/approve`);
+      // The server approves only the reschedule requests of the group: anything else in it is listed as not approved.
+      const r = await api.post<{ results: BatchResult[] }>(`/changes/batch/${batch.batchId}/approve`, { kind: 'reschedule' });
       done(approveAllText(r.results, parent));
     } catch (err) {
       setError(errText(err));
+      reload();
+    } finally {
+      setApproving(false);
     }
   }
 
@@ -165,7 +186,11 @@ export function Reschedule({ projectId, parent, mayReschedule, count, titles, on
         <Box key={b.batchId} labelledBy={`batch-${b.batchId}`}>
           <div className="settings-box-head">
             <h3 id={`batch-${b.batchId}`} className="box-title">Reschedule waiting for approval ({b.requests.length})</h3>
-            {b.mayApprove && <Button variant="main" onClick={() => void approveAll(b.batchId)}>Approve all</Button>}
+            {b.mayApprove && (
+              <Button variant="main" disabled={approving} onClick={() => void approveAll(summaryOf(b))}>
+                {approveAllLabel(summaryOf(b), noun, false)}
+              </Button>
+            )}
           </div>
           <p className="meta">Proposed by <PersonName person={markOfField(b.requests[0], 'submittedBy')} />. {approvalsLine(b.requests[0])}.</p>
           <ul className="plain reschedule-lines">

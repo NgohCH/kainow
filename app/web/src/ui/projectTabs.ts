@@ -34,6 +34,9 @@ export interface ProjectTab { key: string; text: string; badge?: { count: number
 
 const badge = (count: number, meaning: Meaning) => (count > 0 ? { badge: { count, meaning } } : {});
 
+/** Who reviews proposals (`proposal.review`): the Owner and Sponsors. The server decides; this only places the badge. */
+export const mayReviewProposals = (roles: readonly string[]): boolean => roles.includes('owner') || roles.includes('sponsor');
+
 /**
  * A parent's tabs (spec §8): Overview, Grid, Sub-projects, Shared items, Announcements, Timeline, Settings, then People
  * (its leadership is appointed there) and Outputs (its saved exports and status reports), then the lifecycle tabs as for
@@ -68,7 +71,8 @@ export function projectTabs(ctx: ProjectTabsContext): ProjectTab[] {
     { key: 'overview', text: 'Overview' },
     c && { key: 'discussion', text: 'Discussion' },
     c && { key: 'notes', text: 'Notes' },
-    c && { key: 'proposals', text: 'Proposals', ...badge(ctx.waiting, 'review') },
+    // The "needs review" count is for those who review proposals (the Owner and Sponsors), not for everyone who reads them.
+    c && { key: 'proposals', text: 'Proposals', ...(mayReviewProposals(ctx.roles) ? badge(ctx.waiting, 'review') : {}) },
     c && { key: 'work', text: 'Work', ...badge(ctx.overdue, 'overdue') },
     c && { key: 'timeline', text: 'Timeline' },
     { key: 'resources', text: 'Resources' },

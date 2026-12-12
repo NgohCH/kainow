@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULT_FILTERS } from './analytics.ts';
-import { REFUSED_PAGE, analyticsFilter, isDay, isHomeAddress, filterChip, leadershipFilter, myTasksFilter, myTasksChip, needsYouFilter, parseRoute, projectsChip, projectsFilter } from './route.ts';
+import { REFUSED_LEADERSHIP, REFUSED_PAGE, analyticsFilter, isDay, isHomeAddress, filterChip, leadershipFilter, myTasksFilter, myTasksChip, needsYouFilter, parseRoute, projectsChip, projectsFilter, refusedPageText } from './route.ts';
 
 const P = '0b7a6c1e-2f4d-4a8b-9c3e-5d6f7a8b9c0d';
 const q = (s: string) => parseRoute(`#/x?${s}`).query;
@@ -105,4 +105,12 @@ test('isHomeAddress: Home and the sign-in landing places are Home; any other add
   for (const h of ['#/', '', '#', '#/?arrange=1', '#/signed-in?returnTo=x', '#/signed-in', '#/sign-in?failed=x', '#/setup/abc123']) assert.equal(isHomeAddress(h), true, h);
   for (const h of ['#/settings', '#/people', '#/leadership', '#/nonsense', '#/projects/x/y/z']) assert.equal(isHomeAddress(h), false, h);
   assert.equal(REFUSED_PAGE, "You can't open that page. Ask the project's Project Manager if you need it.");
+});
+
+test('refusedPageText: Leadership is refused with the Administrator, not the project PM, as the one to ask (audit L8)', () => {
+  assert.equal(refusedPageText('#/leadership'), REFUSED_LEADERSHIP);
+  assert.equal(refusedPageText('#/leadership?x=1'), REFUSED_LEADERSHIP);
+  assert.match(REFUSED_LEADERSHIP, /Administrator/);
+  assert.equal(refusedPageText('#/people'), REFUSED_PAGE);
+  assert.equal(refusedPageText('#/nonsense'), REFUSED_PAGE);
 });

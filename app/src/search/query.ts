@@ -45,11 +45,15 @@ export function parseKinds(v: unknown): SearchKind[] {
   });
 }
 
+/** The furthest a search pages (hardening): beyond it Postgres would scan ever more rows for results nobody reads. */
+export const MAX_OFFSET = 1000;
+
 export function parseOffset(v: unknown): number {
   if (v === undefined || v === null || v === '') return 0;
   if (typeof v !== 'string' || !/^\d+$/.test(v)) throw new BadRequestException('Offset must be a whole number of 0 or more.');
   const n = Number(v);
   if (!Number.isSafeInteger(n)) throw new BadRequestException('Offset must be a whole number of 0 or more.');
+  if (n > MAX_OFFSET) throw new BadRequestException(`Search shows at most the first ${MAX_OFFSET} results. Narrow the search to see others.`);
   return n;
 }
 

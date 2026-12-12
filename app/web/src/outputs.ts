@@ -133,6 +133,16 @@ export const notSharedLabel = (email: string): string => `Not shared in SharePoi
 
 /** How often the output page looks again while sharing in SharePoint is being updated. */
 export const SHARING_POLL_MS = 5000;
+/** The longest wait between two looks while sharing is being updated, after repeated failed looks. */
+export const SHARING_POLL_MAX_MS = 5 * 60_000;
+/**
+ * How long to wait before looking again: every few seconds while updating (six times longer while Kainow waits to
+ * try again), doubling after each look that failed (the server could not be reached), up to five minutes.
+ */
+export function sharingPollDelay(state: 'updating' | 'retrying' | string, failures: number): number {
+  const base = state === 'updating' ? SHARING_POLL_MS : SHARING_POLL_MS * 6;
+  return Math.min(base * 2 ** Math.max(0, Math.min(failures, 16)), SHARING_POLL_MAX_MS);
+}
 export const SHARING_UPDATING = 'Updating sharing in SharePoint…';
 export const sharingRetryingLabel = (time: string): string => `Sharing in SharePoint did not finish yet. Kainow tries again at ${time}.`;
 export const SHARING_DONE = 'Sharing in SharePoint is up to date.';

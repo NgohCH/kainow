@@ -5,7 +5,6 @@ import { type FolderChoice, MOVING_FILES, type TransferView, transferConfirmText
 import { GRANT_MEANING, type GrantKind, handoverHint, sentExpiry, accessLabel, canManageGrants, grantStateLabel, roleLabel } from '../projects.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
-import { personLabel } from '../person.ts';
 import { PersonName } from '../ui/PersonName.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
@@ -42,15 +41,22 @@ function ReasonForm({ label, button, onSubmit, onCancel, danger = false }: { lab
 /** What archiving means for a Closed project, or that it is archived (the facts panel shows it to everyone). */
 export function ArchiveNote({ project }: { project: Project }) {
   if (project.status !== 'closed') return null;
+  const delay = archiveDelayLabel(project.archiveAfterMonths);
   return (
     <p className="meta">
       {project.archived
         ? project.archivedAutomatically
-          ? 'Archived automatically twelve months after closing. It stays Closed and read-only.'
+          ? `Archived automatically ${delay} after closing. It stays Closed and read-only.`
           : 'Archived. It stays Closed and read-only.'
-        : 'Closed projects are archived automatically twelve months after closing. Archiving changes only where the project is listed.'}
+        : `Closed projects are archived automatically ${delay} after closing. Archiving changes only where the project is listed.`}
     </p>
   );
+}
+
+/** "1 month", "12 months"; the Administrator's archive delay, or the default of twelve months if the server did not say. */
+export function archiveDelayLabel(months: number | undefined): string {
+  const n = months ?? 12;
+  return n === 1 ? '1 month' : `${n} months`;
 }
 
 /**
@@ -354,22 +360,43 @@ export function GrantsSection({ project, act }: { project: Project; act: Act }) 
           </Button>
         )}
       </div>
-      <p className="meta">Read-only access for a set period: 30 days by default, at most 90 at a time. Someone other than the person who recorded the request approves it.</p>
+      <p className="meta">{grantTermsText(project.grantDefaultDays, project.grantMaxDays)}</p>
       {recording && <GrantRequestForm project={project} act={act} onDone={() => setRecording(false)} />}
-      <DataTable caption="Audit and Oversight access to this project" columns={grantColumns(manager, act)} rows={project.grants} rowKey={(g) => g.id} empty="No requests yet." />
+      <DataTable caption="Audit and Oversight access to this project" columns={grantColumns(manager, act, project.grantMaxDays)} rows={project.grants} rowKey={(g) => g.id} empty="No requests yet." />
     </Box>
   );
 }
 
+/** The grant terms as the Administrator set them; the server applies the same limits. */
+export function grantTermsText(defaultDays: number | undefined, maxDays: number | undefined): string {
+  const days = (n: number) => (n === 1 ? '1 day' : `${n} days`);
+  const lengths =
+    defaultDays !== undefined && maxDays !== undefined ? `: ${days(defaultDays)} by default, at most ${days(maxDays)} at a time` : '';
+  return `Read-only access for a set period${lengths}. Someone other than the person who recorded the request approves it, and someone other than them extends it.`;
+}
+
+type Candidate = { id: string; displayName: string; email: string };
+
 function GrantRequestForm({ project, act, onDone }: { project: Project; act: Act; onDone: () => void }) {
-  const people = project.memberships.filter((m) => m.state !== 'revoked');
-  const unique = [...new Map(people.map((m) => [m.userId, m])).values()];
+  // Any enabled organisation account (not an external partner): an auditor is usually not yet in the project.
+  const [people, setPeople] = useState<Candidate[] | null>(null);
+  const [loadError, setLoadError] = useState('');
+  useEffect(() => {
+    let live = true;
+    api.get<{ people: Candidate[] }>(`/projects/${project.id}/grant-candidates`).then(
+      (r) => live && setPeople(r.people),
+      (e) => live && setLoadError(errText(e, 'The list of people could not be loaded.')),
+    );
+    return () => {
+      live = false;
+    };
+  }, [project.id]);
   const [userId, setUserId] = useState('');
   const [kind, setKind] = useState<GrantKind>('audit');
   const [purpose, setPurpose] = useState('');
   const [scope, setScope] = useState('Read the project, its people, history, notes and proposals');
   const [startsOn, setStartsOn] = useState(todayUtc8());
-  const [expiresOn, setExpiresOn] = useState(plusDays(todayUtc8(), 30));
+  const [expiresOn, setExpiresOn] = useState(plusDays(todayUtc8(), project.grantDefaultDays ?? 30));
   const [inspectDeleted, setInspectDeleted] = useState(false);
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -378,15 +405,16 @@ function GrantRequestForm({ project, act, onDone }: { project: Project; act: Act
   return (
     <Box className="change-form">
       <form className="stack" onSubmit={submit} aria-label="Record an access request">
-        <p className="meta">Access is for a person who already has an account; choose from the project's people.</p>
+        <p className="meta">Access is for a person in the organisation who already has an account; external partners cannot be given it.</p>
+        {loadError && <Notice tone="warning">{loadError}</Notice>}
         <div className="grid-2">
           <label>
             Person
-            <select required value={userId} onChange={(e) => setUserId(e.target.value)}>
-              <option value="">Choose a person</option>
-              {unique.map((m) => (
-                <option key={m.userId} value={m.userId}>
-                  {personLabel(m)} ({m.email})
+            <select required value={userId} onChange={(e) => setUserId(e.target.value)} disabled={people === null}>
+              <option value="">{people === null && !loadError ? 'Loading people…' : 'Choose a person'}</option>
+              {(people ?? []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.displayName} ({p.email})
                 </option>
               ))}
             </select>
@@ -399,7 +427,14 @@ function GrantRequestForm({ project, act, onDone }: { project: Project; act: Act
             </select>
           </label>
           <DateField label="Starts on" required value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
-          <DateField label="Ends on" required value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
+          <DateField
+            label="Ends on"
+            required
+            value={expiresOn}
+            min={startsOn}
+            max={project.grantMaxDays !== undefined ? plusDays(startsOn, project.grantMaxDays) : undefined}
+            onChange={(e) => setExpiresOn(e.target.value)}
+          />
         </div>
         <label>
           Purpose
@@ -426,7 +461,7 @@ function GrantRequestForm({ project, act, onDone }: { project: Project; act: Act
 }
 
 /** The grants table: who, which access, its state, the period and terms, and (for a manager) what can be done next. */
-function grantColumns(manager: boolean, act: Act): Column<Grant>[] {
+function grantColumns(manager: boolean, act: Act, maxDays: number | undefined): Column<Grant>[] {
   return [
     { key: 'person', header: 'Person', sortValue: (g) => g.user.displayName.toLowerCase(), cell: (g) => <PersonName person={g.user} /> },
     { key: 'kind', header: 'Access', sortValue: (g) => g.kind, cell: (g) => accessLabel(g.kind) },
@@ -446,11 +481,11 @@ function grantColumns(manager: boolean, act: Act): Column<Grant>[] {
         </span>
       ),
     },
-    ...(manager ? [{ key: 'actions', header: 'Actions', wide: true, cell: (g: Grant) => <GrantActions g={g} act={act} /> }] : []),
+    ...(manager ? [{ key: 'actions', header: 'Actions', wide: true, cell: (g: Grant) => <GrantActions g={g} act={act} maxDays={maxDays} /> }] : []),
   ];
 }
 
-function GrantActions({ g, act }: { g: Grant; act: Act }) {
+function GrantActions({ g, act, maxDays }: { g: Grant; act: Act; maxDays: number | undefined }) {
   const [mode, setMode] = useState<'none' | 'decline' | 'extend' | 'suspend' | 'restore' | 'revoke'>('none');
   const [date, setDate] = useState(g.expiresOn);
   const post = (path: string, body: object, done: string) => act(() => api.post(`/grants/${g.id}/${path}`, body), done);
@@ -477,7 +512,7 @@ function GrantActions({ g, act }: { g: Grant; act: Act }) {
               <Button onClick={() => setMode('decline')}>Decline</Button>
             </>
           )}
-          {!g.self && ['scheduled', 'active', 'expired', 'suspended'].includes(g.state) && <Button onClick={() => setMode('extend')}>Extend</Button>}
+          {g.mayExtend && !g.self && <Button onClick={() => setMode('extend')}>Extend</Button>}
           {['scheduled', 'active'].includes(g.state) && <Button onClick={() => setMode('suspend')}>Suspend</Button>}
           {!g.self && g.state === 'suspended' && <Button onClick={() => setMode('restore')}>Restore</Button>}
           {g.state !== 'revoked' && g.state !== 'declined' && <Button variant="danger" onClick={() => setMode('revoke')}>Revoke</Button>}
@@ -495,7 +530,14 @@ function GrantActions({ g, act }: { g: Grant; act: Act }) {
             if (await post('extend', { expiresOn: date }, 'Extended.')) setMode('none');
           }}
         >
-          <DateField label="New end" required value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateField
+            label="New end"
+            required
+            value={date}
+            min={plusDays(g.expiresOn, 1)}
+            max={maxDays !== undefined ? plusDays(g.expiresOn, maxDays) : undefined}
+            onChange={(e) => setDate(e.target.value)}
+          />
           <Button variant="main" type="submit">Save</Button>
           <Button type="button" onClick={() => setMode('none')}>Cancel</Button>
         </form>

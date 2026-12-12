@@ -332,6 +332,15 @@ describe('extraction runner', { skip: SKIP_NO_DB }, () => {
     assert.equal(model.calls.length, 0);
   });
 
+  test('a requester whose memberships are On Hold is blocked, and nothing is sent or charged', async () => {
+    const id = await newRun();
+    await pool.query('UPDATE memberships SET held_at = now(), hold_reason = $2 WHERE project_id = $1', [projectId, 'Account review']);
+    const model = new FakeModel(() => answer([]));
+    assert.equal(await runner(model).process(id, 1, false), 'blocked');
+    assert.equal((await run(id)).failure_code, 'requester_not_allowed');
+    assert.equal(model.calls.length, 0);
+  });
+
   test('a run on a Deferred project is blocked', async () => {
     const id = await newRun();
     await pool.query("UPDATE projects SET status = 'deferred' WHERE id = $1", [projectId]);
