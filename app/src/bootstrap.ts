@@ -15,6 +15,20 @@ export const JSON_BODY_LIMIT = '4mb';
 /** Largest image body: a little over the 512 KB logo limit, so the service gives the clear refusal. */
 export const LOGO_BODY_LIMIT = '600kb';
 
+/** Headers on every answer, page and API alike. */
+export const SECURITY_HEADERS: ReadonlyArray<[string, string]> = [
+  ['Content-Security-Policy', "default-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"],
+  ['X-Content-Type-Options', 'nosniff'],
+  ['Referrer-Policy', 'no-referrer'],
+  // Browsers ignore this over plain http (the local trial); behind HTTPS it stops a later visit being downgraded.
+  ['Strict-Transport-Security', 'max-age=31536000'],
+  // Kainow uses none of these browser features, so no page (or anything it is tricked into loading) may ask for them.
+  ['Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), display-capture=(), browsing-topics=()'],
+  // A window Kainow opens, or one that opens Kainow, gets no handle on the other. Sign-in with Microsoft and Google uses
+  // full-page redirects, not pop-ups, so nothing relies on that handle.
+  ['Cross-Origin-Opener-Policy', 'same-origin'],
+];
+
 /** One place builds the application, so the real server and the tests share the same limits. */
 export async function createApp(
   config: AppConfig,
@@ -26,19 +40,17 @@ export async function createApp(
     bodyParser: false,
   });
   app.disable('x-powered-by');
+
+  // Everything is same-origin: the page, its scripts, its fonts and the API. Nothing is loaded from elsewhere. Set before
+  // the body parsers, so their own refusals (malformed JSON, a body over the limit) carry the same headers.
+  app.use((_req: unknown, res: { setHeader(name: string, value: string): void }, next: () => void) => {
+    for (const [name, value] of SECURITY_HEADERS) res.setHeader(name, value);
+    next();
+  });
+
   app.useBodyParser('json', { limit: JSON_BODY_LIMIT });
   // Logo uploads arrive as the image file itself; the service checks its contents and the 512 KB limit.
   app.useBodyParser('raw', { type: ['image/png', 'image/jpeg'], limit: LOGO_BODY_LIMIT });
-
-  // Everything is same-origin: the page, its scripts, its fonts and the API. Nothing is loaded from elsewhere.
-  app.use((_req: unknown, res: { setHeader(name: string, value: string): void }, next: () => void) => {
-    res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'no-referrer');
-    // Browsers ignore this over plain http (the local trial); behind HTTPS it stops a later visit being downgraded.
-    res.setHeader('Strict-Transport-Security', 'max-age=31536000');
-    next();
-  });
 
   // The sign-in addresses Kainow gives Microsoft and Google, and its sign-in buttons, are under /api/auth/oidc (spec 6.3),
   // as the web app's other calls are under /api in development. Served directly (the Compose installation has no proxy in

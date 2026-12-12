@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, type Project } from '../api.ts';
 import { formatWhen } from '../format.ts';
 import { KIND_HINT, KIND_LABEL, type Lesson, type LessonKind, type LessonLinkKind, type LessonsView, historyLine, linkHref, passOnConfirmation } from '../lessons.ts';
@@ -23,7 +23,9 @@ interface Records {
  * with a role adds; authors change or delete their own; the Project Manager and Deputies delete any, with a reason;
  * the Project Manager, Owner or a Sponsor passes chosen lessons on.
  */
-export function LessonsSection({ project, headingLevel = 2, intro, onCount }: { project: Project; headingLevel?: 2 | 3; intro?: string; onCount?: (n: number) => void }) {
+export function LessonsSection({ project, headingLevel = 2, intro, onCount, onLoadFailed }: {
+  project: Project; headingLevel?: 2 | 3; intro?: string; onCount?: (n: number) => void; onLoadFailed?: () => void;
+}) {
   const [view, setView] = useState<LessonsView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -39,12 +41,21 @@ export function LessonsSection({ project, headingLevel = 2, intro, onCount }: { 
         setView(v);
         onCount?.(v.lessons.length);
       },
-      (e) => setError(errText(e)),
+      (e) => {
+        setError(errText(e));
+        onLoadFailed?.();
+      },
     );
-  }, [project.id, onCount]);
+  }, [project.id, onCount, onLoadFailed]);
   useEffect(load, [load]);
 
+  // One change at a time: a second click while a lesson is being sent does nothing (no second lesson).
+  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
   async function run(work: () => Promise<unknown>, done: string): Promise<boolean> {
+    if (sending.current) return false;
+    sending.current = true;
+    setBusy(true);
     setError(null);
     setNotice(null);
     try {
@@ -55,6 +66,9 @@ export function LessonsSection({ project, headingLevel = 2, intro, onCount }: { 
     } catch (e) {
       setError(errText(e));
       return false;
+    } finally {
+      sending.current = false;
+      setBusy(false);
     }
   }
 
@@ -71,6 +85,11 @@ export function LessonsSection({ project, headingLevel = 2, intro, onCount }: { 
       <H id={heading} className="box-title">Lessons learned</H>
       {intro && <p>{intro}</p>}
       {error && <Notice tone="error">{error}</Notice>}
+      {error && !view && (
+        <p>
+          <Button onClick={() => { setError(null); load(); }}>Try again</Button>
+        </p>
+      )}
       <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {!view && !error && <p className="loading">Loading</p>}
       {view && (
@@ -88,6 +107,7 @@ export function LessonsSection({ project, headingLevel = 2, intro, onCount }: { 
                   project={project}
                   view={view}
                   run={run}
+                  busy={busy}
                   chosen={chosen.includes(l.id)}
                   onChoose={(on) => setChosen((c) => (on ? [...c, l.id] : c.filter((x) => x !== l.id)))}
                 />
@@ -105,7 +125,7 @@ export function LessonsSection({ project, headingLevel = 2, intro, onCount }: { 
                 <div role="group" aria-label="Confirm passing lessons on" className="stack">
                   <p>{passOnConfirmation(view.typeName)}</p>
                   <div className="decision">
-                    <Button variant="main" onClick={() => void passOn()}>Pass on</Button>
+                    <Button variant="main" disabled={busy} onClick={() => void passOn()}>Pass on</Button>
                     <Button onClick={() => setConfirming(false)}>Cancel</Button>
                   </div>
                 </div>
@@ -114,7 +134,7 @@ export function LessonsSection({ project, headingLevel = 2, intro, onCount }: { 
               {chosen.length === 0 && <p className="hint">Tick the lessons to pass on.</p>}
             </div>
           )}
-          {view.may.add && (adding ? <AddLesson project={project} run={run} onDone={() => setAdding(false)} /> : <Button onClick={() => setAdding(true)}>Add a lesson</Button>)}
+          {view.may.add && (adding ? <AddLesson project={project} run={run} busy={busy} onDone={() => setAdding(false)} /> : <Button onClick={() => setAdding(true)}>Add a lesson</Button>)}
           {view.history.length > 0 && (
             <details>
               <summary>Lessons history ({view.history.length})</summary>
@@ -134,8 +154,10 @@ export function LessonsSection({ project, headingLevel = 2, intro, onCount }: { 
 }
 
 type Run = (work: () => Promise<unknown>, done: string) => Promise<boolean>;
+/** True while a change is being sent: its buttons are disabled so a double click sends it once. */
+type Busy = boolean;
 
-function LessonItem({ lesson, project, view, run, chosen, onChoose }: { lesson: Lesson; project: Project; view: LessonsView; run: Run; chosen: boolean; onChoose: (on: boolean) => void }) {
+function LessonItem({ lesson, project, view, run, busy, chosen, onChoose }: { lesson: Lesson; project: Project; view: LessonsView; run: Run; busy: Busy; chosen: boolean; onChoose: (on: boolean) => void }) {
   const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view');
   const canEdit = view.open && lesson.mine;
   const canDelete = view.open && (lesson.mine || view.may.deleteAny);
@@ -166,14 +188,14 @@ function LessonItem({ lesson, project, view, run, chosen, onChoose }: { lesson: 
           {canEdit && <Button onClick={() => setMode('edit')}>Change</Button>}
           {canDelete && <Button variant="danger" onClick={() => setMode('delete')}>Delete</Button>}
           {view.may.passOn && lesson.passedOn && (
-            <Button onClick={() => void run(() => api.post(`/projects/${project.id}/lessons/withdraw`, { lessonIds: [lesson.id] }), 'The lesson is no longer passed on.')}>
+            <Button disabled={busy} onClick={() => void run(() => api.post(`/projects/${project.id}/lessons/withdraw`, { lessonIds: [lesson.id] }), 'The lesson is no longer passed on.')}>
               Stop passing on
             </Button>
           )}
         </div>
       )}
-      {mode === 'edit' && <EditLesson lesson={lesson} project={project} run={run} onDone={() => setMode('view')} />}
-      {mode === 'delete' && <DeleteLesson lesson={lesson} project={project} run={run} onDone={() => setMode('view')} />}
+      {mode === 'edit' && <EditLesson lesson={lesson} project={project} run={run} busy={busy} onDone={() => setMode('view')} />}
+      {mode === 'delete' && <DeleteLesson lesson={lesson} project={project} run={run} busy={busy} onDone={() => setMode('view')} />}
     </li>
   );
 }
@@ -191,7 +213,7 @@ function KindChoice({ kind, setKind }: { kind: LessonKind | ''; setKind: (k: Les
   );
 }
 
-function AddLesson({ project, run, onDone }: { project: Project; run: Run; onDone: () => void }) {
+function AddLesson({ project, run, busy, onDone }: { project: Project; run: Run; busy: Busy; onDone: () => void }) {
   const [kind, setKind] = useState<LessonKind | ''>('');
   const [text, setText] = useState('');
   const [link, setLink] = useState('');
@@ -236,14 +258,14 @@ function AddLesson({ project, run, onDone }: { project: Project; run: Run; onDon
         </label>
       )}
       <div className="decision">
-        <Button variant="main" type="submit">Add the lesson</Button>
+        <Button variant="main" type="submit" disabled={busy}>Add the lesson</Button>
         <Button type="button" onClick={onDone}>Cancel</Button>
       </div>
     </form>
   );
 }
 
-function EditLesson({ lesson, project, run, onDone }: { lesson: Lesson; project: Project; run: Run; onDone: () => void }) {
+function EditLesson({ lesson, project, run, busy, onDone }: { lesson: Lesson; project: Project; run: Run; busy: Busy; onDone: () => void }) {
   const [kind, setKind] = useState<LessonKind | ''>(lesson.kind);
   const [text, setText] = useState(lesson.text);
   async function submit(e: FormEvent) {
@@ -260,14 +282,14 @@ function EditLesson({ lesson, project, run, onDone }: { lesson: Lesson; project:
       </label>
       {lesson.passedOn && <p className="meta">This lesson has been passed on. Changing it stops passing it on until it is passed on again.</p>}
       <div className="decision">
-        <Button variant="main" type="submit">Save</Button>
+        <Button variant="main" type="submit" disabled={busy}>Save</Button>
         <Button type="button" onClick={onDone}>Cancel</Button>
       </div>
     </form>
   );
 }
 
-function DeleteLesson({ lesson, project, run, onDone }: { lesson: Lesson; project: Project; run: Run; onDone: () => void }) {
+function DeleteLesson({ lesson, project, run, busy, onDone }: { lesson: Lesson; project: Project; run: Run; busy: Busy; onDone: () => void }) {
   const [reason, setReason] = useState('');
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -280,7 +302,7 @@ function DeleteLesson({ lesson, project, run, onDone }: { lesson: Lesson; projec
         <textarea required={!lesson.mine} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
       <div className="decision">
-        <Button variant="danger" type="submit">Delete the lesson</Button>
+        <Button variant="danger" type="submit" disabled={busy}>Delete the lesson</Button>
         <Button type="button" onClick={onDone}>Cancel</Button>
       </div>
     </form>

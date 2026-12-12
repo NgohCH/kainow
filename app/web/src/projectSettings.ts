@@ -5,6 +5,16 @@ export interface GlanceRow { key: string; setting: string; value: string; warnin
 
 export const YOURS = 'You may change this.';
 
+/**
+ * Where the action-item email schedule comes from (audit L34). There is no organisation schedule: a project has its own
+ * or none. "Set for this project" beside "The Administrator has not allowed projects to change this" read as a
+ * contradiction, so a schedule kept from before says so, and no schedule says "Not set".
+ */
+export function digestSource(scheduled: boolean, projectsMayChange: boolean): string {
+  if (!scheduled) return 'Not set';
+  return projectsMayChange ? 'Set for this project' : 'Set for this project before the Administrator stopped projects changing it';
+}
+
 export interface MovedSettings {
   /** The rows already built (calendar, reminders, analysis, outputs, finance, contract). */
   existing: GlanceRow[];

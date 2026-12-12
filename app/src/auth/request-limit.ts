@@ -70,6 +70,19 @@ export function limitKey(address: string): string {
   return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':')}::/64`;
 }
 
+/**
+ * The wider unit for IPv6 (pentest P5): one site usually holds a /48, so rotating through its /64s would otherwise
+ * multiply the limit. Null for IPv4 and anything unparseable, which have no wider unit.
+ */
+export function siteKey(address: string): string | null {
+  const unit = limitKey(address);
+  if (!unit.endsWith('::/64')) return null;
+  return `${unit.slice(0, -'::/64'.length).split(':').slice(0, 3).join(':')}::/48`;
+}
+
+/** A /48 may use this many times the per-address limit in one minute, enough for an office spread over a few /64s. */
+const SITE_FACTOR = 3;
+
 const minuteOf = (now: Date): number => Math.floor(now.getTime() / 60_000);
 
 export type Refusal = 'address' | 'overall' | null;
@@ -84,27 +97,54 @@ export class WindowLimiter {
     private readonly clock: () => Date,
   ) {}
 
-  /**
-   * Counts one request and says whether it is refused. A refused request is not counted. The overall limit is a circuit
-   * breaker for the whole process: a matching per-address limit at the reverse proxy keeps one caller from using it up.
-   */
-  take(address: string): Refusal {
+  private roll(): void {
     const w = minuteOf(this.clock());
     if (w !== this.window) {
       this.window = w;
       this.overall = 0;
       this.perAddress.clear();
     }
+  }
+
+  /**
+   * Counts one request and says whether it is refused. A refused request is not counted. The overall limit is a circuit
+   * breaker for the whole process: a matching per-address limit at the reverse proxy keeps one caller from using it up.
+   */
+  take(address: string): Refusal {
+    const refused = this.takeAddress(address);
+    if (refused) return refused;
+    this.overall += 1;
+    return null;
+  }
+
+  /**
+   * Counts one request against its address (and, for IPv6, its /48) only, refusing everyone once the overall limit has
+   * been reached. The caller adds to the overall count with `countOverall` only for requests that cost something, so
+   * requests for unknown addresses cannot use up the share left for real accounts (pentest P5).
+   */
+  takeAddress(address: string): Refusal {
+    this.roll();
     if (this.overall >= this.limits.overall) return 'overall';
     let key = limitKey(address);
     if (!this.perAddress.has(key) && this.perAddress.size >= MAX_TRACKED_ADDRESSES) key = OVERFLOW_BUCKET;
-    const used = this.perAddress.get(key);
+    const used = this.perAddress.get(key) ?? 0;
     // The shared overflow bucket gets the room of many addresses: it is only reached under a flood the overall limit caps.
     const limit = key === OVERFLOW_BUCKET ? this.limits.perAddress * 10 : this.limits.perAddress;
-    if ((used ?? 0) >= limit) return 'address';
-    this.perAddress.set(key, (used ?? 0) + 1);
-    this.overall += 1;
+    if (used >= limit) return 'address';
+    const site = key === OVERFLOW_BUCKET ? null : siteKey(address);
+    const siteUsed = site ? (this.perAddress.get(site) ?? 0) : 0;
+    if (site && siteUsed >= this.limits.perAddress * SITE_FACTOR) return 'address';
+    this.perAddress.set(key, used + 1);
+    if (site) this.perAddress.set(site, siteUsed + 1);
     return null;
+  }
+
+  /** Adds one costly request to the overall count. False when the overall limit was already reached: refuse it. */
+  countOverall(): boolean {
+    this.roll();
+    if (this.overall >= this.limits.overall) return false;
+    this.overall += 1;
+    return true;
   }
 }
 

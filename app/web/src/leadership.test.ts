@@ -78,6 +78,7 @@ test('settings problem: bounds and default above maximum', () => {
 test('leadership query keeps the default statuses off the wire', () => {
   assert.equal(leadershipQuery({ statuses: ['planned', 'active', 'deferred'], department: '', includeArchived: false }), '');
   assert.equal(leadershipQuery({ statuses: ['active', 'closed'], department: 'd1', includeArchived: true }), '?status=active%2Cclosed&department=d1&includeArchived=1');
+  assert.equal(leadershipQuery({ statuses: [], department: '', includeArchived: false }), '', 'nothing ticked is the defaults, as the server reads it');
 });
 
 test('a card gives its attention facts; a hidden field stays unknown (D177)', async () => {
@@ -101,5 +102,5 @@ test('the folded filters read as one line', async () => {
   const depts = [{ id: 'd1', name: 'Operations' }];
   assert.equal(filtersSummary({ statuses: ['planned', 'active', 'deferred'], department: '', includeArchived: false }, depts), 'all departments · Planned, Active, Deferred');
   assert.equal(filtersSummary({ statuses: ['closed', 'draft', 'planned', 'active', 'deferred'], department: 'd1', includeArchived: true }, depts), 'Operations · every status · archived included');
-  assert.equal(filtersSummary({ statuses: [], department: 'zz', includeArchived: false }, depts), 'a department not in your scope · no status chosen');
+  assert.equal(filtersSummary({ statuses: [], department: 'zz', includeArchived: false }, depts), 'a department not in your scope · Planned, Active, Deferred (none ticked, so the usual ones)');
 });

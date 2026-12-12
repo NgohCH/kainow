@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { useOnce } from '../ui/useOnce.ts';
 import { ApiError, api } from '../api.ts';
 import type { Preview } from '../settings.ts';
 import { PreviewList } from './PreviewList.tsx';
@@ -40,40 +41,46 @@ export function Holidays({ projectId, canEdit, notice: blockedNote, onChanged, b
     setReason('');
   };
 
-  async function show(p: Pending) {
-    setError(null);
-    setNotice(null);
-    try {
-      setPreview(await api.post<Preview>(`${base}/preview`, p.kind === 'add' ? { add: { date: p.date } } : { removeId: p.id }));
-      setPending(p);
-    } catch (e) {
-      setError(errText(e));
-    }
-  }
+  // One request at a time: a second click while the first is on its way would send it twice (a 409 after a success).
+  const { busy, once } = useOnce();
+
+  const show = (p: Pending) =>
+    once(async () => {
+      setError(null);
+      setNotice(null);
+      try {
+        setPreview(await api.post<Preview>(`${base}/preview`, p.kind === 'add' ? { add: { date: p.date } } : { removeId: p.id }));
+        setPending(p);
+      } catch (e) {
+        setError(errText(e));
+      }
+    });
 
   function startAdd(e: FormEvent) {
     e.preventDefault();
     void show({ kind: 'add', date, name });
   }
 
-  async function confirm(e: FormEvent) {
+  function confirm(e: FormEvent) {
     e.preventDefault();
     if (!pending) return;
-    setError(null);
-    try {
-      if (pending.kind === 'add') await api.post(base, { date: pending.date, name: pending.name, reason });
-      else await api.delete(`${base}/${pending.id}`, { reason });
-      setNotice(pending.kind === 'add' ? 'Holiday added.' : 'Holiday removed.');
-      if (pending.kind === 'add') {
-        setDate('');
-        setName('');
+    void once(async () => {
+      setError(null);
+      try {
+        if (pending.kind === 'add') await api.post(base, { date: pending.date, name: pending.name, reason });
+        else await api.delete(`${base}/${pending.id}`, { reason });
+        setNotice(pending.kind === 'add' ? 'Holiday added.' : 'Holiday removed.');
+        if (pending.kind === 'add') {
+          setDate('');
+          setName('');
+        }
+        cancel();
+        load();
+        onChanged?.();
+      } catch (err) {
+        setError(errText(err));
       }
-      cancel();
-      load();
-      onChanged?.();
-    } catch (err) {
-      setError(errText(err));
-    }
+    });
   }
 
   const own = (list?.holidays ?? []).filter((h) => !h.removedAt);
@@ -95,7 +102,7 @@ export function Holidays({ projectId, canEdit, notice: blockedNote, onChanged, b
             <li key={h.id}>
               {dayLabel(h.date)} · {h.name} {projectId && <span className="meta">Set for this project </span>}
               {canEdit && !pending && (
-                <Button variant="danger" type="button" onClick={() => void show({ kind: 'remove', id: h.id, label: `${dayLabel(h.date)} ${h.name}` })}>
+                <Button variant="danger" type="button" disabled={busy} onClick={() => void show({ kind: 'remove', id: h.id, label: `${dayLabel(h.date)} ${h.name}` })}>
                   Remove<span className="visually-hidden"> {dayLabel(h.date)} {h.name}</span>
                 </Button>
               )}
@@ -109,7 +116,7 @@ export function Holidays({ projectId, canEdit, notice: blockedNote, onChanged, b
           <form className="stack" onSubmit={startAdd} aria-label="Add a holiday">
             <DateField label="Date" required value={date} onChange={(e) => setDate(e.target.value)} />
             <label>Name <input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} /></label>
-            <Button variant="main" type="submit">Preview adding this holiday</Button>
+            <Button variant="main" type="submit" disabled={busy}>Preview adding this holiday</Button>
           </form>
         </Box>
       )}
@@ -119,7 +126,7 @@ export function Holidays({ projectId, canEdit, notice: blockedNote, onChanged, b
           <PreviewList preview={preview} />
           <label>Reason for the change <textarea required rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
           <div className="decision">
-            <Button variant={pending.kind === 'add' ? 'main' : 'danger'} type="submit">{pending.kind === 'add' ? 'Add holiday' : 'Remove holiday'}</Button>
+            <Button variant={pending.kind === 'add' ? 'main' : 'danger'} type="submit" disabled={busy}>{pending.kind === 'add' ? 'Add holiday' : 'Remove holiday'}</Button>
             <Button type="button" onClick={cancel}>Cancel</Button>
           </div>
         </form>

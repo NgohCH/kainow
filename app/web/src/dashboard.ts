@@ -73,6 +73,8 @@ export interface NeedsYouItem {
   since: string | null;
   link: string;
   count?: number;
+  /** One person's own proposal: its kind ('action', 'decision', 'question' or 'risk'). */
+  proposalKind?: string;
   /** A sub-project's item, for the shared leadership (and grant holders) of its parent: grouped under the parent (D144). */
   parent?: { id: string; name: string };
 }
@@ -276,8 +278,9 @@ export function updatedLabel(iso: string): string {
   return `Updated ${d.toISOString().slice(11, 16)} UTC+8`;
 }
 
+/** How late a task is, in the words the task page and the Gantt use (audit L4): the server counts by the project's calendar. */
 export function overdueDaysLabel(n: number): string {
-  return `overdue ${plural(n, 'day')}`;
+  return `overdue by ${plural(n, 'working day')}`;
 }
 
 /** The query for `GET /dashboard/me`: the saved toggles once preferences are loaded, otherwise the defaults. */

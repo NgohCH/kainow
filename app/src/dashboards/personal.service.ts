@@ -14,6 +14,8 @@ import type { GrantRow } from '../projects/grants';
 import { type ProjectStatus, decide } from '../projects/matrix';
 import { type Effective, loadEffectiveMany } from '../notifications/settings';
 import { dueSoonEnd } from './due-soon';
+import { oncePerTask } from './needs-you-once';
+import { workingDaysBetween } from '../notifications/calendar';
 import { neededByPassedSql } from '../resources/line-sql';
 import { membershipState, todayUtc8 } from '../projects/membership';
 import { loadAccessSettings } from '../organisation/access-settings';
@@ -62,6 +64,11 @@ export interface NeedsYouItem {
   link: string;
   /** Possible credential copies only: how many places await a decision. */
   count?: number;
+  /**
+   * One person's own proposal: its kind ('action', 'decision', 'question' or 'risk'). Reviews offers "Authorise several"
+   * only where more than one action waits, as the Proposals tab does.
+   */
+  proposalKind?: string;
   /**
    * A sub-project's item, for a viewer who reads its parent (the shared leadership, or a grant holder there): the parent,
    * so Reviews and Needs you group the items by sub-project under it (D144, spec §11). Absent otherwise.
@@ -143,7 +150,6 @@ const KIND_LABEL: Record<ChangeKind, string> = {
 const COMPLETED_DAYS = 30;
 
 const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-const daysBetween = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 const iso = (v: Date | string | null): string | null => (v === null ? null : new Date(v).toISOString());
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** A due or review date as the instant it begins, 00:00 UTC+8. */
@@ -297,7 +303,8 @@ export class PersonalDashboardService {
       if (ind.overdue) taskNeeds.push(taskItem('overdue', r));
       else if (isDueSoon(r, today, soonEnds.get(r.projectId) as string)) taskNeeds.push(taskItem('due_soon', r));
       if (ind.deadlineReviewRequired) myTasks.awaitingReview.push(row);
-      else if (ind.overdue) myTasks.overdue.push({ ...row, overdueDays: daysBetween(r.dueOn, today) });
+      // Late by the project's own calendar, as the task page and the Gantt count it (audit L4): at least 1.
+      else if (ind.overdue) myTasks.overdue.push({ ...row, overdueDays: Math.max(1, workingDaysBetween((calendars.get(r.projectId) as Effective).cal, r.dueOn, today)) });
       else if (r.dueOn <= (soonEnds.get(r.projectId) as string)) myTasks.dueSoon.push(row);
       else myTasks.later.push(row);
     }
@@ -306,7 +313,7 @@ export class PersonalDashboardService {
       myTasks.completed.sort((a, b) => (completedOn.get(b.id) as string).localeCompare(completedOn.get(a.id) as string) || a.id.localeCompare(b.id));
     }
 
-    const needsYou = [
+    const needsYou = oncePerTask([
       ...(await this.approvals(user, readable.map((c) => c.ctx), today, nameOf)),
       ...(await this.proposals(user, readable.map((c) => c.ctx), today, nameOf)),
       ...(await this.minutes(readable.map((c) => c.ctx), nameOf)),
@@ -318,7 +325,7 @@ export class PersonalDashboardService {
       ...(await this.blocked(user, readable.map((c) => c.ctx))).map((r) => taskItem('blocked', r)),
       ...(await this.riskReviews(user, readableIds, soonEnds, nameOf)),
       ...requestNeeds,
-    ];
+    ]);
     // Grouped under the parent for those who read it; a sub-project's Member reads only their own sub-project, ungrouped.
     for (const item of needsYou) {
       const parentId = contexts.get(item.projectId)?.ctx.parentId;
@@ -433,7 +440,7 @@ export class PersonalDashboardService {
     if (ids.length === 0) return [];
     const people = (
       await this.pool.query(
-        `SELECT h.id, h.project_id AS "projectId", h.proposed_at AS since,
+        `SELECT h.id, h.project_id AS "projectId", h.proposed_at AS since, h.kind,
                 CASE WHEN ${possibleCopySql('human_proposal', 'h.id')} THEN '${POSSIBLE_COPY_TEXT}' ELSE h.text END AS text
            FROM human_proposals h
           WHERE h.project_id = ANY($1::uuid[]) AND h.review_status = 'pending' AND ${notHeldSql('h')} AND h.import_batch_id IS NULL
@@ -441,7 +448,7 @@ export class PersonalDashboardService {
           ORDER BY h.proposed_at, h.id`,
         [ids],
       )
-    ).rows as Array<{ id: string; projectId: string; since: Date; text: string }>;
+    ).rows as Array<{ id: string; projectId: string; since: Date; text: string; kind: string }>;
     // An import (D161) waits as one batch: one row per import with pending rows, approved together on the Proposals tab.
     const imports = (
       await this.pool.query(
@@ -464,6 +471,7 @@ export class PersonalDashboardService {
         label: `Authorise a proposal: ${r.text}`,
         since: iso(r.since),
         link: `#/projects/${r.projectId}/notes/${r.id}`,
+        proposalKind: r.kind,
       })),
       ...imports.map((r) => ({
         kind: 'proposal' as const,

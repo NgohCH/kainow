@@ -364,7 +364,7 @@ export class EmailDispatcher {
 
 /** Raised when an email cannot be resent because of its status; the controller maps it to 409. */
 export class NotResendable extends Error {
-  constructor(message = 'Only an email that failed or has an uncertain outcome can be resent.') {
+  constructor(message = 'Only an email that failed or has an uncertain outcome, and was not resent already, can be resent.') {
     super(message);
     this.name = 'NotResendable';
   }
@@ -388,7 +388,8 @@ export async function resend(db: Db, outboxId: string, actorId: string, now: Dat
   const id = randomUUID();
   const r = await db.query(
     `WITH src AS (
-       SELECT * FROM email_outbox WHERE id = $2 AND status IN ('failed', 'uncertain') FOR UPDATE
+       SELECT * FROM email_outbox o WHERE id = $2 AND status IN ('failed', 'uncertain')
+          AND NOT EXISTS (SELECT 1 FROM email_outbox c WHERE c.resend_of = o.id) FOR UPDATE
      ), unschedule AS (
        UPDATE email_outbox SET next_attempt_at = NULL WHERE id IN (SELECT id FROM src WHERE status = 'uncertain')
      )

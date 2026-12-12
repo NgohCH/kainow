@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { failuresFirst, lastDay, moreLoaded } from './deliveries.ts';
+import { failuresFirst, lastDay, moreLoaded, resentIds, stillNeedsAction } from './deliveries.ts';
 
 const at = (hoursAgo: number) => new Date(Date.UTC(2026, 10, 24, 12) - hoursAgo * 3600 * 1000).toISOString();
 const now = Date.UTC(2026, 10, 24, 12);
@@ -34,4 +34,19 @@ test('further emails are counted; a fresh list (after Send again, for example) d
   assert.equal(moreLoaded(true, 50), '50 more emails loaded.');
   assert.equal(moreLoaded(true, 1), '1 more email loaded.');
   assert.equal(moreLoaded(false, 50), null);
+});
+
+test('an email already resent is no longer a failure to act on: not first, not counted, whether the server marks it or a loaded copy points back', () => {
+  const rows = [
+    { id: 'copy', status: 'queued', createdAt: at(1), resendOf: 'b' },
+    { id: 'b', status: 'failed', createdAt: at(2) },
+    { id: 'c', status: 'failed', createdAt: at(3), resent: true },
+    { id: 'd', status: 'uncertain', createdAt: at(4), resent: true },
+    { id: 'e', status: 'failed', createdAt: at(5) },
+  ];
+  assert.deepEqual([...resentIds(rows)].sort(), ['b', 'c', 'd']);
+  assert.deepEqual(failuresFirst(rows).map((r) => r.id), ['e', 'copy', 'b', 'c', 'd']);
+  assert.deepEqual(lastDay(rows, now), { sent: 0, failed: 1, uncertain: 0, waiting: 1, total: 5 });
+  assert.equal(stillNeedsAction(rows[1], resentIds(rows)), false);
+  assert.equal(stillNeedsAction(rows[4], resentIds(rows)), true);
 });

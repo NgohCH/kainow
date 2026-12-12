@@ -522,19 +522,35 @@ export const limitsFirst = (part: LimitsPart, saved: boolean): boolean => !saved
 /** `unread`: the project's limits could not be read, so `limit` says nothing. */
 export interface Near { projectId: string; name: string; used: number; limit: number | null; unread?: boolean }
 
-/** The state of one project against its own monthly limit, in words. */
+/** True when a project's limits were read and its monthly limit is blank or zero: the server then refuses every request. */
+export const noAllowance = (r: Near): boolean => !r.unread && (r.limit === null || r.limit <= 0);
+
+/** The state of one project against its own monthly limit, in words. A blank or zero limit allows nothing. */
 export function nearLimitState(r: Near): { meaning: 'attention' | 'failing' | 'off' | 'ok'; word: string } {
   if (r.unread) return { meaning: 'attention', word: 'Limit not read' };
-  if (r.limit === null) return { meaning: 'off', word: 'No limit saved' };
-  const s = r.limit <= 0 ? 1 : r.used / r.limit;
+  if (noAllowance(r)) return { meaning: 'failing', word: 'No allowance' };
+  const s = r.used / (r.limit as number);
   if (s >= 1) return { meaning: 'failing', word: 'Limit reached' };
   if (s >= 0.8) return { meaning: 'attention', word: 'Near its limit' };
   return { meaning: 'ok', word: 'Within its limit' };
 }
 
-/** Projects with use this month, nearest their own monthly limit first; a project with no limit saved comes last. */
+/** Projects with use this month: those with no allowance first (every request is refused), then nearest their own monthly limit; a limit not read comes last. */
 export function nearestLimit(rows: Near[]): Near[] {
-  const share = (r: Near) => (r.limit === null || r.limit <= 0 ? -1 : r.used / r.limit);
-  return [...rows].sort((a, b) => share(b) - share(a) || b.used - a.used);
+  const share = (r: Near) => (r.unread ? -1 : noAllowance(r) ? Number.POSITIVE_INFINITY : r.used / (r.limit as number));
+  return [...rows].sort((a, b) => (share(a) === share(b) ? b.used - a.used : share(b) > share(a) ? 1 : -1));
+}
+
+/**
+ * The organisation's "Spent this month" tile. Once limits are saved, a blank or zero monthly limit allows nothing,
+ * so it shows as failing rather than within the limit.
+ */
+export function monthState(configured: boolean, limit: number | null, used: number): { meaning?: 'failing' | 'attention' | 'ok'; word: string; pct: number } {
+  if (!configured) return { word: 'No limits saved', pct: 0 };
+  if (limit === null || limit <= 0) return { meaning: 'failing', word: 'No allowance', pct: 0 };
+  const pct = Math.round((used / limit) * 100);
+  if (pct >= 100) return { meaning: 'failing', word: 'Limit reached', pct };
+  if (pct >= 80) return { meaning: 'attention', word: 'Near the limit', pct };
+  return { meaning: 'ok', word: 'Within the limit', pct };
 }
 

@@ -12,7 +12,7 @@
 | 6 | Work board by assignee | Columns By assignee: one column per person, then By status again |
 | 7 | Completed folded, then unfolded | the Completed column starts folded and opens in place (below 700 px it is chosen in the board's Column list first) |
 | 8 | Open a box in the side panel and close it | a box's title opens the side panel with the task's name, Open full page and its parts; Close removes it and focus is back on the box |
-| 9 | Save a task progress change from the Work list | View List; in the Tasks table, blocks an In progress task with a reason ("Block: done.", the task shows Blocked); when none is left, unblocks a Blocked one ("Unblock: done.", In progress) |
+| 9 | Save a task progress change from the Work list | View List; in the Tasks table, blocks an In progress task with a reason ("Task marked blocked.", the task shows Blocked); when none is left, unblocks a Blocked one ("Task unblocked: back in progress.", In progress) |
 | 10 | Follow a task link to its page | the first task of the Work list: its page with the title as its heading, its Description (or, when it has none, the one line "No description … yet.", U14), and what its status means in its facts panel ("Task details"); then Work in its breadcrumb (Projects › the project › Work) and View Board again |
 | 11 | Post a discussion comment | the Discussion tab, a thread: the comment appears under Messages |
 | 12 | Open a note | back to the project, the Notes tab, a note: the note's heading |
@@ -72,6 +72,7 @@ cd app && npm run build && npm run build:web && npm run migrate
 npm run load-test -- --seed                               # about 30 s; refuses a database that is not empty
 node ../tests/fake-oidc-serve.mjs 3199 > /tmp/browsers/fake.log 2>&1 &                   # the fake Microsoft and Google
 export KAINOW_DEV_OIDC_ISSUER=http://127.0.0.1:3199 KAINOW_PROTECTED_KEY_FILE=/tmp/browsers/protected.key   # a throwaway 32-byte key
+export KAINOW_DEV_CODES_PER_HOUR=200   # each size signs the same account in again; Kainow otherwise allows 4 emailed codes an hour (D187)
 AUTH_SECRET=<32+ random characters> PORT=3312 APP_URL=http://localhost:3312 LOG_SIGN_IN_CODES=true COOKIE_SECURE=false \
   KAINOW_RELEASE_API=http://127.0.0.1:9 node dist/main.js > /tmp/browsers/api.log 2>&1 &     # keep this running
 AUTH_SECRET=<the same> KAINOW_RELEASE_API=http://127.0.0.1:9 node dist/worker/main.js > /tmp/browsers/worker.log 2>&1 &   # makes the shared items' copies, sends invitations

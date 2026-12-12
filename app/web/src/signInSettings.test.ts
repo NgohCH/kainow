@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  connectionState, identityWord, lastSignInText, phoneCheckText, switchOffSummary, testReturn, SIGN_IN_PAGE, startTestUrl, codesOffBlock,
+  connectionState, identityWord, lastSignInText, phoneCheckText, switchOffSummary, testReturn, visibleTestResult, SIGN_IN_PAGE, startTestUrl, codesOffBlock,
 } from './signInSettings.ts';
 
 test('connectionState: Set up, Not set up, Failing', () => {
@@ -37,6 +37,13 @@ test("a Microsoft Test refused for the account says why (review I3)", () => {
   assert.match(testReturn('#/settings/sign-in?test=failed&reason=account')!.text, /could not sign you in/);
   assert.match(testReturn('#/settings/sign-in?test=failed&reason=expired')!.text, /too long/);
   for (const r of ['other_user', 'tenant', 'account', 'expired']) assert.equal(testReturn(`#/settings/sign-in?test=failed&reason=${r}`)?.ok, false);
+});
+
+test('an old test result is not left beside "Saved." (audit L29)', () => {
+  const failed = '#/settings/sign-in?test=failed&reason=rejected';
+  assert.equal(visibleTestResult(failed, false)?.ok, false);
+  assert.equal(visibleTestResult(failed, true), null);
+  assert.equal(visibleTestResult('#/settings/sign-in', false), null);
 });
 
 test('startTestUrl opens a test sign-in that returns to this page', () => {

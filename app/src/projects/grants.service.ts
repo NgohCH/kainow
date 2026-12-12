@@ -8,7 +8,7 @@ import { PG_POOL } from '../db/database.module';
 import { isCalendarDate } from '../extraction/due';
 import { loadAccessSettings } from '../organisation/access-settings';
 import { type ProjectContext, ProjectAccess, managesGrants } from './access.service';
-import { GRANT_KINDS, type GrantKind, type GrantRow, defaultGrantEnd, grantSpanOk, grantState, mayDecide } from './grants';
+import { GRANT_KINDS, type GrantKind, type GrantRow, EXPIRED_NO_EXTEND, defaultGrantEnd, grantSpanOk, grantState, mayDecide, mayExtend } from './grants';
 import { queueProjectSharing } from '../outputs/sharing-queue';
 import { assertNotOutside } from '../people/outside';
 
@@ -74,6 +74,21 @@ export class GrantsService {
       const subs = (await c.query<{ id: string }>(`SELECT id FROM projects WHERE parent_id = $1 ORDER BY id`, [projectId])).rows;
       for (const s of subs) await queueProjectSharing(c, s.id, priority);
     }
+  }
+
+  /**
+   * The people a request may name (the same test `request` applies): every account that is not disabled and not an
+   * external partner, in the whole organisation, since an auditor is usually not yet in the project. Grant managers only.
+   */
+  async candidates(user: AuthUser, projectId: string) {
+    const ctx = await this.access.context(user, projectId, this.pool);
+    this.mustManage(ctx);
+    const people = (
+      await this.pool.query(
+        `SELECT id, display_name AS "displayName", email FROM users WHERE status <> 'disabled' AND NOT outside ORDER BY lower(display_name), email, id`,
+      )
+    ).rows as { id: string; displayName: string; email: string }[];
+    return { people };
   }
 
   async request(user: AuthUser, projectId: string, input: Record<string, unknown>) {
@@ -158,10 +173,12 @@ export class GrantsService {
     const at = this.now();
     return this.tx(async (c) => {
       const { g, ctx } = await this.load(c, user, grantId);
-      if (g.userId === user.id) throw new ForbiddenException('Nobody can extend their own access.');
+      const may = mayExtend({ extenderId: user.id, grant: g });
+      if (!may.allowed) throw new ForbiddenException(may.reason);
       await assertNotOutside(c, g.userId);
       if (g.revokedAt) throw new ConflictException('This access was revoked; record a new request instead.');
       if (g.decision !== 'approved') throw new ConflictException('Only approved access can be extended.');
+      if (grantState(g, ctx.today) === 'expired') throw new ConflictException(EXPIRED_NO_EXTEND);
       if (!isCalendarDate(input.expiresOn)) throw new BadRequestException('Dates must be in the form YYYY-MM-DD.');
       const next = input.expiresOn as string;
       if (next <= g.expiresOn) throw new BadRequestException('The new end must be later than the current one.');

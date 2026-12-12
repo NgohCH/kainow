@@ -429,7 +429,7 @@ These rules answer the reviewer's questions. They override anything earlier in t
      - After 30 days they show "Not found yet: check the reference with your contract team". Nobody is told anything sooner.
      - A contract created later with that reference doesn't pick up an old request; the Project Manager requests again.
    - **The handler's project picker:**
-     - It lists active, non-closed projects by number and name.
+     - It lists every project that is not Closed (Draft, Planned, Active or Deferred; D189), by number and name.
      - Handlers are organisation staff, and only the project's name is shown.
      - Linking a project whose "Contract management" is Not required sets it to Required, recorded on the project with the handler as actor.
 6. **Sub-projects.**

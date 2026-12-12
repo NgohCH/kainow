@@ -67,6 +67,15 @@ function safeDecode(s: string): string {
   try { return decodeURIComponent(s); } catch { return s; }
 }
 
+/**
+ * True when a path segment is `.` or `..` once decoded (hardening). `encodeURIComponent` leaves them as they are and the
+ * URL parser then collapses them, so a site address or folder path could point the request at another Graph path.
+ */
+export function isDotSegment(s: string): boolean {
+  const d = safeDecode(s).trim();
+  return d === '.' || d === '..';
+}
+
 function retryAfterMs(h: Headers): number | undefined {
   const v = h.get('retry-after');
   if (!v) return undefined;
@@ -241,6 +250,8 @@ export class GraphConnector implements StorageConnector {
     try { u = new URL(siteUrl); } catch { throw new StorageError('invalid'); }
     if (u.protocol !== 'https:' || !libraryName.trim()) throw new StorageError('invalid');
     const sitePath = u.pathname.replace(/\/+$/, '');
+    // The URL parser has already collapsed literal dots; encoded ones (%2e%2e) survive it and are refused here.
+    if (sitePath.split('/').some(isDotSegment)) throw new StorageError('invalid');
     const segs = sitePath.split('/').filter(Boolean).map((s) => enc(safeDecode(s))).join('/');
     const site = await this.call('GET', segs ? `/sites/${enc(u.hostname)}:/${segs}?$select=id` : `/sites/${enc(u.hostname)}?$select=id`);
     if (typeof site.json?.id !== 'string') throw new StorageError('server', { status: site.status });
@@ -257,9 +268,11 @@ export class GraphConnector implements StorageConnector {
   /** A named account's OneDrive (needs directory lookup), optionally a folder in it. */
   async resolveOneDrive(email: string, folderPath?: string): Promise<{ driveId: string; rootItemId: string }> {
     if (!this.opts.lookup) throw new StorageError('unsupported');
+    if (isDotSegment(email)) throw new StorageError('invalid');
     const d = await this.call('GET', `/users/${enc(email.trim())}/drive?$select=id`);
     if (typeof d.json?.id !== 'string') throw new StorageError('server', { status: d.status });
     const segs = (folderPath ?? '').split('/').filter(Boolean);
+    if (segs.some(isDotSegment)) throw new StorageError('invalid');
     const r = await this.call('GET', segs.length
       ? `${this.drive(d.json.id)}/root:/${segs.map(enc).join('/')}?$select=id,folder`
       : `${this.drive(d.json.id)}/root?$select=id`);

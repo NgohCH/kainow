@@ -67,6 +67,9 @@ const STATUS_MEANING: Record<Run['status'], Meaning> = {
 export function NoteDetail({ sourceId, versionNo, place }: { sourceId: string; versionNo: number | null; place: Place | null }) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [text, setText] = useState<string | null>(null);
+  // The version's text could not be read: say so, with Try again, rather than "Loading" for good.
+  const [textError, setTextError] = useState<string | null>(null);
+  const [textTry, setTextTry] = useState(0);
   const [runs, setRuns] = useState<Run[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -76,6 +79,7 @@ export function NoteDetail({ sourceId, versionNo, place }: { sourceId: string; v
   const load = useCallback(async () => {
     try {
       setDetail(await api.get<Detail>(`/notes/${sourceId}`));
+      setError(null);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not load these notes.');
     }
@@ -96,9 +100,17 @@ export function NoteDetail({ sourceId, versionNo, place }: { sourceId: string; v
 
   useEffect(() => {
     if (current === null) return;
+    let stale = false;
     setText(null);
-    api.get<{ version: { text: string } }>(`/notes/${sourceId}/versions/${current}`).then((r) => setText(r.version.text), () => setText(null));
-  }, [sourceId, current]);
+    setTextError(null);
+    api.get<{ version: { text: string } }>(`/notes/${sourceId}/versions/${current}`).then(
+      (r) => !stale && setText(r.version.text),
+      (e) => !stale && setTextError(e instanceof ApiError ? e.message : 'Could not load the text of this version.'),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [sourceId, current, textTry]);
 
   const loadRuns = useCallback(async () => {
     if (current === null) return;
@@ -132,8 +144,33 @@ export function NoteDetail({ sourceId, versionNo, place }: { sourceId: string; v
   const placeId = place ? `place-${current}-${place.start}-${place.end}` : undefined;
   useFocusItem(placeId, marked !== null && version !== undefined);
 
-  if (error && !detail) return <main className="page narrow"><Notice tone="error">{error}</Notice><a href="#/projects">Projects</a></main>;
-  if (!detail || !version) return <p className="loading">Loading</p>;
+  if (error && !detail) {
+    return (
+      <main className="page narrow">
+        <Notice tone="error">{error}</Notice>
+        <p className="actions">
+          <Button onClick={() => { setError(null); void load(); }}>Try again</Button>
+          <a href="#/projects">Projects</a>
+        </p>
+      </main>
+    );
+  }
+  if (!detail) return <p className="loading">Loading</p>;
+  if (!version) {
+    // A version number that does not exist (or notes with no version): say so and offer the newest, never "Loading" for good.
+    const newest = detail.versions[detail.versions.length - 1];
+    return (
+      <main className="page narrow">
+        <Notice tone="error">
+          {current === null ? 'These notes have no version that can be shown.' : `Version ${current} of these notes was not found.`}
+        </Notice>
+        <p className="actions">
+          {newest && newest.versionNo !== current && <a href={`#/notes/${sourceId}/v/${newest.versionNo}`}>Open the newest version (version {newest.versionNo})</a>}
+          <a href="#/projects">Projects</a>
+        </p>
+      </main>
+    );
+  }
 
   const src = detail.source;
   const roles: string[] = project?.myRoles ?? [];
@@ -234,7 +271,13 @@ export function NoteDetail({ sourceId, versionNo, place }: { sourceId: string; v
             </p>
           )}
           {place && text !== null && !marked && <Notice tone="warning">The passage in this link is not in this version. The whole text is shown.</Notice>}
-          <div className="source" tabIndex={0}>
+          {textError && (
+            <Notice tone="error">
+              <p>{textError}</p>
+              <Button onClick={() => setTextTry((n) => n + 1)}>Try again</Button>
+            </Notice>
+          )}
+          {!textError && <div className="source" tabIndex={0}>
             {marked ? (
               <>
                 {marked.before}
@@ -244,7 +287,7 @@ export function NoteDetail({ sourceId, versionNo, place }: { sourceId: string; v
             ) : (
               (text ?? 'Loading')
             )}
-          </div>
+          </div>}
         </section>
         {published && src.kind !== 'discussion' && src.mayExtract !== false && (
         <Box as="aside" labelledBy="note-proposals-heading">

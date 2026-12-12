@@ -115,7 +115,9 @@ function mediaRule(header: string, selector: string): Record<string, string> {
 test('the detail layout is a main column and a 20rem panel, the panel first below 900px', () => {
   assert.match(rule('.detail-layout')['grid-template-columns'], /20rem/);
   assert.equal(rule('.detail-layout').gap, 'var(--space-6)');
-  assert.equal(mediaRule('@media (max-width: 899px) { .detail-layout', '.facts-panel').order, '-1');
+  // The panel comes first in the page itself below 900 px (DetailLayout), never by CSS order (audit M1).
+  assert.equal(mediaRule('@media (max-width: 899px) { .detail-layout', '.detail-layout')['grid-template-columns'], 'minmax(0, 1fr)');
+  assert.ok(!/\.facts-panel\s*\{[^}]*\border:/.test(css), 'no CSS order on the facts panel');
   assert.equal(rule('.facts-panel').background, 'var(--well)');
 });
 

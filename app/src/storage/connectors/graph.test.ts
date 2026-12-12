@@ -5,7 +5,7 @@ import { M365TokenSource } from '../../email/m365-token';
 import { startFakeGraph, type FakeGraph } from '../../testing/fake-graph';
 import { quickXorHash } from '../quickxor';
 import { StorageError, type DestinationRef } from '../types';
-import { GraphConnector } from './graph';
+import { GraphConnector, isDotSegment } from './graph';
 import { runContractSuite } from './contract-suite';
 
 const GRAPH_SCOPE = 'https://graph.microsoft.com/.default';
@@ -415,6 +415,21 @@ test('resolveSharePointLibrary and resolveOneDrive find the drive and root', asy
 
     const off = new GraphConnector(s.tokens, { fetchFn: s.fake.fetch, graphBase: s.fake.graphBase, lookup: false, allowedDomains: async () => [], appClientId: APP_ID });
     await assert.rejects(off.resolveOneDrive('owner@example.org'), isCode('unsupported'));
+  } finally { await s.fake.close(); }
+});
+
+test('resolveSharePointLibrary and resolveOneDrive refuse . and .. segments, encoded or not, before calling Graph', async () => {
+  const s = await setup({ lookup: true });
+  try {
+    s.fake.addUser('owner@example.org');
+    s.fake.addDrive({ ownerEmail: 'owner@example.org' });
+    // A site address's own dot segments are collapsed by the URL parser before Kainow sees them; the check is a backstop.
+    for (const seg of ['.', '..', '%2e', '%2E%2e', ' .. ']) assert.equal(isDotSegment(seg), true, seg);
+    for (const seg of ['...', '.hidden', 'a..b', '%2e%2e%2fx', '']) assert.equal(isDotSegment(seg), false, seg);
+    for (const folder of ['../other', 'Kainow/..', './Kainow', 'Kainow/%2e%2e']) {
+      await assert.rejects(s.connector.resolveOneDrive('owner@example.org', folder), isCode('invalid'), folder);
+    }
+    await assert.rejects(s.connector.resolveOneDrive('..'), isCode('invalid'));
   } finally { await s.fake.close(); }
 });
 

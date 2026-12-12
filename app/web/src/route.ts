@@ -20,6 +20,13 @@ export function parseRoute(hash: string): { path: string; query: URLSearchParams
 
 /** What Home says when it is shown in place of a page this person cannot open, or that does not exist (D166 item 17). */
 export const REFUSED_PAGE = "You can't open that page. Ask the project's Project Manager if you need it.";
+/** The same for Leadership: that access is an organisation grant from the Administrator, not a project's to give. */
+export const REFUSED_LEADERSHIP = "You can't open Leadership. Leadership access is given by the Administrator: ask them if you need it.";
+
+/** What Home says in place of the page at this address. */
+export function refusedPageText(hash: string): string {
+  return parseRoute(hash).path === '#/leadership' ? REFUSED_LEADERSHIP : REFUSED_PAGE;
+}
 
 /**
  * Whether an address is Home's own: the empty address, `#/`, and the landing places of a sign-in (`#/signed-in`,

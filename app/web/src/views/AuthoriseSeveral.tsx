@@ -156,7 +156,7 @@ export function AuthoriseSeveral({ projectId, proposals, people, onDone, onClose
           <ul>
             {results.map(({ result, text }) => (
               <li key={result.proposalId}>
-                <StatusLabel meaning={!result.ok ? 'failing' : 'waiting' in result ? 'review' : 'ok'} word={resultLine(result).word} />{' '}
+                <StatusLabel meaning={!result.ok ? 'failing' : 'waiting' in result || result.alreadyAuthorised ? 'review' : 'ok'} word={resultLine(result).word} />{' '}
                 {result.ok && 'record' in result ? <a href={recordHref(projectId, result.record)}>{text}</a> : text}. {resultLine(result).detail}
               </li>
             ))}

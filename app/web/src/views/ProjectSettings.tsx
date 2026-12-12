@@ -7,7 +7,7 @@ import type { FinanceSettingsView } from '../finance.ts';
 import { plural } from '../format.ts';
 import { EXPORT_ROLE_LABEL, effectiveSourceLabel, formatLabel } from '../outputs.ts';
 import { authorityText, thresholdsText } from '../resourceScreens.ts';
-import { type GlanceRow, YOURS, projectGlanceRows } from '../projectSettings.ts';
+import { type GlanceRow, YOURS, digestSource, projectGlanceRows } from '../projectSettings.ts';
 import { leadDaysText } from '../settings.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { SettingsPage, type SettingsPageItem } from '../ui/SettingsPage.tsx';
@@ -114,7 +114,7 @@ export function ProjectSettings({ project, reload, act, showFinance = false }: {
     rows.push(
       { key: 'leadDays', setting: 'Reminder days before the due date', value: leadDaysText(notices.leadDays), source: SOURCE_TEXT[s.leadDays], who: whoFor('timings') },
       { key: 'escalation', setting: 'Escalation delay after the due date', value: plural(notices.escalationDays, 'day'), source: SOURCE_TEXT[s.escalationDays], who: whoFor('timings') },
-      { key: 'digest', setting: 'Action-item email schedule', value: digestText(notices.digest), source: 'Set for this project', who: whoFor('digest') },
+      { key: 'digest', setting: 'Action-item email schedule', value: digestText(notices.digest), source: digestSource(notices.digest !== null, notices.delegation.digest), who: whoFor('digest') },
     );
   }
   if (analysis) {

@@ -28,6 +28,35 @@ export interface BatchResult {
 /** Approve all is not for an import batch (D161): it is approved as one, in link order, with Review import. */
 export const APPROVE_IMPORT_ON_PROPOSALS = 'Approve this import on the Proposals tab with Review import.';
 
+/** The groups of changes a screen approves with "Approve all". */
+export type BatchKind = 'deadline' | 'reschedule' | 'bulk';
+export const isBatchKind = (x: unknown): x is BatchKind => x === 'deadline' || x === 'reschedule' || x === 'bulk';
+/** A request in a group that it was not made with (another sender, project or kind). */
+export const NOT_PART_OF_GROUP = 'Not approved: this request was not part of this group. Review it on its own.';
+/** The screen asked to approve one kind of group, and this batch is another. */
+export const NOT_THIS_GROUP = 'This group of changes is not the kind shown on this screen. Reload the page.';
+/** The waiting requests of a group do not agree on project, sender or kind, so none is approved with one action. */
+export const MIXED_GROUP = 'This group holds requests from more than one person, project or kind. Approve them one by one.';
+
+interface BatchRow {
+  id: string;
+  projectId: string;
+  taskId: string;
+  version: number;
+  kind: string;
+  submittedBy: string;
+  batchKind: string | null;
+  title: string | null;
+}
+
+/** Which group a request belongs to: a deadline review, a reschedule (tasks and shared items) or a bulk change. */
+export function batchKindOf(r: { kind: string; batchKind: string | null }): string {
+  if (r.kind === 'deadline_review') return 'deadline';
+  if (r.kind === 'reschedule_task' || r.kind === 'amend_shared_item') return 'reschedule';
+  if (r.batchKind === 'bulk' && (r.kind === 'amend_task' || r.kind === 'cancel_task')) return 'bulk';
+  return `other:${r.kind}`;
+}
+
 const isManager = (ctx: ProjectContext) => ctx.roles.includes('pm') || ctx.roles.includes('deputy_pm');
 const isLeadership = (ctx: ProjectContext) => ctx.roles.some((r) => r === 'owner' || r === 'sponsor');
 const MEMBERSHIP_ORDER = ['active', 'on_hold', 'scheduled', 'expired', 'revoked'] as const;
@@ -130,10 +159,11 @@ export class DeadlineService {
    * Approves every waiting request of a batch that this person may approve, each on its own so one refusal does not
    * undo the others.
    */
-  async approveBatch(user: AuthUser, batchId: string): Promise<{ results: BatchResult[] }> {
+  async approveBatch(user: AuthUser, batchId: string, expect?: BatchKind): Promise<{ results: BatchResult[] }> {
     if (!UUID.test(batchId)) throw new NotFoundException();
     const { rows } = await this.pool.query(
-      `SELECT r.id, r.project_id AS "projectId", r.target_id AS "taskId", r.version,
+      `SELECT r.id, r.project_id AS "projectId", r.target_id AS "taskId", r.version, r.kind, r.submitted_by AS "submittedBy",
+              (SELECT b.kind FROM change_batches b WHERE b.id = r.batch_id) AS "batchKind",
               (SELECT ${shown('t', 'task', 'title')} FROM tasks t WHERE r.target_kind = 'task' AND t.id = r.target_id AND ${liveRecordSql('t')}) AS title,
               CASE WHEN r.kind = 'reschedule_task' THEN v.terms -> 'cause' END AS cause
          FROM change_requests r JOIN change_request_versions v ON v.request_id = r.id AND v.version = r.version WHERE r.batch_id = $1 AND r.status = 'pending' ORDER BY r.submitted_at, r.id`,
@@ -145,22 +175,31 @@ export class DeadlineService {
       await this.access.context(user, any.project_id);
       return { results: [] };
     }
-    // Someone who is not an Owner or Sponsor of the project has nothing to approve.
+    // Someone with no access to the project learns nothing more about the group.
     await this.access.context(user, rows[0].projectId);
-    // An import (D161) is approved as one, in link order, on the Proposals tab: never request by request here.
-    if ((await this.pool.query(`SELECT 1 FROM change_batches WHERE id = $1 AND kind = 'import'`, [batchId])).rows.length > 0) {
-      throw new ConflictException(APPROVE_IMPORT_ON_PROPOSALS);
-    }
+    const group = await this.groupOf(user, batchId, rows as BatchRow[], expect);
+    // Someone who is not an Owner or Sponsor of the group's project has nothing to approve.
+    await this.access.context(user, group.projectId);
     const results: BatchResult[] = [];
+    let tried = 0;
     const causes = await shownCauses(this.pool, rows.map((r) => ({ cause: causeOrNull(r.cause), projectId: r.projectId as string })));
-    for (const [i, r] of (rows as Array<{ id: string; taskId: string; version: number; title: string | null }>).entries()) {
+    for (const [i, r] of (rows as BatchRow[]).entries()) {
       const cause = causes[i];
-      const named = { ...(r.title === null ? {} : { title: r.title }), ...(cause ? { rescheduleReason: cause.reason } : {}) };
+      const sameProject = r.projectId === group.projectId;
+      // A title or reason is shown only for a request of the group's own project, which this person may read.
+      const named = sameProject ? { ...(r.title === null ? {} : { title: r.title }), ...(cause ? { rescheduleReason: cause.reason } : {}) } : {};
+      // A request that was not made with the group is never approved with it. It is listed as refused, so the approver
+      // sees exactly what was and was not applied, and it waits to be reviewed on its own.
+      if (!sameProject || r.submittedBy !== group.submittedBy || batchKindOf(r) !== group.kind) {
+        results.push({ requestId: r.id, taskId: sameProject ? r.taskId : '', outcome: 'refused', reason: NOT_PART_OF_GROUP, ...named });
+        continue;
+      }
       try {
+        tried += 1;
         const out = await this.changes.approve(user, r.id, { version: r.version });
         results.push({ requestId: r.id, taskId: r.taskId, outcome: out.applied ? 'applied' : 'waiting', ...named });
       } catch (err) {
-        if (err instanceof ForbiddenException && results.length === 0) {
+        if (err instanceof ForbiddenException && tried === 1) {
           throw err;
         }
         const reason = err instanceof Error ? ((err as { response?: { message?: unknown } }).response?.message ?? err.message) : 'Not approved.';
@@ -168,5 +207,31 @@ export class DeadlineService {
       }
     }
     return { results };
+  }
+
+  /**
+   * What the group is: one project, one sender, one kind of change. A bulk change has its own row (who made it, in
+   * which project). A deadline review or reschedule has none, so its waiting requests must agree among themselves,
+   * after leaving out any that are not of the kind or project the calling screen shows. When they do not agree, nothing
+   * is approved: the requests are approved one by one instead.
+   */
+  private async groupOf(user: AuthUser, batchId: string, rows: BatchRow[], expect?: BatchKind): Promise<{ projectId: string; submittedBy: string; kind: string }> {
+    const made = (await this.pool.query(`SELECT project_id AS "projectId", created_by AS "createdBy", kind FROM change_batches WHERE id = $1`, [batchId])).rows[0] as
+      | { projectId: string; createdBy: string; kind: string }
+      | undefined;
+    if (made?.kind === 'import') {
+      // An import (D161) is approved as one, in link order, on the Proposals tab: never request by request here.
+      await this.access.context(user, made.projectId);
+      throw new ConflictException(APPROVE_IMPORT_ON_PROPOSALS);
+    }
+    if (made) {
+      if (expect !== undefined && made.kind !== expect) throw new ConflictException(NOT_THIS_GROUP);
+      return { projectId: made.projectId, submittedBy: made.createdBy, kind: made.kind };
+    }
+    const candidates = rows.filter((r) => expect === undefined || batchKindOf(r) === expect);
+    if (candidates.length === 0) throw new ConflictException(NOT_THIS_GROUP);
+    const keys = new Set(candidates.map((r) => `${r.projectId}|${r.submittedBy}|${batchKindOf(r)}`));
+    if (keys.size !== 1) throw new ConflictException(MIXED_GROUP);
+    return { projectId: candidates[0].projectId, submittedBy: candidates[0].submittedBy, kind: batchKindOf(candidates[0]) };
   }
 }

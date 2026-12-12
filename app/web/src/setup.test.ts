@@ -22,6 +22,14 @@ test('a recovery link says Administrator access is being restored, and who to as
   assert.equal(s.message('used'), 'This setup link has been used. Sign in instead.');
 });
 
+test('a link that could not be checked is not called dead; only a refused request says the link is no good', async () => {
+  const { checkFailure, NOT_CHECKED } = await import('./setup.ts');
+  for (const s of [null, 0, 408, 429, 500, 502, 503, 504]) assert.equal(checkFailure(s), 'not_checked', String(s));
+  for (const s of [400, 404, 410]) assert.equal(checkFailure(s), 'invalid', String(s));
+  assert.match(NOT_CHECKED, /^Could not check this link/);
+  assert.doesNotMatch(NOT_CHECKED, /run the setup command/);
+});
+
 test('an answer without a kind is treated as setup', () => {
   assert.deepEqual(setupText(undefined).intro, setupText('setup').intro);
 });

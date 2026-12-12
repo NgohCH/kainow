@@ -165,29 +165,29 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
   await both('task page, not started (a subtask, its own proposal)', taskHash(kiosks.taskId));
   for (const words of ['Not started: nobody has begun the work yet.', 'How to do it for Alpha: Install the Alpha kiosks.', 'Test the kiosk in the lobby', 'Due soon']) await sees(wide, words);
   await press(wide, 'Start');
-  await sees(wide, 'Start: done.');
+  await sees(wide, 'Task started.');
   await both('task page, in progress', taskHash(kiosks.taskId));
   await sees(wide, 'In progress: the work is under way.');
   await both('task page, block form open', taskHash(kiosks.taskId), (page) => press(page, 'Block'));
   await fill(wide, 'Why is it blocked?', 'The floor is not ready');
   await press(wide, 'Block', '.task-page form');
-  await sees(wide, 'Block: done.');
+  await sees(wide, 'Task marked blocked.');
   await both('task page, blocked (reason, who and when)', taskHash(kiosks.taskId));
   await sees(wide, 'Blocked: the work cannot continue. The due date has not moved.');
   await sees(wide, 'Reason: The floor is not ready. Blocked by');
   await press(wide, 'Unblock');
   await fill(wide, 'How was it resolved?', 'The floor is ready');
   await press(wide, 'Unblock', '.task-page form');
-  await sees(wide, 'Unblock: done.');
+  await sees(wide, 'Task unblocked: back in progress.');
   await sees(wide, 'In progress: the work is under way.');
   say(!(await text(wide)).includes('the work cannot continue'), 'an unblocked task still reads as blocked');
   await open(wide, taskHash(labels.taskId));
   await press(wide, 'Start');
-  await sees(wide, 'Start: done.');
+  await sees(wide, 'Task started.');
   await press(wide, 'Complete');
   await fill(wide, 'Completion note', 'Printed and checked');
   await press(wide, 'Complete', '.task-page form');
-  await sees(wide, 'Complete: done.');
+  await sees(wide, 'Task completed.');
   await both('task page, completed', taskHash(labels.taskId));
   await sees(wide, 'Completed: the work is finished.');
   must('cancel', await api('POST', `/projects/${walkId}/changes`, { kind: 'cancel_task', targetKind: 'task', targetId: guide.taskId, terms: { reason: 'English only', subtasks: {} }, approve: true }));
@@ -954,7 +954,9 @@ export async function ganttWalk({ base, db, api, must, check, wide, narrow, user
   }
   must('light', await prefs('light', 'gantt'));
   await open(wide, timeline);
-  await press(wide, 'Approve all');
+  // Approve all names its count and asks first (D188).
+  wide.once('dialog', (d) => void d.accept());
+  await press(wide, /^Approve all \d+ /);
   await sees(wide, 'applied');
   await check('wide: Light, Timeline after Approve all', wide);
   await screens('Dark');

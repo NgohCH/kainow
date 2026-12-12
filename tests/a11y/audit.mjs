@@ -624,7 +624,7 @@ async function boardsAndLook(page, theme, width) {
   }
   if (!found) throw new Error('keyboard: Tab never reached Start in the side panel');
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => document.querySelector('main .task-panel')?.innerText.includes('Start: done.'), { timeout: 8000 });
+  await page.waitForFunction(() => document.querySelector('main .task-panel')?.innerText.includes('Task started.'), { timeout: 8000 });
   await wait(400);
   await check(`${theme}: keyboard only, a task started in the side panel`, page);
   await page.keyboard.press('Escape');

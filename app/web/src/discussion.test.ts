@@ -353,3 +353,17 @@ test('a blocked analysis with no approved AI spending says so plainly', () => {
   assert.equal(analysisBox(st)[0], 'Blocked: AI spending is not set up.');
   assert.equal(analysisLine({ ...st, status: { state: 'blocked', reason: 'There is no AI allowance left.' }, line: 'Blocked — There is no AI allowance left.' }), 'Blocked — There is no AI allowance left.');
 });
+
+test('text typed while a message is posting stays in the composer', async () => {
+  const { draftAfterPost } = await import('./discussion.ts');
+  assert.equal(draftAfterPost('hello', 'hello'), '');
+  assert.equal(draftAfterPost('hello and more', 'hello'), 'and more');
+  assert.equal(draftAfterPost('hellp', 'hello'), 'hellp');
+  let s = initialThread(thread([msg(1)]), ada.id);
+  s = threadReducer(s, { type: 'draft', text: 'first message, then a second thought' });
+  s = threadReducer(s, { type: 'posted', message: msg(2), sent: 'first message,' });
+  assert.equal(s.draft, 'then a second thought');
+  assert.equal(s.thread.messages.length, 2);
+  s = threadReducer(s, { type: 'posted', message: msg(3), sent: 'then a second thought' });
+  assert.equal(s.draft, '');
+});

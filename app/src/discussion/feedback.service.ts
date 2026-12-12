@@ -12,6 +12,7 @@ import { PG_POOL } from '../db/database.module';
 import { refuseHeld } from '../history/deleted-sql';
 import { NoteTextError, normaliseText, sha256Hex } from '../notes/text';
 import { ProjectAccess } from '../projects/access.service';
+import { GRANT_READ_ONLY } from '../projects/matrix';
 import { AudienceService } from './audience.service';
 import { refuseSecrets } from './messages';
 import { ThreadsService } from './threads.service';
@@ -141,14 +142,16 @@ export class FeedbackService {
     if (rows[0].origin !== 'ai') throw new BadRequestException('Only AI output can be flagged; this draft was written by a person.');
   }
 
-  /** Anyone who can read the AI output may flag it, in any project state (reading is allowed in all of them). */
+  /** Any participant who can read the AI output may flag it, in any project state (reading is allowed in all of them). */
   async create(user: AuthUser, projectId: string, body: { targetKind: unknown; targetId: unknown; category: unknown; note: unknown }): Promise<FeedbackView> {
     const kind = oneOf(TARGET_KINDS, body.targetKind, 'targetKind');
     const category = oneOf(CATEGORIES, body.category, 'category');
     const note = cleanNote(body.note, 'The correction note');
     const id = uuidv7();
     await this.threads.inTransaction(async (db) => {
-      await this.access.authorize(user, 'note.view', idOrNotFound(projectId), db);
+      const ctx = await this.access.authorize(user, 'note.view', idOrNotFound(projectId), db);
+      // Giving feedback is for participants (Permission Matrix); Audit/Oversight access is read-only and writes nothing.
+      if (ctx.roles.length === 0) throw new ForbiddenException(GRANT_READ_ONLY);
       const targetId = idOrNotFound(body.targetId);
       await this.assertTargetReadable(db, user, projectId, kind, targetId);
       const at = this.now();
