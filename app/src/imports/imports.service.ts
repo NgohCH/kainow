@@ -117,8 +117,7 @@ export class ImportsService {
     return (email) => out.get(email) ?? { kind: 'refused', reason: `Not an email address: ${email}` };
   }
 
-  private async check(db: Db, ctx: ProjectContext, file: Upload): Promise<CheckedRow[]> {
-    const read = await this.read(file, db);
+  private async check(db: Db, ctx: ProjectContext, read: Extract<ImportFile, { rows: unknown }>): Promise<CheckedRow[]> {
     const { hoursPerDay } = await loadTaskSettings(db);
     const emails = read.rows.map((r) => (r.cells['Assignee email'] ?? '').trim().toLowerCase());
     const resolveAssignee = await this.resolveAll(db, ctx, emails);
@@ -128,20 +127,22 @@ export class ImportsService {
   /** The rows as they would be imported; writes nothing. */
   async preview(user: AuthUser, projectId: string, file: Upload): Promise<Preview> {
     const ctx = await this.gate(user, projectId, this.pool, false);
-    const rows = await this.check(this.pool, ctx, file);
+    const rows = await this.check(this.pool, ctx, await this.read(file, this.pool));
     const ready = rows.filter((r) => r.status === 'ready').length;
     return { rows, ready, needsFixing: rows.length - ready, summary: `${ready} ${ready === 1 ? 'row' : 'rows'} ready, ${rows.length - ready} ${rows.length - ready === 1 ? 'needs' : 'need'} fixing.` };
   }
 
-  /** Re-reads and re-checks the file, then writes one batch: a proposal per ready top-level row, its ready subtasks inside it. */
+  /** Re-reads the file and re-checks its rows, then writes one batch: a proposal per ready top-level row, its ready subtasks inside it. */
   async create(user: AuthUser, projectId: string, file: Upload) {
     await this.gate(user, projectId, this.pool, false);
+    // Read before the transaction, so no lock is held while the file is read.
+    const read = await this.read(file, this.pool);
     const at = this.now();
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       const ctx = await this.gate(user, projectId, client, true);
-      const rows = await this.check(client, ctx, file);
+      const rows = await this.check(client, ctx, read);
       const ready = rows.filter((r) => r.status === 'ready');
       const skipped = rows.filter((r) => r.status !== 'ready');
       if (ready.length === 0) throw new BadRequestException('No rows are ready to import. Fix the rows listed and try again.');
