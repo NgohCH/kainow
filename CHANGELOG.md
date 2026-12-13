@@ -12,6 +12,7 @@ Each release has a section headed `## X.Y.Z`. The release script (`scripts/relea
 ## Unreleased
 
 - **A press on Post in a discussion no longer misses.** A thread now opens with its analysis status, its Settings › AI line and the project already in place, so nothing above the message box moves down while the page loads (it moved by 28 px or more, and a quick press on Post could land beside the button in Safari's engine).
+- **Limits for reading uploaded Excel files.** A task list imported from .xlsx is now read within the same time and memory limits as a contract upload, away from the rest of Kainow; a file that needs more than that is refused with a plain message.
 - **Making the Linux VM on Hyper-V.** INSTALL.md has a new section for a Windows host: making the VM (4 CPUs, 8 GB, an 80 GB disk and a 100 GB backup disk, the Secure Boot template Ubuntu needs), installing Ubuntu, taking out the ISO, connecting over SSH, preparing the backup disk and setting the time zone. The Linux VM steps also say what to do when `apt-get` times out on a country mirror, and how to check that Docker is running.
 - **The release key is published.** `release/release-signers` lists the key `kainow-release` (fingerprint `SHA256:h5VwbIvGyRnUGGUmYoeLquBd02mqT2eH0ITMD7kymHc`), and INSTALL.md shows the same key to compare against.
 - **Ubuntu 26.04 LTS (D157).** INSTALL.md and PREFLIGHT.md now name Ubuntu Server 26.04 LTS for the Linux VM, and `Ubuntu-26.04` inside WSL on a Windows VM, instead of 24.04. The commands are unchanged; `docker compose version` now prints v5 or later.
