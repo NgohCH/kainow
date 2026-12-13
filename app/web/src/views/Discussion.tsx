@@ -12,6 +12,8 @@ import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Empty } from '../ui/Empty.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { DataTable, type Column } from '../ui/DataTable.tsx';
+import { type SavedViews, useSavedView } from '../ui/useSavedView.ts';
 
 type Kinds = ReadonlyArray<DiscussionItem['kind']>;
 const THREAD_KINDS: Kinds = ['discussion', 'meeting'];
@@ -73,14 +75,38 @@ function ItemList({ projectId, items }: { projectId: string; items: DiscussionIt
   );
 }
 
+/** The threads and meetings as a table (D181): one line each, sortable by any column. */
+function ItemTable({ projectId, items }: { projectId: string; items: DiscussionItem[] }) {
+  const columns: Column<DiscussionItem>[] = [
+    {
+      key: 'title', header: 'Title', rowHeader: true, sortValue: (i) => i.title.toLowerCase(),
+      cell: (i) => (
+        <>
+          <a href={itemHref(projectId, i)}>{i.title}</a>
+          <QuarantineNote text={i.quarantineLabel} />
+        </>
+      ),
+    },
+    { key: 'type', header: 'Type', nowrap: true, sortValue: (i) => listTag(i.kind, i.label), cell: (i) => `${listTag(i.kind, i.label)}${i.kind === 'meeting' && i.state === 'ended' ? ', ended' : ''}` },
+    { key: 'audience', header: 'Who can read', sortValue: (i) => restrictedLabel(i.audienceMode) ?? 'Project-wide', cell: (i) => restrictedLabel(i.audienceMode) ?? 'Project-wide' },
+    { key: 'meeting', header: 'Meeting date', nowrap: true, sortValue: (i) => i.meetingDate ?? '', cell: (i) => (i.kind === 'meeting' && i.meetingDate ? formatMeetingDate(i.meetingDate) : 'None') },
+    { key: 'messages', header: 'Messages', sortValue: (i) => i.messageCount ?? -1, cell: (i) => (i.messageCount !== null ? String(i.messageCount) : 'None') },
+    { key: 'activity', header: 'Last activity', nowrap: true, sortValue: (i) => i.lastActivityAt, cell: (i) => formatWhen(i.lastActivityAt) },
+  ];
+  return <DataTable caption="Threads and meetings" captionHidden columns={columns} rows={items} rowKey={(i) => `${i.kind}:${i.id}`} empty="No threads or meetings yet." />;
+}
+
 /** The Discussion tab: the project's threads and meetings, newest activity first. */
 export function Discussion({
   projectId,
   canStart,
   canRestrict,
   memberships,
+  views,
 }: {
   projectId: string;
+  /** The person's saved view choice (D181): a list or a table. */
+  views?: SavedViews;
   canStart: boolean;
   /** May start a Restricted meeting. */
   canRestrict: boolean;
@@ -89,6 +115,7 @@ export function Discussion({
   const { items, error } = useItems(projectId, THREAD_KINDS);
   const [starting, setStarting] = useState(false);
   const [meeting, setMeeting] = useState(false);
+  const shape = useSavedView('discussion', views);
   const [title, setTitle] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -144,7 +171,19 @@ export function Discussion({
           {canStart ? 'Start a thread to talk something through, or start a meeting.' : 'Threads and meetings appear here when someone starts one.'}
         </Empty>
       )}
-      {items && items.length > 0 && <ItemList projectId={projectId} items={items} />}
+      {items && items.length > 0 && (
+        <div className="table-filters">
+          <label>
+            View
+            <select value={shape.value} disabled={shape.disabled} onChange={(e) => shape.choose(e.target.value === 'table' ? 'table' : 'list')}>
+              <option value="list">List</option>
+              <option value="table">Table</option>
+            </select>
+          </label>
+          {shape.error && <span className="field-error">{shape.error}</span>}
+        </div>
+      )}
+      {items && items.length > 0 && (shape.value === 'table' ? <ItemTable projectId={projectId} items={items} /> : <ItemList projectId={projectId} items={items} />)}
     </section>
   );
 }

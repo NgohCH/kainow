@@ -442,7 +442,7 @@ test('menu, spacing and view choices have the server defaults and read an older 
   const { menuOf, densityOf, viewsOf } = await import('./prefs.ts');
   assert.equal(DEFAULT_PREFS.menu, 'light');
   assert.equal(DEFAULT_PREFS.density, 'comfortable');
-  assert.deepEqual(DEFAULT_PREFS.views, { work: 'board', workBy: 'status', myTasks: 'board', needsYou: 'board', timeline: 'gantt' });
+  assert.deepEqual(DEFAULT_PREFS.views, { work: 'board', workBy: 'status', myTasks: 'due', needsYou: 'table', timeline: 'gantt', homeLists: 'table', discussion: 'table', proposals: 'compact' });
   assert.equal(menuOf({}), 'light');
   assert.equal(menuOf({ menu: 'dark' }), 'dark');
   assert.equal(densityOf({}), 'comfortable');
@@ -458,6 +458,14 @@ test('views.timeline defaults to gantt and drops unknown values', async () => {
   assert.equal(viewsOf({}).timeline, 'gantt');
   for (const v of ['gantt', 'bars', 'list'] as const) assert.equal(viewsOf({ views: { timeline: v } }).timeline, v);
   for (const v of ['board', 'Gantt', 3, null]) assert.equal(viewsOf({ views: { timeline: v as never } }).timeline, 'gantt');
+});
+
+test('D181: tables are the default; a choice made earlier is kept, and an unknown one opens the table', async () => {
+  const { viewsOf } = await import('./prefs.ts');
+  const earlier = viewsOf({ views: { myTasks: 'board', needsYou: 'board', homeLists: 'rows', discussion: 'list', proposals: 'full' } });
+  assert.deepEqual([earlier.myTasks, earlier.needsYou, earlier.homeLists, earlier.discussion, earlier.proposals], ['board', 'board', 'rows', 'list', 'full'], 'a choice made earlier is kept');
+  const odd = viewsOf({ views: { needsYou: 'grid' as never, homeLists: 'board' as never, discussion: 'rows' as never, proposals: 'table' as never } });
+  assert.deepEqual([odd.myTasks, odd.needsYou, odd.homeLists, odd.discussion, odd.proposals], ['due', 'table', 'table', 'table', 'compact'], 'none, or an unknown one, opens the table');
 });
 
 // ---- The light side menu, spacing and following the organisation (11a.2 spec 7, 8) ----

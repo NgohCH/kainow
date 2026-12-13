@@ -28,7 +28,7 @@ export const DRAFT_WAITS = 'Imported tasks are authorised once the project is Pl
 export const approvalsReset = (n: number) => `This import changed after ${n} approval${n === 1 ? '' : 's'}. It needs approving again.`;
 export { importLabel } from './labels';
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/;
 const MAX_TITLE = 2000;
 const FIELDS = ['title', 'description', 'assigneeId', 'inviteEmail', 'dueOn', 'plannedStart', 'effortHours', 'isMilestone'] as const;
 

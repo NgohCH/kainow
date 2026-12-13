@@ -11,6 +11,8 @@ import { disableAccount, lockProjectsOf } from './disable';
 import { queueUserSharing } from '../outputs/sharing-queue';
 import { readReason } from '../common/reason';
 import { isOrganisationAddress, outsideBlockers } from '../people/outside';
+import { activeMembershipSql } from '../projects/access-sql';
+import { todayUtc8 } from '../projects/membership';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -87,6 +89,7 @@ export class UsersService {
     Array<{
       id: string; email: string; displayName: string; role: string; status: string; lockedUntil: Date | null; createdAt: Date; department: PersonDepartment | null;
       outside: boolean; lastSignInAt: Date | null; lastSecondCheck: 'confirmed' | 'not_reported' | null; identities: Array<{ provider: string; linkedAt: Date }>;
+      projects: number;
     }>
   > {
     const { rows } = await this.pool.query(
@@ -96,8 +99,12 @@ export class UsersService {
               (SELECT CASE WHEN s.second_check_reported THEN 'confirmed' ELSE 'not_reported' END
                  FROM sign_ins s WHERE s.user_id = u.id AND s.method <> 'email_code' ORDER BY s.at DESC, s.id DESC LIMIT 1) AS "lastSecondCheck",
               COALESCE((SELECT json_agg(json_build_object('provider', i.provider, 'linkedAt', i.linked_at) ORDER BY i.provider)
-                          FROM user_identities i WHERE i.user_id = u.id AND i.unlinked_at IS NULL), '[]'::json) AS identities
+                          FROM user_identities i WHERE i.user_id = u.id AND i.unlinked_at IS NULL), '[]'::json) AS identities,
+              -- The projects not yet Closed in which the person holds an Active role today (D180: who uses Kainow, and where).
+              (SELECT count(DISTINCT m.project_id)::int FROM memberships m JOIN projects p ON p.id = m.project_id
+                WHERE m.user_id = u.id AND p.status <> 'closed' AND ${activeMembershipSql('m', '$1')}) AS projects
          FROM users u LEFT JOIN departments d ON d.id = u.department_id ORDER BY u.created_at, u.id`,
+      [todayUtc8(this.clock())],
     );
     return rows;
   }

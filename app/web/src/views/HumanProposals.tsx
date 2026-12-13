@@ -18,6 +18,7 @@ import { useFocusItem } from './useFocusItem.ts';
 import { ChangeRequestPanel, pendingAuthorisation, useRequests } from './ChangeRequest.tsx';
 import { waitingLine, type RequestView } from '../changes.ts';
 import { dayLabel } from '../dashboard.ts';
+import { type SavedViews, useSavedView } from '../ui/useSavedView.ts';
 import { type PickerTask, nameStartIds } from '../ui/startsAfterPicker.ts';
 import { MilestoneField, NoStartForMilestone, PlannedStartField, StartsAfterField } from './ChangeForms.tsx';
 import { EstimateField } from './EstimateField.tsx';
@@ -81,8 +82,11 @@ export function HumanProposals({
   focusId,
   prefill,
   onPrefillUsed,
+  views,
 }: {
   projectId: string;
+  /** The person's saved view choice (D181): in full, or a compact table of one line each. */
+  views?: SavedViews;
   canPropose: boolean;
   canReview: boolean;
   people: Person[];
@@ -93,6 +97,8 @@ export function HumanProposals({
   onPrefillUsed?: () => void;
 }) {
   const [proposals, setProposals] = useState<Proposal[]>([]);
+  const shape = useSavedView('proposals', views);
+  const compact = shape.value === 'compact';
   const [error, setError] = useState<string | null>(null);
   // A refusal of Authorise or Reject is shown inside the side panel: the page behind a modal panel is not seen (H2).
   const [panelError, setPanelError] = useState<string | null>(null);
@@ -216,8 +222,8 @@ export function HumanProposals({
         <>
           {p.isMilestone && <span className="meta"><span aria-hidden="true">◆ </span>Milestone</span>}
           <strong>{p.text}</strong>
-          {p.description && <p className="task-description">{p.description}</p>}
-          {p.proposedSubtasks && p.proposedSubtasks.length > 0 && (
+          {!compact && p.description && <p className="task-description">{p.description}</p>}
+          {!compact && p.proposedSubtasks && p.proposedSubtasks.length > 0 && (
             <details>
               <summary>{p.proposedSubtasks.length} {p.proposedSubtasks.length === 1 ? 'subtask' : 'subtasks'}</summary>
               <ul>
@@ -228,7 +234,7 @@ export function HumanProposals({
             </details>
           )}
           <QuarantineNote text={p.quarantineLabel} />
-          <span className="meta">
+          {!compact && <span className="meta">
             {p.label}
             {p.copiedFrom && <> · <CopiedFromLabel from={p.copiedFrom} /></>}
             {p.owner ? ` · who: ${p.owner}` : ''}
@@ -237,12 +243,12 @@ export function HumanProposals({
             {p.effortHours ? ` · estimate: ${formatEstimate(p.effortHours, hoursPerDay)}` : ''}
             {p.recurrence ? ` · repeats ${describeRule(p.recurrence.rule, p.recurrence.end)}` : ''}
             {p.startsAfter && p.startsAfter.length > 0 ? ` · starts after: ${nameStartIds(p.startsAfter, tasks).join(', ')}` : ''}
-          </span>
+          </span>}
         </>
       ),
     },
-    { key: 'by', header: 'Proposed by', cell: (p) => p.proposedBy },
-    { key: 'when', header: 'When', cell: (p) => formatWhen(p.proposedAt) },
+    { key: 'by', header: 'Proposed by', nowrap: compact, sortValue: (p) => p.proposedBy.toLowerCase(), cell: (p) => p.proposedBy },
+    { key: 'when', header: 'When', nowrap: compact, sortValue: (p) => p.proposedAt, cell: (p) => (compact ? dayLabel(p.proposedAt.slice(0, 10)) : formatWhen(p.proposedAt)) },
     {
       key: 'status', header: 'Status',
       cell: (p) =>
@@ -400,7 +406,18 @@ export function HumanProposals({
       {proposals.length === 0 ? (
         <Empty>None yet.</Empty>
       ) : (
-        <div className="proposals-table">
+        <>
+        <div className="table-filters">
+          <label>
+            View
+            <select value={shape.value} disabled={shape.disabled} onChange={(e) => shape.choose(e.target.value === 'compact' ? 'compact' : 'full')}>
+              <option value="full">Full details</option>
+              <option value="compact">Compact table</option>
+            </select>
+          </label>
+          {shape.error && <span className="field-error">{shape.error}</span>}
+        </div>
+        <div className={compact ? 'proposals-table proposals-compact' : 'proposals-table'}>
           {/* Waiting first; those already authorised or rejected are folded below (M6). */}
           {waitingRows.length === 0 ? (
             <Empty>None waiting for review.</Empty>
@@ -525,6 +542,7 @@ export function HumanProposals({
             })}
           </div>
         </div>
+        </>
       )}
     </section>
   );

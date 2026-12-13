@@ -28,7 +28,11 @@ const DENSITIES = ['comfortable', 'compact'] as const;
 const WORK_VIEWS = ['board', 'list'] as const;
 const WORK_BY = ['status', 'assignee'] as const;
 const MY_TASKS_VIEWS = ['board', 'project', 'due'] as const;
-const NEEDS_YOU_VIEWS = ['board', 'project'] as const;
+const NEEDS_YOU_VIEWS = ['board', 'project', 'table'] as const;
+/** D181: Home's lists as short rows or as tables; a project's Discussion as a list or a table; people's proposals in full or as a compact table. */
+const HOME_LISTS_VIEWS = ['rows', 'table'] as const;
+const DISCUSSION_VIEWS = ['list', 'table'] as const;
+const PROPOSALS_VIEWS = ['full', 'compact'] as const;
 /** The Timeline tab's view (11a.4, plan call 6): the Gantt chart, the D132 bars, or the schedule as a list. */
 const TIMELINE_VIEWS = ['gantt', 'bars', 'list'] as const;
 
@@ -46,6 +50,9 @@ export type Prefs = {
     myTasks: (typeof MY_TASKS_VIEWS)[number];
     needsYou: (typeof NEEDS_YOU_VIEWS)[number];
     timeline: (typeof TIMELINE_VIEWS)[number];
+    homeLists: (typeof HOME_LISTS_VIEWS)[number];
+    discussion: (typeof DISCUSSION_VIEWS)[number];
+    proposals: (typeof PROPOSALS_VIEWS)[number];
   };
   /** True once the person has picked a scheme themselves (so the organisation's colour is not applied over it). */
   accentChosen: boolean;
@@ -69,7 +76,7 @@ export const DEFAULT_PREFS: Prefs = {
   tabStyle: 'boxes',
   menu: 'light',
   density: 'comfortable',
-  views: { work: 'board', workBy: 'status', myTasks: 'board', needsYou: 'board', timeline: 'gantt' },
+  views: { work: 'board', workBy: 'status', myTasks: 'due', needsYou: 'table', timeline: 'gantt', homeLists: 'table', discussion: 'table', proposals: 'compact' },
   accentChosen: false,
   home: { layout: null, hiddenLists: [], showCompleted: false, includeArchived: false },
   leadership: { fields: { order: [...LEADERSHIP_FIELD_KEYS], hidden: [] } },
@@ -139,6 +146,9 @@ export function normalisePrefs(input: unknown): Prefs {
       myTasks: oneOf(views.myTasks, MY_TASKS_VIEWS, DEFAULT_PREFS.views.myTasks),
       needsYou: oneOf(views.needsYou, NEEDS_YOU_VIEWS, DEFAULT_PREFS.views.needsYou),
       timeline: oneOf(views.timeline, TIMELINE_VIEWS, DEFAULT_PREFS.views.timeline),
+      homeLists: oneOf(views.homeLists, HOME_LISTS_VIEWS, DEFAULT_PREFS.views.homeLists),
+      discussion: oneOf(views.discussion, DISCUSSION_VIEWS, DEFAULT_PREFS.views.discussion),
+      proposals: oneOf(views.proposals, PROPOSALS_VIEWS, DEFAULT_PREFS.views.proposals),
     },
     accentChosen: bool(src.accentChosen, DEFAULT_PREFS.accentChosen),
     home: {

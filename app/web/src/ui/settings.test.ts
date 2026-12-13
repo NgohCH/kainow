@@ -7,7 +7,7 @@ test('the catalogue has the settings of spec 7.8 and the task settings, in order
   assert.equal(new Set(SETTINGS_CATALOGUE.map((s) => s.key)).size, 21);
   assert.equal(new Set(SETTINGS_CATALOGUE.map((s) => s.href)).size, 21);
   assert.deepEqual(SETTINGS_CATALOGUE.map((s) => s.title), [
-    'Organisation', 'Administrators', 'Departments', 'Email domains', 'Leadership access',
+    'Organisation', 'People and access', 'Departments', 'Email domains', 'Leadership access',
     'Approvals', 'Reminders and email', 'Access and records', 'Task settings', 'Sign-in', 'Resources and finance', 'Report types', 'Stage templates',
     'AI', 'Email delivery', 'Storage',
     'Operations', 'Go-live checklist', 'Setup guide', 'Escalated feedback', 'Security review',

@@ -13,7 +13,9 @@ import type { Meaning } from '../ui/meanings.ts';
 import { DepartmentForm } from './DepartmentForm.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { StatusRegion } from '../ui/StatusRegion.tsx';
 import { Box } from '../ui/Box.tsx';
+import { type AccessFilter, NO_ACCESS_FILTER, accessCounts, filterPeople, projectsText, shownText } from '../peopleAccess.ts';
 
 interface Person {
   id: string;
@@ -27,6 +29,8 @@ interface Person {
   lastSignInAt?: string | null;
   lastSecondCheck?: 'confirmed' | 'not_reported' | null;
   identities?: { provider: string; linkedAt: string }[];
+  /** Projects not yet Closed in which they hold an Active role today. */
+  projects?: number;
 }
 
 type Act = { person: Person; kind: 'mark' } | { person: Person; kind: 'unlink'; provider: string };
@@ -145,6 +149,9 @@ export function People({ meId }: { meId: string }) {
   }
 
   const [act, setAct] = useState<Act | null>(null);
+  const [filter, setFilter] = useState<AccessFilter>(NO_ACCESS_FILTER);
+  const shown = people ? filterPeople(people, filter) : [];
+  const counts = accessCounts(people ?? []);
   const person = people?.find((p) => p.id === personId);
   const active = people?.filter((p) => p.status === 'active' && p.role === 'enterprise_administrator').length ?? 0;
   const keptAdmin = (p: Person) => p.role === 'enterprise_administrator' && active < 2;
@@ -170,6 +177,7 @@ export function People({ meId }: { meId: string }) {
     { key: 'email', header: 'Email', sortValue: (p) => p.email.toLowerCase(), cell: (p) => p.email },
     { key: 'role', header: 'Role', sortValue: (p) => p.role, cell: (p) => (p.role === 'enterprise_administrator' ? 'Administrator' : 'Member') },
     { key: 'department', header: 'Department', sortValue: (p) => p.department?.name.toLowerCase() ?? '', cell: (p) => departmentName(p.department) },
+    { key: 'projects', header: 'Projects', note: 'Working in today', sortValue: (p) => p.projects ?? -1, cell: (p) => projectsText(p.projects) },
     { key: 'added', header: 'Added', sortValue: (p) => p.createdAt, cell: (p) => formatWhen(p.createdAt) },
     {
       key: 'signin',
@@ -219,12 +227,39 @@ export function People({ meId }: { meId: string }) {
         <Notice tone="warning" live={false}>Only {active} active administrator. Add a second one now, and agree who holds recovery.</Notice>
       )}
       <div className="stat-grid">
+        <StatTile label="From the organisation" value={String(counts.organisation)} onPress={() => setFilter({ ...NO_ACCESS_FILTER, from: filter.from === 'organisation' ? 'all' : 'organisation' })} pressed={filter.from === 'organisation'} />
+        <StatTile label="External partners" value={String(counts.outside)} onPress={() => setFilter({ ...NO_ACCESS_FILTER, from: filter.from === 'outside' ? 'all' : 'outside' })} pressed={filter.from === 'outside'} />
         <StatTile label="Active administrators" value={String(active)} meaning={people ? (active < 2 ? 'attention' : 'ok') : undefined} word={active < 2 ? 'Add another' : 'Enough'} note="Keep at least two" />
         <StatTile label="Disabled accounts" value={String(disabled)} />
         <StatTile label="Recovery custodian" value={recorded ? recorded.name : 'Not recorded'} meaning={custodian ? (recorded ? 'ok' : 'attention') : undefined} word={recorded ? 'Recorded' : 'Needs attention'} note={recorded?.contact} href="#/organisation" />
       </div>
       {act && <ActPanel key={`${act.person.id}-${act.kind}`} act={act} onDone={async () => { await load(); setAct(null); }} onCancel={() => setAct(null)} />}
-      <DataTable caption="Everyone with an account" columns={columns} rows={people ?? []} rowKey={(p) => p.id} loading={!people && !error} empty="Nobody has an account yet." />
+      <form className="table-filters" role="search" aria-label="Filter people" onSubmit={(e) => e.preventDefault()}>
+        <label>
+          From
+          <select value={filter.from} onChange={(e) => setFilter({ ...filter, from: e.target.value as AccessFilter['from'] })}>
+            <option value="all">Everyone</option>
+            <option value="organisation">The organisation ({counts.organisation})</option>
+            <option value="outside">External partners ({counts.outside})</option>
+          </select>
+        </label>
+        <label>
+          Account
+          <select value={filter.account} onChange={(e) => setFilter({ ...filter, account: e.target.value as AccessFilter['account'] })}>
+            <option value="all">Any state</option>
+            <option value="active">Active ({counts.active})</option>
+            <option value="invited">Invited ({counts.invited})</option>
+            <option value="disabled">Disabled ({counts.disabled})</option>
+          </select>
+        </label>
+        <label>
+          Search
+          <input type="search" value={filter.text} placeholder="Name, email or department" onChange={(e) => setFilter({ ...filter, text: e.target.value })} />
+        </label>
+        {(filter.from !== 'all' || filter.account !== 'all' || filter.text) && <Button variant="quiet" type="button" onClick={() => setFilter(NO_ACCESS_FILTER)}>Clear filters</Button>}
+      </form>
+      <StatusRegion>{people && <p className="meta">{shownText(shown.length, people.length)}</p>}</StatusRegion>
+      <DataTable caption="Everyone who can use Kainow" columns={columns} rows={shown} rowKey={(p) => p.id} loading={!people && !error} empty={people && people.length > 0 ? 'Nobody matches these filters.' : 'Nobody has an account yet.'} />
     </>
   );
 
@@ -233,8 +268,8 @@ export function People({ meId }: { meId: string }) {
       <SettingsPage
         header={{
           crumbs: [{ text: 'Settings', href: '#/settings' }],
-          title: 'Administrators',
-          intro: 'Everyone with an account. Administrators are added here; everyone else joins through a project invitation. Keep at least two active administrators, so one person being locked out does not lock everyone out.',
+          title: 'People and access',
+          intro: 'Everyone who can use Kainow, from the organisation and outside it, in one table: where they are from, their role, how many projects they work in and when they last signed in. Administrators are added here; everyone else joins through a project invitation. Keep at least two active administrators, so one person being locked out does not lock everyone out.',
         }}
         glance={glance}
         settings={[

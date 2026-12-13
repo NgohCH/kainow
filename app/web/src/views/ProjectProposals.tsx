@@ -8,6 +8,7 @@ import { HumanProposals } from './HumanProposals.tsx';
 import { ImportBatches } from './ImportBatches.tsx';
 import type { Person } from './AuthoriseForm.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import type { SavedViews } from '../ui/useSavedView.ts';
 
 /** One extraction run of the project, as `GET /projects/:projectId/proposal-runs` lists it. */
 interface ProposalRun extends SourceAddress { runId: string; sourceTitle: string; finishedAt: string; waiting: number; total: number }
@@ -44,8 +45,10 @@ export function ProjectProposals({
   focusId,
   prefill,
   onPrefillUsed,
+  views,
 }: {
   projectId: string;
+  views?: SavedViews;
   canPropose: boolean;
   canReview: boolean;
   people: Person[];
@@ -92,7 +95,7 @@ export function ProjectProposals({
         )}
       </section>
       <ImportBatches projectId={projectId} people={people} />
-      <HumanProposals projectId={projectId} canPropose={canPropose} canReview={canReview} people={people} meId={meId} focusId={focusId} prefill={prefill} onPrefillUsed={onPrefillUsed} />
+      <HumanProposals projectId={projectId} canPropose={canPropose} canReview={canReview} people={people} meId={meId} focusId={focusId} prefill={prefill} onPrefillUsed={onPrefillUsed} views={views} />
     </>
   );
 }

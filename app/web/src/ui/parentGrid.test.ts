@@ -8,7 +8,7 @@ import {
   cellLabelList,
   foldSubProjects,
   gridAddress,
-  leadText,
+  leadText, standInText,
   parseGridQuery,
   pickerChoices,
   progressShown,
@@ -80,6 +80,12 @@ test('the lead column says who leads, or who stands in while there is no lead', 
   assert.equal(leadText({ lead: { userId: A, displayName: 'Siti Example', marked: true }, vacancy: false }), 'Siti Example');
   assert.equal(leadText({ lead: { userId: A, displayName: 'Ali Example', marked: false }, vacancy: true }), 'No lead — Ali Example stands in');
   assert.equal(leadText({ lead: null, vacancy: true }), 'No lead');
+});
+
+test('a vacancy names who stands in on its own short line; a marked lead has none', () => {
+  assert.equal(standInText({ lead: { userId: A, displayName: 'Ali Example', marked: false }, vacancy: true }), 'Ali Example stands in');
+  assert.equal(standInText({ lead: null, vacancy: true }), null);
+  assert.equal(standInText({ lead: { userId: A, displayName: 'Siti Example', marked: true }, vacancy: false }), null);
 });
 
 type Row = { id: string; name: string; status: 'active' | 'deferred'; isParent?: boolean; parent?: { id: string; name: string } | null; subProjectCount?: number };

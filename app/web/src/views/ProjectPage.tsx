@@ -356,6 +356,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           canStart={roles.length > 0 && open}
           canRestrict={roles.some((r) => r !== 'member') && open}
           memberships={project.memberships}
+          views={{ prefs, ready: prefsReady, failed: prefsFailed, onPrefs }}
         />
       )}
       {view === 'notes' && contentAllowed && !isParent && <Notes projectId={project.id} canAdd={canAddNotes} canSubmit={canSubmitNotes} addRequest={addNotes} onAddHandled={() => setAddNotes(0)} />}
@@ -370,6 +371,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           focusId={itemId}
           prefill={proposePrefill}
           onPrefillUsed={() => setProposePrefill(null)}
+          views={{ prefs, ready: prefsReady, failed: prefsFailed, onPrefs }}
         />
       )}
       {view === 'run' && runId && <Review key={runId} runId={runId} focusId={itemId} meId={meId} />}

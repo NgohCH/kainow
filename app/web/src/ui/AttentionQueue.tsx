@@ -9,6 +9,7 @@ import { needsYouBoardColumns, needsYouProjectGroups } from './myBoard.ts';
 import { type GroupColumn, ProjectGroups } from './ProjectGroups.tsx';
 import { Board } from './TaskBoard.tsx';
 import { meaningVar, StatusLabel } from './StatusLabel.tsx';
+import { DataTable, type Column } from './DataTable.tsx';
 
 type Row = { item: NeedsYouItem; meaning: Meaning };
 
@@ -23,6 +24,23 @@ const columns: GroupColumn<Row>[] = [
 ];
 
 const rows = (p: AttentionBox): Row[] => p.groups.flatMap((g) => g.items.map((item) => ({ item, meaning: g.meaning })));
+
+/** The queue's rows in urgency order (Overdue, Review and decisions, Blocked, Due soon), each keeping its place within its urgency. */
+export const attentionRows = (items: NeedsYouItem[]): Row[] => groupAttention(items).flatMap((g) => g.items.map((item) => ({ item, meaning: g.meaning })));
+const URGENCY_RANK: Record<string, number> = { overdue: 0, review: 1, blocked: 2, dueSoon: 3 };
+
+const tableColumns: Column<Row>[] = [
+  { key: 'urgency', header: 'Urgency', nowrap: true, sortValue: (r) => URGENCY_RANK[r.meaning] ?? 9, cell: (r) => <StatusLabel meaning={r.meaning} /> },
+  { key: 'what', header: 'What', rowHeader: true, sortValue: (r) => r.item.label.toLowerCase(), cell: (r) => <What i={r.item} /> },
+  { key: 'project', header: 'Project', sortValue: (r) => (r.item.parent ? `${r.item.parent.name} ${r.item.projectName}` : r.item.projectName).toLowerCase(), cell: (r) => (r.item.parent ? `${r.item.parent.name} › ${r.item.projectName}` : r.item.projectName) },
+  { key: 'date', header: 'Date (UTC+8)', nowrap: true, sortValue: (r) => r.item.since ?? '', cell: (r) => itemDate(r.item) || 'None' },
+];
+
+/** Needs you as one table (D181): urgency, what, project and date, one line each, sortable by any column. */
+export function NeedsYouTable({ items, caption = 'Needs you', captionHidden = true }: { items: NeedsYouItem[]; caption?: string; captionHidden?: boolean }) {
+  const rows = useMemo(() => attentionRows(items), [items]);
+  return <DataTable caption={caption} captionHidden={captionHidden} columns={tableColumns} rows={rows} rowKey={(r) => `${r.item.kind}-${r.item.link}`} empty="Nothing needs you." />;
+}
 
 /** Home's Needs you as a board: a column for each urgency that has items, the items under their project's name. */
 function NeedsYouBoard({ items }: { items: NeedsYouItem[] }) {
@@ -45,10 +63,11 @@ function NeedsYouBoard({ items }: { items: NeedsYouItem[] }) {
  * The Needs you queue. On Home (11a.2 spec 6): a board (`view` "board", the default) or one box per project (`view` "project").
  * Inside one project (`inProject`), one box per urgency.
  */
-export function AttentionQueue({ items, empty, inProject, view = 'board' }: { items: NeedsYouItem[]; empty: string; inProject?: boolean; view?: 'board' | 'project' }) {
+export function AttentionQueue({ items, empty, inProject, view = 'board' }: { items: NeedsYouItem[]; empty: string; inProject?: boolean; view?: 'board' | 'project' | 'table' }) {
   if (items.length === 0) return <p className="attention-empty">{empty}</p>;
   if (!inProject) {
     if (view === 'board') return <NeedsYouBoard items={items} />;
+    if (view === 'table') return <NeedsYouTable items={items} />;
     return <ProjectGroups boxes={attentionByProject(items)} headingLevel={3} label="Needs you" counts={attentionCounts} rows={rows} rowKey={(r, n) => `${r.item.kind}-${r.item.link}-${n}`} columns={columns} />;
   }
   return (
