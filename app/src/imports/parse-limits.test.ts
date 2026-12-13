@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { NS, REL, slowStyles, taskBook, zipOf } from '../testing/workbooks';
-import { _xlsxLoader, readImportFile, readImportXlsxHere } from './parse';
+import ExcelJS from 'exceljs';
+import { MERGE_LIMITS, _xlsxLoader, readImportFile, readImportXlsxHere } from './parse';
 import { XLSX_LIMITS, XLSX_TOO_HEAVY } from './xlsx-runner';
 
 /** Over-limit workbooks, each a small file. */
@@ -114,5 +115,53 @@ test('files the zip checks refuse never reach the workbook library, on the readi
     assert.equal(called, false);
   } finally {
     _xlsxLoader.load = real;
+  }
+});
+
+async function merged(build: (ws: ExcelJS.Worksheet) => void): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  build(wb.addWorksheet('Tasks'));
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+test('a merged cell fills every cell it covers, as before', async () => {
+  const file = await merged((ws) => {
+    ws.addRows([['Task', 'Estimate', 'Ref'], ['Paint', '2 d', 'A1'], [null, null, 'A2'], ['Sand', null, 'A3']]);
+    ws.mergeCells('A2:A3');
+    ws.mergeCells('B2:B4');
+  });
+  const r = await readImportFile({ originalname: 'tasks.xlsx', buffer: file }, 500);
+  assert.ok(!('error' in r), JSON.stringify(r));
+  assert.deepEqual(r.rows.map((x) => [x.line, x.cells.Task, x.cells.Estimate, x.cells.Ref]), [[2, 'Paint', '2 d', 'A1'], [3, 'Paint', '2 d', 'A2'], [4, 'Sand', '2 d', 'A3']]);
+  const heading = await merged((ws) => {
+    ws.addRows([['Task'], ['Paint']]);
+    ws.mergeCells('A1:B1');
+  });
+  assert.deepEqual(await readImportFile({ originalname: 'tasks.xlsx', buffer: heading }, 500), { error: 'The heading Task appears twice.' });
+});
+
+test('a merged range past the row limit is clipped, and refused by the row limit', async () => {
+  const file = taskBook({ sheet: '<mergeCells count="1"><mergeCell ref="A2:XFD1048576"/></mergeCells>' });
+  assert.deepEqual(await readImportFile({ originalname: 'tasks.xlsx', buffer: file }, 500), { error: 'The file has more than 500 rows. Split it, or ask an Enterprise Administrator about the limit.' });
+});
+
+test('merged ranges that share a cell are refused, as the library refuses them', async () => {
+  const file = taskBook({ sheet: '<mergeCells count="2"><mergeCell ref="A2:A4"/><mergeCell ref="A3:B5"/></mergeCells>' });
+  assert.deepEqual(await readImportFile({ originalname: 'tasks.xlsx', buffer: file }, 500), { error: "This file isn't a readable .xlsx file." });
+});
+
+test('the merged ranges, and the cells they fill, are counted against a limit', async () => {
+  const saved = { ...MERGE_LIMITS };
+  try {
+    Object.assign(MERGE_LIMITS, { filled: 1000 });
+    const many = taskBook({ sheet: '<mergeCells count="1"><mergeCell ref="A3:A5000"/></mergeCells>' });
+    assert.deepEqual(await readImportXlsxHere(many, 500), { error: XLSX_TOO_HEAVY });
+    Object.assign(MERGE_LIMITS, saved, { ranges: 2 });
+    const refs = ['C3:C4', 'D3:D4', 'E3:E4'].map((ref) => `<mergeCell ref="${ref}"/>`).join('');
+    assert.deepEqual(await readImportXlsxHere(taskBook({ sheet: `<mergeCells count="3">${refs}</mergeCells>` }), 500), { error: XLSX_TOO_HEAVY });
+    Object.assign(MERGE_LIMITS, saved);
+    assert.deepEqual(await readImportXlsxHere(many, 500), PAINT);
+  } finally {
+    Object.assign(MERGE_LIMITS, saved);
   }
 });

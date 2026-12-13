@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import ExcelJS from 'exceljs';
 import { parseCsvChecked } from './csv';
 import type { ImportWorkerData } from './parse.worker';
-import { runXlsxWorker } from './xlsx-runner';
-import { verifiedXlsx } from './zip-limits';
+import { XLSX_TOO_HEAVY, runXlsxWorker } from './xlsx-runner';
+import { XLSX_UNREADABLE, verifiedXlsx } from './zip-limits';
 
 export const IMPORT_HEADINGS = ['Ref', 'Task', 'Description', 'Subtask of', 'Assignee email', 'Due date', 'Planned start', 'Starts after', 'Estimate', 'Milestone'] as const;
 
@@ -73,21 +73,119 @@ export async function loadXlsx(wb: ExcelJS.Workbook, buffer: Buffer, options?: R
   return { verified: verified.buffer };
 }
 
-async function xlsxSource(buffer: Buffer): Promise<Source | { error: string }> {
+/** The most merged ranges a task list may have, and the most cells they may fill, counted as the rows are read. */
+export const MERGE_LIMITS = { ranges: 100_000, filled: 2_000_000 };
+
+/** The most columns an Excel sheet can hold. */
+const MAX_SHEET_COLUMNS = 16_384;
+
+/** Like `cellsOnlyWorkbook`, but keeps each sheet's merged ranges, by sheet id, for `mergeFiller` to apply. */
+function withMergedRanges(): { wb: ExcelJS.Workbook; merges: Map<number, string[]> } {
   const wb = cellsOnlyWorkbook();
-  const loaded = await loadXlsx(wb, buffer, { ignoreNodes: NOT_CELLS });
+  const merges = new Map<number, string[]>();
+  const own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(wb), 'model') as PropertyDescriptor;
+  Object.defineProperty(wb, 'model', {
+    get: () => own.get?.call(wb),
+    set: (value: { worksheets?: Array<{ id: number; mergeCells?: string[] }> }) => {
+      for (const ws of value.worksheets ?? []) {
+        merges.set(ws.id, ws.mergeCells ?? []);
+        ws.mergeCells = [];
+      }
+      own.set?.call(wb, value);
+    },
+  });
+  return { wb, merges };
+}
+
+interface Merge {
+  top: number;
+  left: number;
+  bottom: number;
+  right: number;
+  text: string;
+}
+
+/** Why a file is refused while its rows are read. */
+class Refused extends Error {}
+
+const columnNumber = (letters: string): number => [...letters].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+
+/** "B2:C4" as numbers from 1, or null when it is not a range of cells. */
+function decodeRange(ref: string): Omit<Merge, 'text'> | null {
+  const m = /^\$?([A-Z]{1,3})\$?(\d{1,7})(?::\$?([A-Z]{1,3})\$?(\d{1,7}))?$/.exec(ref.trim().toUpperCase());
+  if (!m) return null;
+  const [c1, r1, c2, r2] = [columnNumber(m[1]), Number(m[2]), columnNumber(m[3] ?? m[1]), Number(m[4] ?? m[2])];
+  if (Math.min(c1, r1, c2, r2) < 1) return null;
+  return { top: Math.min(r1, r2), left: Math.min(c1, c2), bottom: Math.max(r1, r2), right: Math.max(c1, c2) };
+}
+
+/**
+ * Fills the cells a merged range covers with the text of its first cell, as the library would, but only in the rows
+ * and columns read. Ranges are clipped to a sheet's size; the ranges and the cells filled are counted against
+ * `MERGE_LIMITS`. Rows are expected in order, as `rowsOf` reads them.
+ */
+function mergeFiller(ranges: Merge[]) {
+  ranges.sort((a, b) => a.top - b.top);
+  let filled = 0;
+  const put = (out: string[], col: number, text: string): void => {
+    if (++filled > MERGE_LIMITS.filled) throw new Refused(XLSX_TOO_HEAVY);
+    out[col - 1] = text;
+  };
+  const covers = (m: Merge, row: number, col: number): boolean => col >= m.left && col <= m.right && (row !== m.top || col !== m.left);
+  let sweep: { cols: Set<number>; list: Merge[]; next: number; active: Merge[]; row: number } | null = null;
+  return {
+    bottom: ranges.reduce((b, m) => Math.max(b, m.bottom), 0),
+    fill(row: number, out: string[], cols?: Set<number>): void {
+      if (!cols) {
+        for (const m of ranges) {
+          if (m.top > row) break;
+          if (m.bottom < row) continue;
+          for (let col = m.left; col <= m.right; col++) if (covers(m, row, col)) put(out, col, m.text);
+        }
+        return;
+      }
+      if (!sweep || sweep.cols !== cols || row < sweep.row) {
+        const wanted = [...cols].map((k) => k + 1);
+        sweep = { cols, list: ranges.filter((m) => wanted.some((c) => c >= m.left && c <= m.right)), next: 0, active: [], row };
+      }
+      sweep.row = row;
+      sweep.active = sweep.active.filter((m) => m.bottom >= row);
+      for (; sweep.next < sweep.list.length && sweep.list[sweep.next].top <= row; sweep.next++) {
+        const m = sweep.list[sweep.next];
+        if (m.bottom < row) continue;
+        // Ranges that share a cell: the library refuses such a file.
+        for (const k of cols) if (sweep.active.some((a) => k + 1 >= a.left && k + 1 <= a.right && k + 1 >= m.left && k + 1 <= m.right)) throw new Refused(XLSX_UNREADABLE);
+        sweep.active.push(m);
+      }
+      for (const m of sweep.active) for (const k of cols) if (covers(m, row, k + 1)) put(out, k + 1, m.text);
+    },
+  };
+}
+
+async function xlsxSource(buffer: Buffer): Promise<Source | { error: string }> {
+  const { wb, merges } = withMergedRanges();
+  const loaded = await loadXlsx(wb, buffer, { ignoreNodes: NOT_CELLS.filter((n) => n !== 'mergeCells') });
   if ('error' in loaded) return loaded;
   const sheet = wb.worksheets.find((w) => w.state === 'visible');
   if (!sheet) return { error: 'The file has no visible sheet.' };
+  const listed = merges.get(sheet.id) ?? [];
+  if (listed.length > MERGE_LIMITS.ranges) return { error: XLSX_TOO_HEAVY };
+  const ranges: Merge[] = [];
+  for (const ref of listed) {
+    const r = decodeRange(ref);
+    if (!r || r.top > MAX_SHEET_ROWS || r.left > MAX_SHEET_COLUMNS) continue;
+    const text = cellText(sheet.findRow(r.top)?.findCell(r.left)?.value);
+    ranges.push({ ...r, bottom: Math.min(r.bottom, MAX_SHEET_ROWS), right: Math.min(r.right, MAX_SHEET_COLUMNS), text });
+  }
+  const merged = mergeFiller(ranges);
   return {
-    count: Math.min(sheet.rowCount, MAX_SHEET_ROWS),
+    count: Math.min(Math.max(sheet.rowCount, merged.bottom), MAX_SHEET_ROWS),
     get(i, cols) {
       const out: string[] = [];
-      const row = sheet.findRow(i + 1);
-      if (!row) return out;
-      row.eachCell({ includeEmpty: false }, (cell, col) => {
+      sheet.findRow(i + 1)?.eachCell({ includeEmpty: false }, (cell, col) => {
         if (!cols || cols.has(col - 1)) out[col - 1] = cellText(cell.value);
       });
+      merged.fill(i + 1, out, cols);
       for (let k = 0; k < out.length; k++) out[k] ??= '';
       return out;
     },
@@ -124,7 +222,13 @@ function rowsOf(source: Source, maxRows: number): ImportFile {
 /** What `readImportFile` gives for the bytes of an .xlsx, read on this thread. Only the worker calls it. */
 export async function readImportXlsxHere(buffer: Buffer, maxRows: number): Promise<ImportFile> {
   const source = await xlsxSource(buffer);
-  return 'error' in source ? source : rowsOf(source, maxRows);
+  if ('error' in source) return source;
+  try {
+    return rowsOf(source, maxRows);
+  } catch (err) {
+    if (err instanceof Refused) return { error: err.message };
+    throw err;
+  }
 }
 
 /**
