@@ -171,7 +171,7 @@ On the server (on a Windows VM, in the Ubuntu shell), in the folder prepared in 
 
    The commands below say `vX.Y.Z` for the release you checked out.
 
-2. Compare the key in `release/release-signers` with the release key published here and on the release's GitHub page. **Release key: not yet published** (it is created for the first release candidate, `v0.1.0-rc.1`; this line will then show the key and its `SHA256:` fingerprint). If they differ, stop: do not install. Then make the installation's own trusted copy, which is kept outside git and which the updater checks every release against:
+2. Compare the key in `release/release-signers` with the release key published here and on the release's GitHub page. **Release key:** `kainow-release namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOQ8dX2yKnfunPvK8tMIsjQKV2L5EyP7jKAvxshrMleQ`, fingerprint `SHA256:h5VwbIvGyRnUGGUmYoeLquBd02mqT2eH0ITMD7kymHc` (ED25519; `ssh-keygen -lf` on the key prints it). If they differ, stop: do not install. Then make the installation's own trusted copy, which is kept outside git and which the updater checks every release against:
 
    ```
    cp release/release-signers release-signers
