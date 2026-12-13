@@ -4,7 +4,9 @@ import { SKIP_NO_DB } from '../testing/db';
 import { type Client, type Reply, type TestApp, startTestApp, uploadFile } from '../testing/http';
 import { seedProject, seedUser } from '../testing/projects';
 import { allowExampleDomain, seedSiblings } from '../testing/sub-projects';
+import { slowStyles } from '../testing/workbooks';
 import { IMPORT_HEADINGS } from './parse';
+import { XLSX_LIMITS, XLSX_TOO_HEAVY } from './xlsx-runner';
 
 const HEAD = IMPORT_HEADINGS.join(',');
 /** A task list as csv: each row an object of the headings it fills in. */
@@ -215,6 +217,28 @@ describe('importing a task list', { skip: SKIP_NO_DB }, () => {
     const copy = r.body.project.id as string;
     const ok = await preview(csv(T({ 'Assignee email': 'pm@example.org' })), c.pm, copy);
     assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  });
+
+  test('an over-limit workbook is refused in plain words, and the API answers other requests meanwhile', async () => {
+    const saved = XLSX_LIMITS.timeoutMs;
+    XLSX_LIMITS.timeoutMs = 1500;
+    try {
+      let previewDone = 0;
+      const slow = uploadFile(c.pm, `/projects/${project}/imports/preview`, 'tasks.xlsx', slowStyles()).then((r) => ((previewDone = performance.now()), r));
+      await new Promise((go) => setTimeout(go, 200));
+      const other = await c.dep.request('GET', `/projects/${project}/imports/window`);
+      const otherDone = performance.now();
+      assert.equal(other.status, 200);
+      const refused = await slow;
+      assert.ok(otherDone < previewDone, 'the other request was answered while the file was being read');
+      assert.equal(refused.status, 400);
+      assert.equal(refused.body.message, XLSX_TOO_HEAVY);
+      const made = await uploadFile(c.pm, `/projects/${project}/imports`, 'tasks.xlsx', slowStyles());
+      assert.deepEqual([made.status, made.body.message], [400, XLSX_TOO_HEAVY], 'the import itself is refused the same way');
+    } finally {
+      XLSX_LIMITS.timeoutMs = saved;
+    }
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM import_batches`)).rows[0].n, 0);
   });
 });
 

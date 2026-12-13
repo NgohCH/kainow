@@ -1,30 +1,14 @@
 // The reading behind sheets.ts. Runs inside sheets.worker, never on the API thread.
 import ExcelJS from 'exceljs';
-import { cellText, loadXlsx, type RawRow } from './parse';
+import { MAX_SHEET_ROWS, NOT_CELLS, cellText, cellsOnlyWorkbook, loadXlsx, type RawRow } from './parse';
 import { MAX_CELL_TEXT, type SheetRows, type SheetSpec, type SheetsRead } from './sheets';
 import { XLSX_TOO_BIG, XLSX_TOO_MANY_PARTS, storedPart } from './zip-limits';
-
-/** The most rows an Excel sheet can hold. */
-const MAX_SHEET_ROWS = 1_048_576;
 
 /** The task import's refusals that advise .csv, which is not accepted here. */
 const WITHOUT_CSV = new Map([
   [XLSX_TOO_BIG, 'The spreadsheet expands to more than 20 MB. Save it with fewer sheets or rows.'],
   [XLSX_TOO_MANY_PARTS, 'The spreadsheet has too many parts to read. Save it again as a plain .xlsx.'],
 ]);
-
-/**
- * The parts of a sheet that are not its cells. They are left out, because the library expands some of them cell by
- * cell: one drop-down or merged cell over a whole sheet would take all the memory there is.
- */
-const NOT_CELLS = ['cols', 'mergeCells', 'dataValidations', 'conditionalFormatting', 'hyperlinks', 'tableParts', 'drawing', 'picture', 'extLst'];
-
-function cellsOnlyWorkbook(): ExcelJS.Workbook {
-  const wb = new ExcelJS.Workbook();
-  // Named ranges are expanded in the same way, and the library has no option to leave them out.
-  Object.defineProperty(wb.definedNames, 'model', { get: () => [], set: () => undefined });
-  return wb;
-}
 
 /** Sheet names and headings match in any case, whatever the spaces. */
 const key = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase();
