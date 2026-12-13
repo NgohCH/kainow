@@ -21,6 +21,54 @@ Docker Desktop stays possible for a trial, with its licence condition (below). M
 
 **Status (13 December 2026):** the guide names Ubuntu 26.04 LTS, the newest LTS, since 13 December 2026 (it named 24.04 before); Docker publishes its packages for 26.04, and WSL installs it as `Ubuntu-26.04`. The commands below follow Docker's and Microsoft's published steps for these versions. They have not yet been run end to end on a clean VM; the release checks for v0.1.0 do that and correct this section where needed.
 
+### Making the Linux VM on Hyper-V (a Windows host)
+
+Skip this if you already have an Ubuntu 26.04 VM. On a Windows 11 Pro or Windows Server computer with Hyper-V turned on, these steps make one with the recommended size and a second disk for backups. They were run on 13 December 2026 with `ubuntu-26.04.1-live-server-amd64.iso` from ubuntu.com.
+
+1. **Make the VM**, in PowerShell as administrator. Change the ISO path to where you saved it; the VM's files go in `C:\HyperV\kainow`:
+
+   ```powershell
+   $vm = 'kainow'; $dir = 'C:\HyperV\kainow'
+   New-Item -ItemType Directory -Force $dir | Out-Null
+   New-VM -Name $vm -Generation 2 -MemoryStartupBytes 8GB -NewVHDPath "$dir\system.vhdx" -NewVHDSizeBytes 80GB -SwitchName 'Default Switch' -Path $dir
+   Set-VM -Name $vm -ProcessorCount 4 -StaticMemory -AutomaticCheckpointsEnabled $false -AutomaticStartAction Start -AutomaticStopAction ShutDown
+   Set-VMFirmware -VMName $vm -SecureBootTemplate MicrosoftUEFICertificateAuthority
+   New-VHD -Path "$dir\backups.vhdx" -SizeBytes 100GB -Dynamic | Out-Null
+   Add-VMHardDiskDrive -VMName $vm -Path "$dir\backups.vhdx"
+   Add-VMDvdDrive -VMName $vm -Path 'C:\path\to\ubuntu-26.04.1-live-server-amd64.iso'
+   Set-VMFirmware -VMName $vm -FirstBootDevice (Get-VMDvdDrive -VMName $vm)
+   Start-VM $vm; vmconnect localhost $vm
+   ```
+
+   The Secure Boot template must be `MicrosoftUEFICertificateAuthority`: with the default Windows template, Ubuntu does not start. Automatic checkpoints are off because a checkpoint taken while the database runs is not a safe backup; Kainow makes its own backups.
+
+2. **Install Ubuntu** in the window that opens. Install it on the 80 GB disk only (leave the 100 GB disk alone), and tick **Install OpenSSH server**. Note the user name you choose: you sign in with it over SSH. When the installer says "Reboot now", press Enter.
+
+3. **Take out the ISO and boot from the disk**, back in PowerShell as administrator (otherwise the VM starts the installer again):
+
+   ```powershell
+   $vm = 'kainow'
+   Set-VMDvdDrive -VMName $vm -Path $null
+   Set-VMFirmware -VMName $vm -FirstBootDevice (Get-VMHardDiskDrive -VMName $vm | Where-Object Path -like '*system.vhdx')
+   ```
+
+4. **Connect over SSH.** Sign in at the VM's window and run `ip -4 addr show eth0` to see its address. Then, from PowerShell on the host: `ssh <user>@<address>`. On the Default Switch the address can change when the host restarts; check it again if SSH stops connecting.
+
+5. **Prepare the backup disk**, inside the VM. Check that the 100 GB disk is `sdb` and has no partitions with `lsblk`, then:
+
+   ```
+   sudo mkfs.ext4 -L kainow-backups /dev/sdb
+   sudo mkdir -p /srv/kainow-backups
+   echo 'LABEL=kainow-backups /srv/kainow-backups ext4 defaults,nofail 0 2' | sudo tee -a /etc/fstab
+   sudo mount -a && df -h /srv/kainow-backups
+   ```
+
+   `nofail` lets the VM start even if that disk is missing. "Backups" below uses this folder.
+
+6. **Set the time zone** to where the organisation works, so the backup and update times in the crontab are local times, for example `sudo timedatectl set-timezone Asia/Kuala_Lumpur`.
+
+Then continue with "Linux VM (Ubuntu 26.04 LTS)" below. Once Docker works, a Hyper-V checkpoint of the clean VM (with Kainow not yet installed) is a quick way back if an install goes wrong: `Checkpoint-VM -Name kainow -SnapshotName 'Ubuntu 26.04 + Docker ready'`.
+
 ### Linux VM (Ubuntu 26.04 LTS)
 
 1. **Docker Engine and the Compose plugin**, from Docker's own package repository (Ubuntu's `docker.io` package has no Compose plugin of the right version). On a VM where Docker was installed some other way, remove it first: `for pkg in docker.io docker-doc docker-compose docker-compose-v2 podman-docker containerd runc; do sudo apt-get remove -y $pkg; done`. Then:
@@ -36,6 +84,14 @@ Docker Desktop stays possible for a trial, with its licence condition (below). M
    sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
    sudo systemctl enable --now docker cron
    ```
+
+   **If `apt-get` times out** on a country mirror (an address such as `xx.archive.ubuntu.com`), switch to the main Ubuntu archive and run the lines again from the first `sudo apt-get update`:
+
+   ```
+   sudo sed -i 's|http://[a-z][a-z]\.archive\.ubuntu\.com|http://archive.ubuntu.com|g' /etc/apt/sources.list.d/ubuntu.sources
+   ```
+
+   Check that `sudo systemctl status docker` shows `active (running)`. If it says the unit does not exist, the `docker-ce` install line did not run: run it again.
 
 2. **Let your own account use Docker**, so that you and your crontab run `docker compose` without `sudo`. Membership of the `docker` group is root-equivalent on this VM: give it only to the people who administer Kainow.
 
