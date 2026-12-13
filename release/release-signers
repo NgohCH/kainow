@@ -1,1 +1,2 @@
 # Kainow release keys: one line per key, principal kainow-release, namespaces="git". The Product Owner adds the key (docs/operations/releasing.md).
+kainow-release namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOQ8dX2yKnfunPvK8tMIsjQKV2L5EyP7jKAvxshrMleQ
