@@ -1085,6 +1085,8 @@ export const NO_USER_TEXT: Readonly<Record<string, string>> = {
   'contracts.term_kind': ENUM,
   'contracts.renewal': ENUM,
   'contracts.status': ENUM,
+  'contract_uploads.file_name': ORG,
+  'contract_uploads.undo_reason': ORG,
   'contract_terms.value_currency': ORG,
   'contract_terms.document_ref': ORG,
   'contract_terms.reason': ORG,

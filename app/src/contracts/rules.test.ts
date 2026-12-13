@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { contractNo, nextOccurrence, noticeDeadline, OPEN_FOR_REMINDERS, readRepeat, renewalDecisionDue, renewedEnd, type Repeat } from './rules';
+import { contractNo, nextOccurrence, noticeDeadline, OPEN_FOR_REMINDERS, pastEnd, readRepeat, renewalDecisionDue, renewalsUpTo, renewedEnd, type Repeat, tooShortToRenew } from './rules';
 
 const status = (fn: () => unknown): number | undefined => {
   try {
@@ -29,6 +29,35 @@ describe('contract rules (D167)', () => {
     assert.equal(renewedEnd('2026-04-01', '2027-03-31'), '2028-03-31');
     assert.equal(renewedEnd('2026-04-03', '2026-05-12'), '2026-06-21'); // 40 days on
     assert.equal(renewedEnd('2026-01-15', '2026-04-14'), '2026-07-14'); // 3 months
+  });
+
+  test('past its end date: renews or expires; a term that ends today has not ended', () => {
+    const k = { termKind: 'fixed', endOn: '2026-12-09', renewal: 'auto' };
+    assert.equal(pastEnd(k, '2026-12-10'), 'renews');
+    assert.equal(pastEnd({ ...k, renewal: 'decision' }, '2026-12-10'), 'expires');
+    assert.equal(pastEnd(k, '2026-12-09'), null);
+    assert.equal(pastEnd({ ...k, termKind: 'open', endOn: null }, '2026-12-10'), null);
+  });
+
+  test('automatic renewals add terms until one ends today or later, 1,000 at most', () => {
+    assert.deepEqual(renewalsUpTo('2026-12-10', '2023-12-01', '2024-11-30'), [
+      { startOn: '2024-12-01', endOn: '2025-11-30' },
+      { startOn: '2025-12-01', endOn: '2026-11-30' },
+      { startOn: '2026-12-01', endOn: '2027-11-30' },
+    ]);
+    assert.deepEqual(renewalsUpTo('2024-11-30', '2023-12-01', '2024-11-30'), []);
+    assert.equal(renewalsUpTo('2026-12-10', '2015-01-01', '2015-01-01').length, 1000);
+  });
+
+  test('a term called too short never renews up to today', () => {
+    const today = '2026-12-10';
+    for (const [start, end] of [['2022-12-31', '2022-12-31'], ['1990-01-01', '1990-01-10'], ['1900-02-01', '1900-02-28'], ['1850-01-31', '1850-02-27'], ['1700-01-01', '1700-02-28']]) {
+      const short = tooShortToRenew(today, start, end);
+      const reached = (renewalsUpTo(today, start, end).at(-1)?.endOn ?? end) >= today;
+      assert.ok(!(short && reached), start);
+    }
+    assert.equal(tooShortToRenew(today, '2022-12-31', '2022-12-31'), true);
+    assert.equal(tooShortToRenew(today, '2024-03-15', '2024-03-15'), false);
   });
 
   test('renewal decision is due on the notice deadline, else 30 days before the end', () => {

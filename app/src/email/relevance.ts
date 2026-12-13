@@ -25,8 +25,9 @@ export type Relevance =
    */
   | { kind: 'contracts'; userId: string; items: Array<{ contractId: string; obligationId: string | null }> }
   /**
-   * A link request told to a handler (contract register §12, §22.5): the register is On, the request is still open, and
-   * the person is Active, not an external partner, and still handles the matched contract's category.
+   * A link request told to a handler (contract register §12, §22.5): the register is On, the request is still open, its
+   * contract is not Closed or Withdrawn (a Draft can be linked), and the person is Active, not an external partner, and
+   * still handles the contract's category.
    */
   | { kind: 'contract_link_request'; requestId: string; userId: string }
   | { kind: 'none' };
@@ -133,7 +134,8 @@ async function linkRequestStillRelevant(db: Db, r: Extract<Relevance, { kind: 'c
   if (!(await loadContractSettings(db)).enabled) return false;
   const q = (
     await db.query<{ categoryId: string }>(
-      `SELECT k.category_id AS "categoryId" FROM contract_link_requests q JOIN contracts k ON k.id = q.contract_id WHERE q.id = $1 AND q.status = 'open'`,
+      `SELECT k.category_id AS "categoryId" FROM contract_link_requests q JOIN contracts k ON k.id = q.contract_id
+        WHERE q.id = $1 AND q.status = 'open' AND k.status NOT IN ('closed', 'withdrawn')`,
       [r.requestId],
     )
   ).rows[0];

@@ -1,8 +1,8 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
-import { ApiError, api } from '../api.ts';
+import { ApiError, api, replyLost } from '../api.ts';
 import {
-  type ContractForm, type FullPage, type Named, type PageObligation, type RepeatForm, NO_REPEAT, OBLIGATION_TYPES, WITH_AMOUNT,
-  AMOUNT_BOTH, changedFields, contractBody, mergeNamed, noticeProblem, pairProblem, reasonNeeded, reasonProblem, repeatBody, repeatForm, todayText,
+  type Attempt, type ContractForm, type FullPage, type Named, type PageObligation, type RepeatForm, NO_REPEAT, OBLIGATION_TYPES, WITH_AMOUNT,
+  AMOUNT_BOTH, cancelHint, changedFields, contractBody, hasContractDate, isSigned, mergeNamed, nextReviewBody, nextReviewHint, noticeProblem, pairProblem, reasonNeeded, reasonProblem, repeatBody, repeatForm, startLabel, todayText,
   longDay,
 } from '../contracts.ts';
 import { Button } from '../ui/Button.tsx';
@@ -48,7 +48,7 @@ export function useLookups(seen: { categories: Named[]; people: Named[] }, me: {
 
 /**
  * An inline form: its fields, an optional reason, a submit button and Cancel. Errors stay inside it in words. When it
- * closes, the page moves focus to its status line (`onDone` and `onCancel`).
+ * closes, the page moves focus to its status line (`onDone` and `onCancel`). Cancel waits while the change is being sent.
  */
 export function InlineForm({ label, submitText, reasonLabel, reasonRequired = true, danger = false, run, onDone, onCancel, children }: {
   label: string;
@@ -61,16 +61,22 @@ export function InlineForm({ label, submitText, reasonLabel, reasonRequired = tr
   /** Sends the change; returns the words for the status line. */
   run: (reason: string) => Promise<string>;
   onDone: (notice: string) => void;
-  onCancel: () => void;
+  onCancel: (attempt: Attempt) => void;
   children?: ReactNode;
 }) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const attempt = useRef<Attempt>('none');
   const first = useRef<HTMLFormElement>(null);
+  const send = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    first.current?.querySelector<HTMLElement>('input:not([type=hidden]):not([disabled]), select, textarea')?.focus();
+    first.current?.querySelector<HTMLElement>('input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea')?.focus();
   }, []);
+  // The button loses focus while it is disabled.
+  useEffect(() => {
+    if (error && !busy && document.activeElement === document.body) send.current?.focus();
+  }, [error, busy]);
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
@@ -82,6 +88,8 @@ export function InlineForm({ label, submitText, reasonLabel, reasonRequired = tr
     try {
       onDone(await run(reason.trim()));
     } catch (err) {
+      // Once an answer was lost, a later refusal does not tell what the first attempt did.
+      if (attempt.current !== 'lost') attempt.current = replyLost(err) ? 'lost' : 'refused';
       setError(errText(err));
       setBusy(false);
     }
@@ -97,8 +105,8 @@ export function InlineForm({ label, submitText, reasonLabel, reasonRequired = tr
       )}
       {error && <Notice tone="error">{error}</Notice>}
       <div className="inline-form">
-        <Button type="submit" variant={danger ? 'danger' : 'main'} disabled={busy}>{submitText}</Button>
-        <Button type="button" onClick={onCancel}>Cancel</Button>
+        <Button ref={send} type="submit" variant={danger ? 'danger' : 'main'} disabled={busy}>{submitText}</Button>
+        <Button type="button" disabled={busy} onClick={() => onCancel(attempt.current)}>Cancel</Button>
       </div>
     </form>
   );
@@ -154,7 +162,8 @@ export function formFromPage(c: FullPage): ContractForm {
 }
 
 /**
- * A new contract (it starts as a Draft) or the edit of one. It never sends the signed date: signing is "Mark signed".
+ * A new contract (it starts as a Draft) or the edit of one. Signing is "Mark signed"; the edit offers the signed date only
+ * for a contract signed without one, to add it.
  * Changing the owner, PIC, dates or value after the Draft asks for a reason.
  */
 export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCancel }: {
@@ -164,7 +173,7 @@ export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCan
   lookups: Lookups;
   meId: string;
   onDone: (notice: string, id: string) => void;
-  onCancel: () => void;
+  onCancel: (attempt: Attempt) => void;
 }) {
   const [f, setF] = useState<ContractForm>(page ? formFromPage(page) : EMPTY_FORM(meId));
   const set = <K extends keyof ContractForm>(k: K, v: ContractForm[K]) => setF((x) => ({ ...x, [k]: v }));
@@ -173,7 +182,8 @@ export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCan
     onChange: (e: { target: { value: string } }) => set(k, e.target.value),
   });
   const categories = page ? lookups.categories : lookups.categories.filter((c) => categoryIds.includes(c.id));
-  const body = contractBody(f);
+  const [signedOn, setSignedOn] = useState('');
+  const body = signedOn ? { ...contractBody(f), signedOn } : contractBody(f);
   const changed = page ? changedFields(contractBody(formFromPage(page)), body) : [];
   const needsReason = page ? reasonNeeded(changed, page.status) : false;
   const fixed = f.termKind === 'fixed';
@@ -236,7 +246,7 @@ export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCan
           <option value="one_off">One-off</option>
         </select>
       </label>
-      <DateField label={f.termKind === 'one_off' ? 'Date' : 'Start date'} required {...text('startOn')} />
+      <DateField label={startLabel(f.termKind === 'one_off')} required {...text('startOn')} />
       {fixed && (
         <>
           <DateField label="End date" required {...text('endOn')} />
@@ -256,7 +266,10 @@ export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCan
         </>
       )}
       {f.termKind === 'open' && (
-        <DateField label="Review date (recommended)" {...text('reviewOn')} />
+        <DateField label="Review date (recommended)" {...text('reviewOn')} hint={<span className="hint">Kainow reminds the PIC and owner before this date.</span>} />
+      )}
+      {page && isSigned(page) && !page.signedOn && (
+        <DateField label="Signed on (optional, not recorded yet)" max={todayText()} value={signedOn} onChange={(e) => setSignedOn(e.target.value)} />
       )}
       <label className="check">
         <input type="checkbox" checked={f.conditional} onChange={(e) => set('conditional', e.target.checked)} />
@@ -276,27 +289,39 @@ export function ContractEditor({ page, categoryIds, lookups, meId, onDone, onCan
   );
 }
 
-/** Mark signed: needs the signing date. */
-export function SignForm({ page, onDone, onCancel }: { page: FullPage; onDone: (n: string) => void; onCancel: () => void }) {
+/** Mark signed: needs the signing date, or that it isn't known. */
+export function SignForm({ page, onDone, onCancel }: { page: FullPage; onDone: (n: string) => void; onCancel: (attempt: Attempt) => void }) {
   const [signedOn, setSignedOn] = useState('');
+  const [notKnown, setNotKnown] = useState(false);
   return (
     <InlineForm
       label={`Mark ${page.number} signed`}
       submitText="Mark signed"
       run={async () => {
-        const r = await api.post<{ status: string }>(`/contracts/${page.id}/sign`, { signedOn });
+        const r = await api.post<{ status: string }>(`/contracts/${page.id}/sign`, notKnown ? { dateNotKnown: true } : { signedOn });
         return r.status === 'pending_conditions' ? 'Marked signed. It is waiting for its conditions.' : 'Marked signed. It is now active.';
       }}
       onDone={onDone}
       onCancel={onCancel}
     >
-      <DateField label="Signed on" required max={todayText()} value={signedOn} onChange={(e) => setSignedOn(e.target.value)} />
+      <DateField label="Signed on" required={!notKnown} disabled={notKnown} max={todayText()} value={signedOn} onChange={(e) => setSignedOn(e.target.value)} />
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={notKnown}
+          onChange={(e) => {
+            setNotKnown(e.target.checked);
+            if (e.target.checked) setSignedOn('');
+          }}
+        />
+        Signing date not known
+      </label>
       {page.conditional && <p className="hint">A conditional contract needs its conditions added before it can be marked signed.</p>}
     </InlineForm>
   );
 }
 
-export function RenewForm({ page, currencies, onDone, onCancel }: { page: FullPage; currencies: string[]; onDone: (n: string) => void; onCancel: () => void }) {
+export function RenewForm({ page, currencies, onDone, onCancel }: { page: FullPage; currencies: string[]; onDone: (n: string) => void; onCancel: (attempt: Attempt) => void }) {
   const [endOn, setEndOn] = useState('');
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState('');
@@ -338,7 +363,7 @@ const END_WORDS = {
 } as const;
 
 /** Terminate, Close or Withdraw: a reason, and for Close an optional closing note. */
-export function EndForm({ page, kind, onDone, onCancel }: { page: FullPage; kind: keyof typeof END_WORDS; onDone: (n: string) => void; onCancel: () => void }) {
+export function EndForm({ page, kind, onDone, onCancel }: { page: FullPage; kind: keyof typeof END_WORDS; onDone: (n: string) => void; onCancel: (attempt: Attempt) => void }) {
   const w = END_WORDS[kind];
   const [note, setNote] = useState('');
   return (
@@ -364,14 +389,17 @@ export function EndForm({ page, kind, onDone, onCancel }: { page: FullPage; kind
   );
 }
 
-/** Add or edit an obligation. The type of a renewal decision made by Kainow can't change. */
+/**
+ * Add or edit an obligation. The type of one made by Kainow can't change, nor can the due date and repeat of its review:
+ * they follow the contract's Review date.
+ */
 export function ObligationEditor({ page, obligation, people, currencies, onDone, onCancel }: {
   page: FullPage;
   currencies: string[];
   obligation?: PageObligation;
   people: Named[];
   onDone: (n: string) => void;
-  onCancel: () => void;
+  onCancel: (attempt: Attempt) => void;
 }) {
   const [type, setType] = useState(obligation?.type ?? 'payment');
   const [title, setTitle] = useState(obligation?.title ?? '');
@@ -381,6 +409,7 @@ export function ObligationEditor({ page, obligation, people, currencies, onDone,
   const [currency, setCurrency] = useState(obligation?.currency ?? '');
   const [repeat, setRepeat] = useState<RepeatForm>(obligation ? repeatForm(obligation.repeat) : NO_REPEAT);
   const withAmount = WITH_AMOUNT.has(type);
+  const dateOnContract = hasContractDate(obligation);
   const choices = people.some((p) => p.id === picId) ? people : [...people, obligation?.pic ?? page.pic];
   const types = obligation?.auto ? OBLIGATION_TYPES : OBLIGATION_TYPES.filter((t) => t.value !== 'renewal_decision' || obligation?.type === 'renewal_decision');
   return (
@@ -417,10 +446,14 @@ export function ObligationEditor({ page, obligation, people, currencies, onDone,
         Title
         <input required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
       </label>
-      <DateField label="Due date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
+      {dateOnContract ? (
+        <p className="hint">Due on {longDay(dueOn)}. Change the Review date on the contract instead.</p>
+      ) : (
+        <DateField label="Due date" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
+      )}
       <PersonSelect label="PIC" value={picId} onChange={setPicId} people={choices} />
       {withAmount && <MoneyFields currencies={currencies} amountLabel="Amount (optional)" amount={amount} currency={currency} onAmount={setAmount} onCurrency={setCurrency} />}
-      {type !== 'condition' && (
+      {type !== 'condition' && !dateOnContract && (
         <fieldset>
           <legend>Repeats</legend>
           <div className="inline-form">
@@ -468,11 +501,26 @@ export function ObligationEditor({ page, obligation, people, currencies, onDone,
   );
 }
 
+/** The next review date, for the contract's review only; from tomorrow on. */
+function NextReviewField({ obligation, value, onChange }: { obligation: PageObligation; value: string; onChange: (v: string) => void }) {
+  if (!obligation.contractReview) return null;
+  return (
+    <DateField
+      label="Next review date (optional)"
+      min={todayText(Date.now() + 86_400_000)}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      hint={<span className="hint">{nextReviewHint(obligation)}</span>}
+    />
+  );
+}
+
 /** Mark done: the date it was done, and optionally a note and where the evidence is kept. */
-export function DoneForm({ page, obligation, currencies, onDone, onCancel }: { page: { id: string }; currencies: string[]; obligation: PageObligation; onDone: (n: string) => void; onCancel: () => void }) {
+export function DoneForm({ page, obligation, currencies, onDone, onCancel }: { page: { id: string }; currencies: string[]; obligation: PageObligation; onDone: (n: string) => void; onCancel: (attempt: Attempt) => void }) {
   const [doneOn, setDoneOn] = useState('');
   const [note, setNote] = useState('');
   const [evidence, setEvidence] = useState('');
+  const [nextReviewOn, setNextReviewOn] = useState('');
   return (
     <InlineForm
       label={`Mark ${obligation.title} done`}
@@ -482,6 +530,7 @@ export function DoneForm({ page, obligation, currencies, onDone, onCancel }: { p
           doneOn,
           ...(note.trim() ? { note: note.trim() } : {}),
           ...(evidence.trim() ? { evidenceRef: evidence.trim() } : {}),
+          ...nextReviewBody(obligation, nextReviewOn),
         });
         return `${obligation.title} marked done.`;
       }}
@@ -489,6 +538,7 @@ export function DoneForm({ page, obligation, currencies, onDone, onCancel }: { p
       onCancel={onCancel}
     >
       <DateField label="Done on" required max={todayText()} value={doneOn} onChange={(e) => setDoneOn(e.target.value)} />
+      <NextReviewField obligation={obligation} value={nextReviewOn} onChange={setNextReviewOn} />
       <label>
         Note (optional)
         <textarea rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
@@ -501,15 +551,20 @@ export function DoneForm({ page, obligation, currencies, onDone, onCancel }: { p
   );
 }
 
-/** Waive or Cancel an obligation: a reason. */
+/**
+ * Waive or Cancel an obligation: a reason. Waiving the contract's review also offers the next review date; cancelling the
+ * one made by Kainow says that it clears the Review date.
+ */
 export function ObligationReasonForm({ page, obligation, kind, onDone, onCancel }: {
   page: { id: string };
   obligation: PageObligation;
   kind: 'waive' | 'cancel';
   onDone: (n: string) => void;
-  onCancel: () => void;
+  onCancel: (attempt: Attempt) => void;
 }) {
   const word = kind === 'waive' ? 'Waive' : 'Confirm cancel';
+  const [nextReviewOn, setNextReviewOn] = useState('');
+  const hint = kind === 'cancel' ? cancelHint(obligation) : null;
   return (
     <InlineForm
       label={`${kind === 'waive' ? 'Waive' : 'Cancel'} ${obligation.title}`}
@@ -517,11 +572,14 @@ export function ObligationReasonForm({ page, obligation, kind, onDone, onCancel 
       reasonLabel={kind === 'waive' ? 'Reason for waiving it' : 'Reason for cancelling it'}
       danger={kind === 'cancel'}
       run={async (reason) => {
-        await api.post(`/contracts/${page.id}/obligations/${obligation.id}/${kind}`, { reason });
+        await api.post(`/contracts/${page.id}/obligations/${obligation.id}/${kind}`, kind === 'waive' ? { reason, ...nextReviewBody(obligation, nextReviewOn) } : { reason });
         return kind === 'waive' ? `${obligation.title} waived.` : `${obligation.title} cancelled.`;
       }}
       onDone={onDone}
       onCancel={onCancel}
-    />
+    >
+      {hint && <p className="hint">{hint}</p>}
+      {kind === 'waive' && <NextReviewField obligation={obligation} value={nextReviewOn} onChange={setNextReviewOn} />}
+    </InlineForm>
   );
 }
