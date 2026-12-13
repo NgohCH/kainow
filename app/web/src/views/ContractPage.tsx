@@ -192,7 +192,7 @@ export function ContractPage({ contractId, meId, meName, me }: { contractId: str
           <p className="meta">The first term is recorded when the contract is marked signed.</p>
         ) : (
           <DataTable
-            caption="Terms and renewals"
+            caption="Terms and renewals" captionHidden
             rows={c.terms}
             rowKey={(t) => String(t.termNo)}
             empty="No terms yet."
@@ -298,7 +298,7 @@ function Obligations({ page, contractId, obligations, open, setOpen, people, cur
       {obligations.length === 0 ? (
         <Empty>No obligations yet.</Empty>
       ) : (
-        <DataTable caption={heading} rows={obligations} rowKey={(o) => o.id} empty="No obligations yet." columns={columns} />
+        <DataTable caption={heading} captionHidden rows={obligations} rowKey={(o) => o.id} empty="No obligations yet." columns={columns} />
       )}
       {form && <Box>{form}</Box>}
     </Box>

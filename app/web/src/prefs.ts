@@ -49,11 +49,17 @@ export type Views = {
   work: 'board' | 'list';
   workBy: 'status' | 'assignee';
   myTasks: 'board' | 'project' | 'due';
-  needsYou: 'board' | 'project';
+  needsYou: 'board' | 'project' | 'table';
   /** The Timeline tab (11a.4): the Gantt chart, the D132 bars, or the schedule as a list. */
   timeline: 'gantt' | 'bars' | 'list';
+  /** D181: Home's lists as short rows or as tables. */
+  homeLists: 'rows' | 'table';
+  /** D181: a project's Discussion tab as a list or a table. */
+  discussion: 'list' | 'table';
+  /** D181: people's proposals in full, or as a compact table of one line each. */
+  proposals: 'full' | 'compact';
 };
-export const DEFAULT_VIEWS: Views = { work: 'board', workBy: 'status', myTasks: 'board', needsYou: 'board', timeline: 'gantt' };
+export const DEFAULT_VIEWS: Views = { work: 'board', workBy: 'status', myTasks: 'due', needsYou: 'table', timeline: 'gantt', homeLists: 'table', discussion: 'table', proposals: 'compact' };
 
 export type Prefs = {
   theme: Theme;
@@ -140,8 +146,11 @@ export function viewsOf(prefs: { views?: Partial<Views> | null }): Views {
     work: pick('work', ['board', 'list']),
     workBy: pick('workBy', ['status', 'assignee']),
     myTasks: pick('myTasks', ['board', 'project', 'due']),
-    needsYou: pick('needsYou', ['board', 'project']),
+    needsYou: pick('needsYou', ['board', 'project', 'table']),
     timeline: pick('timeline', ['gantt', 'bars', 'list']),
+    homeLists: pick('homeLists', ['rows', 'table']),
+    discussion: pick('discussion', ['list', 'table']),
+    proposals: pick('proposals', ['full', 'compact']),
   };
 }
 

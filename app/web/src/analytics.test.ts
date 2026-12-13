@@ -142,7 +142,8 @@ test('chart and table carry the same numbers', () => {
   const tt = chartTableEquivalent(t);
   assert.deepEqual(tt.map((r) => r.value), [3, 0, 7]);
   assert.deepEqual(chartBars(t).drawn.map((b) => b.value), [3, 0, 7]);
-  assert.deepEqual(tt.map((r) => r.label), ['Week of 2 Nov 2026', 'Week of 9 Nov 2026', 'Week of 16 Nov 2026']);
+  assert.deepEqual(tt.map((r) => r.label), ['2 Nov', '9 Nov', '16 Nov'], 'weeks in one year: the Monday, short');
+  assert.deepEqual(trendSeries(['2026-12-28', '2027-01-04'], [1, 2]).map((r) => r.label), ['28 Dec 2026', '4 Jan 2027'], 'across a new year: with the year');
   assert.ok(chartBars(t).drawn.every((b) => b.max === 7));
 });
 

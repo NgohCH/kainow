@@ -1,10 +1,16 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { groupRows, sortRows, type SortDir } from './table.ts';
 
-/** `wide` marks a cell that holds forms or long text: on narrow screens its label sits above it instead of beside it. */
-export interface Column<T> { key: string; header: string; cell: (row: T) => ReactNode; sortValue?: (row: T) => string | number | null | undefined; wide?: boolean; /** Words shown under the heading, as visible text. */ note?: string;
+/**
+ * `wide` marks a cell that holds forms or long text: on narrow screens its label sits above it instead of beside it.
+ * `nowrap` keeps a short value (a number such as C-0001, a date) on one line, so it never breaks in the middle.
+ */
+export interface Column<T> { key: string; header: string; cell: (row: T) => ReactNode; sortValue?: (row: T) => string | number | null | undefined; wide?: boolean; nowrap?: boolean; /** Words shown under the heading, as visible text. */ note?: string;
   /** The column that names each row (its cells are row headers). Without one, the first column does. */ rowHeader?: boolean;
   /** A CSS length for the column. When any column has one the table lays out on fixed widths. */ width?: string }
+
+const cellClass = (c: { wide?: boolean; nowrap?: boolean }): string | undefined =>
+  [c.wide ? 'cell-wide' : '', c.nowrap ? 'nowrap' : ''].filter(Boolean).join(' ') || undefined;
 
 /** Whether the element's content is wider than the element, kept up to date as either changes size. */
 function useOverflows() {
@@ -53,8 +59,8 @@ export function DataTable<T>({ caption, captionHidden, columns, rows, rowKey, ro
     <tr key={rowKey(row)} {...(rowId ? { id: rowId(row), tabIndex: -1 } : {})}>
       {columns.map((c, i) => (
         i === headerAt
-          ? <th key={c.key} scope="row" data-label={c.header} className={c.wide ? 'cell-wide' : undefined}>{c.cell(row)}</th>
-          : <td key={c.key} data-label={c.header} className={c.wide ? 'cell-wide' : undefined}>{c.cell(row)}</td>
+          ? <th key={c.key} scope="row" data-label={c.header} className={cellClass(c)}>{c.cell(row)}</th>
+          : <td key={c.key} data-label={c.header} className={cellClass(c)}>{c.cell(row)}</td>
       ))}
     </tr>
   );

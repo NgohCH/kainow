@@ -310,7 +310,7 @@ export function ResourceAdmin() {
         <StatTile label="Default currency" value={s ? s.defaultCurrency : 'Loading'} note={s ? `Enabled: ${s.enabledCurrencies.join(', ')}` : undefined} />
         <StatTile label="Spending warnings" value={s ? `${s.warnFirstPct}% and ${s.warnSecondPct}%` : 'Loading'} note={s ? (s.projectsMayManageFinance ? 'Projects may set their own' : 'Projects may not set their own') : undefined} />
       </div>
-      <DataTable caption="Catalogue maintainers" columns={MAINTAINER_COLUMNS} rows={maintainers ?? []} rowKey={(m) => m.userId} loading={maintainers === null && !error} empty="No one besides the Administrators maintains the catalogue." />
+      <DataTable caption="Catalogue maintainers" captionHidden columns={MAINTAINER_COLUMNS} rows={maintainers ?? []} rowKey={(m) => m.userId} loading={maintainers === null && !error} empty="No one besides the Administrators maintains the catalogue." />
     </>
   );
   return (

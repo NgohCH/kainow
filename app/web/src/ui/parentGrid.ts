@@ -126,6 +126,11 @@ export function leadText(row: { lead: { userId: string; displayName: string; mar
   return row.lead ? `No lead — ${row.lead.displayName} stands in` : 'No lead';
 }
 
+/** Who stands in while a sub-project has no lead, as its own short line under the "No lead" label; null when nobody does. */
+export function standInText(row: { lead: { userId: string; displayName: string; marked: boolean } | null; vacancy: boolean }): string | null {
+  return row.vacancy && row.lead ? `${row.lead.displayName} stands in` : null;
+}
+
 const byName = (a: { name: string; id: string }, b: { name: string; id: string }) =>
   a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.id.localeCompare(b.id);
 
