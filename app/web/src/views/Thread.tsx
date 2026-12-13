@@ -16,6 +16,7 @@ import {
   messageVersions,
   type MessageView,
   moderate,
+  type AnalysisView,
   type ModerationAction,
   NOT_AVAILABLE,
   pollDelay,
@@ -29,7 +30,7 @@ import { formatWhen } from '../format.ts';
 import { deletedLabel } from '../history.ts';
 import { ThreadAnswerItem } from './AiAnswer.tsx';
 import { ReportSecret } from './ReportSecret.tsx';
-import { AnalysisStatus } from './AnalysisStatus.tsx';
+import { AnalysisStatus, readAnalysis } from './AnalysisStatus.tsx';
 import { MeetingControls } from './Meeting.tsx';
 import { MinutesPanel, useMinutes } from './MinutesPanel.tsx';
 import { SummaryRequest } from './SummaryView.tsx';
@@ -84,15 +85,19 @@ const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something 
 
 /** One discussion thread or meeting: the messages, the composer and the analysis status. */
 export function Thread({ projectId, threadId, meId, messageNo, answerId = null }: { projectId: string; threadId: string; meId: string; messageNo: number | null; answerId?: string | null }) {
-  const [first, setFirst] = useState<ThreadView | null>(null);
-  const [project, setProject] = useState<Project | ChildMemberParent | null>(null);
+  // The thread, its analysis status box and the project (the person's roles decide some lines above the Post button) are
+  // read together and drawn at once: content arriving later above the composer moved the Post button under a press.
+  const [first, setFirst] = useState<{ thread: ThreadView; analysis: AnalysisView; project: Project | ChildMemberParent | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    getThread(threadId).then(setFirst, (e) => setError(e instanceof ApiError && e.status === 404 ? NOT_AVAILABLE : errText(e)));
-    api.get<{ project: Project | ChildMemberParent }>(`/projects/${projectId}`).then(
-      (r) => setProject(r.project),
-      () => undefined,
+    const project = api.get<{ project: Project | ChildMemberParent }>(`/projects/${projectId}`).then(
+      (r) => r.project,
+      () => null,
+    );
+    Promise.all([getThread(threadId), readAnalysis(threadId, projectId), project]).then(
+      ([thread, analysis, p]) => setFirst({ thread, analysis, project: p }),
+      (e) => setError(e instanceof ApiError && e.status === 404 ? NOT_AVAILABLE : errText(e)),
     );
   }, [threadId, projectId]);
 
@@ -104,10 +109,10 @@ export function Thread({ projectId, threadId, meId, messageNo, answerId = null }
       </main>
     );
   }
-  return <ThreadBody key={threadId} first={first} projectId={projectId} meId={meId} messageNo={messageNo} answerId={answerId} project={project} />;
+  return <ThreadBody key={threadId} first={first.thread} analysis={first.analysis} projectId={projectId} meId={meId} messageNo={messageNo} answerId={answerId} project={first.project} />;
 }
 
-function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { first: ThreadView; projectId: string; meId: string; messageNo: number | null; answerId: string | null; project: Project | ChildMemberParent | null }) {
+function ThreadBody({ first, analysis, projectId, meId, messageNo, answerId, project }: { first: ThreadView; analysis: AnalysisView; projectId: string; meId: string; messageNo: number | null; answerId: string | null; project: Project | ChildMemberParent | null }) {
   // Someone who reaches a parent only through a sub-project reads its name and state, never its people.
   const full = project && 'myRoles' in project ? project : null;
   const roles: string[] = full?.myRoles ?? [];
@@ -273,7 +278,7 @@ function ThreadBody({ first, projectId, meId, messageNo, answerId, project }: { 
       {pollError && <Notice tone="warning">Could not refresh just now: {pollError}. Trying again.</Notice>}
       <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{s.announce}</div>
 
-      <AnalysisStatus threadId={t.id} projectId={projectId} refresh={tick} canRequest={t.kind === 'discussion' && t.canPost} selected={chosen} onRequested={() => undefined} />
+      <AnalysisStatus threadId={t.id} projectId={projectId} first={analysis} refresh={tick} canRequest={t.kind === 'discussion' && t.canPost} selected={chosen} onRequested={() => undefined} />
 
       <div className={meeting ? 'meeting-split' : undefined}>
       <div>

@@ -5,6 +5,7 @@ import {
   analysisLine,
   announcement,
   initialThread,
+  loadAnalysis,
   messageActions,
   messageLines,
   mergeMessages,
@@ -352,6 +353,25 @@ test('a blocked analysis with no approved AI spending says so plainly', () => {
   assert.equal(analysisLine(st), 'Blocked: AI spending is not set up.');
   assert.equal(analysisBox(st)[0], 'Blocked: AI spending is not set up.');
   assert.equal(analysisLine({ ...st, status: { state: 'blocked', reason: 'There is no AI allowance left.' }, line: 'Blocked — There is no AI allowance left.' }), 'Blocked — There is no AI allowance left.');
+});
+
+test('the status box is read whole before a thread is drawn, so it does not grow above the composer later', async () => {
+  const paused: AnalysisStatusView = { status: { state: 'paused' }, line: 'Paused', explanation: 'Automatic analysis is off for this project.', lastFailure: null };
+  const blocked: AnalysisStatusView = { ...paused, status: { state: 'blocked', reason: 'There is no AI allowance left.' } };
+  let asked = 0;
+  const manager = async () => {
+    asked++;
+    return true;
+  };
+  // Not blocked: the status, no link, and the manager check is not made.
+  assert.deepEqual(await loadAnalysis(async () => paused, manager), { status: paused, aiLink: false });
+  assert.equal(asked, 0);
+  // Blocked: the Settings › AI line comes in the same read, for a manager only.
+  assert.deepEqual(await loadAnalysis(async () => blocked, manager), { status: blocked, aiLink: true });
+  assert.deepEqual(await loadAnalysis(async () => blocked, async () => false), { status: blocked, aiLink: false });
+  // Failures never stop the thread from opening.
+  assert.deepEqual(await loadAnalysis(async () => blocked, () => Promise.reject(new Error('403'))), { status: blocked, aiLink: false });
+  assert.deepEqual(await loadAnalysis(() => Promise.reject(new Error('500')), manager), { status: null, aiLink: false });
 });
 
 test('text typed while a message is posting stays in the composer', async () => {
