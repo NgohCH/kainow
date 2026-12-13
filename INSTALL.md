@@ -12,16 +12,16 @@ The PowerShell lines in this guide were run in Windows PowerShell 5.1 on 8 Novem
 
 Kainow v0.1 is supported on two kinds of computer (decision D157). Both run the same Compose stack; only the preparation differs.
 
-- **A Linux VM**: Ubuntu Server 24.04 LTS with Docker Engine and its Compose plugin.
-- **A Windows VM**: Windows Server 2025 or Windows 11, with WSL 2 and Docker Engine **inside** its Ubuntu 24.04 distribution (not Docker Desktop). This is the setup the release checks use for Windows.
+- **A Linux VM**: Ubuntu Server 26.04 LTS with Docker Engine and its Compose plugin.
+- **A Windows VM**: Windows Server 2025 or Windows 11, with WSL 2 and Docker Engine **inside** its Ubuntu 26.04 distribution (not Docker Desktop). This is the setup the release checks use for Windows.
 
 Docker Desktop stays possible for a trial, with its licence condition (below). Managed container services are not supported: Kainow is a Compose stack on one VM.
 
 **Recommended VM size:** see Task 12 results. (The container load test sets this line before v0.1.0; it starts from 4 virtual CPUs and 8 GB of memory.) Keep the database disk well above the safe floor (see "Disk space and protective read-only mode"), and give the backups a second disk or a network share.
 
-**Status (1 December 2026):** the commands below follow Docker's and Microsoft's published steps for these versions. They have not yet been run end to end on a clean VM; the release checks for v0.1.0 do that and correct this section where needed.
+**Status (13 December 2026):** the guide names Ubuntu 26.04 LTS, the newest LTS, since 13 December 2026 (it named 24.04 before); Docker publishes its packages for 26.04, and WSL installs it as `Ubuntu-26.04`. The commands below follow Docker's and Microsoft's published steps for these versions. They have not yet been run end to end on a clean VM; the release checks for v0.1.0 do that and correct this section where needed.
 
-### Linux VM (Ubuntu 24.04 LTS)
+### Linux VM (Ubuntu 26.04 LTS)
 
 1. **Docker Engine and the Compose plugin**, from Docker's own package repository (Ubuntu's `docker.io` package has no Compose plugin of the right version). On a VM where Docker was installed some other way, remove it first: `for pkg in docker.io docker-doc docker-compose docker-compose-v2 podman-docker containerd runc; do sudo apt-get remove -y $pkg; done`. Then:
 
@@ -43,7 +43,7 @@ Docker Desktop stays possible for a trial, with its licence condition (below). M
    sudo usermod -aG docker "$USER"
    ```
 
-   Sign out and back in (close the SSH session and connect again), then check. The first prints `Docker Compose version v2.` and a number; the second prints `Hello from Docker!`:
+   Sign out and back in (close the SSH session and connect again), then check. The first prints `Docker Compose version v` and a number (v5 or later); the second prints `Hello from Docker!`:
 
    ```
    docker compose version
@@ -74,13 +74,13 @@ WSL 2 is itself a small virtual machine, so a Windows **VM** must be allowed to 
 
    On a cloud provider, choose a VM size the provider lists as supporting nested virtualisation, and turn it on as the provider describes.
 
-2. **Install WSL 2 and Ubuntu 24.04**, inside the Windows VM, in PowerShell as administrator:
+2. **Install WSL 2 and Ubuntu 26.04**, inside the Windows VM, in PowerShell as administrator:
 
    ```
-   wsl --install -d Ubuntu-24.04
+   wsl --install -d Ubuntu-26.04
    ```
 
-   Restart Windows when asked. Ubuntu then opens (or start it with `wsl -d Ubuntu-24.04`) and asks for a new Linux user name and password; these are for Ubuntu only. Check in PowerShell that it is WSL 2: `wsl -l -v` must list `Ubuntu-24.04` with `VERSION` `2`.
+   Restart Windows when asked. Ubuntu then opens (or start it with `wsl -d Ubuntu-26.04`) and asks for a new Linux user name and password; these are for Ubuntu only. Check in PowerShell that it is WSL 2: `wsl -l -v` must list `Ubuntu-26.04` with `VERSION` `2`.
 
 3. **Turn on systemd** (so Docker and cron start by themselves) and let Linux file owners work on Windows drives (needed for a backup folder on a Windows disk). In Ubuntu, open the file with `sudo nano /etc/wsl.conf` and make sure it holds these lines, keeping any others already there (for example a `[user]` section):
 
@@ -92,9 +92,9 @@ WSL 2 is itself a small virtual machine, so a Windows **VM** must be allowed to 
    options = "metadata"
    ```
 
-   Save, then in PowerShell run `wsl --shutdown`, and open Ubuntu again with `wsl -d Ubuntu-24.04`. In Ubuntu, `systemctl is-system-running` must print `running` or `degraded` (not `offline`).
+   Save, then in PowerShell run `wsl --shutdown`, and open Ubuntu again with `wsl -d Ubuntu-26.04`. In Ubuntu, `systemctl is-system-running` must print `running` or `degraded` (not `offline`).
 
-4. **Docker Engine inside Ubuntu, the Kainow folder and the log file**: in the Ubuntu shell, do steps 1 to 3 of "Linux VM" above, exactly as written. To sign out and back in after step 2, type `exit`, run `wsl --terminate Ubuntu-24.04` in PowerShell, and open Ubuntu again.
+4. **Docker Engine inside Ubuntu, the Kainow folder and the log file**: in the Ubuntu shell, do steps 1 to 3 of "Linux VM" above, exactly as written. To sign out and back in after step 2, type `exit`, run `wsl --terminate Ubuntu-26.04` in PowerShell, and open Ubuntu again.
 
    **Keep Kainow inside Ubuntu's own file system** (`/opt/kainow`), never under `/mnt/c`: Windows drives seen from Ubuntu are slow for the database build, and their file owners are not what the updater checks.
 
@@ -111,7 +111,7 @@ WSL 2 is itself a small virtual machine, so a Windows **VM** must be allowed to 
 6. **Keep Ubuntu running without anyone signed in.** WSL stops a distribution when no Windows program is using it, and with it Docker, the crontab and Kainow. A scheduled task that starts at boot and keeps one idle process running in Ubuntu prevents that. In PowerShell as administrator, signed in as the Windows user who installed Ubuntu:
 
    ```
-   $action = New-ScheduledTaskAction -Execute "$env:WINDIR\System32\wsl.exe" -Argument "-d Ubuntu-24.04 --exec sleep infinity"
+   $action = New-ScheduledTaskAction -Execute "$env:WINDIR\System32\wsl.exe" -Argument "-d Ubuntu-26.04 --exec sleep infinity"
    $trigger = New-ScheduledTaskTrigger -AtStartup
    $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType S4U
    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
