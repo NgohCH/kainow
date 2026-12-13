@@ -11,6 +11,7 @@ Each release has a section headed `## X.Y.Z`. The release script (`scripts/relea
 
 ## Unreleased
 
+- **Ubuntu 26.04 LTS (D157).** INSTALL.md and PREFLIGHT.md now name Ubuntu Server 26.04 LTS for the Linux VM, and `Ubuntu-26.04` inside WSL on a Windows VM, instead of 24.04. The commands are unchanged; `docker compose version` now prints v5 or later.
 - **People and access (D180).** The Settings page that was called Administrators is now **People and access**: one table of everyone who can use Kainow, from the organisation and outside it, with tiles and filters (where from, account state, search) and a new Projects column (how many projects each person works in today).
 - **Table views (D181).** Needs you, Home's lists, a project's Discussion and people's Proposals can each be shown as a table (Proposals as a compact table, one line each); tables are now the default for My tasks, Needs you, Home's lists, Discussion and Proposals, and anyone can switch back to the board or list, saved per person. Fixed with it: a table title no longer repeats its box title, contract numbers and dates no longer break mid-value, and a sub-project with no lead shows a short "No lead" label.
 - **Analytics trends side by side (D182).** The Analytics trends are shown as boxes three across on a wide screen, two on a tablet and one on a phone, with shorter week labels, instead of one long column.
