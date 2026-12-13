@@ -2,7 +2,7 @@
 
 Only the Product Owner (PO) publishes releases. A release is an annotated git tag signed with an SSH key: a **final release** `vX.Y.Z`, or a **release candidate** `vX.Y.Z-rc.N` (N from 1), published as a GitHub pre-release (decisions D154, D155). An installation's updater installs a release only when the tag's signature verifies against the installation's own `release/release-signers` file (principal `kainow-release`, namespace `git`). Release candidates are offered only to installations already on a candidate of the same version; a final release is offered to everyone, and an installation on a final release is never offered a later candidate. Candidate numbers compare as numbers (`rc.10` is newer than `rc.9`), and `X.Y.Z` is newer than every `X.Y.Z-rc.N`.
 
-**Releases are published from `NgohCH/sawitclean`**, the public repository made by the history rewrite (no organisation name or domain in its history). The first is the test release **`v0.1.0`**, after the candidates `v0.1.0-rc.1`, `v0.1.0-rc.2`, …; the run is `docs/release/v0.1-runbook.md`. A candidate installation is a test installation; the upgrade promise starts at the final `v0.1.0` (D154). Until the first candidate, nothing is tagged, pushed or published, and `release/release-signers` holds no key (the release script refuses).
+**Releases are published from `NgohCH/sawitclean`**, the public repository made by the history rewrite (no organisation name or domain in its history). The first is the test release **`v0.1.0`**, after the candidates `v0.1.0-rc.1`, `v0.1.0-rc.2`, …; the run is `docs/release/v0.1-runbook.md`. A candidate installation is a test installation; the upgrade promise starts at the final `v0.1.0` (D154). Until the first candidate, nothing is tagged, pushed or published. The release key was created by the PO on 13 December 2026 and is listed in `release/release-signers` (fingerprint `SHA256:h5VwbIvGyRnUGGUmYoeLquBd02mqT2eH0ITMD7kymHc`).
 
 ## One-time setup (the PO, on the PO's own PC)
 
@@ -32,7 +32,7 @@ Only the Product Owner (PO) publishes releases. A release is an annotated git ta
 
    (`gpg.format=ssh` is set by the script for its own commands.) Use `ssh-agent` if you do not want to type the passphrase for each signature.
 
-5. **Publish the key before `v0.1.0-rc.1`.** Installations check the key in `release/release-signers` against the one printed in INSTALL.md ("Install", "Get the code at a signed release", where it now says "Release key: not yet published") and on the release's GitHub page. Before making `v0.1.0-rc.1`, replace that line in INSTALL.md with the public key line and its fingerprint (`ssh-keygen -lf <path-to-key>.pub` prints `256 SHA256:… kainow-release (ED25519)`), commit it, and put the same two on every GitHub release page.
+5. **Publish the key before `v0.1.0-rc.1`.** Installations check the key in `release/release-signers` against the one printed in INSTALL.md ("Install", "Get the code at a signed release") and on the release's GitHub page. Before making `v0.1.0-rc.1`, replace that line in INSTALL.md with the public key line and its fingerprint (`ssh-keygen -lf <path-to-key>.pub` prints `256 SHA256:… kainow-release (ED25519)`), commit it, and put the same two on every GitHub release page.
 
 ## Making a release
 
