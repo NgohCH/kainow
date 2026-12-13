@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const pg = createRequire(join(here, '..', '..', 'app', 'package.json'))('pg');
 import { randomUUID } from 'node:crypto';
-import { ganttWalk, homeDashboardWalk, outsideWalk, subProjectsWalk, walkthrough } from './walkthrough.mjs';
+import { contractUploadWalk, ganttWalk, homeDashboardWalk, outsideWalk, subProjectsWalk, walkthrough } from './walkthrough.mjs';
 
 const base = process.env.KAINOW_URL ?? 'http://localhost:3066';
 const EMAIL = process.env.KAINOW_EMAIL ?? 'a11y@example.org';
@@ -61,7 +61,9 @@ async function check(name, page) {
   if (process.env.KAINOW_SHOTS) {
     shotCount += 1;
     const file = `${String(shotCount).padStart(3, '0')}-${name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 90)}.jpg`;
-    await page.screenshot({ path: join(process.env.KAINOW_SHOTS, file), fullPage: true, type: 'jpeg', quality: 70 });
+    const shot = { path: join(process.env.KAINOW_SHOTS, file), type: 'jpeg', quality: 70 };
+    // Chrome refuses a picture of a very tall page (500 rows at 375 px): then only the part in the window.
+    await page.screenshot({ ...shot, fullPage: true }).catch(() => page.screenshot(shot));
     // What each kind of element actually looks like on this state: the design audit counts the differences.
     const styles = await page.evaluate(() => {
       const kinds = { h1: 'h1', h2: 'h2', h3: 'h3', h4: 'h4', p: 'main p', label: 'main label', th: 'th', td: 'td', button: 'main button', link: 'main a', meta: '.meta', hint: '.hint', status: '.status-label', boxTitle: '.box-title', empty: '.empty-line' };
@@ -286,8 +288,9 @@ async function ownWindow(theirCookie, width) {
 {
   const [wide, narrow] = [await ownWindow(cookie, 1200), await ownWindow(cookie, 375)];
   // KAINOW_SUB_PROJECTS_ONLY=1: only the sub-projects walk; KAINOW_GANTT_ONLY=1: only the Gantt walk; KAINOW_HOME_ONLY=1: only
-  // the Home dashboard walk; KAINOW_OUTSIDE_ONLY=1: only the external-partners walk (quick checks while working on their screens).
-  const only = process.env.KAINOW_SUB_PROJECTS_ONLY ? 'sub-projects' : process.env.KAINOW_GANTT_ONLY ? 'gantt' : process.env.KAINOW_HOME_ONLY ? 'home' : process.env.KAINOW_OUTSIDE_ONLY ? 'outside' : null;
+  // the Home dashboard walk; KAINOW_OUTSIDE_ONLY=1: only the external-partners walk;
+  // KAINOW_CONTRACTS_ONLY=1: only the contract upload walk (quick checks while working on their screens).
+  const only = process.env.KAINOW_SUB_PROJECTS_ONLY ? 'sub-projects' : process.env.KAINOW_GANTT_ONLY ? 'gantt' : process.env.KAINOW_HOME_ONLY ? 'home' : process.env.KAINOW_OUTSIDE_ONLY ? 'outside' : process.env.KAINOW_CONTRACTS_ONLY ? 'contracts' : null;
   if (!only) await walkthrough({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, expectRefusal, user, memberId, department });
   // Sub-project 11a.3 (D144): a parent, its sub-projects, shared items and announcements, while one approval is enough.
   if (!only || only === 'sub-projects') await subProjectsWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, user, department });
@@ -296,6 +299,8 @@ async function ownWindow(theirCookie, width) {
   // Sub-project 11a.5 (D146): Home as a dashboard for a team member, a lead and the Administrator, arranging (by keyboard
   // too) and the lists its numbers open.
   if (!only || only === 'home') await homeDashboardWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, user, department });
+  // Uploading contracts, and the Review date (D185, D186). It turns the contract register On.
+  if (!only || only === 'contracts') await contractUploadWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, expectRefusal });
   // External partners and sign-in with Microsoft or Google (D147 to D151), through the fake OpenID provider. From here on the
   // sign-in page offers Microsoft and Google first.
   if (!only || only === 'outside') await outsideWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, newWindow, user, memberId, readLog });
@@ -303,7 +308,7 @@ async function ownWindow(theirCookie, width) {
   await narrow.close();
 }
 // KAINOW_WALK_ONLY=1: stop after the walks (a quick check while working on their screens; the full run is the one that counts).
-if (process.env.KAINOW_WALK_ONLY || process.env.KAINOW_SUB_PROJECTS_ONLY || process.env.KAINOW_GANTT_ONLY || process.env.KAINOW_HOME_ONLY || process.env.KAINOW_OUTSIDE_ONLY) {
+if (process.env.KAINOW_WALK_ONLY || process.env.KAINOW_SUB_PROJECTS_ONLY || process.env.KAINOW_GANTT_ONLY || process.env.KAINOW_HOME_ONLY || process.env.KAINOW_OUTSIDE_ONLY || process.env.KAINOW_CONTRACTS_ONLY) {
   await db.end();
   await browser.close();
   report();
@@ -760,10 +765,14 @@ for (const [theme, width] of [['wide', 1200], ['narrow', 375]]) {
   await goFresh(page, '#/projects');
   if (!(await clickButton(page, 'New project'))) throw new Error('no New project button');
   await wait(400);
-  // The last list in the form is Type of project; another type than the one it starts with must be chosen.
-  const template = (await page.$$('main section[aria-label="New project"] select')).pop();
-  const types = template ? await template.evaluate((e) => ({ label: e.closest('label')?.textContent ?? '', now: e.value, all: [...e.options].map((o) => o.value) })) : null;
-  if (!types?.label.includes('Type of project')) throw new Error('the new project form has no Type of project list');
+  // Another Type of project than the one it starts with must be chosen. With the contract register On (the contract upload
+  // walk turns it On), Contract management is a list on this form too.
+  let template = null;
+  for (const list of await page.$$('main section[aria-label="New project"] select')) {
+    if (await list.evaluate((e) => (e.closest('label')?.textContent ?? '').includes('Type of project'))) template = list;
+  }
+  const types = template ? await template.evaluate((e) => ({ now: e.value, all: [...e.options].map((o) => o.value) })) : null;
+  if (!types) throw new Error('the new project form has no Type of project list');
   const other = types.all.find((v) => v !== types.now);
   if (!other) throw new Error('Type of project offers nothing else to choose');
   await template.select(other);

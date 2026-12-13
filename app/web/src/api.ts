@@ -109,6 +109,12 @@ export function onSessionEnded(cb: () => void): () => void {
   };
 }
 
+/**
+ * Whether the server may have done what was asked although no usable answer came: no connection, an answer cut off, or a 5xx.
+ * A 5xx with a code (read-only, an update) is Kainow's own refusal, made before anything was done.
+ */
+export const replyLost = (e: unknown): boolean => !(e instanceof ApiError) || e.status === 0 || (e.status >= 500 && e.code === null);
+
 const isJson = (res: Response): boolean => (res.headers.get('Content-Type') ?? '').includes('application/json');
 
 function startRestartWatch(): void {
@@ -129,7 +135,8 @@ function startRestartWatch(): void {
   retry();
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** Sends a request and gives back the server's answer, whatever it says. */
+async function send(method: string, path: string, body?: unknown): Promise<Response> {
   if (method !== 'GET') forgetSharedReads();
   const isForm = body instanceof FormData;
   const isFile = body instanceof Blob;
@@ -158,6 +165,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     startRestartWatch();
     throw new ApiError(RESTART_MESSAGE, 0, { code: 'restarting' });
   }
+  return res;
+}
+
+/** What a JSON answer holds; a refusal is thrown in the server's words. */
+async function read<T>(path: string, res: Response): Promise<T> {
   const text = await res.text();
   let data: unknown;
   try {
@@ -175,6 +187,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   return data as T;
 }
+
+const request = async <T>(method: string, path: string, body?: unknown): Promise<T> => read<T>(path, await send(method, path, body));
 
 /**
  * Two reads of the same address (with the same query) already on their way share one request: on Home the side menu and
@@ -212,6 +226,11 @@ export const api = {
   originalUrl: (sourceId: string, versionNo: number) => `${BASE}/notes/${sourceId}/versions/${versionNo}/original`,
   /** Sends a file as the request body itself, with its own type (a logo). */
   upload: <T>(path: string, file: Blob) => request<T>('PUT', path, file),
+  /** Sends a form and gives back the file the server makes from it. */
+  postForFile: async (path: string, form: FormData): Promise<Blob> => {
+    const res = await send('POST', path, form);
+    return res.ok ? res.blob() : read<never>(path, res);
+  },
   /** The address of a server path for an <img> or <link>. */
   url: (path: string) => BASE + path,
 };

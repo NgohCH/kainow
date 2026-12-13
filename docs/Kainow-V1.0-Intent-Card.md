@@ -36,7 +36,7 @@ A newcomer can supply real notes, receive reviewable and well-supported proposal
 - Personal/project, simplified leadership and configurable Enterprise Administrator analytics dashboards; progress, timeline/review information and limited direct-view personalisation. System and delegated project settings, without a separate personal settings page.
 - Shared people/equipment/facility usage indicators and optional budget/expenditure tracking; separate enforced AI usage/spend tracking.
 - Consolidated action-item emails and managed external outputs in Owning Department > Project > Year > Report Type.
-- Contract management (D167–D169, 6 December 2026, a scope decision): an optional contract register with confidential, group-based access, obligations, reminders and a project's contract link. It keeps a reference to each signed document, never the file. Procurement and accounting stay outside V1.0.
+- Contract management (D167–D169, 6 December 2026, a scope decision): an optional contract register with confidential, group-based access, obligations, reminders and a project's contract link. Existing contracts and their obligations can be uploaded from one Excel file, and a contract's Review date sends reminders (D185, D186, 10 December 2026). It keeps a reference to each signed document, never the file. Procurement and accounting stay outside V1.0.
 - OpenAI/Anthropic API launch options, configurable email providers (Microsoft 365 initially), SharePoint/OneDrive initially, and the accepted format catalogue. Dropbox/Box/other supported cloud storage may be configured later.
 
 ## Outside V1.0
