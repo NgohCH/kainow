@@ -177,6 +177,24 @@ export function analysisBox(s: AnalysisStatusView): string[] {
   return [analysisLine(s), s.explanation, ...(s.lastFailure ? [`Last analysis failed: ${s.lastFailure}`] : [])];
 }
 
+/** What the status box shows: the status (null when it could not be read) and whether to offer the Settings › AI link. */
+export interface AnalysisView {
+  status: AnalysisStatusView | null;
+  aiLink: boolean;
+}
+
+/**
+ * Reads the status box in one go: the status and, only when the analysis is blocked, whether this person may manage the
+ * project's AI connections. A thread reads it before it is drawn, so the box above the messages does not grow under a
+ * press on Post while the page loads (the status lines and the Settings › AI line arrived late and moved the composer
+ * down). Never rejects: a status that cannot be read is null, a manager check that fails is no link.
+ */
+export async function loadAnalysis(readStatus: () => Promise<AnalysisStatusView>, mayManage: () => Promise<boolean>): Promise<AnalysisView> {
+  const status = await readStatus().catch(() => null);
+  const aiLink = status !== null && analysisBlocked(status) ? await mayManage().catch(() => false) : false;
+  return { status, aiLink };
+}
+
 export interface ThreadState {
   thread: ThreadView;
   meId: string;
