@@ -15,7 +15,7 @@ const OLD_SECTION_LISTS: Record<string, HomeItemKey> = { myTasks: 'list.myTasks'
 const THEMES = ['light', 'dark'] as const;
 /** How the tab bars look (D135): boxed buttons, grey dividers or tinted dividers. */
 export const TAB_STYLES = ['boxes', 'grey', 'tinted'] as const;
-export const ACCENTS = ['red', 'teal', 'blue', 'plum', 'slate', 'organisation'] as const;
+export const ACCENTS = ['red', 'teal', 'blue', 'plum', 'slate', 'crimson', 'organisation'] as const;
 
 /** The leadership card field keys (spec 6.3), in default order, from the one catalogue. */
 export const LEADERSHIP_FIELD_KEYS = LEADERSHIP_FIELDS.map((f) => f.key) as readonly string[];
