@@ -5,6 +5,7 @@ import {
   ACCENT_KEYS,
   ACCENTS,
   DEFAULT_PREFS,
+  SCHEME_SURFACES,
   TAB_STYLES,
   TAB_STYLE_LABELS,
   THEME_TOKENS,
@@ -17,6 +18,7 @@ import {
   resetPrefs,
   schemeFor,
   setHidden,
+  surfacesFor,
   tabStyleOf,
   type FixedAccentKey,
   type Prefs,
@@ -32,7 +34,7 @@ function rule(selector: string): Record<string, string> {
   const m = new RegExp(`(?:^|\\n)${esc}\\s*\\{([^}]*)\\}`).exec(css);
   assert.ok(m, `styles.css has a rule for ${selector}`);
   const out: Record<string, string> = {};
-  for (const d of m[1].split(';')) {
+  for (const d of m[1].replace(/\/\*[\s\S]*?\*\//g, '').split(';')) {
     const i = d.indexOf(':');
     if (i > 0) out[d.slice(0, i).trim()] = d.slice(i + 1).trim();
   }
@@ -105,11 +107,11 @@ test('DEFAULT_PREFS has the server shape and values', () => {
 const FIXED = Object.keys(ACCENTS) as FixedAccentKey[];
 
 test('every scheme meets 4.5:1 text and 3:1 controls in both themes', () => {
-  assert.deepEqual([...ACCENT_KEYS], ['red', 'teal', 'blue', 'plum', 'slate', 'organisation']);
-  assert.deepEqual(FIXED, ['red', 'teal', 'blue', 'plum', 'slate']);
+  assert.deepEqual([...ACCENT_KEYS], ['red', 'teal', 'blue', 'plum', 'slate', 'crimson', 'organisation']);
+  assert.deepEqual(FIXED, ['red', 'teal', 'blue', 'plum', 'slate', 'crimson']);
   for (const theme of ['light', 'dark'] as const) {
-    const { paper, surface } = THEME_TOKENS[theme];
     for (const key of FIXED) {
+      const { paper, surface } = surfacesFor(key, theme);
       const a = ACCENTS[key][theme];
       const where = `${key} ${theme}`;
       for (const bg of [paper, surface]) {
@@ -125,6 +127,47 @@ test('every scheme meets 4.5:1 text and 3:1 controls in both themes', () => {
       assert.ok(contrastRatio(a.menuActive, a.menu) >= 1.2, `${where}: the active item shows against the menu`);
     }
   }
+});
+
+test('Crimson: its own surfaces read, its current menu item reaches 3:1, and its headings and plain chart fill show', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    const s = SCHEME_SURFACES.crimson![theme];
+    const a = ACCENTS.crimson[theme];
+    const where = `crimson ${theme}`;
+    for (const bg of [s.paper, s.surface, s.well]) {
+      assert.ok(contrastRatio(s.ink, bg) >= 4.5 && contrastRatio(s.muted, bg) >= 4.5, `${where}: text on ${bg}`);
+      assert.ok(contrastRatio(s.controlBorder, bg) >= 3, `${where}: control border on ${bg}`);
+      assert.ok(contrastRatio(a.accent, bg) >= 3, `${where}: accent control on ${bg}`);
+    }
+    assert.ok(contrastRatio(s.chartNeutral, s.surface) >= 3, `${where}: the plain chart fill`);
+    assert.ok(contrastRatio(s.menuHeading, theme === 'light' ? '#faf8f5' : s.well) >= 4.5, `${where}: menu headings`);
+  }
+  const light = ACCENTS.crimson.light;
+  assert.ok(contrastRatio(light.menuActive, light.menu) >= 3, `the current item ${light.menuActive} on the menu ${light.menu}`);
+  assert.ok(contrastRatio(SCHEME_SURFACES.crimson!.light.menuLabel, light.menu) >= 4.5, 'pink headings on the dark menu');
+  assert.equal(light.accent, '#c8102e');
+});
+
+test('Crimson changes only its own look: the shape, type and colour defaults are those every other scheme keeps', () => {
+  const root = rule(':root');
+  const defaults: Record<string, string> = {
+    '--weight-heading': 'var(--weight-strong)', '--tracking-heading': '-0.01em', '--radius-card': 'var(--radius-box)',
+    '--radius-button': 'var(--radius-control)', '--radius-pill': 'var(--radius-box)', '--shadow-main': 'none',
+    '--eyebrow-case': 'none', '--eyebrow-tracking': 'normal', '--eyebrow-weight': 'var(--weight-regular)',
+    '--menu-heading-case': 'none', '--menu-heading-tracking': '0.04em', '--chart-neutral': 'var(--muted)',
+    '--menu-heading': 'var(--muted)', '--menu-label': 'var(--menu-ink)',
+  };
+  for (const [k, v] of Object.entries(defaults)) assert.equal(root[k], v, k);
+  for (const key of FIXED.filter((k) => k !== 'crimson')) {
+    for (const sel of [`[data-accent="${key}"]`, `[data-theme="dark"][data-accent="${key}"]`]) {
+      for (const k of [...Object.keys(defaults), '--paper', '--surface', '--serif', '--sans']) assert.equal(rule(sel)[k], undefined, `${sel} keeps ${k}`);
+    }
+  }
+  const c = rule('[data-accent="crimson"]');
+  assert.match(c['--serif'], /^'Inter Variable'/);
+  assert.match(c['--sans'], /^'Inter Variable'/);
+  assert.equal(c['--weight-heading'], '800');
+  assert.equal(c['--radius-button'], 'var(--radius-round)');
 });
 
 test('the Red scheme: accent #b0182e, menu #4a0912 or darker', () => {
@@ -187,8 +230,7 @@ test('applyAppearance sets the theme and scheme, and only sets variables for the
 });
 
 test('the fixed surfaces keep readable text and visible marks in both themes', () => {
-  for (const theme of ['light', 'dark'] as const) {
-    const t = THEME_TOKENS[theme];
+  for (const [theme, t] of [...(['light', 'dark'] as const).map((th) => [th, THEME_TOKENS[th]] as const), ...(['light', 'dark'] as const).map((th) => [th, surfacesFor('crimson', th)] as const)]) {
     for (const bg of [t.paper, t.surface, t.markerWash, t.marker, t.accentWashStrong, t.mutedWash]) {
       assert.ok(contrastRatio(t.ink, bg) >= 4.5, `${theme}: ink on ${bg}`);
     }
@@ -224,6 +266,14 @@ test('styles.css agrees with the token values in prefs.ts', () => {
       same(r['--accent-contrast'], a.accentContrast);
       same(r['--accent-deep'], a.accentDeep);
       same(r['--accent-wash'], a.accentWash);
+      const own = SCHEME_SURFACES[key]?.[theme];
+      if (own) {
+        const props: Record<string, string> = {
+          paper: '--paper', well: '--well', surface: '--surface', ink: '--ink', muted: '--muted', mutedWash: '--muted-wash',
+          controlBorder: '--control-border', rule: '--rule', chartNeutral: '--chart-neutral', menuLabel: '--menu-label', menuHeading: '--menu-heading',
+        };
+        for (const [k, prop] of Object.entries(props)) same(r[prop], own[k as keyof typeof own]);
+      }
     }
   }
   // The default (red, light) is in :root too, so the page is right before preferences load.
@@ -278,9 +328,16 @@ test('chart rules never use the accent, and the plot height is a token', () => {
 });
 
 test('chart fills reach 3:1 against the chart surface, Light and Dark', () => {
-  const toks = { light: rule(':root'), dark: { ...rule(':root'), ...rule('[data-theme="dark"]') } };
+  const toks = {
+    light: rule(':root'),
+    dark: { ...rule(':root'), ...rule('[data-theme="dark"]') },
+    'crimson light': { ...rule(':root'), ...rule('[data-accent="crimson"]') },
+    'crimson dark': { ...rule(':root'), ...rule('[data-theme="dark"]'), ...rule('[data-accent="crimson"]'), ...rule('[data-theme="dark"][data-accent="crimson"]') },
+  };
   // The meanings a series tone maps to (done is "ok"), and the two plain fills of a series with no tone.
   const fills = ['--m-overdue', '--m-due-soon', '--m-blocked', '--m-ok', '--m-review', '--muted', '--control-border'];
+  for (const t of Object.values(toks)) if (t['--chart-neutral'] === 'var(--muted)') t['--chart-neutral'] = t['--muted'];
+  fills.push('--chart-neutral');
   for (const [theme, t] of Object.entries(toks)) {
     for (const f of fills) assert.ok(contrastRatio(t[f], t['--surface']) >= 3, `${theme}: ${f} on the surface`);
   }
@@ -332,13 +389,14 @@ test('openChoice: a session choice beats the saved one, which beats the default'
   assert.equal(openChoice({}, {}, 5, 'a'), true);
 });
 
-test('schemeChoices: the five fixed schemes, and Organisation only when its colour is usable', () => {
-  assert.deepEqual(schemeChoices('light', null).map((c) => c.label), ['Red', 'Teal', 'Blue', 'Plum', 'Slate']);
-  assert.deepEqual(schemeChoices('light', '#ffd84a').map((c) => c.key), ['red', 'teal', 'blue', 'plum', 'slate'], 'an unusable colour is not offered');
+test('schemeChoices: the six fixed schemes, and Organisation only when its colour is usable', () => {
+  assert.deepEqual(schemeChoices('light', null).map((c) => c.label), ['Red', 'Teal', 'Blue', 'Plum', 'Slate', 'Crimson']);
+  assert.deepEqual(schemeChoices('light', '#ffd84a').map((c) => c.key), ['red', 'teal', 'blue', 'plum', 'slate', 'crimson'], 'an unusable colour is not offered');
+  assert.equal(schemeChoices('light', null)[5].swatch, '#c8102e', 'the Crimson swatch');
   const withOrg = schemeChoices('dark', '#1f55a8');
-  assert.deepEqual(withOrg.map((c) => c.label), ['Red', 'Teal', 'Blue', 'Plum', 'Slate', 'Organisation']);
+  assert.deepEqual(withOrg.map((c) => c.label), ['Red', 'Teal', 'Blue', 'Plum', 'Slate', 'Crimson', 'Organisation']);
   assert.equal(withOrg[0].swatch, ACCENTS.red.dark.accent);
-  assert.equal(withOrg[5].swatch, schemeFor({ theme: 'dark', accent: 'organisation', accentChosen: true }, '#1f55a8').tokens.accent);
+  assert.equal(withOrg[6].swatch, schemeFor({ theme: 'dark', accent: 'organisation', accentChosen: true }, '#1f55a8').tokens.accent);
 });
 
 test('the scheme shown as chosen is the one applied while the person has not chosen', () => {
@@ -356,10 +414,9 @@ const tabRule = (style: string, rest: string) => rule(`:is([data-tabs="${style}"
 function schemes(): { where: string; theme: 'light' | 'dark'; colour: (cssValue: string) => string }[] {
   const out = [];
   for (const theme of ['light', 'dark'] as const) {
-    const t = THEME_TOKENS[theme];
-    const all: [string, SchemeTokens][] = FIXED.map((k) => [k, ACCENTS[k][theme]]);
-    for (const c of ['#1f55a8', '#b0182e', '#0c6a6e', '#2a1a6a']) all.push([`organisation ${c}`, schemeFor({ ...DEFAULT_PREFS, theme }, c).tokens]);
-    for (const [name, a] of all) {
+    const all: [string, SchemeTokens, ReturnType<typeof surfacesFor>][] = FIXED.map((k) => [k, ACCENTS[k][theme], surfacesFor(k, theme)]);
+    for (const c of ['#1f55a8', '#b0182e', '#0c6a6e', '#2a1a6a']) all.push([`organisation ${c}`, schemeFor({ ...DEFAULT_PREFS, theme }, c).tokens, THEME_TOKENS[theme]]);
+    for (const [name, a, t] of all) {
       const vars: Record<string, string> = {
         '--paper': t.paper, '--surface': t.surface, '--ink': t.ink, '--muted': t.muted, '--muted-wash': t.mutedWash, '--control-border': t.controlBorder,
         '--accent': a.accent, '--accent-contrast': a.accentContrast, '--accent-deep': a.accentDeep, '--accent-wash': a.accentWash,
@@ -430,7 +487,7 @@ test('tab styles: the open tab differs by weight and by size or edge, not colour
   assert.notEqual(tabRule('boxes', '.tab.open').padding, tabRule('boxes', '.tab').padding, 'boxes: larger');
   assert.notEqual(tabRule('grey', '.tab.open').padding, tabRule('grey', '.tab').padding, 'grey: taller');
   assert.equal(tabRule('tinted', '.tab.open')['border-top-width'], 'calc(var(--edge) + var(--edge-thin))', 'tinted: a thick top edge');
-  assert.equal(tabRule('boxes', '.tab')['border-radius'], 'var(--radius-box)');
+  assert.equal(tabRule('boxes', '.tab')['border-radius'], 'var(--radius-pill)', 'a box, or a pill in Crimson');
   assert.equal(tabRule('boxes', '.tab.open')['text-decoration-line'], 'underline', 'boxes: the open tab is underlined, a mark beyond colour');
   // The token names resolve to a real weight gap.
   const weight = (t: string) => Number(css.match(new RegExp(`${t}:\\s*(\\d+);`))?.[1]);
@@ -473,7 +530,6 @@ test('D181: tables are the default; a choice made earlier is kept, and an unknow
 test('the light menu reads in every scheme, Light and Dark, including the organisation colour', async () => {
   const { LIGHT_MENUS, lightMenuFor } = await import('./prefs.ts');
   for (const theme of ['light', 'dark'] as const) {
-    const t = THEME_TOKENS[theme];
     const all: [string, string, SchemeTokens][] = FIXED.map((k) => [k, LIGHT_MENUS[k][theme], ACCENTS[k][theme]]);
     for (const c of ['#1f55a8', '#b0182e', '#0c6a6e', '#2a1a6a', '#5a3a00']) {
       const prefs = { ...DEFAULT_PREFS, theme };
@@ -482,6 +538,7 @@ test('the light menu reads in every scheme, Light and Dark, including the organi
     all.push(['no organisation colour', lightMenuFor({ ...DEFAULT_PREFS, theme }, null), ACCENTS.red[theme]]);
     for (const [name, menu, a] of all) {
       const where = `${name} ${theme}`;
+      const t = surfacesFor(FIXED.includes(name as FixedAccentKey) ? (name as FixedAccentKey) : 'organisation', theme);
       assert.ok(contrastRatio(t.ink, menu) >= 4.5, `${where}: item text`);
       assert.ok(contrastRatio(t.muted, menu) >= 4.5, `${where}: group headings`);
       assert.ok(contrastRatio(a.accentDeep, a.accentWash) >= 4.5, `${where}: the current item's text on its fill`);
@@ -513,8 +570,8 @@ test('board columns and task boxes have edges of at least 3:1 against what is be
   // The edges use the theme's control border; the colour scheme does not change it, so Light and Dark cover every scheme.
   assert.equal(rule('.task-box')['border'], '1px solid var(--control-border)');
   assert.equal(rule('.board-col')['border'], '1px solid var(--control-border)');
-  for (const theme of ['light', 'dark'] as const) {
-    const t = THEME_TOKENS[theme];
+  for (const t of FIXED.flatMap((k) => (['light', 'dark'] as const).map((th) => surfacesFor(k, th)))) {
+    const theme = t.paper;
     // A column edge against the page and its own shading; a box edge against the column and the box.
     for (const bg of [t.paper, t.surface, t.well]) assert.ok(contrastRatio(t.controlBorder, bg) >= 3, `${theme}: board edge on ${bg}`);
   }

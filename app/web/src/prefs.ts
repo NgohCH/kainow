@@ -31,7 +31,7 @@ export const LEADERSHIP_FIXED_FIELDS: readonly string[] = LEADERSHIP_FIELDS.filt
 
 export type TimelineKind = 'stage' | 'status' | 'archive' | 'tasks_due' | 'risk_review' | 'resource_needed_by' | 'planned_end';
 export type Theme = 'light' | 'dark';
-export const ACCENT_KEYS = ['red', 'teal', 'blue', 'plum', 'slate', 'organisation'] as const;
+export const ACCENT_KEYS = ['red', 'teal', 'blue', 'plum', 'slate', 'crimson', 'organisation'] as const;
 export type AccentKey = (typeof ACCENT_KEYS)[number];
 export type FixedAccentKey = Exclude<AccentKey, 'organisation'>;
 
@@ -282,7 +282,43 @@ export const ACCENTS: Record<FixedAccentKey, Record<Theme, SchemeTokens>> = {
     light: scheme('#26313b', '#ffffff', '#4a5a68', '#4a5a68', '#ffffff', '#333f4a', '#e0e5ea'),
     dark: scheme('#1c252d', '#f1f4f7', '#3a4a58', '#a3b4c4', '#10181e', '#c3cfdb', '#2a343d'),
   },
+  crimson: {
+    light: scheme('#1f2227', '#ffffff', '#e01233', '#c8102e', '#ffffff', '#8f0b21', '#fcdee3'),
+    dark: scheme('#16181b', '#f4f4f5', '#8f0b21', '#ff5c74', '#1f0308', '#ff9aab', '#4a1620'),
+  },
 };
+
+/**
+ * The surfaces a scheme sets for itself; the other schemes use THEME_TOKENS. rule: dividers. chartNeutral: the plain chart
+ * fill. menuLabel: the group headings on the dark side menu (Light). menuHeading: the group headings on the light side menu,
+ * and on the Dark theme's menu.
+ */
+export type SchemeSurfaces = Pick<ThemeTokens, 'paper' | 'well' | 'surface' | 'ink' | 'muted' | 'mutedWash' | 'controlBorder'> & {
+  rule: string;
+  chartNeutral: string;
+  menuLabel: string;
+  menuHeading: string;
+};
+
+/** Crimson: a warm off-white page with white cards in Light, charcoal surfaces in Dark, and pink menu headings. */
+export const SCHEME_SURFACES: Partial<Record<FixedAccentKey, Record<Theme, SchemeSurfaces>>> = {
+  crimson: {
+    light: {
+      paper: '#f5f2ed', well: '#f5f2ed', surface: '#ffffff', ink: '#202328', muted: '#5c6168', mutedWash: '#ebe6de',
+      controlBorder: '#857e74', rule: '#e4dfd8', chartNeutral: '#3a3f46', menuLabel: '#f6617e', menuHeading: '#5c6168',
+    },
+    dark: {
+      paper: '#17191d', well: '#1b1e22', surface: '#1f2227', ink: '#eef0f2', muted: '#a9aeb6', mutedWash: '#2b2f35',
+      controlBorder: '#747a83', rule: '#353940', chartNeutral: '#a9aeb6', menuLabel: '#f6617e', menuHeading: '#f6617e',
+    },
+  },
+};
+
+/** The fixed surfaces a scheme is shown on: its own where it has them, else the theme's. */
+export function surfacesFor(key: AccentKey, theme: Theme): ThemeTokens {
+  const own = key === 'organisation' ? undefined : SCHEME_SURFACES[key]?.[theme];
+  return { ...THEME_TOKENS[theme], ...(own ?? {}) };
+}
 
 /**
  * The light side menu of each scheme (the default; the dark menu is the scheme's own menu colour): the page colour with a
@@ -295,6 +331,7 @@ export const LIGHT_MENUS: Record<FixedAccentKey, Record<Theme, string>> = {
   blue: { light: '#f6f8fc', dark: '#152228' },
   plum: { light: '#faf7fb', dark: '#192027' },
   slate: { light: '#f8f8f9', dark: '#162225' },
+  crimson: { light: '#faf8f5', dark: '#1b1e22' },
 };
 
 /** How much accent the light menu takes, by theme (the fixed values above were made the same way). */
@@ -370,7 +407,7 @@ export function lightMenuFor(prefs: Pick<Prefs, 'theme' | 'accent' | 'accentChos
   return mixHex(base, tokens.accent, share);
 }
 
-export const ACCENT_LABELS: Record<AccentKey, string> = { red: 'Red', teal: 'Teal', blue: 'Blue', plum: 'Plum', slate: 'Slate', organisation: 'Organisation' };
+export const ACCENT_LABELS: Record<AccentKey, string> = { red: 'Red', teal: 'Teal', blue: 'Blue', plum: 'Plum', slate: 'Slate', crimson: 'Crimson', organisation: 'Organisation' };
 
 /** The colour schemes a person may pick, each with the accent it shows in this theme. Organisation only when its colour is usable. */
 export function schemeChoices(theme: Theme, orgColour: string | null): { key: AccentKey; label: string; swatch: string }[] {

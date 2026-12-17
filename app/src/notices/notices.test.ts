@@ -60,7 +60,7 @@ const SKIP_NO_WEB = existsSync(join(WEB_DIR, 'node_modules')) ? false : "app/web
 test("the web app's production dependencies are what its bundle ships, without the build tools", { skip: SKIP_NO_WEB }, () => {
   const web = WEB_DIR;
   const names = productionPackageDirs(web).map((d) => noticeFor(d).name).sort();
-  for (const n of ['react', 'react-dom', 'scheduler', '@fontsource-variable/instrument-sans', '@fontsource-variable/literata']) assert.ok(names.includes(n), `${n} listed`);
+  for (const n of ['react', 'react-dom', 'scheduler', '@fontsource-variable/instrument-sans', '@fontsource-variable/literata', '@fontsource-variable/inter']) assert.ok(names.includes(n), `${n} listed`);
   assert.ok(!names.includes('vite') && !names.includes('typescript'), 'build tools are not listed');
   assert.ok(productionPackageDirs(web).every((d) => basename(d) !== 'web'), 'the project itself is not listed');
 });

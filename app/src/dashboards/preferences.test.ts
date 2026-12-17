@@ -39,6 +39,7 @@ describe('normalisePrefs', () => {
     assert.equal(org.accent, 'organisation');
     assert.equal(org.accentChosen, true);
     assert.equal(normalisePrefs({ accent: 'green' }).accent, 'red');
+    assert.equal(normalisePrefs({ accent: 'crimson', accentChosen: true }).accent, 'crimson', 'the Crimson scheme is kept');
     assert.equal(normalisePrefs({ accentChosen: 'yes' }).accentChosen, false);
   });
 
