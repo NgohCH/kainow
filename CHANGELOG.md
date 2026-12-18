@@ -11,6 +11,7 @@ Each release has a section headed `## X.Y.Z`. The release script (`scripts/relea
 
 ## Unreleased
 
+- **The worker is quiet while there is nothing to do.** Job queues now wake their workers through the database's LISTEN/NOTIFY when a job arrives, instead of every worker asking every half second or two. An idle worker now makes about 5 database transactions a second instead of about 30, which matters on a small or burstable VM. Workers still check every few seconds as a backstop, so no job is missed.
 - **A Crimson colour scheme.** Customise and My profile offer Crimson beside Red, Teal, Blue, Plum and Slate: a crimson accent on a warm off-white page with white cards, a charcoal dark side menu with pink group headings, Inter type with heavy headings, rounded cards, pill-shaped buttons, tabs and stages, and a soft glow on the main button. Dark has a charcoal version. The default look and the other schemes are unchanged.
 - **A press on Post in a discussion no longer misses.** A thread now opens with its analysis status, its Settings › AI line and the project already in place, so nothing above the message box moves down while the page loads (it moved by 28 px or more, and a quick press on Post could land beside the button in Safari's engine).
 - **Limits for reading uploaded Excel files.** A task list imported from .xlsx is now read within the same time and memory limits as a contract upload, away from the rest of Kainow; a file that needs more than that is refused with a plain message.
