@@ -56,7 +56,7 @@ export const NOTIFY_BACKSTOP_SECONDS = 5;
 export async function startQueues(
   connectionString: string,
   schema: string = BOSS_SCHEMA,
-  options: { supervise?: boolean; schedule?: boolean; listen?: boolean } = {},
+  options: { supervise?: boolean; schedule?: boolean; listen?: boolean; max?: number } = {},
 ): Promise<PgBoss> {
   // D170: in production the migrate step makes this schema for kainow_app, which may not create schemas itself (pg-boss's
   // CREATE SCHEMA IF NOT EXISTS is refused even when the schema is there). So pg-boss creates it only when it is missing.

@@ -1,8 +1,8 @@
-import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { PgBoss } from 'pg-boss';
-import { APP_CONFIG, type AppConfig } from '../config';
 import { type EnqueueOptions, JOB_OPTIONS, priorityOf } from '../extraction/queue';
-import { QUEUES, startQueues } from '../worker/queues';
+import { ApiBoss } from '../worker/api-boss';
+import { QUEUES } from '../worker/queues';
 
 export interface AnalysisJob {
   analysisRunId: string;
@@ -19,34 +19,17 @@ export interface AnalysisQueue {
 
 /**
  * Analysis runs share the `ai` queue with extraction, so the installation-wide limit of two concurrent AI requests
- * covers all of them. Started on first use, like PgBossExtractionQueue.
+ * covers all of them. Sent through the API's shared queue client (ApiBoss).
  */
 @Injectable()
-export class PgBossAnalysisQueue implements AnalysisQueue, OnApplicationShutdown {
-  private boss: PgBoss | undefined;
-  private starting: Promise<PgBoss> | undefined;
+export class PgBossAnalysisQueue implements AnalysisQueue {
+  constructor(@Inject(ApiBoss) private readonly boss: ApiBoss) {}
 
-  constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {}
-
-  private start(): Promise<PgBoss> {
-    this.starting ??= startQueues(this.config.databaseUrl, undefined, { supervise: false, schedule: false }).then(
-      (boss) => (this.boss = boss),
-      (err: unknown) => {
-        this.starting = undefined;
-        throw err;
-      },
-    );
-    return this.starting;
-  }
 
   async enqueue(analysisRunId: string, opts?: EnqueueOptions): Promise<void> {
-    const boss = await this.start();
+    const boss = await this.boss.get();
     const id = await boss.send(QUEUES.ai, { analysisRunId } satisfies AnalysisJob, { ...JOB_OPTIONS, singletonKey: analysisRunId, priority: priorityOf(opts) });
     if (!id) throw new Error('The job queue did not accept the job');
-  }
-
-  async onApplicationShutdown(): Promise<void> {
-    await this.boss?.stop({ graceful: true, timeout: 5000 });
   }
 }
 

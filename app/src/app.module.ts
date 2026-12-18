@@ -10,6 +10,7 @@ import { AssistModule } from './assist/assist.module';
 import type { AssistQueue } from './assist/queue';
 import { ChangesModule } from './changes/changes.module';
 import { EmailModule, type EmailNudge } from './email/nudge';
+import { ApiBossModule } from './worker/api-boss';
 import type { FanOutNudge } from './shared-items/fan-out';
 import { FanOutModule } from './shared-items/nudge';
 import { ExtractionModule } from './extraction/extraction.module';
@@ -89,6 +90,8 @@ export class AppModule {
         ConfigModule.forRoot(config),
         ClockModule.forRoot(options.clock),
         DatabaseModule,
+        // The one queue client every job sender in the API shares, started on first use (worker/api-boss.ts).
+        ApiBossModule,
         ProtectedKeyModule,
         AuthModule.register({ codeSender: options.codeSender, oidcIssuers: options.oidcIssuers }),
         SpendModule,

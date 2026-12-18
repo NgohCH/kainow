@@ -2,6 +2,7 @@ import { Pool } from 'pg';
 import { createCodeSender } from '../auth/code-senders';
 import { loadConfig } from '../config';
 import { PgBossEmailNudge } from '../email/nudge';
+import { ApiBoss } from '../worker/api-boss';
 import { runRecoverAdmin } from './recover-admin';
 
 /**
@@ -12,7 +13,8 @@ async function main(): Promise<number> {
   const config = loadConfig();
   const pool = new Pool({ connectionString: config.databaseUrl });
   // Tells the worker that notices and hold alerts are queued; the worker's own tick sends them otherwise.
-  const nudge = new PgBossEmailNudge(config);
+  const boss = new ApiBoss(config);
+  const nudge = new PgBossEmailNudge(boss);
   try {
     return await runRecoverAdmin(process.argv.slice(2), {
       pool,
@@ -24,7 +26,7 @@ async function main(): Promise<number> {
       nudge,
     });
   } finally {
-    await nudge.onApplicationShutdown();
+    await boss.onApplicationShutdown();
     await pool.end();
   }
 }
