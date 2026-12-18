@@ -16,7 +16,7 @@ There are four stages:
 **The server**
 
 - [ ] A Linux VM (Ubuntu Server 26.04 LTS) or a Windows VM with WSL 2 and Docker Engine inside Ubuntu, prepared as in "Where to install".
-- [ ] At least 4 virtual CPUs and 8 GB of memory ("Where to install", "Recommended VM size").
+- [ ] At least 2 virtual CPUs and 4 GB of memory ("Where to install", "Recommended VM size").
 - [ ] A **second disk or a network share for backups**, not on the database's disk ("Backups", step 1).
 - [ ] The server's clock is right and keeps time (NTP). Reminders, backups and updates follow it.
 - [ ] Docker Engine with the Compose plugin, version 24 or later ("What you need").
