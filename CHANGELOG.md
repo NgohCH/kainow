@@ -11,6 +11,7 @@ Each release has a section headed `## X.Y.Z`. The release script (`scripts/relea
 
 ## Unreleased
 
+- **A smaller image.** The image no longer carries the Alpine (musl) build of the PDF library's canvas package, which a Debian image never loads (32 MB less in each of the app, ops and updater images). Reading PDFs is unchanged.
 - **The updater's crontab line runs two minutes after the storage check** (`2-59/5` instead of `*/5`, INSTALL.md, "Updates"), so their two short-lived containers never start together on a small VM. A crontab with the old line works as before.
 - **The web app downloads a quarter as much, once.** The build now writes brotli and gzip copies of its scripts and style sheets, and Kainow sends them to browsers that accept them (about 440 KB instead of 1.8 MB on a first visit, without the proxy profile too). The files under `/assets/` have a content hash in their names and are now kept by the browser for a year, so later visits fetch none of them; `index.html` is always checked again, so a new release is picked up at once.
 - **Installs and updates need less memory.** Building Kainow's image (which an install and every update do on the server, while Kainow keeps running) no longer compiles the tests, and compiles the server only after the web app, so the two never run at once. On the development PC the build's extra memory fell from about 1.0–1.3 GB to 0.6–0.8 GB, in the same time; the image itself is unchanged.

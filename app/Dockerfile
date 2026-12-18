@@ -29,7 +29,9 @@ RUN npx tsc -p tsconfig.build.json && find dist -name '*.test.js' -delete && rm 
 FROM node:22.23.4-bookworm-slim AS deps
 WORKDIR /build
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+# pdfjs-dist's canvas package lists builds for every platform without saying which C library each needs, so npm
+# installs the Alpine (musl) build beside the Debian (glibc) one this image uses; the musl one (32 MB) is never loaded.
+RUN npm ci --omit=dev && npm cache clean --force && rm -rf node_modules/@napi-rs/canvas-linux-*-musl
 
 # --- THIRD-PARTY-NOTICES.txt: every production dependency of the server and of the web app, and the PDF fonts ---
 # npm ls --omit=dev lists the web app's production dependencies only (what its bundle ships), not its build tools.
