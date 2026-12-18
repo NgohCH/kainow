@@ -11,6 +11,7 @@ Each release has a section headed `## X.Y.Z`. The release script (`scripts/relea
 
 ## Unreleased
 
+- **The worker is quiet while there is nothing to do.** Job queues now wake their workers through the database's LISTEN/NOTIFY when a job arrives, instead of every worker asking every half second or two. An idle worker now makes about 5 database transactions a second instead of about 30, which matters on a small or burstable VM. Workers still check every few seconds as a backstop, so no job is missed.
 - **A faster Work tab.** Migration 0067 adds two indexes: the Work tab no longer reads every task of the organisation once per listed task to find its follow-up (its query went from 14.6 ms to 1.0 ms on the load-test data, and the gap grows with the number of tasks), and a project's decisions are found without reading every decision. Indexes only; no data changes.
 - **The recommended server is now 2 virtual CPUs and 4 GB of memory** (it was to start from 4 and 8 GB), for up to about 200 people (INSTALL.md, "Recommended VM size"; PREFLIGHT.md). The Hyper-V steps in INSTALL.md make a VM of that size.
 - **Smaller database memory settings.** PostgreSQL now starts with settings that fit a 4 GB VM (`shared_buffers` 256 MB instead of 2 GB, `effective_cache_size` 1 GB, `work_mem` 8 MB, `maintenance_work_mem` 64 MB, 128 MB of shared memory). INSTALL.md, "Database memory", has a table of values for 2, 4, 8 and 16 GB VMs. An installation that never set these in `.env` gets the new values at its next start; to keep the earlier ones, set them in `.env` first.
