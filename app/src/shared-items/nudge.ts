@@ -1,9 +1,8 @@
-import { Global, Inject, Injectable, Module, type DynamicModule, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
+import { Global, Inject, Injectable, Module, type DynamicModule, type OnApplicationBootstrap } from '@nestjs/common';
 import type { Pool } from 'pg';
 import type { PgBoss } from 'pg-boss';
-import { APP_CONFIG, type AppConfig } from '../config';
 import { PG_POOL } from '../db/database.module';
-import { startQueues } from '../worker/queues';
+import { ApiBoss } from '../worker/api-boss';
 import { type FanOutNudge, sendFanOutOutbox, useFanOutNudge } from './fan-out';
 
 export const FAN_OUT_NUDGE = Symbol('FAN_OUT_NUDGE');
@@ -15,12 +14,12 @@ export const FAN_OUT_NUDGE = Symbol('FAN_OUT_NUDGE');
  * if it cannot start) a nudge does nothing and the tick sends the work. Never throws.
  */
 @Injectable()
-export class PgBossFanOutNudge implements FanOutNudge, OnApplicationBootstrap, OnApplicationShutdown {
+export class PgBossFanOutNudge implements FanOutNudge, OnApplicationBootstrap {
   private boss: PgBoss | undefined;
   private starting: Promise<void> | undefined;
 
   constructor(
-    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(ApiBoss) private readonly apiBoss: ApiBoss,
     @Inject(PG_POOL) private readonly pool: Pool,
   ) {}
 
@@ -30,7 +29,8 @@ export class PgBossFanOutNudge implements FanOutNudge, OnApplicationBootstrap, O
   }
 
   private start(): void {
-    this.starting ??= startQueues(this.config.databaseUrl, undefined, { supervise: false, schedule: false }).then(
+    // The API's shared queue client (ApiBoss): started here, in the background, rather than at the first nudge.
+    this.starting ??= this.apiBoss.get().then(
       (boss) => {
         this.boss = boss;
       },
@@ -51,10 +51,6 @@ export class PgBossFanOutNudge implements FanOutNudge, OnApplicationBootstrap, O
     } catch (err) {
       console.error('Could not nudge the shared-item queue:', err instanceof Error ? err.message : 'unknown error');
     }
-  }
-
-  async onApplicationShutdown(): Promise<void> {
-    await this.boss?.stop({ graceful: true, timeout: 5000 });
   }
 }
 

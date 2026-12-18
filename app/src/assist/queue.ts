@@ -1,8 +1,8 @@
-import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { PgBoss } from 'pg-boss';
-import { APP_CONFIG, type AppConfig } from '../config';
 import { JOB_OPTIONS, priorityOf } from '../extraction/queue';
-import { QUEUES, startQueues } from '../worker/queues';
+import { ApiBoss } from '../worker/api-boss';
+import { QUEUES } from '../worker/queues';
 
 export interface AssistJob {
   assistRequestId: string;
@@ -31,30 +31,13 @@ export async function enqueueAssist(boss: Pick<PgBoss, 'send'>, assistRequestId:
   if (!id) throw new Error('The job queue did not accept the job');
 }
 
-/** Started on first use, like PgBossAnalysisQueue. */
+/** Sends through the API's shared queue client (ApiBoss). */
 @Injectable()
-export class PgBossAssistQueue implements AssistQueue, OnApplicationShutdown {
-  private boss: PgBoss | undefined;
-  private starting: Promise<PgBoss> | undefined;
+export class PgBossAssistQueue implements AssistQueue {
+  constructor(@Inject(ApiBoss) private readonly boss: ApiBoss) {}
 
-  constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {}
-
-  private start(): Promise<PgBoss> {
-    this.starting ??= startQueues(this.config.databaseUrl, undefined, { supervise: false, schedule: false }).then(
-      (boss) => (this.boss = boss),
-      (err: unknown) => {
-        this.starting = undefined;
-        throw err;
-      },
-    );
-    return this.starting;
-  }
 
   async enqueue(assistRequestId: string): Promise<void> {
-    await enqueueAssist(await this.start(), assistRequestId);
-  }
-
-  async onApplicationShutdown(): Promise<void> {
-    await this.boss?.stop({ graceful: true, timeout: 5000 });
+    await enqueueAssist(await this.boss.get(), assistRequestId);
   }
 }
