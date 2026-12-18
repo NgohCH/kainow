@@ -91,7 +91,7 @@ async function main(): Promise<void> {
   // Protective read-only mode (spec 7.3): every handler asks first; the answer is cached for 5 s, so Resume in the API
   // is seen here within 5 s.
   const operations = new OperationsState(pool);
-  boss = await startQueues(config.databaseUrl, undefined, { schedule: true });
+  boss = await startQueues(config.databaseUrl, undefined, { schedule: true, listen: true });
   await registerAiWorker(boss, { extraction, analysis: analysisRunner, assist }, pool, AI_CONCURRENCY, operations);
 
   // The sweep nudges the dispatcher through the same boss instance; a lost nudge is caught by the next tick.

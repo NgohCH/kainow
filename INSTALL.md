@@ -17,7 +17,7 @@ Kainow v0.1 is supported on two kinds of computer (decision D157). Both run the 
 
 Docker Desktop stays possible for a trial, with its licence condition (below). Managed container services are not supported: Kainow is a Compose stack on one VM.
 
-**Recommended VM size:** see Task 12 results. (The container load test sets this line before v0.1.0; it starts from 4 virtual CPUs and 8 GB of memory.) Keep the database disk well above the safe floor (see "Disk space and protective read-only mode"), and give the backups a second disk or a network share.
+**Recommended VM size: 2 virtual CPUs and 4 GB of memory**, for an organisation of up to about 200 people. In the load test (`docs/performance/2026-12-review.md`) the whole stack used about 500 MB and under a tenth of one CPU at the expected pace, and about 600 MB at six times that pace, so 4 GB leaves room for the update build, a backup or restore drill, and the operating system. The database memory settings in `compose.yaml` are sized for it ("Database memory"). A larger organisation, or one that wants more headroom, can use 4 virtual CPUs and 8 GB and raise those settings. A 2 GB VM may also do for up to 200 people, but that has not yet been confirmed on a real VM. Keep the database disk well above the safe floor (see "Disk space and protective read-only mode"), and give the backups a second disk or a network share.
 
 **Status (13 December 2026):** the guide names Ubuntu 26.04 LTS, the newest LTS, since 13 December 2026 (it named 24.04 before); Docker publishes its packages for 26.04, and WSL installs it as `Ubuntu-26.04`. The commands below follow Docker's and Microsoft's published steps for these versions. They have not yet been run end to end on a clean VM; the release checks for v0.1.0 do that and correct this section where needed.
 
@@ -30,8 +30,8 @@ Skip this if you already have an Ubuntu 26.04 VM. On a Windows 11 Pro or Windows
    ```powershell
    $vm = 'kainow'; $dir = 'C:\HyperV\kainow'
    New-Item -ItemType Directory -Force $dir | Out-Null
-   New-VM -Name $vm -Generation 2 -MemoryStartupBytes 8GB -NewVHDPath "$dir\system.vhdx" -NewVHDSizeBytes 80GB -SwitchName 'Default Switch' -Path $dir
-   Set-VM -Name $vm -ProcessorCount 4 -StaticMemory -AutomaticCheckpointsEnabled $false -AutomaticStartAction Start -AutomaticStopAction ShutDown
+   New-VM -Name $vm -Generation 2 -MemoryStartupBytes 4GB -NewVHDPath "$dir\system.vhdx" -NewVHDSizeBytes 80GB -SwitchName 'Default Switch' -Path $dir
+   Set-VM -Name $vm -ProcessorCount 2 -StaticMemory -AutomaticCheckpointsEnabled $false -AutomaticStartAction Start -AutomaticStopAction ShutDown
    Set-VMFirmware -VMName $vm -SecureBootTemplate MicrosoftUEFICertificateAuthority
    New-VHD -Path "$dir\backups.vhdx" -SizeBytes 100GB -Dynamic | Out-Null
    Add-VMHardDiskDrive -VMName $vm -Path "$dir\backups.vhdx"
@@ -554,14 +554,28 @@ Source files are kept once per backup key in the backup folder (`kainow/files/<k
 
 ### Database memory
 
-`compose.yaml` gives PostgreSQL memory settings for the recommended VM (8 GB, shared with the api and worker): `shared_buffers` 2 GB, `effective_cache_size` 4 GB, `work_mem` 16 MB and `maintenance_work_mem` 256 MB. PostgreSQL's own defaults assume 128 MB and leave most of the VM's memory unused. On a VM of another size, set them in `.env` and run `docker compose up -d`, which restarts the database:
+`compose.yaml` gives PostgreSQL memory settings that fit a VM of 4 GB or more, shared with the api and worker: `shared_buffers` 256 MB, `effective_cache_size` 1 GB, `work_mem` 8 MB, `maintenance_work_mem` 64 MB and 128 MB of shared memory for parallel queries. That is ample for an organisation of a few hundred people: the database of 200 people with a month of work is under 100 MB, and in the load test PostgreSQL used at most 340 MB at six times the expected pace (`docs/performance/2026-12-review.md`). PostgreSQL's own defaults assume 128 MB.
+
+For a larger VM or a much larger organisation, set them in `.env` and run `docker compose up -d`, which restarts the database. Suggested values:
+
+| VM memory | `KAINOW_PG_SHARED_BUFFERS` | `KAINOW_PG_EFFECTIVE_CACHE_SIZE` | `KAINOW_PG_WORK_MEM` | `KAINOW_PG_MAINTENANCE_WORK_MEM` | `KAINOW_PG_SHM_SIZE` |
+|---|---|---|---|---|---|
+| 2 GB (a trial only) | 128MB | 512MB | 4MB | 32MB | 64mb |
+| 4 GB (the defaults) | 256MB | 1GB | 8MB | 64MB | 128mb |
+| 8 GB | 1GB | 4GB | 16MB | 256MB | 256mb |
+| 16 GB or more | a quarter of the memory | half of the memory | 16MB | 512MB | 256mb |
+
+For example, on an 8 GB VM:
 
 ```
-KAINOW_PG_SHARED_BUFFERS=4GB
-KAINOW_PG_EFFECTIVE_CACHE_SIZE=8GB
+KAINOW_PG_SHARED_BUFFERS=1GB
+KAINOW_PG_EFFECTIVE_CACHE_SIZE=4GB
+KAINOW_PG_WORK_MEM=16MB
+KAINOW_PG_MAINTENANCE_WORK_MEM=256MB
+KAINOW_PG_SHM_SIZE=256mb
 ```
 
-As a rule, `shared_buffers` about a quarter of the VM's memory and `effective_cache_size` about half. Raise `work_mem` only with care: each sort in each query may use that much. Check the values in use with `docker compose exec db psql -U kainow -d kainow -c "SHOW shared_buffers"`.
+**An installation made before this change** that never set these in `.env` gets the new, smaller values at its next start. To keep the earlier ones (2 GB, 4 GB, 16 MB, 256 MB and 256 MB of shared memory), put them in `.env` before updating. Raise `work_mem` only with care: each sort in each query may use that much. Check the values in use with `docker compose exec db psql -U kainow -d kainow -c "SHOW shared_buffers"`.
 
 ## Disk space and protective read-only mode
 
@@ -734,16 +748,18 @@ docker compose --profile updater run --rm updater node dist/updater/updater-cli.
 Add this line to the same crontab as the backup lines ("Backups", step 4), exactly as given. `/opt/kainow` is a placeholder: use the folder that holds `compose.yaml`, the same path as `KAINOW_INSTALL_DIR`.
 
 ```
-# Updater: checks for an approved update every five minutes
-*/5 * * * * cd /opt/kainow && docker compose --profile updater run --rm updater node dist/updater/updater-cli.js tick >> /var/log/kainow-ops.log 2>&1
+# Updater: checks for an approved update every five minutes, two minutes after the storage check
+2-59/5 * * * * cd /opt/kainow && docker compose --profile updater run --rm updater node dist/updater/updater-cli.js tick >> /var/log/kainow-ops.log 2>&1
 ```
+
+`2-59/5` runs at 2, 7, 12 … minutes past the hour, so the updater and the storage check (at 0, 5, 10 …) never start together: each starts a short-lived container of about 100 MB, and on a small VM two at once is a needless peak (docs/performance/2026-12-review.md, finding 8). A crontab that still has `*/5` for the updater works as before; change it when convenient.
 
 Each tick does at most one thing (prepare an approved update, start a due one, or nothing) and records that it ran. A tick that finds another still running exits at once. Exit code 0 means done (including nothing to do), 1 a step failed or the database could not be reached, 2 wrong usage or a setting missing.
 
 **Being told when an update fails.** After a failed update the updater sends no email (it holds no email settings). It writes a line ending `See INSTALL.md, 'After a failed update'.` to the log, and repeats it once a day until `recover` has run. With the line above, cron mails nothing: watch the log. To have that line mailed to you, put `MAILTO=you@example.org` above the crontab lines (the server needs a working mail command) and use this form of the line instead, which still writes everything to the log but prints, and so mails, only that line:
 
 ```
-*/5 * * * * cd /opt/kainow && docker compose --profile updater run --rm updater node dist/updater/updater-cli.js tick 2>&1 | tee -a /var/log/kainow-ops.log | grep -F -e "After a failed update" -e "could not reach the database"
+2-59/5 * * * * cd /opt/kainow && docker compose --profile updater run --rm updater node dist/updater/updater-cli.js tick 2>&1 | tee -a /var/log/kainow-ops.log | grep -F -e "After a failed update" -e "could not reach the database"
 ```
 
 The second pattern also mails a tick that could not reach the database (`The updater could not reach the database.`): the database itself cannot record or tell anyone about that tick.

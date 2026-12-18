@@ -8,6 +8,7 @@ import { aboutInfo, aboutMiddleware, defaultNoticesDir, sourceUrlFor } from './a
 import { AppModule, type AppOptions } from './app.module';
 import { runningVersion } from './common/version';
 import type { AppConfig } from './config';
+import { precompressedAssets, staticCacheHeaders } from './web-assets';
 
 /** Largest JSON body. Pasted notes can be up to 500,000 characters, which is about 2 MB in UTF-8. */
 export const JSON_BODY_LIMIT = '4mb';
@@ -70,7 +71,10 @@ export async function createApp(
   // it contains no data, and every API route still checks who is asking.
   const webDir = webDirOverride ?? process.env.WEB_DIR ?? resolve(__dirname, '../web/dist');
   if (existsSync(join(webDir, 'index.html'))) {
-    app.useStaticAssets(webDir, { index: 'index.html', maxAge: 0 });
+    // Hashed assets are kept by the browser for a year, compressed copies are sent when accepted, and index.html is
+    // always checked again (web-assets.ts).
+    app.use(precompressedAssets(webDir));
+    app.useStaticAssets(webDir, { index: 'index.html', setHeaders: staticCacheHeaders });
   }
   return app;
 }

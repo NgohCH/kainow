@@ -32,3 +32,43 @@ test('creates every queue and a job survives a restart of the queue client', { s
     await second.stop({ graceful: true, timeout: 5000 });
   }
 });
+
+test('every queue notifies, also one made before notify was turned on', { skip: SKIP_NO_DB }, async () => {
+  const url = testDatabaseUrl() as string;
+  const schema = `pgboss_notify_${Date.now()}`;
+  // A queue as an installation made before this change has it: no notify.
+  const old = await startQueues(url, schema);
+  await old.updateQueue(QUEUES.email, { notify: false });
+  assert.equal((await old.getQueue(QUEUES.email))?.notify, false);
+  await old.stop({ graceful: true, timeout: 5000 });
+
+  const boss = await startQueues(url, schema);
+  try {
+    for (const name of Object.values(QUEUES)) assert.equal((await boss.getQueue(name))?.notify, true, `queue ${name} should notify`);
+  } finally {
+    await boss.stop({ graceful: true, timeout: 5000 });
+  }
+});
+
+test('a listening worker is woken by a job another client sends, without waiting for its poll', { skip: SKIP_NO_DB }, async () => {
+  const url = testDatabaseUrl() as string;
+  const schema = `pgboss_listen_${Date.now()}`;
+  const worker = await startQueues(url, schema, { supervise: false, listen: true });
+  const sender = await startQueues(url, schema, { supervise: false, schedule: false });
+  try {
+    let woke: (at: number) => void = () => undefined;
+    const handled = new Promise<number>((resolve) => (woke = resolve));
+    // Polls every 30 s at the earliest: only the NOTIFY can bring the job in a few seconds.
+    await worker.work(QUEUES.document, { pollingIntervalSeconds: 30, notifyPollingIntervalSeconds: 30 }, async () => woke(Date.now()));
+    // Let the first (empty) fetch pass, so the next one waits out the poll unless something wakes it.
+    await new Promise((r) => setTimeout(r, 1500));
+    const sentAt = Date.now();
+    assert.ok(await sender.send(QUEUES.document, { n: 1 }));
+    const timeout = new Promise<number>((resolve) => setTimeout(() => resolve(Number.POSITIVE_INFINITY), 10_000));
+    const at = await Promise.race([handled, timeout]);
+    assert.ok(at - sentAt < 5000, `the job should start within 5 s of being sent (took ${at - sentAt} ms)`);
+  } finally {
+    await sender.stop({ graceful: true, timeout: 5000 });
+    await worker.stop({ graceful: true, timeout: 5000 });
+  }
+});
