@@ -11,6 +11,7 @@ Each release has a section headed `## X.Y.Z`. The release script (`scripts/relea
 
 ## Unreleased
 
+- **Installs and updates need less memory.** Building Kainow's image (which an install and every update do on the server, while Kainow keeps running) no longer compiles the tests, and compiles the server only after the web app, so the two never run at once. On the development PC the build's extra memory fell from about 1.0–1.3 GB to 0.6–0.8 GB, in the same time; the image itself is unchanged.
 - **The worker is quiet while there is nothing to do.** Job queues now wake their workers through the database's LISTEN/NOTIFY when a job arrives, instead of every worker asking every half second or two. An idle worker now makes about 5 database transactions a second instead of about 30, which matters on a small or burstable VM. Workers still check every few seconds as a backstop, so no job is missed.
 - **A faster Work tab.** Migration 0067 adds two indexes: the Work tab no longer reads every task of the organisation once per listed task to find its follow-up (its query went from 14.6 ms to 1.0 ms on the load-test data, and the gap grows with the number of tasks), and a project's decisions are found without reading every decision. Indexes only; no data changes.
 - **The recommended server is now 2 virtual CPUs and 4 GB of memory** (it was to start from 4 and 8 GB), for up to about 200 people (INSTALL.md, "Recommended VM size"; PREFLIGHT.md). The Hyper-V steps in INSTALL.md make a VM of that size.
