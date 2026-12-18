@@ -13,8 +13,10 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: false,
     // Several files instead of one 1.5 MB file: React, the fonts and the other libraries change rarely and stay
-    // cached across releases; Kainow's own code is cut into pieces under the size warning. All are still loaded at
-    // start (no route is loaded later), so nothing about how the app behaves changes.
+    // cached across releases. Kainow's own code is in the start file and in the screens loaded the first time they are
+    // opened (src/lazyView.tsx). A group for it would pull those screens back into the start (measured: 1,763 KB
+    // loaded at start with one, 1,416 KB without), so the start file is one file of about 1.1 MB, above the warning.
+    chunkSizeWarningLimit: 1300,
     rolldownOptions: {
       output: {
         strictExecutionOrder: true,
@@ -23,7 +25,6 @@ export default defineConfig({
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 3 },
             { name: 'fonts', test: /node_modules[\\/]@fontsource/, priority: 3 },
             { name: 'vendor', test: /node_modules[\\/]/, priority: 2 },
-            { name: 'app', test: /[\\/]src[\\/]/, priority: 1, maxSize: 400 * 1024 },
           ],
         },
       },
