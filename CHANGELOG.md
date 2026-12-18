@@ -11,6 +11,7 @@ Each release has a section headed `## X.Y.Z`. The release script (`scripts/relea
 
 ## Unreleased
 
+- **Installs and updates need less memory.** Building Kainow's image (which an install and every update do on the server, while Kainow keeps running) no longer compiles the tests, and compiles the server only after the web app, so the two never run at once. On the development PC the build's extra memory fell from about 1.0–1.3 GB to 0.6–0.8 GB, in the same time; the image itself is unchanged.
 - **A Crimson colour scheme.** Customise and My profile offer Crimson beside Red, Teal, Blue, Plum and Slate: a crimson accent on a warm off-white page with white cards, a charcoal dark side menu with pink group headings, Inter type with heavy headings, rounded cards, pill-shaped buttons, tabs and stages, and a soft glow on the main button. Dark has a charcoal version. The default look and the other schemes are unchanged.
 - **A press on Post in a discussion no longer misses.** A thread now opens with its analysis status, its Settings › AI line and the project already in place, so nothing above the message box moves down while the page loads (it moved by 28 px or more, and a quick press on Post could land beside the button in Safari's engine).
 - **Limits for reading uploaded Excel files.** A task list imported from .xlsx is now read within the same time and memory limits as a contract upload, away from the rest of Kainow; a file that needs more than that is refused with a plain message.
