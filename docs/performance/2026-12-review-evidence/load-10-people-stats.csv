@@ -1,0 +1,188 @@
+11:20:16,kainow-perf-db,1.50%,127.3MiB / 1GiB
+11:20:16,kainow-perf-api,0.19%,92.32MiB / 1GiB
+11:20:16,host-worker,1.5s,86.2MiB
+11:20:16,db-connections,12
+11:20:39,kainow-perf-db,8.59%,183MiB / 1GiB
+11:20:39,kainow-perf-api,2.13%,100.5MiB / 1GiB
+11:20:39,host-worker,1.8s,93.2MiB
+11:20:39,db-connections,16
+11:21:02,kainow-perf-db,8.65%,199.5MiB / 1GiB
+11:21:02,kainow-perf-api,7.36%,102.3MiB / 1GiB
+11:21:02,host-worker,2.2s,95.6MiB
+11:21:02,db-connections,18
+11:21:25,kainow-perf-db,5.51%,207.3MiB / 1GiB
+11:21:25,kainow-perf-api,2.10%,101.1MiB / 1GiB
+11:21:25,host-worker,2.5s,96.7MiB
+11:21:25,db-connections,21
+11:21:47,kainow-perf-db,3.56%,213.2MiB / 1GiB
+11:21:47,kainow-perf-api,0.49%,101.9MiB / 1GiB
+11:21:47,host-worker,2.8s,96.5MiB
+11:21:47,db-connections,15
+11:22:09,kainow-perf-db,7.70%,234MiB / 1GiB
+11:22:09,kainow-perf-api,3.78%,103.5MiB / 1GiB
+11:22:09,host-worker,3s,96.6MiB
+11:22:09,db-connections,17
+11:22:32,kainow-perf-db,2.36%,235MiB / 1GiB
+11:22:32,kainow-perf-api,0.50%,104.8MiB / 1GiB
+11:22:32,host-worker,3.3s,97.5MiB
+11:22:32,db-connections,25
+11:22:55,kainow-perf-db,2.59%,213.1MiB / 1GiB
+11:22:55,kainow-perf-api,1.12%,104.9MiB / 1GiB
+11:22:55,host-worker,3.7s,97.8MiB
+11:22:55,db-connections,16
+11:23:18,kainow-perf-db,4.66%,221.6MiB / 1GiB
+11:23:18,kainow-perf-api,2.02%,105.4MiB / 1GiB
+11:23:18,host-worker,3.9s,98.7MiB
+11:23:18,db-connections,17
+11:23:41,kainow-perf-db,4.64%,195.3MiB / 1GiB
+11:23:41,kainow-perf-api,2.24%,106.1MiB / 1GiB
+11:23:41,host-worker,4.4s,99.8MiB
+11:23:41,db-connections,15
+11:24:03,kainow-perf-db,6.22%,219MiB / 1GiB
+11:24:03,kainow-perf-api,0.46%,105.4MiB / 1GiB
+11:24:03,host-worker,4.6s,99.8MiB
+11:24:03,db-connections,18
+11:24:26,kainow-perf-db,11.03%,219.5MiB / 1GiB
+11:24:26,kainow-perf-api,2.21%,106MiB / 1GiB
+11:24:26,host-worker,5s,99.2MiB
+11:24:26,db-connections,23
+11:24:49,kainow-perf-db,7.04%,219.2MiB / 1GiB
+11:24:49,kainow-perf-api,1.21%,105.7MiB / 1GiB
+11:24:49,host-worker,5.4s,99.9MiB
+11:24:49,db-connections,15
+11:25:11,kainow-perf-db,2.65%,242.7MiB / 1GiB
+11:25:11,kainow-perf-api,2.31%,106.9MiB / 1GiB
+11:25:11,host-worker,5.7s,100.2MiB
+11:25:11,db-connections,17
+11:25:34,kainow-perf-db,3.15%,263.6MiB / 1GiB
+11:25:34,kainow-perf-api,0.50%,107MiB / 1GiB
+11:25:34,host-worker,6.2s,105.3MiB
+11:25:34,db-connections,25
+11:25:57,kainow-perf-db,12.54%,255.9MiB / 1GiB
+11:25:57,kainow-perf-api,4.12%,107.4MiB / 1GiB
+11:25:57,host-worker,6.6s,105.7MiB
+11:25:57,db-connections,18
+11:26:19,kainow-perf-db,4.40%,253.6MiB / 1GiB
+11:26:19,kainow-perf-api,0.59%,107.8MiB / 1GiB
+11:26:19,host-worker,6.9s,105.9MiB
+11:26:19,db-connections,16
+11:26:41,kainow-perf-db,5.03%,169.9MiB / 1GiB
+11:26:41,kainow-perf-api,0.39%,108.2MiB / 1GiB
+11:26:41,host-worker,7.2s,107MiB
+11:26:41,db-connections,17
+11:27:04,kainow-perf-db,7.93%,205.6MiB / 1GiB
+11:27:04,kainow-perf-api,1.00%,108.7MiB / 1GiB
+11:27:04,host-worker,7.5s,106.7MiB
+11:27:04,db-connections,18
+11:27:27,kainow-perf-db,14.98%,219.5MiB / 1GiB
+11:27:27,kainow-perf-api,2.83%,108.9MiB / 1GiB
+11:27:27,host-worker,8s,96.1MiB
+11:27:27,db-connections,22
+11:27:49,kainow-perf-db,10.26%,206.4MiB / 1GiB
+11:27:49,kainow-perf-api,1.88%,109.1MiB / 1GiB
+11:27:49,host-worker,8.2s,98MiB
+11:27:49,db-connections,15
+11:28:11,kainow-perf-db,2.37%,216.7MiB / 1GiB
+11:28:11,kainow-perf-api,1.39%,108.7MiB / 1GiB
+11:28:11,host-worker,8.5s,98.6MiB
+11:28:11,db-connections,17
+11:28:34,kainow-perf-db,3.78%,199.9MiB / 1GiB
+11:28:34,kainow-perf-api,2.38%,108.7MiB / 1GiB
+11:28:34,host-worker,8.9s,98.8MiB
+11:28:34,db-connections,21
+11:28:57,kainow-perf-db,3.50%,218.7MiB / 1GiB
+11:28:57,kainow-perf-api,1.38%,110MiB / 1GiB
+11:28:57,host-worker,9.2s,98.7MiB
+11:28:57,db-connections,18
+11:29:19,kainow-perf-db,3.73%,227MiB / 1GiB
+11:29:19,kainow-perf-api,0.48%,109.4MiB / 1GiB
+11:29:19,host-worker,9.7s,95.1MiB
+11:29:19,db-connections,15
+11:29:41,kainow-perf-db,9.01%,228.6MiB / 1GiB
+11:29:41,kainow-perf-api,0.29%,109.3MiB / 1GiB
+11:29:41,host-worker,10s,97MiB
+11:29:41,db-connections,15
+11:30:04,kainow-perf-db,8.33%,235.6MiB / 1GiB
+11:30:04,kainow-perf-api,1.71%,109.4MiB / 1GiB
+11:30:04,host-worker,10.4s,97MiB
+11:30:04,db-connections,18
+11:30:27,kainow-perf-db,3.10%,253.4MiB / 1GiB
+11:30:27,kainow-perf-api,1.56%,110.1MiB / 1GiB
+11:30:27,host-worker,10.8s,97.7MiB
+11:30:27,db-connections,26
+11:30:49,kainow-perf-db,9.51%,222.2MiB / 1GiB
+11:30:49,kainow-perf-api,2.90%,98.21MiB / 1GiB
+11:30:49,host-worker,11s,97.6MiB
+11:30:49,db-connections,15
+11:31:11,kainow-perf-db,3.73%,222.8MiB / 1GiB
+11:31:11,kainow-perf-api,2.38%,100.8MiB / 1GiB
+11:31:11,host-worker,11.3s,97.6MiB
+11:31:11,db-connections,15
+11:31:34,kainow-perf-db,2.79%,246.8MiB / 1GiB
+11:31:34,kainow-perf-api,1.83%,101.9MiB / 1GiB
+11:31:34,host-worker,11.5s,98.1MiB
+11:31:34,db-connections,19
+11:31:57,kainow-perf-db,2.34%,247.2MiB / 1GiB
+11:31:57,kainow-perf-api,1.15%,104.6MiB / 1GiB
+11:31:57,host-worker,11.8s,98.5MiB
+11:31:57,db-connections,17
+11:32:19,kainow-perf-db,3.86%,264.1MiB / 1GiB
+11:32:19,kainow-perf-api,1.54%,105.1MiB / 1GiB
+11:32:19,host-worker,12s,98.8MiB
+11:32:19,db-connections,17
+11:32:41,kainow-perf-db,1.48%,262MiB / 1GiB
+11:32:41,kainow-perf-api,0.35%,105.4MiB / 1GiB
+11:32:41,host-worker,12.4s,98.8MiB
+11:32:41,db-connections,17
+11:33:03,kainow-perf-db,2.51%,273.1MiB / 1GiB
+11:33:03,kainow-perf-api,0.56%,104.6MiB / 1GiB
+11:33:03,host-worker,12.7s,99MiB
+11:33:03,db-connections,19
+11:33:25,kainow-perf-db,10.61%,279MiB / 1GiB
+11:33:25,kainow-perf-api,1.13%,105.1MiB / 1GiB
+11:33:25,host-worker,12.9s,99.6MiB
+11:33:25,db-connections,23
+11:33:48,kainow-perf-db,8.59%,238.2MiB / 1GiB
+11:33:48,kainow-perf-api,2.47%,105MiB / 1GiB
+11:33:48,host-worker,13.2s,100.6MiB
+11:33:48,db-connections,16
+11:34:10,kainow-perf-db,2.40%,256MiB / 1GiB
+11:34:10,kainow-perf-api,1.98%,106MiB / 1GiB
+11:34:10,host-worker,13.4s,101MiB
+11:34:10,db-connections,17
+11:34:33,kainow-perf-db,8.22%,267.4MiB / 1GiB
+11:34:33,kainow-perf-api,1.30%,106.7MiB / 1GiB
+11:34:33,host-worker,13.5s,100.1MiB
+11:34:33,db-connections,23
+11:34:56,kainow-perf-db,2.65%,256.1MiB / 1GiB
+11:34:56,kainow-perf-api,1.26%,106MiB / 1GiB
+11:34:56,host-worker,13.7s,100.2MiB
+11:34:56,db-connections,18
+11:35:19,kainow-perf-db,3.62%,250.3MiB / 1GiB
+11:35:19,kainow-perf-api,0.54%,106.3MiB / 1GiB
+11:35:19,host-worker,13.8s,100.4MiB
+11:35:19,db-connections,15
+11:35:41,kainow-perf-db,2.82%,157.2MiB / 1GiB
+11:35:41,kainow-perf-api,0.45%,106.1MiB / 1GiB
+11:35:41,host-worker,14s,101.2MiB
+11:35:41,db-connections,10
+11:36:04,kainow-perf-db,3.84%,163.6MiB / 1GiB
+11:36:04,kainow-perf-api,0.48%,106.5MiB / 1GiB
+11:36:04,host-worker,14.2s,100.9MiB
+11:36:04,db-connections,13
+11:36:27,kainow-perf-db,9.19%,178.1MiB / 1GiB
+11:36:27,kainow-perf-api,2.11%,106.6MiB / 1GiB
+11:36:27,host-worker,14.4s,101MiB
+11:36:27,db-connections,20
+11:36:49,kainow-perf-db,4.66%,158.8MiB / 1GiB
+11:36:49,kainow-perf-api,0.50%,106.1MiB / 1GiB
+11:36:49,host-worker,14.5s,101MiB
+11:36:49,db-connections,10
+11:37:11,kainow-perf-db,2.92%,159.8MiB / 1GiB
+11:37:11,kainow-perf-api,0.37%,106.9MiB / 1GiB
+11:37:11,host-worker,14.7s,101.3MiB
+11:37:11,db-connections,10
+11:37:34,kainow-perf-db,2.37%,179MiB / 1GiB
+11:37:34,kainow-perf-api,0.26%,106.5MiB / 1GiB
+11:37:34,host-worker,15s,101.3MiB
+11:37:34,db-connections,19
