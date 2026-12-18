@@ -17,7 +17,7 @@ Kainow v0.1 is supported on two kinds of computer (decision D157). Both run the 
 
 Docker Desktop stays possible for a trial, with its licence condition (below). Managed container services are not supported: Kainow is a Compose stack on one VM.
 
-**Recommended VM size:** see Task 12 results. (The container load test sets this line before v0.1.0; it starts from 4 virtual CPUs and 8 GB of memory.) Keep the database disk well above the safe floor (see "Disk space and protective read-only mode"), and give the backups a second disk or a network share.
+**Recommended VM size: 2 virtual CPUs and 4 GB of memory**, for an organisation of up to about 200 people. In the load test (`docs/performance/2026-12-review.md`) the whole stack used about 500 MB and under a tenth of one CPU at the expected pace, and about 600 MB at six times that pace, so 4 GB leaves room for the update build, a backup or restore drill, and the operating system. The database memory settings in `compose.yaml` are sized for it ("Database memory"). A larger organisation, or one that wants more headroom, can use 4 virtual CPUs and 8 GB and raise those settings. A 2 GB VM may also do for up to 200 people, but that has not yet been confirmed on a real VM. Keep the database disk well above the safe floor (see "Disk space and protective read-only mode"), and give the backups a second disk or a network share.
 
 **Status (13 December 2026):** the guide names Ubuntu 26.04 LTS, the newest LTS, since 13 December 2026 (it named 24.04 before); Docker publishes its packages for 26.04, and WSL installs it as `Ubuntu-26.04`. The commands below follow Docker's and Microsoft's published steps for these versions. They have not yet been run end to end on a clean VM; the release checks for v0.1.0 do that and correct this section where needed.
 
@@ -30,8 +30,8 @@ Skip this if you already have an Ubuntu 26.04 VM. On a Windows 11 Pro or Windows
    ```powershell
    $vm = 'kainow'; $dir = 'C:\HyperV\kainow'
    New-Item -ItemType Directory -Force $dir | Out-Null
-   New-VM -Name $vm -Generation 2 -MemoryStartupBytes 8GB -NewVHDPath "$dir\system.vhdx" -NewVHDSizeBytes 80GB -SwitchName 'Default Switch' -Path $dir
-   Set-VM -Name $vm -ProcessorCount 4 -StaticMemory -AutomaticCheckpointsEnabled $false -AutomaticStartAction Start -AutomaticStopAction ShutDown
+   New-VM -Name $vm -Generation 2 -MemoryStartupBytes 4GB -NewVHDPath "$dir\system.vhdx" -NewVHDSizeBytes 80GB -SwitchName 'Default Switch' -Path $dir
+   Set-VM -Name $vm -ProcessorCount 2 -StaticMemory -AutomaticCheckpointsEnabled $false -AutomaticStartAction Start -AutomaticStopAction ShutDown
    Set-VMFirmware -VMName $vm -SecureBootTemplate MicrosoftUEFICertificateAuthority
    New-VHD -Path "$dir\backups.vhdx" -SizeBytes 100GB -Dynamic | Out-Null
    Add-VMHardDiskDrive -VMName $vm -Path "$dir\backups.vhdx"
