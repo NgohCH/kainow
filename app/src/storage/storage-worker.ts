@@ -1,7 +1,7 @@
 import type { JobWithMetadata, PgBoss } from 'pg-boss';
 import type { ProtectiveCheck } from '../ops/protective';
 import { uuidv7 } from '../common/uuid7';
-import { QUEUES } from '../worker/queues';
+import { NOTIFY_BACKSTOP_SECONDS, QUEUES } from '../worker/queues';
 import { StorageWaitingForKey } from './connector-factory';
 import { type StorageDeps, type StorageFailureCode, type StorageJobData, onFinalFailure, storageHandler } from './jobs';
 import { STORAGE_JOB_OPTIONS, storageSingletonKey } from './outbox';
@@ -30,7 +30,8 @@ export async function registerStorageWorker(
 ): Promise<void> {
   await boss.work(
     QUEUES.storage,
-    { localConcurrency: STORAGE_CONCURRENCY, pollingIntervalSeconds: 0.5, includeMetadata: true },
+    // As the AI queue: half a second only while nothing wakes the workers; with LISTEN/NOTIFY, the backstop.
+    { localConcurrency: STORAGE_CONCURRENCY, pollingIntervalSeconds: 0.5, notifyPollingIntervalSeconds: NOTIFY_BACKSTOP_SECONDS, includeMetadata: true },
     async (jobs: JobWithMetadata<StorageJobData>[]) => {
       for (const job of jobs) {
         if (operations && (await operations.isProtective())) {
