@@ -748,16 +748,18 @@ docker compose --profile updater run --rm updater node dist/updater/updater-cli.
 Add this line to the same crontab as the backup lines ("Backups", step 4), exactly as given. `/opt/kainow` is a placeholder: use the folder that holds `compose.yaml`, the same path as `KAINOW_INSTALL_DIR`.
 
 ```
-# Updater: checks for an approved update every five minutes
-*/5 * * * * cd /opt/kainow && docker compose --profile updater run --rm updater node dist/updater/updater-cli.js tick >> /var/log/kainow-ops.log 2>&1
+# Updater: checks for an approved update every five minutes, two minutes after the storage check
+2-59/5 * * * * cd /opt/kainow && docker compose --profile updater run --rm updater node dist/updater/updater-cli.js tick >> /var/log/kainow-ops.log 2>&1
 ```
+
+`2-59/5` runs at 2, 7, 12 … minutes past the hour, so the updater and the storage check (at 0, 5, 10 …) never start together: each starts a short-lived container of about 100 MB, and on a small VM two at once is a needless peak (docs/performance/2026-12-review.md, finding 8). A crontab that still has `*/5` for the updater works as before; change it when convenient.
 
 Each tick does at most one thing (prepare an approved update, start a due one, or nothing) and records that it ran. A tick that finds another still running exits at once. Exit code 0 means done (including nothing to do), 1 a step failed or the database could not be reached, 2 wrong usage or a setting missing.
 
 **Being told when an update fails.** After a failed update the updater sends no email (it holds no email settings). It writes a line ending `See INSTALL.md, 'After a failed update'.` to the log, and repeats it once a day until `recover` has run. With the line above, cron mails nothing: watch the log. To have that line mailed to you, put `MAILTO=you@example.org` above the crontab lines (the server needs a working mail command) and use this form of the line instead, which still writes everything to the log but prints, and so mails, only that line:
 
 ```
-*/5 * * * * cd /opt/kainow && docker compose --profile updater run --rm updater node dist/updater/updater-cli.js tick 2>&1 | tee -a /var/log/kainow-ops.log | grep -F -e "After a failed update" -e "could not reach the database"
+2-59/5 * * * * cd /opt/kainow && docker compose --profile updater run --rm updater node dist/updater/updater-cli.js tick 2>&1 | tee -a /var/log/kainow-ops.log | grep -F -e "After a failed update" -e "could not reach the database"
 ```
 
 The second pattern also mails a tick that could not reach the database (`The updater could not reach the database.`): the database itself cannot record or tell anyone about that tick.
