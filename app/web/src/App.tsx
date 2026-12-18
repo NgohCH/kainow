@@ -9,19 +9,9 @@ import { Letterhead, LogoImage } from './views/Letterhead.tsx';
 import { DeletedItemPage } from './views/DeletedItems.tsx';
 import { NoteDetail } from './views/NoteDetail.tsx';
 import { BeingSetUp, Onboarding } from './views/Onboarding.tsx';
-import { ApprovalSettings } from './views/ApprovalSettings.tsx';
-import { EscalatedFeedback } from './views/EscalatedFeedback.tsx';
-import { Departments, Domains } from './views/Organisation.tsx';
-import { OrganisationScreen } from './views/OrganisationProfile.tsx';
-import { CasePage } from './views/HeldReview.tsx';
-import { SecurityReviewPage } from './views/SecurityReview.tsx';
 import { Setup } from './views/Setup.tsx';
-import { People } from './views/People.tsx';
 import { ProjectPage, RunInProject, type ProjectView } from './views/ProjectPage.tsx';
-import { GoLive } from './views/GoLive.tsx';
-import { Deliveries } from './views/Deliveries.tsx';
 import { Notifications } from './views/Notifications.tsx';
-import { NotificationsSettings } from './views/NotificationSettings.tsx';
 import { Projects } from './views/Projects.tsx';
 import { Home } from './views/Home.tsx';
 import { MyTasks } from './views/MyTasks.tsx';
@@ -29,29 +19,12 @@ import { NeedsYou } from './views/NeedsYou.tsx';
 import { isHomeAddress, parseRoute } from './route.ts';
 import { Reviews } from './views/Reviews.tsx';
 import { isSearchHash, Search } from './views/Search.tsx';
-import { AiAdmin } from './views/AiAdmin.tsx';
 import { MyProfile } from './views/MyProfile.tsx';
 import { TEST_RELEASE_HREF } from './release-info.ts';
-import { TestRelease } from './views/TestRelease.tsx';
-import { MyAiUsage } from './views/AiUsage.tsx';
-import { SummaryPage } from './views/SummaryView.tsx';
 import { Thread } from './views/Thread.tsx';
 import { answerIdFromHash } from './assist.ts';
 import { parseThreadHash } from './discussion.ts';
-import { Leadership } from './views/Leadership.tsx';
-import { LeadershipGrants } from './views/LeadershipGrants.tsx';
-import { AccessSettings } from './views/AccessSettings.tsx';
-import { ContractAdmin } from './views/ContractAdmin.tsx';
-import { ContractPage } from './views/ContractPage.tsx';
-import { Contracts } from './views/Contracts.tsx';
-import { ContractUpload } from './views/ContractUpload.tsx';
 import type { ContractsMe } from './contracts.ts';
-import { TaskSettings } from './views/TaskSettings.tsx';
-import { SignInSettings } from './views/SignInSettings.tsx';
-import { Analytics } from './views/Analytics.tsx';
-import { StorageSettings } from './views/StorageSettings.tsx';
-import { ReportTypes } from './views/ReportTypes.tsx';
-import { Operations } from './views/Operations.tsx';
 import { OpsBanner, ProtectiveLine } from './views/OpsBanner.tsx';
 import { parseHistoryHash } from './ui/home.ts';
 import { AppShell } from './ui/AppShell.tsx';
@@ -59,25 +32,55 @@ import { PROFILE_HREF } from './ui/menu.ts';
 import { parseNoteHash, parseRunHash } from './proposalLinks.ts';
 import { parseDuplicateHash } from './duplicate.ts';
 import { leaveGuard } from './ui/leaveGuard.ts';
-import { DuplicateProject } from './views/DuplicateProject.tsx';
-import { ProjectSetup } from './views/ProjectSetup.tsx';
 import { parseSetupHash } from './projectSetup.ts';
 import { parseProjectHash } from './ui/projectTabs.ts';
-import { SettingsHub } from './views/SettingsHub.tsx';
-import { Definitions } from './views/Definitions.tsx';
-import { StageTemplates } from './views/StageTemplates.tsx';
-import { ResourceAdmin } from './views/ResourceAdmin.tsx';
-import { ResourceCatalogue } from './views/ResourceCatalogue.tsx';
 import { DEFAULT_PREFS, applyAppearance, createPrefsSaver, type Prefs } from './prefs.ts';
 import { ABOUT_HREF } from './about.ts';
 import { About, AboutSignedOut } from './views/About.tsx';
-import { SetupGuide } from './views/SetupGuide.tsx';
 import { useGoLiveSummary } from './views/goLiveSummary.ts';
 import { GUIDE_HREF, showBackLink } from './setupGuide.ts';
 import { Notice } from './ui/Notice.tsx';
 import { Button } from './ui/Button.tsx';
 import { StatusRegion } from './ui/StatusRegion.tsx';
 import { Box } from './ui/Box.tsx';
+import { SummaryPage } from './views/SummaryView.tsx';
+import { Departments, Domains } from './views/Organisation.tsx';
+import { OrganisationScreen } from './views/OrganisationProfile.tsx';
+import { SecurityReviewPage } from './views/SecurityReview.tsx';
+import { ApprovalSettings } from './views/ApprovalSettings.tsx';
+import { Deliveries } from './views/Deliveries.tsx';
+import { NotificationsSettings } from './views/NotificationSettings.tsx';
+import { MyAiUsage } from './views/AiUsage.tsx';
+import { CasePage } from './views/HeldReview.tsx';
+import { StageTemplates } from './views/StageTemplates.tsx';
+import { ViewSlot, lazyView } from './lazyView.tsx';
+
+// Loaded the first time they are opened (lazyView.tsx): screens for Administrators, and registers most people never open.
+const EscalatedFeedback = lazyView(() => import('./views/EscalatedFeedback.tsx').then((m) => m.EscalatedFeedback));
+const People = lazyView(() => import('./views/People.tsx').then((m) => m.People));
+const GoLive = lazyView(() => import('./views/GoLive.tsx').then((m) => m.GoLive));
+const AiAdmin = lazyView(() => import('./views/AiAdmin.tsx').then((m) => m.AiAdmin));
+const TestRelease = lazyView(() => import('./views/TestRelease.tsx').then((m) => m.TestRelease));
+const Leadership = lazyView(() => import('./views/Leadership.tsx').then((m) => m.Leadership));
+const LeadershipGrants = lazyView(() => import('./views/LeadershipGrants.tsx').then((m) => m.LeadershipGrants));
+const AccessSettings = lazyView(() => import('./views/AccessSettings.tsx').then((m) => m.AccessSettings));
+const ContractAdmin = lazyView(() => import('./views/ContractAdmin.tsx').then((m) => m.ContractAdmin));
+const ContractPage = lazyView(() => import('./views/ContractPage.tsx').then((m) => m.ContractPage));
+const Contracts = lazyView(() => import('./views/Contracts.tsx').then((m) => m.Contracts));
+const ContractUpload = lazyView(() => import('./views/ContractUpload.tsx').then((m) => m.ContractUpload));
+const TaskSettings = lazyView(() => import('./views/TaskSettings.tsx').then((m) => m.TaskSettings));
+const SignInSettings = lazyView(() => import('./views/SignInSettings.tsx').then((m) => m.SignInSettings));
+const Analytics = lazyView(() => import('./views/Analytics.tsx').then((m) => m.Analytics));
+const StorageSettings = lazyView(() => import('./views/StorageSettings.tsx').then((m) => m.StorageSettings));
+const ReportTypes = lazyView(() => import('./views/ReportTypes.tsx').then((m) => m.ReportTypes));
+const Operations = lazyView(() => import('./views/Operations.tsx').then((m) => m.Operations));
+const DuplicateProject = lazyView(() => import('./views/DuplicateProject.tsx').then((m) => m.DuplicateProject));
+const ProjectSetup = lazyView(() => import('./views/ProjectSetup.tsx').then((m) => m.ProjectSetup));
+const SettingsHub = lazyView(() => import('./views/SettingsHub.tsx').then((m) => m.SettingsHub));
+const Definitions = lazyView(() => import('./views/Definitions.tsx').then((m) => m.Definitions));
+const ResourceAdmin = lazyView(() => import('./views/ResourceAdmin.tsx').then((m) => m.ResourceAdmin));
+const ResourceCatalogue = lazyView(() => import('./views/ResourceCatalogue.tsx').then((m) => m.ResourceCatalogue));
+const SetupGuide = lazyView(() => import('./views/SetupGuide.tsx').then((m) => m.SetupGuide));
 
 function useHash(): string {
   const [hash, setHash] = useState(window.location.hash || '#/');
@@ -773,7 +776,7 @@ export function App() {
         <nav aria-label="Setup guide" className="guide-back"><a href={GUIDE_HREF}>Back to the setup guide</a></nav>
       )}
       <StatusRegion>{noticeSeen === 'unsaved' && <p className="meta">{NOTICE_NOT_SAVED} <Button variant="quiet" onClick={() => setNoticeSeen('seen')}>Dismiss</Button></p>}</StatusRegion>
-      {page}
+      <ViewSlot resetKey={path}>{page}</ViewSlot>
       {idleWarning}
     </AppShell>
   );

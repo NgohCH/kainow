@@ -11,6 +11,7 @@ Each release has a section headed `## X.Y.Z`. The release script (`scripts/relea
 
 ## Unreleased
 
+- **The web app starts with less to load.** Administrator screens (People, AI, Analytics, Operations, the settings pages and the like), Leadership and the contract register are now loaded the first time they are opened, not at sign-in: 1,416 KB loaded at start instead of 1,755 KB (400 KB instead of 505 KB compressed). If a tab left open across an update opens such a screen, it reloads once to pick up the new release; should that fail, the screen says so and offers to reload.
 - **A smaller image.** The image no longer carries the Alpine (musl) build of the PDF library's canvas package, which a Debian image never loads (32 MB less in each of the app, ops and updater images). Reading PDFs is unchanged.
 - **The updater's crontab line runs two minutes after the storage check** (`2-59/5` instead of `*/5`, INSTALL.md, "Updates"), so their two short-lived containers never start together on a small VM. A crontab with the old line works as before.
 - **The web app downloads a quarter as much, once.** The build now writes brotli and gzip copies of its scripts and style sheets, and Kainow sends them to browsers that accept them (about 440 KB instead of 1.8 MB on a first visit, without the proxy profile too). The files under `/assets/` have a content hash in their names and are now kept by the browser for a year, so later visits fetch none of them; `index.html` is always checked again, so a new release is picked up at once.
