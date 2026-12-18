@@ -46,15 +46,26 @@ async function schemaExists(connectionString: string, schema: string): Promise<b
   }
 }
 
+/**
+ * How long a worker waits between fetches while LISTEN/NOTIFY wakes it (docs/performance/2026-12-review.md, finding 4).
+ * Every queue notifies when a job is ready, so this is only the backstop for a job that becomes ready later (a delayed
+ * start or retry): an AI or storage job that was sent to start later starts at most this long after its time.
+ */
+export const NOTIFY_BACKSTOP_SECONDS = 5;
+
 export async function startQueues(
   connectionString: string,
   schema: string = BOSS_SCHEMA,
-  options: { supervise?: boolean; schedule?: boolean } = {},
+  options: { supervise?: boolean; schedule?: boolean; listen?: boolean } = {},
 ): Promise<PgBoss> {
   // D170: in production the migrate step makes this schema for kainow_app, which may not create schemas itself (pg-boss's
   // CREATE SCHEMA IF NOT EXISTS is refused even when the schema is there). So pg-boss creates it only when it is missing.
   const createSchema = !(await schemaExists(connectionString, schema));
-  const boss = new PgBoss({ connectionString, schema, createSchema, ...options });
+  const { listen, ...bossOptions } = options;
+  // `listen` (the worker only): one extra connection LISTENs for new jobs, and workers wake at once instead of polling
+  // every half second or two. Without it (the API, which only sends), nothing listens; if the listener is lost, pg-boss
+  // polls at each worker's own interval until it is back.
+  const boss = new PgBoss({ connectionString, schema, createSchema, useListenNotify: listen === true, ...bossOptions });
   boss.on('error', (err: Error) => console.error('pg-boss error:', err.message));
   await boss.start();
   for (const name of Object.values(QUEUES)) {
@@ -67,8 +78,11 @@ export async function startQueues(
       name === QUEUES.sweep || name === QUEUES.email || name === QUEUES.quarantine ||
       name === QUEUES.storage || name === QUEUES.storageOutbox || name === QUEUES.storageDaily || name === QUEUES.releaseCheck ||
       name === QUEUES.sharedItems || name === QUEUES.sharedItemsOutbox || name === QUEUES.seriesDaily || name === QUEUES.contractsDaily
-    ) await boss.createQueue(name, { policy: 'stately' });
-    else await boss.createQueue(name);
+    ) await boss.createQueue(name, { policy: 'stately', notify: true });
+    else await boss.createQueue(name, { notify: true });
+    // A queue made before notify existed keeps its settings at createQueue: turn it on (a NOTIFY is only a wake-up
+    // hint; a job sent without one is still fetched by the next poll).
+    if ((await boss.getQueue(name))?.notify !== true) await boss.updateQueue(name, { notify: true });
   }
   return boss;
 }

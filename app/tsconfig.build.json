@@ -1,0 +1,5 @@
+{
+  // The image compile (app/Dockerfile): the tests and their helpers are not shipped, so they are not compiled there.
+  "extends": "./tsconfig.json",
+  "exclude": ["src/**/*.test.ts", "src/testing/**"]
+}

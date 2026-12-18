@@ -8,7 +8,7 @@ import { type ExtractionJob, JOB_OPTIONS } from '../extraction/queue';
 import type { ExtractionRunner, RunOutcome } from '../extraction/runner';
 import { POLICY_BOUNDS } from '../ai/policy';
 import type { ProtectiveCheck } from '../ops/protective';
-import { QUEUES } from './queues';
+import { NOTIFY_BACKSTOP_SECONDS, QUEUES } from './queues';
 
 /**
  * The ceiling of AI jobs at once in one process: the concurrency setting's maximum (spec 6.5). The real limit is the
@@ -53,7 +53,9 @@ export async function registerAiWorker(
   concurrency: number = AI_CONCURRENCY,
   operations?: ProtectiveCheck,
 ): Promise<void> {
-  await boss.work(QUEUES.ai, { localConcurrency: concurrency, pollingIntervalSeconds: 0.5, includeMetadata: true }, async (jobs: JobWithMetadata<AiJob>[]) => {
+  // Half a second between fetches only while nothing wakes the workers (no LISTEN connection); with it, a new job wakes
+  // them at once and each polls every NOTIFY_BACKSTOP_SECONDS for jobs sent to start later (a wait for a free AI place).
+  await boss.work(QUEUES.ai, { localConcurrency: concurrency, pollingIntervalSeconds: 0.5, notifyPollingIntervalSeconds: NOTIFY_BACKSTOP_SECONDS, includeMetadata: true }, async (jobs: JobWithMetadata<AiJob>[]) => {
     for (const job of jobs) {
       if (operations && (await operations.isProtective())) await holdForLater(boss, job);
       else await handle(boss, runners, pool, job);
