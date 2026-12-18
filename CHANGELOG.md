@@ -11,6 +11,7 @@ Each release has a section headed `## X.Y.Z`. The release script (`scripts/relea
 
 ## Unreleased
 
+- **Smaller database memory settings.** PostgreSQL now starts with settings that fit a 4 GB VM (`shared_buffers` 256 MB instead of 2 GB, `effective_cache_size` 1 GB, `work_mem` 8 MB, `maintenance_work_mem` 64 MB, 128 MB of shared memory). INSTALL.md, "Database memory", has a table of values for 2, 4, 8 and 16 GB VMs. An installation that never set these in `.env` gets the new values at its next start; to keep the earlier ones, set them in `.env` first.
 - **A Crimson colour scheme.** Customise and My profile offer Crimson beside Red, Teal, Blue, Plum and Slate: a crimson accent on a warm off-white page with white cards, a charcoal dark side menu with pink group headings, Inter type with heavy headings, rounded cards, pill-shaped buttons, tabs and stages, and a soft glow on the main button. Dark has a charcoal version. The default look and the other schemes are unchanged.
 - **A press on Post in a discussion no longer misses.** A thread now opens with its analysis status, its Settings › AI line and the project already in place, so nothing above the message box moves down while the page loads (it moved by 28 px or more, and a quick press on Post could land beside the button in Safari's engine).
 - **Limits for reading uploaded Excel files.** A task list imported from .xlsx is now read within the same time and memory limits as a contract upload, away from the rest of Kainow; a file that needs more than that is refused with a plain message.

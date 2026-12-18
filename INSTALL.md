@@ -554,14 +554,28 @@ Source files are kept once per backup key in the backup folder (`kainow/files/<k
 
 ### Database memory
 
-`compose.yaml` gives PostgreSQL memory settings for the recommended VM (8 GB, shared with the api and worker): `shared_buffers` 2 GB, `effective_cache_size` 4 GB, `work_mem` 16 MB and `maintenance_work_mem` 256 MB. PostgreSQL's own defaults assume 128 MB and leave most of the VM's memory unused. On a VM of another size, set them in `.env` and run `docker compose up -d`, which restarts the database:
+`compose.yaml` gives PostgreSQL memory settings that fit a VM of 4 GB or more, shared with the api and worker: `shared_buffers` 256 MB, `effective_cache_size` 1 GB, `work_mem` 8 MB, `maintenance_work_mem` 64 MB and 128 MB of shared memory for parallel queries. That is ample for an organisation of a few hundred people: the database of 200 people with a month of work is under 100 MB, and in the load test PostgreSQL used at most 340 MB at six times the expected pace (`docs/performance/2026-12-review.md`). PostgreSQL's own defaults assume 128 MB.
+
+For a larger VM or a much larger organisation, set them in `.env` and run `docker compose up -d`, which restarts the database. Suggested values:
+
+| VM memory | `KAINOW_PG_SHARED_BUFFERS` | `KAINOW_PG_EFFECTIVE_CACHE_SIZE` | `KAINOW_PG_WORK_MEM` | `KAINOW_PG_MAINTENANCE_WORK_MEM` | `KAINOW_PG_SHM_SIZE` |
+|---|---|---|---|---|---|
+| 2 GB (a trial only) | 128MB | 512MB | 4MB | 32MB | 64mb |
+| 4 GB (the defaults) | 256MB | 1GB | 8MB | 64MB | 128mb |
+| 8 GB | 1GB | 4GB | 16MB | 256MB | 256mb |
+| 16 GB or more | a quarter of the memory | half of the memory | 16MB | 512MB | 256mb |
+
+For example, on an 8 GB VM:
 
 ```
-KAINOW_PG_SHARED_BUFFERS=4GB
-KAINOW_PG_EFFECTIVE_CACHE_SIZE=8GB
+KAINOW_PG_SHARED_BUFFERS=1GB
+KAINOW_PG_EFFECTIVE_CACHE_SIZE=4GB
+KAINOW_PG_WORK_MEM=16MB
+KAINOW_PG_MAINTENANCE_WORK_MEM=256MB
+KAINOW_PG_SHM_SIZE=256mb
 ```
 
-As a rule, `shared_buffers` about a quarter of the VM's memory and `effective_cache_size` about half. Raise `work_mem` only with care: each sort in each query may use that much. Check the values in use with `docker compose exec db psql -U kainow -d kainow -c "SHOW shared_buffers"`.
+**An installation made before this change** that never set these in `.env` gets the new, smaller values at its next start. To keep the earlier ones (2 GB, 4 GB, 16 MB, 256 MB and 256 MB of shared memory), put them in `.env` before updating. Raise `work_mem` only with care: each sort in each query may use that much. Check the values in use with `docker compose exec db psql -U kainow -d kainow -c "SHOW shared_buffers"`.
 
 ## Disk space and protective read-only mode
 
