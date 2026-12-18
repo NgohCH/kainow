@@ -14,10 +14,16 @@ FROM node:22.23.4-bookworm-slim AS api
 WORKDIR /build
 COPY package.json package-lock.json ./
 RUN npm ci
-COPY tsconfig.json ./
+COPY tsconfig.json tsconfig.build.json ./
 COPY src ./src
-# Tests and their helpers are not shipped.
-RUN npx tsc -p tsconfig.json && find dist -name '*.test.js' -delete && rm -rf dist/testing
+# The compile is the largest use of memory in an install or update (docs/performance/2026-12-review.md, finding 1).
+# Two things keep its peak down on a small server, which builds while Kainow keeps running:
+#  - tsconfig.build.json leaves the tests out (about half of the code): 712 MB at most instead of 1,065 MB;
+#  - this stage waits for the web app's build (the line below needs its result), so the two compiles, which BuildKit
+#    would otherwise run side by side, never overlap (the web app's type check alone takes 625 MB).
+COPY --from=web /build/web/dist/index.html /tmp/web-built.html
+# Tests and their helpers are not shipped (helpers a benchmark command imports are compiled with it, and removed here).
+RUN npx tsc -p tsconfig.build.json && find dist -name '*.test.js' -delete && rm -rf dist/testing
 
 # --- the server's production dependencies: what the image runs, and what the third-party notices list ---
 FROM node:22.23.4-bookworm-slim AS deps
